@@ -1,0 +1,15 @@
+Tüm meyveler: ["Elma", "Armut", "Muz", "Çilek"]
+Meyve sayısı: 4
+İlk meyve: Elma
+Son meyve: Çilek
+Karpuz eklendikten sonra: ["Elma", "Armut", "Muz", "Çilek", "Karpuz"]
+Çıkarılan meyve: Armut
+Kalan liste: ["Elma", "Muz", "Çilek", "Karpuz"]
+
+Meyve Sepeti:
+🍎 Elma
+🍎 Muz
+🍎 Çilek
+🍎 Karpuz
+
+Oluşturulan sayı aralığı: [10, 20, 30, 40, 50]

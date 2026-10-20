@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Örneklerin ürettiği çıktılar
+ornekler/altin_petek.svg
+/kovan.txt
+/petek.svg
+
+# Obsidian uygulamasının yerel çalışma alanı ayarları
+.obsidian/
+docs/obsidian/.obsidian/

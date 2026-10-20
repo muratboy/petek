@@ -1,0 +1,204 @@
+{
+  "$schema": "vscode://schemas/color-theme",
+  "name": "Petek Koyu (Bal Peteği)",
+  "type": "dark",
+  "semanticHighlighting": true,
+  "colors": {
+    "editor.background": "#1B1917",
+    "editor.foreground": "#EDE8E0",
+    "editorCursor.foreground": "#F5B041",
+    "editor.lineHighlightBackground": "#262320",
+    "editor.selectionBackground": "#4A3A1F88",
+    "editor.selectionHighlightBackground": "#4A3A1F55",
+    "editor.wordHighlightBackground": "#3A312388",
+    "editor.wordHighlightStrongBackground": "#5A442099",
+    "editorLineNumber.foreground": "#6E655A",
+    "editorLineNumber.activeForeground": "#F5B041",
+    "editorIndentGuide.background1": "#2E2A26",
+    "editorIndentGuide.activeBackground1": "#6B5633",
+    "editorBracketHighlight.foreground1": "#F5B041",
+    "editorBracketHighlight.foreground2": "#7DD3FC",
+    "editorBracketHighlight.foreground3": "#C4B5FD",
+    "editorBracketHighlight.foreground4": "#86EFAC",
+    "editorInlayHint.foreground": "#9E9282",
+    "editorInlayHint.background": "#2A2622AA",
+    "editorError.foreground": "#F87171",
+    "editorWarning.foreground": "#FBBF24",
+    "editorInfo.foreground": "#60A5FA",
+    "sideBar.background": "#161412",
+    "activityBar.background": "#141210",
+    "statusBar.background": "#221D17",
+    "statusBar.foreground": "#E5D8C5",
+    "tab.activeBorderTop": "#F5B041"
+  },
+  "semanticTokenColors": {
+    "namespace": "#67E8F9",
+    "class": { "foreground": "#5EEAD4", "bold": true },
+    "type": "#5EEAD4",
+    "function": "#FCD34D",
+    "function.defaultLibrary": "#F59E0B",
+    "method": "#FDE68A",
+    "property": "#93C5FD",
+    "parameter": { "foreground": "#FDBA74", "italic": true },
+    "variable": "#EDE8E0",
+    "variable.readonly": { "foreground": "#FCA5A5", "bold": true },
+    "variable.readonly.defaultLibrary": "#FB7185"
+  },
+  "tokenColors": [
+    {
+      "name": "Yorumlar",
+      "scope": ["comment", "punctuation.definition.comment"],
+      "settings": { "foreground": "#7D7366", "fontStyle": "italic" }
+    },
+    {
+      "name": "Belge Yorumları (## / /** */)",
+      "scope": ["comment.line.documentation", "comment.block.documentation"],
+      "settings": { "foreground": "#A39886", "fontStyle": "italic" }
+    },
+    {
+      "name": "Yorum Etiketleri (TODO, NOT, UYARI)",
+      "scope": ["storage.type.class.todo.petek"],
+      "settings": { "foreground": "#FBBF24", "fontStyle": "bold" }
+    },
+    {
+      "name": "Kip Bildirimi (# kip: ...)",
+      "scope": ["keyword.control.directive.petek"],
+      "settings": { "foreground": "#C084FC", "fontStyle": "bold" }
+    },
+    {
+      "name": "Kip Etiketi",
+      "scope": ["entity.name.tag.petek"],
+      "settings": { "foreground": "#5EEAD4", "fontStyle": "bold" }
+    },
+    {
+      "name": "Metinler",
+      "scope": ["string"],
+      "settings": { "foreground": "#86EFAC" }
+    },
+    {
+      "name": "Kaçış Dizileri",
+      "scope": ["constant.character.escape"],
+      "settings": { "foreground": "#F9A8D4", "fontStyle": "bold" }
+    },
+    {
+      "name": "Metin İçi İfade Sınırları { }",
+      "scope": ["punctuation.section.embedded"],
+      "settings": { "foreground": "#F59E0B", "fontStyle": "bold" }
+    },
+    {
+      "name": "Türkçe Metin İçi Hal Eki (:de, :den, :ın)",
+      "scope": ["constant.other.format.suffix.petek", "punctuation.separator.format.petek"],
+      "settings": { "foreground": "#F472B6", "fontStyle": "bold" }
+    },
+    {
+      "name": "Sözlük Anahtarları",
+      "scope": ["support.type.property-name.petek"],
+      "settings": { "foreground": "#7DD3FC" }
+    },
+    {
+      "name": "Koşul Anahtar Kelimeleri (eğer, ise, değilse, boşsa, seç)",
+      "scope": ["keyword.control.conditional.petek"],
+      "settings": { "foreground": "#C084FC", "fontStyle": "bold" }
+    },
+    {
+      "name": "Döngü Anahtar Kelimeleri (her, için, iken, tekrarla)",
+      "scope": ["keyword.control.loop.petek"],
+      "settings": { "foreground": "#A78BFA" }
+    },
+    {
+      "name": "Akış / Dönüş (döndür, kır, devam)",
+      "scope": ["keyword.control.flow.return.petek"],
+      "settings": { "foreground": "#FB7185", "fontStyle": "bold" }
+    },
+    {
+      "name": "Hata Yönetimi (dene, yakala, olmazsa)",
+      "scope": ["keyword.control.exception.petek", "keyword.control.contract.petek"],
+      "settings": { "foreground": "#F472B6" }
+    },
+    {
+      "name": "Blok Sonu (son)",
+      "scope": ["keyword.control.end.petek"],
+      "settings": { "foreground": "#9E8FB2" }
+    },
+    {
+      "name": "İçe Aktarma (kullan, olarak, kovan)",
+      "scope": ["keyword.control.import.petek"],
+      "settings": { "foreground": "#38BDF8", "fontStyle": "bold" }
+    },
+    {
+      "name": "Bildirimler (işlev, kalıp, değişken, sabit)",
+      "scope": ["keyword.declaration"],
+      "settings": { "foreground": "#60A5FA", "fontStyle": "bold" }
+    },
+    {
+      "name": "Niteleyiciler (değişir, döndürür, 2'şer)",
+      "scope": ["storage.modifier"],
+      "settings": { "foreground": "#F472B6", "fontStyle": "italic" }
+    },
+    {
+      "name": "Kısa İşlev Oku (=>)",
+      "scope": ["storage.type.function.arrow.petek"],
+      "settings": { "foreground": "#F59E0B", "fontStyle": "bold" }
+    },
+    {
+      "name": "Mantıksal ve Diğer İşleçler",
+      "scope": ["keyword.operator.logical.petek"],
+      "settings": { "foreground": "#C084FC" }
+    },
+    {
+      "name": "Boru Hattı ve Aralık (|>, ->, ..)",
+      "scope": ["keyword.operator.pipeline.petek", "keyword.operator.range.petek"],
+      "settings": { "foreground": "#F59E0B", "fontStyle": "bold" }
+    },
+    {
+      "name": "Karşılaştırma / Atama / Aritmetik İşleçler",
+      "scope": ["keyword.operator.comparison.petek", "keyword.operator.assignment.petek", "keyword.operator.arithmetic.petek"],
+      "settings": { "foreground": "#D6CFC4" }
+    },
+    {
+      "name": "İşlevler ve Metotlar",
+      "scope": ["entity.name.function"],
+      "settings": { "foreground": "#FCD34D" }
+    },
+    {
+      "name": "Yerleşik İşlevler",
+      "scope": ["support.function"],
+      "settings": { "foreground": "#F59E0B" }
+    },
+    {
+      "name": "Kalıplar ve Türler",
+      "scope": ["entity.name.type", "entity.name.namespace"],
+      "settings": { "foreground": "#5EEAD4" }
+    },
+    {
+      "name": "Parametreler ve Adlı Argümanlar",
+      "scope": ["variable.parameter"],
+      "settings": { "foreground": "#FDBA74", "fontStyle": "italic" }
+    },
+    {
+      "name": "Nesne Alanları",
+      "scope": ["variable.other.property"],
+      "settings": { "foreground": "#93C5FD" }
+    },
+    {
+      "name": "Sabit Değişkenler ve PI",
+      "scope": ["variable.other.constant", "support.constant"],
+      "settings": { "foreground": "#FCA5A5", "fontStyle": "bold" }
+    },
+    {
+      "name": "bu / kendisi",
+      "scope": ["variable.language"],
+      "settings": { "foreground": "#FB7185", "fontStyle": "italic" }
+    },
+    {
+      "name": "Sayılar ve Mantık / Boş Sabitleri",
+      "scope": ["constant.numeric", "constant.language"],
+      "settings": { "foreground": "#FBBF24" }
+    },
+    {
+      "name": "Kaldırılmış 0.7.0 Yapıları (eklen)",
+      "scope": ["invalid.deprecated"],
+      "settings": { "foreground": "#F87171", "fontStyle": "strikethrough underline" }
+    }
+  ]
+}

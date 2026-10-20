@@ -1,0 +1,51 @@
+{
+  "comments": {
+    "lineComment": "#",
+    "blockComment": ["/*", "*/"]
+  },
+  "brackets": [
+    ["{", "}"],
+    ["[", "]"],
+    ["(", ")"]
+  ],
+  "colorizedBracketPairs": [
+    ["{", "}"],
+    ["[", "]"],
+    ["(", ")"]
+  ],
+  "autoClosingPairs": [
+    { "open": "{", "close": "}" },
+    { "open": "[", "close": "]" },
+    { "open": "(", "close": ")" },
+    { "open": "\"", "close": "\"", "notIn": ["string"] },
+    { "open": "'", "close": "'", "notIn": ["string", "comment"] },
+    { "open": "/*", "close": " */", "notIn": ["string"] }
+  ],
+  "surroundingPairs": [
+    ["{", "}"],
+    ["[", "]"],
+    ["(", ")"],
+    ["\"", "\""],
+    ["'", "'"]
+  ],
+  "wordPattern": "(-?\\d*\\.\\d\\w*)|([a-zA-ZçğıöşüÇĞİÖŞÜ_][a-zA-Z0-9çğıöşüÇĞİÖŞÜ_]*)",
+  "folding": {
+    "offSide": true,
+    "markers": {
+      "start": "^\\s*#\\s*(?:bölge|bolge|region)\\s*.*$",
+      "end": "^\\s*#\\s*(?:son_bölge|son_bolge|endregion)\\s*.*$"
+    }
+  },
+  "indentationRules": {
+    "increaseIndentPattern": "^.*(:|yap|ise|tekrarla|iken|için|değilse|dene|yakala)\\s*(#.*)?$",
+    "decreaseIndentPattern": "^\\s*(değilse|degilse|yoksa|yakala|aksilik|durum)(?:\\s|:|$)"
+  },
+  "onEnterRules": [
+    {
+      "beforeText": "^.*(:|yap|ise|tekrarla|iken|için|değilse|dene|yakala)\\s*(#.*)?$",
+      "action": {
+        "indentAction": "indent"
+      }
+    }
+  ]
+}

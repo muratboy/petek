@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- Petek (.bal) dosya simgesi: ortak mum duvarlı birleşik gözler (mühürlü, boş, dolu, yarı dolu) -->
+  <defs>
+    <linearGradient id="pk-duvar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E39A2E"/>
+      <stop offset="100%" stop-color="#C06A12"/>
+    </linearGradient>
+    <radialGradient id="pk-mum" cx="42%" cy="36%" r="70%">
+      <stop offset="0%" stop-color="#FFF0CC"/>
+      <stop offset="50%" stop-color="#F7CD87"/>
+      <stop offset="100%" stop-color="#E9AA5E"/>
+    </radialGradient>
+    <linearGradient id="pk-bal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFD44D"/>
+      <stop offset="60%" stop-color="#FFAE1A"/>
+      <stop offset="100%" stop-color="#F59300"/>
+    </linearGradient>
+    <linearGradient id="pk-derin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3F1F05"/>
+      <stop offset="100%" stop-color="#7C4511"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#pk-duvar)" stroke="#D0801F" stroke-width="4.08" stroke-linejoin="round">
+    <polygon points="64.00,4.04 84.77,16.03 84.77,40.02 64.00,52.01 43.23,40.02 43.23,16.03"/>
+    <polygon points="43.23,40.02 64.00,52.01 64.00,75.99 43.23,87.98 22.46,75.99 22.46,52.01"/>
+    <polygon points="84.77,40.02 105.54,52.01 105.54,75.99 84.77,87.98 64.00,75.99 64.00,52.01"/>
+    <polygon points="64.00,75.99 84.77,87.98 84.77,111.97 64.00,123.96 43.23,111.97 43.23,87.98"/>
+  </g>
+  <path d="M66.54,8.55 L79.59,16.09 Q82.13,17.55 82.13,20.49 L82.13,35.56 Q82.13,38.49 79.59,39.96 L66.54,47.50 Q64.00,48.96 61.46,47.50 L48.41,39.96 Q45.87,38.49 45.87,35.56 L45.87,20.49 Q45.87,17.55 48.41,16.09 L61.46,8.55 Q64.00,7.09 66.54,8.55 Z" fill="url(#pk-mum)"/>
+  <ellipse cx="57.72" cy="20.28" rx="6.70" ry="3.25" fill="#FFFFFF" fill-opacity="0.6" transform="rotate(-28 57.72 20.28)"/>
+  <path d="M45.77,44.53 L58.82,52.07 Q61.36,53.53 61.36,56.46 L61.36,71.54 Q61.36,74.47 58.82,75.93 L45.77,83.47 Q43.23,84.94 40.69,83.47 L27.63,75.93 Q25.10,74.47 25.10,71.54 L25.10,56.46 Q25.10,53.53 27.63,52.07 L40.69,44.53 Q43.23,43.06 45.77,44.53 Z" fill="url(#pk-bal)"/>
+  <path d="M31.29,62.53 Q32.34,52.07 42.18,49.55" fill="none" stroke="#FFFFFF" stroke-width="3.14" stroke-linecap="round" stroke-opacity="0.6"/>
+  <path d="M87.31,44.53 L100.37,52.07 Q102.90,53.53 102.90,56.46 L102.90,71.54 Q102.90,74.47 100.37,75.93 L87.31,83.47 Q84.77,84.94 82.23,83.47 L69.18,75.93 Q66.64,74.47 66.64,71.54 L66.64,56.46 Q66.64,53.53 69.18,52.07 L82.23,44.53 Q84.77,43.06 87.31,44.53 Z" fill="url(#pk-derin)"/>
+  <clipPath id="pk-yari-3"><path d="M66.54,80.50 L79.59,88.04 Q82.13,89.51 82.13,92.44 L82.13,107.51 Q82.13,110.45 79.59,111.91 L66.54,119.45 Q64.00,120.91 61.46,119.45 L48.41,111.91 Q45.87,110.45 45.87,107.51 L45.87,92.44 Q45.87,89.51 48.41,88.04 L61.46,80.50 Q64.00,79.04 66.54,80.50 Z"/></clipPath>
+  <path d="M66.54,80.50 L79.59,88.04 Q82.13,89.51 82.13,92.44 L82.13,107.51 Q82.13,110.45 79.59,111.91 L66.54,119.45 Q64.00,120.91 61.46,119.45 L48.41,111.91 Q45.87,110.45 45.87,107.51 L45.87,92.44 Q45.87,89.51 48.41,88.04 L61.46,80.50 Q64.00,79.04 66.54,80.50 Z" fill="url(#pk-derin)"/>
+  <g clip-path="url(#pk-yari-3)">
+    <rect x="40.02" y="101.02" width="47.97" height="23.98" fill="url(#pk-bal)"/>
+    <rect x="40.02" y="100.82" width="47.97" height="2.30" fill="#FFE08A"/>
+  </g>
+</svg>

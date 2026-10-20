@@ -1,0 +1,20 @@
+--- 1. N kez tekrarla ---
+Bal peteği hücresi örülüyor 🐝
+Bal peteği hücresi örülüyor 🐝
+Bal peteği hücresi örülüyor 🐝
+
+--- 2. olana kadar tekrarla ---
+Nektar seviyesi: 1
+Nektar seviyesi: 2
+Nektar seviyesi: 3
+
+--- 3. sürekli tekrarla (kır ile çıkış) ---
+Döngü adımı: 1
+Döngü adımı: 2
+Döngü adımı: 3
+
+--- 4. <koşul> iken döngüsü ---
+Kalkışa kalan: 3
+Kalkışa kalan: 2
+Kalkışa kalan: 1
+Uçuş başladı! 🚀

@@ -1,0 +1,216 @@
+{
+  "name": "petek-dili",
+  "displayName": "Petek",
+  "description": "Petek eğitim odaklı Türkçe programlama dili (.bal) için VS Code sözdizimi renklendirmesi, anlamsal vurgulama, kod parçacıkları ve dil sunucusu desteği",
+  "version": "0.1.0",
+  "publisher": "petek",
+  "author": {
+    "name": "Murat Boy",
+    "email": "muratboy@proton.me"
+  },
+  "license": "MIT",
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:petek",
+    "workspaceContains:**/*.bal"
+  ],
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets",
+    "Themes"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "petek",
+        "aliases": [
+          "Petek",
+          "petek"
+        ],
+        "extensions": [
+          ".bal"
+        ],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./images/petek-ikon.svg",
+          "dark": "./images/petek-ikon.svg"
+        }
+      }
+    ],
+    "themes": [
+      {
+        "label": "Petek Koyu (Bal Peteği)",
+        "uiTheme": "vs-dark",
+        "path": "./themes/petek-koyu-tema.json"
+      },
+      {
+        "label": "Petek Açık (Bal Peteği)",
+        "uiTheme": "vs",
+        "path": "./themes/petek-acik-tema.json"
+      }
+    ],
+    "semanticTokenScopes": [
+      {
+        "language": "petek",
+        "scopes": {
+          "namespace": ["entity.name.namespace.petek"],
+          "class": ["entity.name.type.class.petek"],
+          "type": ["storage.type.primitive.petek"],
+          "function": ["entity.name.function.petek"],
+          "function.defaultLibrary": ["support.function.builtin.petek"],
+          "method": ["entity.name.function.member.petek"],
+          "property": ["variable.other.property.petek"],
+          "parameter": ["variable.parameter.petek"],
+          "variable": ["variable.other.petek"],
+          "variable.readonly": ["variable.other.constant.petek"],
+          "variable.readonly.defaultLibrary": ["support.constant.petek"]
+        }
+      }
+    ],
+    "grammars": [
+      {
+        "language": "petek",
+        "scopeName": "source.petek",
+        "path": "./syntaxes/petek.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "petek",
+        "path": "./snippets/petek.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "petek.dosyaCalistir",
+        "title": "Petek: Dosyayı Çalıştır",
+        "icon": "$(play)"
+      },
+      {
+        "command": "petek.dosyaHizliCalistir",
+        "title": "Petek: Hızlı Kipte Çalıştır (--hızlı)",
+        "icon": "$(zap)"
+      },
+      {
+        "command": "petek.dosyaDenetle",
+        "title": "Petek: Dosyayı Denetle (petek denetle)",
+        "icon": "$(check)"
+      },
+      {
+        "command": "petek.dosyaDerle",
+        "title": "Petek: Yerel Koda Derle (petek derle)",
+        "icon": "$(tools)"
+      },
+      {
+        "command": "petek.sunucuYenidenBaslat",
+        "title": "Petek: Dil Sunucusunu Yeniden Başlat",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "petek.kabukAc",
+        "title": "Petek: Etkileşimli Kabuğu (REPL) Aç",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "petek.ogreticiAc",
+        "title": "Petek: Öğreticiyi Aç",
+        "icon": "$(book)"
+      },
+      {
+        "command": "petek.derlenebilirlikAyrinti",
+        "title": "Petek: Derlenebilirlik Ayrıntısı",
+        "icon": "$(zap)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "petek.dosyaCalistir",
+          "when": "resourceLangId == petek",
+          "group": "navigation"
+        },
+        {
+          "command": "petek.dosyaHizliCalistir",
+          "when": "resourceLangId == petek",
+          "group": "petek@1"
+        },
+        {
+          "command": "petek.dosyaDenetle",
+          "when": "resourceLangId == petek",
+          "group": "petek@2"
+        },
+        {
+          "command": "petek.dosyaDerle",
+          "when": "resourceLangId == petek",
+          "group": "petek@3"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "petek.dosyaCalistir",
+          "when": "resourceLangId == petek",
+          "group": "petek@1"
+        },
+        {
+          "command": "petek.dosyaHizliCalistir",
+          "when": "resourceLangId == petek",
+          "group": "petek@2"
+        },
+        {
+          "command": "petek.dosyaDenetle",
+          "when": "resourceLangId == petek",
+          "group": "petek@3"
+        },
+        {
+          "command": "petek.dosyaDerle",
+          "when": "resourceLangId == petek",
+          "group": "petek@4"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Petek",
+      "properties": {
+        "petek.sunucu.etkin": {
+          "type": "boolean",
+          "default": true,
+          "description": "Petek dil sunucusunu (LSP) etkinleştirir."
+        },
+        "petek.sunucu.komut": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "petek",
+            "lsp"
+          ],
+          "description": "Petek dil sunucusunu çalıştırmak için komut ve argümanlar (örnek: [\"petek\", \"lsp\"] veya [\"python3\", \"/yol/petek/ana.py\", \"lsp\"])."
+        },
+        "petek.denetim": {
+          "type": "boolean",
+          "default": true,
+          "description": "Statik tür ve kural denetimini (petek denetle) etkinleştirir."
+        },
+        "petek.anlamsalRenklendirme": {
+          "type": "boolean",
+          "default": true,
+          "description": "Dil sunucusu üzerinden AST tabanlı anlamsal renklendirmeyi (Semantic Tokens) etkinleştirir."
+        },
+        "petek.satirIciIpuclari": {
+          "type": "boolean",
+          "default": true,
+          "description": "Tür ve çok argümanlı parametre satır içi ipuçlarını (Inlay Hints) gösterir."
+        },
+        "petek.derlenebilirlikGostergesi": {
+          "type": "boolean",
+          "default": true,
+          "description": "Durum çubuğunda etkin dosyanın 'petek derle' ile yerel koda derlenip derlenemeyeceğini gösterir (derlenemiyorsa nedeni ve satırı)."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "petek"
+version = "0.7.0"
+description = "Eğitim Odaklı Türkçe Programlama Dili"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [
+    { name = "Murat Boy", email = "muratboy@proton.me" }
+]
+keywords = ["petek", "programlama", "turkce", "egitim", "dil"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Education",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Education",
+    "Topic :: Software Development :: Interpreters",
+]
+
+[project.scripts]
+petek = "petek.ana:main"
+
+[tool.setuptools]
+package-dir = { "petek" = "." }
+packages = ["petek"]
+
+[tool.setuptools.package-data]
+petek = ["ornekler/*.bal", "petek_oyun_alani.html", "ogretici_motor.js"]

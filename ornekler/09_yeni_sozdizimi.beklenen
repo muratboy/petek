@@ -1,0 +1,25 @@
+=== 1. Metin İçi Değişken Gösterimi (String Interpolation) ===
+Hoş geldiniz! Kaçkar Arılığı kovanında 1250 arı ile 57.75 kg bal hedefleniyor.
+
+=== 2. Anahtar-Değer İkili Döngüsü ===
+🍯 çiçek_balı: 24 kavanoz hazır.
+🍯 çam_balı: 18 kavanoz hazır.
+🍯 kestane_balı: 12 kavanoz hazır.
+🍯 propolis: 5 kavanoz hazır.
+
+=== 3. Doğal Türkçe 'içinde' Operatörü ===
+🌸 Lavanta nektar sahası mevcut.
+🥀 Gül bu bölgede bulunmuyor.
+🛡️ Kovan propolis rezervi güvende.
+
+=== 4. Seçim ve Eşleme Yapısı (göre ... ise) ===
+☀️ Hava mükemmel! İşçi arılar bal toplamaya çıktı.
+
+=== 5. Boru Hattı / Akış Operatörü (->) ===
+25
+
+=== 6. Hata Yakalama (dene ... yakala / aksilik olursa) ===
+⚠️ Hata yakalandı (Program çökmedi): Sıfıra bölme hatası: Bir sayı 0'a bölünemez.
+🐝 Bir aksilik tespit edildi: Sözlükte 'olmayan_anahtar' anahtarı bulunamadı.
+
+✨ Tüm Petek özellikleri başarıyla çalıştı!

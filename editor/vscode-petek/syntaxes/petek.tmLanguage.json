@@ -1,0 +1,830 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Petek",
+  "scopeName": "source.petek",
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#distributive-numbers"
+    },
+    {
+      "include": "#dict-key"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#import-statement"
+    },
+    {
+      "include": "#function-definition"
+    },
+    {
+      "include": "#type-definition"
+    },
+    {
+      "include": "#variable-declaration"
+    },
+    {
+      "include": "#lambda-parameters"
+    },
+    {
+      "include": "#type-annotation"
+    },
+    {
+      "include": "#constants"
+    },
+    {
+      "include": "#language-variables"
+    },
+    {
+      "include": "#member-access"
+    },
+    {
+      "include": "#keywords-control"
+    },
+    {
+      "include": "#call-guard"
+    },
+    {
+      "include": "#keywords-declaration"
+    },
+    {
+      "include": "#keywords-logical"
+    },
+    {
+      "include": "#builtins"
+    },
+    {
+      "include": "#deprecated-070"
+    },
+    {
+      "include": "#types"
+    },
+    {
+      "include": "#named-argument"
+    },
+    {
+      "include": "#operators"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#function-call"
+    },
+    {
+      "include": "#punctuation"
+    }
+  ],
+  "repository": {
+    "comment-tags": {
+      "patterns": [
+        {
+          "name": "storage.type.class.todo.petek",
+          "match": "(?<![\\p{L}\\p{N}_])(TODO|FIXME|HATA|BUG|XXX|DİKKAT|DIKKAT|UYARI|NOT)(?![\\p{L}\\p{N}_]):?"
+        }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "meta.preprocessor.pragma.petek",
+          "match": "(?m)^\\s*(#\\s*kip\\s*:\\s*)([\\p{L}_][\\p{L}\\p{N}_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.control.directive.petek"
+            },
+            "2": {
+              "name": "entity.name.tag.petek"
+            }
+          }
+        },
+        {
+          "name": "comment.block.documentation.petek",
+          "begin": "/\\*\\*(?!/)",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.comment.begin.petek"
+            }
+          },
+          "end": "\\*/",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.comment.end.petek"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comment-tags"
+            }
+          ]
+        },
+        {
+          "name": "comment.block.petek",
+          "begin": "/\\*",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.comment.begin.petek"
+            }
+          },
+          "end": "\\*/",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.comment.end.petek"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comment-tags"
+            }
+          ]
+        },
+        {
+          "name": "comment.line.documentation.petek",
+          "begin": "##",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.comment.petek"
+            }
+          },
+          "end": "$",
+          "patterns": [
+            {
+              "include": "#comment-tags"
+            }
+          ]
+        },
+        {
+          "name": "comment.line.number-sign.petek",
+          "begin": "#",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.comment.petek"
+            }
+          },
+          "end": "$",
+          "patterns": [
+            {
+              "include": "#comment-tags"
+            }
+          ]
+        }
+      ]
+    },
+    "distributive-numbers": {
+      "match": "(?<![\\p{L}\\p{N}_])(\\d+)('(?:şer|ser|er|şar|sar|ar))(?![\\p{L}\\p{N}_])",
+      "captures": {
+        "1": {
+          "name": "constant.numeric.integer.petek"
+        },
+        "2": {
+          "name": "storage.modifier.step.petek"
+        }
+      }
+    },
+    "dict-key": {
+      "patterns": [
+        {
+          "match": "(?:^\\s*|([\\{,])\\s*)(\"[^\"\\\\{\\n]*\")\\s*(:)(?!:)",
+          "captures": {
+            "1": {
+              "name": "punctuation.separator.petek"
+            },
+            "2": {
+              "name": "support.type.property-name.petek"
+            },
+            "3": {
+              "name": "punctuation.separator.key-value.petek"
+            }
+          }
+        },
+        {
+          "match": "(?:^\\s*|([\\{,])\\s*)('[^'\\\\{\\n]*')\\s*(:)(?!:)",
+          "captures": {
+            "1": {
+              "name": "punctuation.separator.petek"
+            },
+            "2": {
+              "name": "support.type.property-name.petek"
+            },
+            "3": {
+              "name": "punctuation.separator.key-value.petek"
+            }
+          }
+        }
+      ]
+    },
+    "string-interpolation": {
+      "patterns": [
+        {
+          "name": "constant.character.escape.curly-brace.petek",
+          "match": "\\{\\{|\\}\\}"
+        },
+        {
+          "name": "constant.character.escape.petek",
+          "match": "\\\\(?:[ntr\"'\\\\{}]|u[0-9a-fA-F]{4})"
+        },
+        {
+          "name": "meta.embedded.expression.petek",
+          "begin": "\\{",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.embedded.begin.petek"
+            }
+          },
+          "end": "\\}",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.embedded.end.petek"
+            }
+          },
+          "patterns": [
+            {
+              "name": "meta.brace-group.petek",
+              "begin": "\\{",
+              "beginCaptures": {
+                "0": {
+                  "name": "punctuation.bracket.petek"
+                }
+              },
+              "end": "\\}",
+              "endCaptures": {
+                "0": {
+                  "name": "punctuation.bracket.petek"
+                }
+              },
+              "patterns": [
+                {
+                  "include": "source.petek"
+                }
+              ]
+            },
+            {
+              "name": "meta.format.suffix.petek",
+              "match": "(:)\\s*([\\p{L}]+)(?=\\s*\\})",
+              "captures": {
+                "1": {
+                  "name": "punctuation.separator.format.petek"
+                },
+                "2": {
+                  "name": "constant.other.format.suffix.petek"
+                }
+              }
+            },
+            {
+              "include": "source.petek"
+            }
+          ]
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.petek",
+          "begin": "\"",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.petek"
+            }
+          },
+          "end": "\"",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.petek"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#string-interpolation"
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.petek",
+          "begin": "'",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.petek"
+            }
+          },
+          "end": "'",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.petek"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#string-interpolation"
+            }
+          ]
+        }
+      ]
+    },
+    "import-statement": {
+      "patterns": [
+        {
+          "name": "meta.import.petek",
+          "match": "(?<![\\p{L}\\p{N}_])(kullan)\\s+(?:(\"[^\"]*\")|('[^']*')|([\\p{L}_][\\p{L}\\p{N}_]*))(?:\\s+(olarak)\\s+([\\p{L}_][\\p{L}\\p{N}_]*))?",
+          "captures": {
+            "1": {
+              "name": "keyword.control.import.petek"
+            },
+            "2": {
+              "name": "string.quoted.double.petek"
+            },
+            "3": {
+              "name": "string.quoted.single.petek"
+            },
+            "4": {
+              "name": "entity.name.namespace.petek"
+            },
+            "5": {
+              "name": "keyword.control.import.petek"
+            },
+            "6": {
+              "name": "entity.name.namespace.petek"
+            }
+          }
+        }
+      ]
+    },
+    "nested-parens": {
+      "begin": "\\(",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.bracket.petek"
+        }
+      },
+      "end": "\\)",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.bracket.petek"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#nested-parens"
+        },
+        {
+          "include": "source.petek"
+        }
+      ]
+    },
+    "function-parameters": {
+      "patterns": [
+        {
+          "name": "storage.modifier.petek",
+          "match": "(?<![\\p{L}\\p{N}_])(değişir|degisir)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "variable.language.self.petek",
+          "match": "(?<![\\p{L}\\p{N}_])(bu|kendisi)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "match": "(?<![\\p{L}\\p{N}_])([\\p{L}_][\\p{L}\\p{N}_]*)(?=\\s*(?:[:,)=]|$))",
+          "captures": {
+            "1": {
+              "name": "variable.parameter.petek"
+            }
+          }
+        },
+        {
+          "begin": "(:)",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.separator.annotation.petek"
+            }
+          },
+          "end": "(?=[,)=])",
+          "patterns": [
+            {
+              "include": "#type-expr"
+            }
+          ]
+        },
+        {
+          "begin": "(=)(?![=>])",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.operator.assignment.petek"
+            }
+          },
+          "end": "(?=[,)])",
+          "patterns": [
+            {
+              "include": "#nested-parens"
+            },
+            {
+              "include": "source.petek"
+            }
+          ]
+        },
+        {
+          "name": "punctuation.separator.petek",
+          "match": ","
+        }
+      ]
+    },
+    "function-definition": {
+      "patterns": [
+        {
+          "name": "meta.function.petek",
+          "begin": "(?<![\\p{L}\\p{N}_])(fonksiyon|eylem|gorev|görev|islem|islev|işlem|işlev)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)\\s*(\\()",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.declaration.function.petek"
+            },
+            "2": {
+              "name": "entity.name.function.petek"
+            },
+            "3": {
+              "name": "punctuation.bracket.petek"
+            }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.bracket.petek"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#function-parameters"
+            }
+          ]
+        },
+        {
+          "name": "meta.function.petek",
+          "match": "(?<![\\p{L}\\p{N}_])(fonksiyon|eylem|gorev|görev|islem|islev|işlem|işlev)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.function.petek"
+            },
+            "2": {
+              "name": "entity.name.function.petek"
+            }
+          }
+        }
+      ]
+    },
+    "type-definition": {
+      "match": "(?<![\\p{L}\\p{N}_])(hucre|hücre|kalip|kalıp)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+      "captures": {
+        "1": {
+          "name": "keyword.declaration.class.petek"
+        },
+        "2": {
+          "name": "entity.name.type.class.petek"
+        }
+      }
+    },
+    "variable-declaration": {
+      "patterns": [
+        {
+          "match": "(?<![\\p{L}\\p{N}_])(sabit)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.const.petek"
+            },
+            "2": {
+              "name": "variable.other.constant.petek"
+            }
+          }
+        },
+        {
+          "match": "(?<![\\p{L}\\p{N}_])(değişken|degisken)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.var.petek"
+            },
+            "2": {
+              "name": "variable.other.declaration.petek"
+            }
+          }
+        }
+      ]
+    },
+    "lambda-parameters": {
+      "patterns": [
+        {
+          "name": "meta.function.arrow.petek",
+          "match": "(?<![\\p{L}\\p{N}_])([\\p{L}_][\\p{L}\\p{N}_]*)\\s*(=>)",
+          "captures": {
+            "1": {
+              "name": "variable.parameter.petek"
+            },
+            "2": {
+              "name": "storage.type.function.arrow.petek"
+            }
+          }
+        },
+        {
+          "name": "meta.function.arrow.petek",
+          "begin": "(\\()(?=[^()\\n]*\\)\\s*=>)",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.bracket.petek"
+            }
+          },
+          "end": "(\\))\\s*(=>)",
+          "endCaptures": {
+            "1": {
+              "name": "punctuation.bracket.petek"
+            },
+            "2": {
+              "name": "storage.type.function.arrow.petek"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#function-parameters"
+            }
+          ]
+        }
+      ]
+    },
+    "type-expr": {
+      "patterns": [
+        {
+          "name": "storage.modifier.petek",
+          "match": "(?<![\\p{L}\\p{N}_])(değişir|degisir|belki)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "entity.name.type.petek",
+          "match": "(?<![\\p{L}\\p{N}_])(Bölge|Bolge|Sonuç|Sonuc|sözlük|sozluk|dizi|liste|metin|sayı|sayi|mantık|mantik|tam64|tam32|tam16|tam8|tam|dogal64|doğal64|dogal32|doğal32|dogal16|doğal16|dogal8|doğal8|dogal|doğal|gercek64|gerçek64|gercek32|gerçek32|gercek|gerçek|karakter|harf|bayt|boyut|herhangi|kesit|dizisi|boş|bos|yok)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "entity.name.type.class.petek",
+          "match": "(?<![\\p{L}\\p{N}_])[A-ZÇĞİÖŞÜ][\\p{L}\\p{N}_]*(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "punctuation.bracket.petek",
+          "match": "[\\[\\]]"
+        },
+        {
+          "name": "punctuation.separator.petek",
+          "match": ","
+        }
+      ]
+    },
+    "type-annotation": {
+      "patterns": [
+        {
+          "match": "(?<![\\p{L}\\p{N}_])((?:belki\\s+)?(?:Bölge|Bolge|Sonuç|Sonuc|sözlük|sozluk|dizi|liste|metin|sayı|sayi|mantık|mantik|tam64|tam32|tam16|tam8|tam|dogal64|doğal64|dogal32|doğal32|dogal16|doğal16|dogal8|doğal8|dogal|doğal|gercek64|gerçek64|gercek32|gerçek32|gercek|gerçek|karakter|harf|bayt|boyut|herhangi|kesit|[A-ZÇĞİÖŞÜ][\\p{L}\\p{N}_]*)(?:\\[[^\\]\\n]*\\])?(?:\\s+dizisi)?)\\s+(döndürür|dondurur)(?![\\p{L}\\p{N}_])",
+          "captures": {
+            "1": {
+              "patterns": [
+                {
+                  "include": "#type-expr"
+                }
+              ]
+            },
+            "2": {
+              "name": "storage.modifier.petek"
+            }
+          }
+        },
+        {
+          "match": "(:)\\s*((?:değişir|degisir)\\s+)?((?:belki\\s+)?(?:Bölge|Bolge|Sonuç|Sonuc|sözlük|sozluk|dizi|liste|metin|sayı|sayi|mantık|mantik|tam64|tam32|tam16|tam8|tam|dogal64|doğal64|dogal32|doğal32|dogal16|doğal16|dogal8|doğal8|dogal|doğal|gercek64|gerçek64|gercek32|gerçek32|gercek|gerçek|karakter|harf|bayt|boyut|herhangi|kesit|[A-ZÇĞİÖŞÜ](?=[\\p{L}\\p{N}_]*[a-zçğıöşü])[\\p{L}\\p{N}_]*)(?:\\[[^\\]\\n]*\\])?(?:\\s+dizisi)?)(?=\\s*(?:=|;|,|\\)|#|$))",
+          "captures": {
+            "1": {
+              "name": "punctuation.separator.annotation.petek"
+            },
+            "2": {
+              "name": "storage.modifier.petek"
+            },
+            "3": {
+              "patterns": [
+                {
+                  "include": "#type-expr"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.boolean.petek",
+          "match": "(?<![\\p{L}\\p{N}_])(yanlis|yanlış|dogru|doğru)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "constant.language.null.petek",
+          "match": "(?<![\\p{L}\\p{N}_])(bos|boş|yok)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "support.constant.math.petek",
+          "match": "(?<![\\p{L}\\p{N}_])(PI)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "variable.other.constant.petek",
+          "match": "(?<![\\p{L}\\p{N}_])[A-ZÇĞİÖŞÜ][A-ZÇĞİÖŞÜ0-9_]{1,}(?![\\p{L}\\p{N}_])"
+        }
+      ]
+    },
+    "language-variables": {
+      "name": "variable.language.self.petek",
+      "match": "(?<![\\p{L}\\p{N}_])(kendisi|bu)(?![\\p{L}\\p{N}_])"
+    },
+    "member-access": {
+      "patterns": [
+        {
+          "match": "(?<!\\.)(\\.)(?!\\.)\\s*([\\p{L}_][\\p{L}\\p{N}_]*)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.petek"
+            },
+            "2": {
+              "name": "entity.name.function.method.petek"
+            }
+          }
+        },
+        {
+          "match": "(?<!\\.)(\\.)(?!\\.)\\s*([\\p{L}_][\\p{L}\\p{N}_]*)(?!\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.petek"
+            },
+            "2": {
+              "name": "variable.other.property.petek"
+            }
+          }
+        }
+      ]
+    },
+    "keywords-control": {
+      "patterns": [
+        {
+          "name": "keyword.control.conditional.petek",
+          "match": "(?<![\\p{L}\\p{N}_])(degerine|değerine|degilse|değilse|bossa|boşsa|durum|yoksa|eger|eğer|gore|göre|ise|sec|seç)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "keyword.control.loop.petek",
+          "match": "(?<![\\p{L}\\p{N}_])(süresince|suresince|arasinda|arasında|icindeki|içindeki|icinden|içinden|icinde|içinde|tekrarla|surekli|sürekli|arasi|arası|dongu|döngü|kadar|olana|adim|adım|icin|iken|için|her|kez|yap)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "keyword.control.flow.return.petek",
+          "match": "(?<![\\p{L}\\p{N}_])(dondur|döndür|devam|uret|üret|kir|kır|ver)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "keyword.control.exception.petek",
+          "match": "(?<![\\p{L}\\p{N}_])(olmazsa|aksilik|olursa|yakala|dene)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "keyword.control.contract.petek",
+          "match": "(?<![\\p{L}\\p{N}_])(olmalı|olmali)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "comment": "'son' blok kapatıcısı kaldırıldı (bloklar girintiyle biter); yazılırsa sözdizimi hatası",
+          "name": "invalid.deprecated.petek",
+          "match": "(?<![\\p{L}\\p{N}_.])(son)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "keyword.control.import.petek",
+          "match": "(?<![\\p{L}\\p{N}_])(kullan|olarak|kovan)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "storage.modifier.petek",
+          "match": "(?<![\\p{L}\\p{N}_])(dondurur|döndürür|değişir|degisir|sıkışık|sikisik|uzaklık|uzaklik|açık|acik)(?![\\p{L}\\p{N}_])"
+        }
+      ]
+    },
+    "keywords-declaration": {
+      "name": "keyword.declaration.petek",
+      "match": "(?<![\\p{L}\\p{N}_])(fonksiyon|degisken|değişken|baslat|başlat|eylem|gorev|görev|hucre|hücre|islem|islev|işlem|işlev|kalip|kalıp|sabit|ari|arı)(?![\\p{L}\\p{N}_])"
+    },
+    "keywords-logical": {
+      "name": "keyword.operator.logical.petek",
+      "match": "(?<![\\p{L}\\p{N}_])(degil|değil|veya|ve)(?![\\p{L}\\p{N}_])"
+    },
+    "builtins": {
+      "patterns": [
+        {
+          "name": "support.function.system.petek",
+          "match": "(?<![\\p{L}\\p{N}_])(sarmal_topla|sarmal_çıkar|sarmal_cikar|sarmal_çarp|sarmal_carp|doygun_topla|doygun_çıkar|doygun_cikar|doygun_çarp|doygun_carp|bayt_boyutu|bırakılınca|birakilinca)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "support.function.petek",
+          "match": "(?<![\\p{L}\\p{N}_])(hatalı_mı|hatali_mi|hata_al|değer_al|deger_al|kopya|bit_ozel_veya|bit_özel_veya|sola_kaydir|sola_kaydır|saga_kaydir|sağa_kaydır|bit_degil|bit_değil|bit_veya|bit_ve|karakter_sayisi|karakter_sayısı|bayt_sayisi|bayt_sayısı|karakterler|kes_kalan|baytlar|kes_bol|kes_böl|yakin_mi|yakın_mı|cizim_temizle|petek_kuyrugu|petek_kuyruğu|zaman_damgasi|zaman_damgası|çizim_temizle|cizim_kaydet|dosya_var_mi|dosya_var_mı|kalem_kaldir|kalem_kaldır|sayı_okunuşu|sayi_okunusu|yazıdan_sayı|yazidan_sayi|çizim_kaydet|hata_firlat|hata_fırlat|herhangi_mi|kalem_indir|anahtarlar|ari_baslat|arı_başlat|buyuk_harf|büyük_harf|dosya_ekle|ekrana_ciz|ekrana_çiz|json_metin|kucuk_harf|küçük_harf|negatif_mi|pozitif_mi|sayı_yaz|sayi_yaz|sayi_oku|sayı_oku|baslar_mi|başlar_mı|birlestir|birleştir|cizim_svg|dosya_oku|dosya_sil|dosya_yaz|icerir_mi|içerir_mi|mantik_mi|mantık_mı|petek_ciz|petek_oku|petek_yaz|petek_çiz|sozluk_mu|sözlük_mü|çizim_svg|biter_mi|degerler|degistir|değerler|değiştir|en_buyuk|en_büyük|en_kucuk|en_küçük|hepsi_mi|json_coz|json_çöz|metin_mi|ortalama|rastgele|saga_don|sağa_dön|sola_don|sola_dön|tekilles|tekilleş|temizlen|asal_mi|asal_mı|cift_mi|dizi_mi|doğrula|dogrula|karekok|karekök|kosinus|kosinüs|sayi_mi|sayı_mı|siralan|sıralan|tanjant|temizle|terslen|uzunluk|yuvarla|çift_mi|aralik|aralık|bos_mu|boş_mu|carpim|grupla|mantik|mantık|mutlak|sirala|sozluk|sözlük|sırala|tam_mi|tam_mı|tek_mi|toplam|yazdir|yazdır|çarpım|bekle|cikar|girdi|ileri|konum|liste|metin|petek|sinus|sinüs|suzul|süzül|taban|tavan|tekil|ters|zaman|çıkar|dizi|ekle|ekli|esle|eşle|geri|kirp|kırp|renk|sayi|sayı|aci|açı|bol|böl|git|oku|say|sil|suz|süz|tur|tür|al|ek)(?![\\p{L}\\p{N}_])"
+        }
+      ]
+    },
+    "deprecated-070": {
+      "name": "invalid.deprecated.petek",
+      "match": "(?<![\\p{L}\\p{N}_])(eklen)(?![\\p{L}\\p{N}_])"
+    },
+    "named-argument": {
+      "match": "([(,])\\s*([\\p{L}_][\\p{L}\\p{N}_]*)\\s*(:)(?![=:])",
+      "captures": {
+        "1": {
+          "name": "punctuation.separator.petek"
+        },
+        "2": {
+          "name": "variable.parameter.named.petek"
+        },
+        "3": {
+          "name": "punctuation.separator.named-arg.petek"
+        }
+      }
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "entity.name.type.petek",
+          "match": "(?<![\\p{L}\\p{N}_])(Bölge|Bolge|Sonuç|Sonuc|sözlük|sozluk|tam64|tam32|tam16|tam8|tam|dogal64|doğal64|dogal32|doğal32|dogal16|doğal16|dogal8|doğal8|dogal|doğal|gercek64|gerçek64|gercek32|gerçek32|gercek|gerçek|karakter|harf|bayt|boyut|herhangi|belki|kesit|dizisi)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "entity.name.type.class.petek",
+          "match": "(?<![\\p{L}\\p{N}_])[A-ZÇĞİÖŞÜ](?=[\\p{L}\\p{N}_]*[a-zçğıöşü])[\\p{L}\\p{N}_]*(?![\\p{L}\\p{N}_])"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "storage.type.function.arrow.petek",
+          "match": "=>"
+        },
+        {
+          "name": "keyword.operator.pipeline.petek",
+          "match": "\\|>|->|\\|"
+        },
+        {
+          "name": "keyword.operator.range.petek",
+          "match": "\\.\\."
+        },
+        {
+          "name": "keyword.operator.comparison.petek",
+          "match": "==|!=|<=|>=|<|>"
+        },
+        {
+          "name": "keyword.operator.assignment.petek",
+          "match": "//=|\\+=|-=|\\*=|/=|%=|="
+        },
+        {
+          "name": "keyword.operator.logical.petek",
+          "match": "!"
+        },
+        {
+          "name": "keyword.operator.arithmetic.petek",
+          "match": "\\*\\*|//|[+\\-*/%]"
+        },
+        {
+          "name": "invalid.illegal.operator.petek",
+          "match": "\\^"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.float.petek",
+          "match": "(?<![\\p{L}\\p{N}_])\\d+\\.(?!\\.)\\d+(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "constant.numeric.integer.petek",
+          "match": "(?<![\\p{L}\\p{N}_])\\d+(?![\\p{L}\\p{N}_])"
+        }
+      ]
+    },
+    "call-guard": {
+      "match": "(?<=\\))(ma|me)(?=\\()",
+      "captures": {
+        "1": {
+          "name": "keyword.control.conditional.petek"
+        }
+      }
+    },
+    "function-call": {
+      "match": "(?<![\\p{L}\\p{N}_])([\\p{L}_][\\p{L}\\p{N}_]*)\\s*(?=\\()",
+      "captures": {
+        "1": {
+          "name": "entity.name.function.call.petek"
+        }
+      }
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "name": "punctuation.accessor.petek",
+          "match": "\\."
+        },
+        {
+          "name": "punctuation.separator.petek",
+          "match": "[,:;]"
+        },
+        {
+          "name": "punctuation.bracket.petek",
+          "match": "[\\[\\](){}]"
+        }
+      ]
+    }
+  }
+}

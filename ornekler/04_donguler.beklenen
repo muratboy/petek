@@ -1,0 +1,29 @@
+--- 1'den 5'e kadar sayma (arası her ... için) ---
+Sayı: 1
+Sayı: 2
+Sayı: 3
+Sayı: 4
+Sayı: 5
+
+--- 2'şer 2'şer 10'a kadar sayma ---
+Çift sayı: 2
+Çift sayı: 4
+Çift sayı: 6
+Çift sayı: 8
+Çift sayı: 10
+
+--- Geriye doğru sayım (iken döngüsü) ---
+Geri sayım: 5
+Geri sayım: 4
+Geri sayım: 3
+Geri sayım: 2
+Geri sayım: 1
+Ateşlendi! 🚀
+
+--- Kır ve Devam örneği ---
+İşlenen sayı: 1
+İşlenen sayı: 2
+3 atlandı (devam)
+İşlenen sayı: 4
+İşlenen sayı: 5
+6 bulundu ve döngü durduruldu (kır)

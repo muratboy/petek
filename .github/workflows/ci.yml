@@ -1,0 +1,52 @@
+name: Petek CI
+
+on:
+  push:
+    branches:
+      - master
+      - gelistirme
+  pull_request:
+    branches:
+      - master
+      - gelistirme
+
+jobs:
+  test:
+    name: Test (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+
+    steps:
+      - name: Depoyu Getir (Checkout)
+        uses: actions/checkout@v4
+
+      - name: Python ${{ matrix.python-version }} Kurulumu
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: C Derleme Çalışma Zamanı Bağımlılığı (libmpdec-dev)
+        run: |
+          sudo apt-get update && sudo apt-get install -y libmpdec-dev
+
+      - name: Python Sözdizimi Derleme Kontrolü (compileall)
+        run: |
+          python3 -m compileall -q .
+
+      - name: Birim ve Entegrasyon Testleri
+        run: |
+          python3 -m unittest test_petek.py test_ornekler.py test_editor.py test_cevirici.py test_denetle.py test_sistem.py test_c_arka_uc.py test_asm_arka_uc.py test_oz_derleyici.py test_derleme.py test_ogretici_motor.py
+
+      - name: Petek Statik Kod ve Tür Denetleyicisi Doğrulaması (petek denetle)
+        run: |
+          python3 ana.py denetle ornekler/
+
+      - name: Petek CLI Sınav Çalıştırıcısı Doğrulaması (Normal Mod)
+        run: |
+          python3 ana.py test ornekler/
+
+      - name: Petek CLI Sınav Çalıştırıcısı Doğrulaması (Hızlı Çevirici Modu)
+        run: |
+          python3 ana.py test --hızlı ornekler/

@@ -1,0 +1,578 @@
+"""
+Petek Programlama Dili - Hata Yönetimi ve Türkçe Hata Raporlama Modülü
+"""
+
+import sys
+import os
+
+if "petek" not in sys.modules:
+    import importlib.util
+    _dizin = os.path.dirname(os.path.abspath(__file__))
+    _init = os.path.join(_dizin, "__init__.py")
+    if os.path.exists(_init):
+        _spec = importlib.util.spec_from_file_location("petek", _init, submodule_search_locations=[_dizin])
+        if _spec and _spec.loader:
+            _mod = importlib.util.module_from_spec(_spec)
+            sys.modules["petek"] = _mod
+            _spec.loader.exec_module(_mod)
+
+import difflib
+
+
+class PetekHatasi(Exception):
+    """Petek dilindeki tüm hataların temel sınıfı."""
+    def __init__(self, mesaj, satir=None, sutun=None, dosya_adi=None, kaynak_kod=None, ipucu=None):
+        self.mesaj = mesaj
+        self.satir = satir
+        self.sutun = sutun
+        self.dosya_adi = dosya_adi or "<kod>"
+        self.kaynak_kod = kaynak_kod
+        self.ipucu = ipucu
+        super().__init__(mesaj)
+
+    def bicimlendir(self):
+        tur_adi = {
+            "SozcukHatasi": "Sözcük Hatası",
+            "SozdizimHatasi": "Sözdizim Hatası",
+            "CalismaZamaniHatasi": "Çalışma Zamanı Hatası",
+            "DogrulamaHatasi": "Doğrulama Hatası",
+            "DenetimHatasi": "Denetim Hatası",
+            "ZamanAsimiHatasi": "Zaman Aşımı",
+            "TasmaHatasi": "Taşma Hatası",
+            "SozlesmeHatasi": "Sözleşme Hatası",
+            "IndeksHatasi": "İndeks Hatası",
+            "AnahtarHatasi": "Anahtar Hatası",
+        }.get(self.__class__.__name__, self.__class__.__name__)
+
+        baslik = f"🐝 [Petek {tur_adi}] {self.dosya_adi}"
+        if self.satir is not None:
+            baslik += f" - Satır {self.satir}"
+            if self.sutun is not None and self.sutun > 0:
+                baslik += f", Sütun {self.sutun}"
+
+        cikti = [f"\033[1;33m{baslik}\033[0m", f"  \033[1m{self.mesaj}\033[0m"]
+
+        if self.kaynak_kod and self.satir is not None:
+            satirlar = self.kaynak_kod.splitlines()
+            if 0 < self.satir <= len(satirlar):
+                kod_satiri = satirlar[self.satir - 1]
+                satir_no = f"{self.satir} | "
+                cikti.append(f"  \033[36m{satir_no}\033[0m{kod_satiri}")
+                if self.sutun is not None and self.sutun > 0:
+                    bosluk = " " * (len(satir_no) + self.sutun - 1)
+                    cikti.append(f"  {bosluk}\033[1;33m^\033[0m")
+
+        if self.ipucu:
+            cikti.append(f"  \033[1;32m🍯 Petek İpucu:\033[0m {self.ipucu}")
+
+        return "\n".join(cikti)
+
+
+class SozcukHatasi(PetekHatasi):
+    """Sözcük çözümleme (Lexer) aşamasındaki hatalar."""
+    pass
+
+
+class SozdizimHatasi(PetekHatasi):
+    """Sözdizim çözümleme (Parser) aşamasındaki hatalar."""
+    pass
+
+
+class CalismaZamaniHatasi(PetekHatasi):
+    """Çalışma zamanı (Runtime) aşamasındaki hatalar."""
+    pass
+
+
+class DogrulamaHatasi(CalismaZamaniHatasi):
+    """Doğrulama (assert) başarısızlığı hatası."""
+    pass
+
+
+class TasmaHatasi(CalismaZamaniHatasi):
+    """Sistem kipinde tamsayı veya dönüşüm taşması hatası (Tuzak / Trap)."""
+    pass
+
+
+class SozlesmeHatasi(CalismaZamaniHatasi):
+    """Sistem kipinde sözleşme ('olmalı') ihlali hatası (Tuzak / Trap)."""
+    pass
+
+
+class IndeksHatasi(CalismaZamaniHatasi):
+    """Dizi veya kesit uzaklık/indeks sınır aşımı hatası (Tuzak / Trap)."""
+    pass
+
+
+class AnahtarHatasi(CalismaZamaniHatasi):
+    """Sözlükte bulunmayan anahtara erişim hatası (Tuzak / Trap)."""
+    pass
+
+
+class DenetimHatasi(PetekHatasi):
+    """Petek statik denetim (petek denetle) hatası."""
+    pass
+
+
+class ZamanAsimiHatasi(PetekHatasi):
+    """Programın izin verilen çalışma süresini aşması (web oyun alanı). 'dene' ile yakalanamaz."""
+    pass
+
+
+class DonusIadesi(Exception):
+    """İşlevden değer döndürmek için kullanılan iç kontrol mekanizması."""
+    def __init__(self, deger):
+        self.deger = deger
+
+
+class KirKontrolu(Exception):
+    """Döngü kırmak (break) için kullanılan iç kontrol mekanizması."""
+    pass
+
+
+class DevamKontrolu(Exception):
+    """Döngü devam ettirmek (continue) için kullanılan iç kontrol mekanizması."""
+    pass
+
+
+# İngilizce/Python alışkanlıkları sözlüğü (A4a)
+INGILIZCE_SOZLUK = {
+    "print": "yazdır",
+    "input": "oku",
+    "len": "uzunluk",
+    "range": "aralık",
+    "str": "metin",
+    "int": "sayı",
+    "float": "sayı",
+    "bool": "mantık",
+    "list": "dizi",
+    "dict": "sözlük",
+    "type": "tür",
+    "append": "ekle",
+    "sorted": "sırala",
+    "abs": "mutlak",
+    "round": "yuvarla",
+    "open": "dosya_oku",
+    "true": "doğru",
+    "false": "yanlış",
+    "none": "boş",
+    "null": "boş",
+    "self": "bu",
+}
+
+_TURKCE_CEKIM_EKLERI = (
+    "larından", "lerinden", "lardan", "lerden",
+    "larında", "lerinde", "larda", "lerde",
+    "larının", "lerinin", "ların", "lerin",
+    "larıyla", "leriyle", "larla", "lerle",
+    "larını", "lerini", "larına", "lerine",
+    "ından", "inden", "undan", "ünden",
+    "ında", "inde", "unda", "ünde",
+    "ının", "inin", "unun", "ünün",
+    "ıyla", "iyle", "uyla", "üyle",
+    "ını", "ini", "unu", "ünü",
+    "ına", "ine", "una", "üne",
+    "ları", "leri", "lari", "lar", "ler",
+    "ndan", "nden", "ntan", "nten", "dan", "den", "tan", "ten",
+    "nda", "nde", "nta", "nte", "da", "de", "ta", "te",
+    "nın", "nin", "nun", "nün", "ın", "in", "un", "ün",
+    "yla", "yle", "la", "le",
+    "ya", "ye", "yı", "yi", "yu", "yü",
+    "sı", "si", "su", "sü",
+    "na", "ne",
+    "a", "e", "ı", "i", "u", "ü",
+)
+
+
+def _unsuz_sertlestir_adaylari(govde):
+    """Ünsüz yumuşamasına uğramış gövdenin sertleşmiş kök adaylarını döndürür."""
+    adaylar = []
+    if len(govde) >= 3 and govde.endswith("ng"):
+        adaylar.append(govde[:-2] + "nk")
+    if govde.endswith("b"):
+        adaylar.append(govde[:-1] + "p")
+    elif govde.endswith("c"):
+        adaylar.append(govde[:-1] + "ç")
+    elif govde.endswith("d"):
+        adaylar.append(govde[:-1] + "t")
+    elif govde.endswith("ğ"):
+        adaylar.append(govde[:-1] + "k")
+    elif govde.endswith("g"):
+        adaylar.append(govde[:-1] + "k")
+    return adaylar
+
+
+def turkce_kok_adaylari(kelime):
+    """Kelimenin kendisini, çekim ekleri soyulmuş gövdelerini ve ünsüz yumuşaması tersi adaylarını üretir."""
+    from petek.belirtec import turkce_kucuk
+
+    if not isinstance(kelime, str):
+        return []
+    k = turkce_kucuk(kelime.strip())
+    if not k:
+        return []
+
+    adaylar = []
+    gorulen = set()
+
+    def _ekle(s):
+        if len(s) >= 2 and s not in gorulen:
+            gorulen.add(s)
+            adaylar.append(s)
+
+    _ekle(k)
+    for ek in _TURKCE_CEKIM_EKLERI:
+        if k.endswith(ek):
+            govde = k[:-len(ek)]
+            if len(govde) >= 2:
+                _ekle(govde)
+                for sert in _unsuz_sertlestir_adaylari(govde):
+                    _ekle(sert)
+
+    return adaylar
+
+
+def en_yakin_oner(aranan, adaylar):
+    """Yazım hatalarında ve çekim eki almış sözcüklerde en yakın değişken/işlev adını bulur."""
+    from petek.belirtec import turkce_kucuk, ascii_katla
+
+    if not aranan or not adaylar:
+        return None
+
+    aranan_k = turkce_kucuk(aranan)
+    aranan_ascii = ascii_katla(aranan)
+    aranan_kokler_tr = set(turkce_kok_adaylari(aranan_k))
+    aranan_kokler_ascii = {ascii_katla(x) for x in aranan_kokler_tr} | set(turkce_kok_adaylari(aranan_ascii))
+
+    en_iyi_aday = None
+    en_iyi_puan = None
+
+    for aday in adaylar:
+        if not isinstance(aday, str) or not aday:
+            continue
+        aday_k = turkce_kucuk(aday)
+        aday_ascii = ascii_katla(aday)
+        aday_kokler_tr = set(turkce_kok_adaylari(aday_k))
+        aday_kokler_ascii = {ascii_katla(x) for x in aday_kokler_tr} | set(turkce_kok_adaylari(aday_ascii))
+
+        ortak_tr = aranan_kokler_tr & aday_kokler_tr
+        ortak_ascii = aranan_kokler_ascii & aday_kokler_ascii
+
+        if ortak_tr or ortak_ascii:
+            tum_ortak = ortak_tr | ortak_ascii
+            maks_kok_uzunluk = max(len(x) for x in tum_ortak)
+            dogrudan_kok_mu = (aday_k in aranan_kokler_tr) or (aday_ascii in aranan_kokler_ascii)
+            tr_eslesme_mi = bool(ortak_tr)
+            benzerlik_tr = difflib.SequenceMatcher(None, aranan_k, aday_k).ratio()
+            benzerlik_ascii = difflib.SequenceMatcher(None, aranan_ascii, aday_ascii).ratio()
+
+            puan = (
+                maks_kok_uzunluk,
+                1 if dogrudan_kok_mu else 0,
+                1 if tr_eslesme_mi else 0,
+                benzerlik_tr,
+                benzerlik_ascii,
+            )
+            if en_iyi_puan is None or puan > en_iyi_puan:
+                en_iyi_puan = puan
+                en_iyi_aday = aday
+
+    if en_iyi_aday is not None:
+        return f"'{aranan}' tanımlı değil. Acaba '{en_iyi_aday}' mı demek istedin?"
+
+    eslesmeler = difflib.get_close_matches(aranan, adaylar, n=1, cutoff=0.6)
+    if eslesmeler:
+        return f"'{aranan}' tanımlı değil. Acaba '{eslesmeler[0]}' mı demek istedin?"
+    return None
+
+
+# -------------------------------------------------------------
+# Python ve işletim sistemi hatalarının Türkçe karşılıkları
+# -------------------------------------------------------------
+# Kullanıcıya hiçbir zaman ham İngilizce Python/OS iletisi gösterilmez: bilinen durumlar Türkçeye çevrilir,
+# bilinmeyenler "Beklenmeyen iç hata (...)" çerçevesiyle (hata bildirimi için teknik ayrıntıyla) verilir.
+# Dosya hatası tablosu C çalışma anına da aynen üretilir (c_arka_uc.c_sistem_hatasi_kodu); iki taraf aynı iletiyi verir.
+
+import errno as _errno
+import re as _re
+
+# errno adı -> (açıklama, ipucu ya da None); açıklama "'yol' dosyası okunamadı: <açıklama>." kalıbına oturur.
+ERRNO_ACIKLAMALARI = (
+    ("EPERM", "işleme izin verilmedi", "Dosyanın izinlerini denetle ya da iznin olan bir konum kullan."),
+    ("ENOENT", "böyle bir dosya ya da klasör yok", "Yolun ve içindeki klasörlerin var olduğundan emin ol."),
+    ("EIO", "giriş/çıkış hatası", None),
+    ("ENXIO", "böyle bir aygıt ya da adres yok", None),
+    ("EBADF", "geçersiz dosya tanımlayıcısı", None),
+    ("EAGAIN", "kaynak geçici olarak kullanılamıyor", None),
+    ("ENOMEM", "bellek yetersiz", None),
+    ("EACCES", "erişim izni yok", "Dosyanın izinlerini denetle ya da iznin olan bir konum kullan."),
+    ("EBUSY", "aygıt ya da kaynak meşgul", None),
+    ("EEXIST", "dosya zaten var", None),
+    ("EXDEV", "dosya başka bir aygıta taşınamaz", None),
+    ("ENODEV", "böyle bir aygıt yok", None),
+    ("ENOTDIR", "yolun bir parçası klasör değil", "Yoldaki klasör adlarını denetle."),
+    ("EISDIR", "bu bir klasör, dosya değil", "Klasörün içindeki bir dosyanın yolunu ver."),
+    ("EINVAL", "geçersiz argüman", None),
+    ("ENFILE", "sistemde çok fazla açık dosya var", None),
+    ("EMFILE", "çok fazla açık dosya var", None),
+    ("ETXTBSY", "dosya kullanımda", None),
+    ("EFBIG", "dosya çok büyük", None),
+    ("ENOSPC", "aygıtta boş yer kalmadı", "Diskte yer aç ya da başka bir konum kullan."),
+    ("ESPIPE", "bu dosyada konum değiştirilemez", None),
+    ("EROFS", "dosya sistemi salt okunur", "Yazılabilir bir konum (ör. kendi klasörün) kullan."),
+    ("EMLINK", "çok fazla bağ var", None),
+    ("EPIPE", "bağlantının öteki ucu kapandı", None),
+    ("ENAMETOOLONG", "dosya adı çok uzun", None),
+    ("ENOTEMPTY", "klasör boş değil", None),
+    ("ELOOP", "çok fazla sembolik bağ var", None),
+    ("EDQUOT", "disk kotası aşıldı", "Diskte yer aç ya da başka bir konum kullan."),
+    ("EINTR", "işlem kesintiye uğradı", None),
+    ("ECONNREFUSED", "bağlantı reddedildi", None),
+    ("ECONNRESET", "bağlantı öteki taraftan kesildi", None),
+    ("EADDRINUSE", "adres zaten kullanımda", None),
+    ("ETIMEDOUT", "bağlantı zaman aşımına uğradı", None),
+    ("EADDRNOTAVAIL", "istenen adres kullanılamıyor", None),
+    ("EHOSTUNREACH", "makineye ulaşılamıyor", None),
+    ("ENETUNREACH", "ağa ulaşılamıyor", None),
+)
+_ERRNO_TABLOSU = {}
+for _ad, _aciklama, _ipucu in ERRNO_ACIKLAMALARI:
+    _kod = getattr(_errno, _ad, None)
+    if _kod is not None:
+        _ERRNO_TABLOSU.setdefault(_kod, (_aciklama, _ipucu))
+
+UTF8_DEGIL_ACIKLAMASI = "içerik UTF-8 biçiminde değil"
+UTF8_DEGIL_IPUCU = "Dosyayı UTF-8 kodlamasıyla kaydet (düzenleyicinde 'Farklı Kaydet' → 'UTF-8')."
+
+
+def sistem_hatasi_aciklamasi(kod):
+    """errno kodunun Türkçe açıklaması; tabloda yoksa 'sistem hatası (kod N)'."""
+    kayit = _ERRNO_TABLOSU.get(kod)
+    return kayit[0] if kayit else f"sistem hatası (kod {kod})"
+
+
+def dosya_hatasi(eylem, yol, hata):
+    """(mesaj, ipucu): "'yol' <eylem>: <açıklama>." — eylem ör. 'dosyası okunamadı', 'dosyasına yazılamadı'.
+
+    hata bir OSError, UnicodeDecodeError ya da errno kodu (int) olabilir. C çalışma anı (p_dosya_hata)
+    aynı kalıbı ve aynı tabloyu kullanır."""
+    if isinstance(hata, UnicodeDecodeError):
+        return f"'{yol}' {eylem}: {UTF8_DEGIL_ACIKLAMASI}.", UTF8_DEGIL_IPUCU
+    kod = hata if isinstance(hata, int) else getattr(hata, "errno", None)
+    if kod is None:
+        return f"'{yol}' {eylem}: {ilk_harf_kucuk(istisna_turkce(hata))}", None
+    aciklama, ipucu = _ERRNO_TABLOSU.get(kod, (f"sistem hatası (kod {kod})", None))
+    return f"'{yol}' {eylem}: {aciklama}.", ipucu
+
+
+# Python tür adları -> Petek tür adları (TypeError/AttributeError iletilerini çevirirken)
+_PY_TUR_ADLARI = {
+    "int": "sayı", "float": "sayı", "Decimal": "sayı", "complex": "karmaşık sayı",
+    "str": "metin", "list": "dizi", "dict": "sözlük", "bool": "mantık", "NoneType": "boş", "None": "boş",
+    "tuple": "demet", "set": "küme", "frozenset": "küme", "bytes": "bayt dizisi", "bytearray": "bayt dizisi",
+    "function": "işlev", "builtin_function_or_method": "işlev", "method": "işlev", "KullaniciIslevi": "işlev",
+    "BagliMetot": "işlev", "OrnekNesnesi": "hücre", "_p_OrnekNesnesi": "hücre", "KalipNesnesi": "kalıp",
+    "_p_KalipNesnesi": "kalıp", "ModulNesnesi": "modül", "AriGorevi": "arı_görevi", "PetekKuyrugu": "petek_kuyruğu",
+    "range": "aralık", "generator": "üreteç",
+}
+
+
+def _py_tur(ad):
+    ad = ad.strip().strip("'\"")
+    return _PY_TUR_ADLARI.get(ad) or _PY_TUR_ADLARI.get(ad.rsplit(".", 1)[-1]) or ad
+
+
+_TUR_HATASI_KALIPLARI = (
+    (r"(?:argument of type )?'([\w.]+)'(?: object)? is not iterable", lambda m: f"'{_py_tur(m[1])}' türündeki değer üzerinde gezinilemez."),
+    (r"'([\w.]+)' object is not subscriptable", lambda m: f"'{_py_tur(m[1])}' türündeki değere sıra (indeks) ile erişilemez."),
+    (r"'([\w.]+)' object is not callable", lambda m: f"'{_py_tur(m[1])}' türündeki değer işlev gibi çağrılamaz."),
+    (r"object of type '([\w.]+)' has no len\(\)", lambda m: f"'{_py_tur(m[1])}' türündeki değerin uzunluğu yoktur."),
+    (r"unhashable type: '([\w.]+)'", lambda m: f"Sözlük anahtarı olarak {_py_tur(m[1])} türü kullanılamaz."),
+    (r"unsupported operand type\(s\) for ([^:]+): '([\w.]+)' and '([\w.]+)'",
+     lambda m: f"'{m[1].strip()}' işlemi '{_py_tur(m[2])}' ile '{_py_tur(m[3])}' arasında yapılamaz."),
+    (r"bad operand type for unary (\S+): '([\w.]+)'", lambda m: f"'{m[1]}' işlemi '{_py_tur(m[2])}' türüne uygulanamaz."),
+    (r"'(\S+)' not supported between instances of '([\w.]+)' and '([\w.]+)'",
+     lambda m: f"'{m[1]}' karşılaştırması '{_py_tur(m[2])}' ile '{_py_tur(m[3])}' arasında yapılamaz."),
+    (r'can only concatenate (\w+) \(not "([\w.]+)"\) to \w+',
+     lambda m: f"'{_py_tur(m[1])}' türüne yalnız '{_py_tur(m[1])}' eklenebilir ('{_py_tur(m[2])}' verildi)."),
+    (r"can't multiply sequence by non-int of type '([\w.]+)'",
+     lambda m: f"Dizi ya da metin yalnız tam sayıyla çarpılabilir ('{_py_tur(m[1])}' verildi)."),
+    (r"'in <string>' requires string as left operand, not ([\w.]+)",
+     lambda m: f"Metnin içinde yalnız metin aranabilir ('{_py_tur(m[1])}' verildi)."),
+    (r"\w+\(\) argument must be [^']*, not '([\w.]+)'", lambda m: f"Bu işlem bir sayı ya da metin bekler ('{_py_tur(m[1])}' verildi)."),
+    (r"takes (\d+) positional arguments? but (\d+) (?:was|were) given", lambda m: f"İşlev {m[1]} argüman alır, {m[2]} verildi."),
+    (r"missing \d+ required (?:positional |keyword-only )?arguments?: (.+)", lambda m: f"Eksik argüman: {m[1]}."),
+    (r"got an unexpected keyword argument '(\w+)'", lambda m: f"Beklenmeyen adlı argüman: '{m[1]}'."),
+    (r"got multiple values for argument '(\w+)'", lambda m: f"'{m[1]}' argümanı birden fazla kez verildi."),
+    (r"'([\w.]+)' object does not support item assignment", lambda m: f"'{_py_tur(m[1])}' türündeki değerin öğeleri değiştirilemez."),
+    (r"'([\w.]+)' object cannot be interpreted as an integer", lambda m: f"'{_py_tur(m[1])}' türündeki değer tam sayı yerine kullanılamaz."),
+    (r"indices must be integers(?: or slices)?, not ([\w.]+)", lambda m: f"Sıra (indeks) tam sayı olmalıdır ('{_py_tur(m[1])}' verildi)."),
+    (r"Object of type ([\w.<>' ]+) is not JSON serializable", lambda m: "Bu türdeki değer JSON metnine dönüştürülemez."),
+    (r"keys must be str, int, float, bool or None, not ([\w.]+)",
+     lambda m: f"JSON'da sözlük anahtarı olarak '{_py_tur(m[1])}' türü kullanılamaz."),
+)
+
+_DEGER_HATASI_KALIPLARI = (
+    (r"math domain error", lambda m: "Matematik tanım hatası: işlem bu değer için tanımlı değil."),
+    (r"could not convert string to float: (.+)", lambda m: f"{m[1]} sayıya çevrilemez."),
+    (r"invalid literal for int\(\) with base \d+: (.+)", lambda m: f"{m[1]} tam sayıya çevrilemez."),
+    (r"Exceeds the limit \((\d+) digits\)", lambda m: f"Sayı çok fazla basamak içeriyor (en çok {m[1]} basamak)."),
+    (r"empty separator", lambda m: "Ayraç boş olamaz."),
+    (r"substring not found", lambda m: "Aranan metin bulunamadı."),
+    (r"embedded null (?:byte|character)", lambda m: "Metin boş karakter (NUL) içeremez."),
+    (r"Circular reference detected", lambda m: "Yapı kendini içeriyor (döngüsel başvuru)."),
+    (r"chr\(\) arg not in range", lambda m: "Karakter kodu 0 ile 1114111 arasında olmalıdır."),
+    (r"negative shift count", lambda m: "Kaydırma miktarı negatif olamaz."),
+    (r"sleep length must be non-negative", lambda m: "Bekleme süresi negatif olamaz."),
+    (r"empty range (?:in|for) randrange", lambda m: "Rastgele sayı aralığı boş (alt sınır üst sınırdan büyük)."),
+    (r"(?:max|min)\(\) (?:arg is an empty sequence|iterable argument is empty)",
+     lambda m: "Boş dizide en büyük ya da en küçük öğe bulunamaz."),
+    (r"(.+) is not in list", lambda m: f"{m[1]} dizide bulunamadı."),
+    (r"too many values to unpack", lambda m: "Çözülecek değer sayısı hedef sayısından fazla."),
+    (r"not enough values to unpack", lambda m: "Çözülecek değer sayısı hedef sayısından az."),
+    (r"I/O operation on closed file", lambda m: "Kapalı bir dosya üzerinde işlem yapılamaz."),
+    (r"cannot convert float NaN to integer", lambda m: "Tanımsız (NaN) bir sayı tam sayıya çevrilemez."),
+)
+
+_TASMA_HATASI_KALIPLARI = (
+    (r"int too large to convert to float", lambda m: "Sayı, gerçek sayıya çevrilemeyecek kadar büyük."),
+    (r"cannot convert float infinity to integer", lambda m: "Sonsuz bir sayı tam sayıya çevrilemez."),
+    (r"math range error|Numerical result out of range|Result too large", lambda m: "Sonuç sayı sınırlarının dışında (taşma)."),
+    (r"cannot fit '\w+' into an index-sized integer", lambda m: "Sayı, sıra (indeks) olarak kullanılamayacak kadar büyük."),
+    (r"repeated (?:string|bytes) (?:is|are) too long", lambda m: "Metin tekrarı çok büyük; bellek sınırı aşıldı."),
+)
+
+_JSON_ILETILERI = (
+    ("Expecting value", "bir değer bekleniyordu"),
+    ("Expecting property name enclosed in double quotes", "çift tırnak içinde bir anahtar adı bekleniyordu"),
+    ("Expecting ':' delimiter", "':' bekleniyordu"),
+    ("Expecting ',' delimiter", "',' bekleniyordu"),
+    ("Illegal trailing comma before end of object", "nesnenin sonunda fazladan virgül var"),
+    ("Illegal trailing comma before end of array", "dizinin sonunda fazladan virgül var"),
+    ("Extra data", "değerden sonra fazladan veri var"),
+    ("Unterminated string starting at", "metin kapatılmamış"),
+    ("Invalid control character", "metinde geçersiz denetim karakteri var"),
+    ("Invalid \\uXXXX escape", "geçersiz \\uXXXX kaçış dizisi"),
+    ("Invalid \\escape", "geçersiz kaçış dizisi"),
+)
+
+_PYTHON_SOZDIZIM_SINIRLARI = (
+    ("too many statically nested blocks", "çok fazla iç içe blok var"),
+    ("too many nested parentheses", "çok fazla iç içe parantez var"),
+    ("too many nested f-strings", "çok fazla iç içe biçimli metin var"),
+)
+
+
+def ilk_harf_buyuk(metin):
+    """Türkçe kurala göre ilk harfi büyütür (i -> İ, ı -> I)."""
+    if not metin:
+        return metin
+    ilk = {"i": "İ", "ı": "I"}.get(metin[0], metin[0].upper())
+    return ilk + metin[1:]
+
+
+def ilk_harf_kucuk(metin):
+    """Türkçe kurala göre ilk harfi küçültür (İ -> i, I -> ı); cümle ortasına iç ileti yerleştirirken."""
+    if not metin:
+        return metin
+    ilk = {"İ": "i", "I": "ı"}.get(metin[0], metin[0].lower())
+    return ilk + metin[1:]
+
+
+def _kaliptan_cevir(kaliplar, metin):
+    for desen, uret in kaliplar:
+        m = _re.search(desen, metin)
+        if m:
+            return ilk_harf_buyuk(uret(m))
+    return None
+
+
+def json_hatasi_turkce(e):
+    """json.JSONDecodeError -> 'bir değer bekleniyordu (satır 1, sütun 1)'."""
+    msg = getattr(e, "msg", "") or str(e)
+    tr = next((karsilik for ing, karsilik in _JSON_ILETILERI if msg.startswith(ing)), "biçim hatası")
+    satir, sutun = getattr(e, "lineno", None), getattr(e, "colno", None)
+    return f"{tr} (satır {satir}, sütun {sutun})" if satir is not None else tr
+
+
+def istisna_turkce(e):
+    """Herhangi bir Python istisnası için kullanıcıya gösterilecek Türkçe ileti."""
+    import decimal
+    import json
+    if isinstance(e, PetekHatasi):
+        return e.mesaj
+    metin = str(e)
+    if isinstance(e, KeyboardInterrupt):
+        return "Program kullanıcı tarafından durduruldu."
+    if isinstance(e, RecursionError):
+        return "İç içe çağrı ya da yapı derinliği sınırı aşıldı."
+    if isinstance(e, MemoryError):
+        return "Bellek yetersiz: program kullanılabilir belleği tüketti."
+    if isinstance(e, EOFError):
+        return "Girdi akışı kapandı (okunacak satır kalmadı)."
+    if isinstance(e, json.JSONDecodeError):
+        return f"Geçersiz JSON metni: {json_hatasi_turkce(e)}."
+    if isinstance(e, decimal.DecimalException):
+        if isinstance(e, decimal.DivisionByZero):
+            return "Sıfıra bölme hatası: bölen sıfır olamaz."
+        if isinstance(e, decimal.Overflow):
+            return "Sayı sınırı aşıldı (sonuç sonsuz veya tanımsız)."
+        if isinstance(e, decimal.ConversionSyntax):
+            return "Değer sayıya çevrilemez."
+        if isinstance(e, decimal.DivisionUndefined):
+            return "Tanımsız işlem: sıfır sıfıra bölünemez."
+        return "Geçersiz sayı işlemi: sonuç tanımsız ya da gerçek sayı duyarlığının (28 basamak) dışında."
+    if isinstance(e, ZeroDivisionError):
+        return "Sıfıra bölme hatası: bölen sıfır olamaz."
+    if isinstance(e, UnicodeDecodeError):
+        return f"Veri UTF-8 olarak çözülemedi (bayt konumu {e.start})."
+    if isinstance(e, UnicodeEncodeError):
+        if "surrogate" in metin:
+            kod = ord(e.object[e.start]) if e.object and e.start < len(e.object) else 0
+            return f"Metin yazılamadı: eşi olmayan vekil karakter (U+{kod:04X}) içeriyor."
+        return "Metin UTF-8 olarak kodlanamadı."
+    if isinstance(e, TimeoutError) and getattr(e, "errno", None) is None:
+        return "İşlem zaman aşımına uğradı."
+    if type(e).__name__ == "TimeoutExpired":  # subprocess.TimeoutExpired
+        return f"Komut {getattr(e, 'timeout', '?')} saniyede tamamlanamadı (zaman aşımı)."
+    if isinstance(e, OSError):
+        kod = getattr(e, "errno", None)
+        aciklama = sistem_hatasi_aciklamasi(kod) if kod is not None else "sistem hatası"
+        yol = getattr(e, "filename", None)
+        aciklama = aciklama[:1].upper() + aciklama[1:]
+        return f"{aciklama}: '{yol}'." if yol is not None else f"{aciklama}."
+    if isinstance(e, SyntaxError):
+        for ing, tr in _PYTHON_SOZDIZIM_SINIRLARI:
+            if ing in metin:
+                return f"Program --hızlı kipinde çalıştırılamıyor: {tr} (Python sınırı). Programı --hızlı olmadan çalıştır."
+        return f"Python'a çevrilen kod derlenemedi (iç hata: {getattr(e, 'msg', metin)})."
+    if isinstance(e, OverflowError):
+        return _kaliptan_cevir(_TASMA_HATASI_KALIPLARI, metin) or "Sayı taşması: değer çok büyük."
+    if isinstance(e, ValueError):
+        return _kaliptan_cevir(_DEGER_HATASI_KALIPLARI, metin) or f"Geçersiz değer ({metin})."
+    if isinstance(e, TypeError):
+        return _kaliptan_cevir(_TUR_HATASI_KALIPLARI, metin) or f"Tür hatası: işlem bu türdeki değerlerle yapılamaz ({metin})."
+    if isinstance(e, AttributeError):
+        m = _re.search(r"'([\w.]+)' object has no attribute '(\w+)'", metin)
+        if m:
+            return f"'{_py_tur(m[1])}' türündeki değerin '{m[2]}' özelliği yok."
+        return f"Böyle bir özellik yok ({metin})."
+    if isinstance(e, KeyError):
+        return f"Anahtar bulunamadı: {metin}."
+    if isinstance(e, IndexError):
+        return "Sıra (indeks) aralığın dışında."
+    if isinstance(e, RuntimeError) and "changed size during iteration" in metin:
+        return "Koleksiyon gezinilirken boyutu değiştirildi."
+    if metin and _re.search(r"[çğıöşüÇĞİÖŞÜ]", metin):
+        return metin  # Petek'in kendi (Türkçe) iç iletisi, ör. NotImplementedError("Bu yapı henüz ...")
+    if isinstance(e, NotImplementedError):
+        return "Bu özellik henüz desteklenmiyor."
+    ad = type(e).__name__
+    return f"Beklenmeyen iç hata ({ad}: {metin})." if metin else f"Beklenmeyen iç hata ({ad})."
+
+
+def dosya_hatasi_satiri(eylem, yol, hata):
+    """Komut satırı araçları için: Türkçe dosya iletisi (+ varsa ipucu satırı). Bulunamayan dosya ayrı iletilir."""
+    if isinstance(hata, FileNotFoundError):
+        return f"'{yol}' dosyası bulunamadı."
+    mesaj, ipucu = dosya_hatasi(eylem, yol, hata)
+    return mesaj + (f"\n  \033[1;32m🍯 Petek İpucu:\033[0m {ipucu}" if ipucu else "")

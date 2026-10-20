@@ -1,0 +1,1885 @@
+"""
+Petek Programlama Dili - Dahili (Yerleşik) Fonksiyonlar ve Yardımcılar
+"""
+
+import sys
+import os
+import errno
+
+if "petek" not in sys.modules:
+    import importlib.util
+    _dizin = os.path.dirname(os.path.abspath(__file__))
+    _init = os.path.join(_dizin, "__init__.py")
+    if os.path.exists(_init):
+        _spec = importlib.util.spec_from_file_location("petek", _init, submodule_search_locations=[_dizin])
+        if _spec and _spec.loader:
+            _mod = importlib.util.module_from_spec(_spec)
+            sys.modules["petek"] = _mod
+            _spec.loader.exec_module(_mod)
+
+import time
+import datetime
+import json
+import math
+import random
+import types
+from decimal import Decimal, Context, ROUND_HALF_UP, InvalidOperation
+from petek.calisma import (
+    turkce_tur_adi, tamsayiya_donustur, sayi_metinlestir, metne, deger_metinlestir,
+    deger_temsil, TURKCE_ALFABE, turkce_sira_anahtari, sayi_mi_kontrol,
+    AriGorevi, PetekKuyrugu, GUVENLI_MODDA_KAPALI, dogru_mu, islem,
+    sayiyi_yaziya_cevir, yazidan_sayiya_cevir,
+    egitim_bit_ve, egitim_bit_veya, egitim_bit_ozel_veya, egitim_bit_degil,
+    egitim_sola_kaydir, egitim_saga_kaydir, SistemSonuc, icinde
+)
+from petek.hata import CalismaZamaniHatasi, DogrulamaHatasi, dosya_hatasi, istisna_turkce, ilk_harf_kucuk, json_hatasi_turkce
+from petek.belirtec import turkce_kucuk, ascii_katla
+from petek import cizim
+
+_VARSAYILAN_YOK = object()
+
+# Yerleşik işlevlerin parametre adları ve varsayılan değerleri tablosu
+# (param_adi, varsayilan_deger). Eğer varsayılan değer yoksa _VARSAYILAN_YOK kullanılır.
+_TEMEL_YERLESIK_PARAMETRELERI = {
+    "sırala": [("dizi", _VARSAYILAN_YOK), ("anahtar", None), ("ters", None)],
+    "aralık": [("başlangıç", _VARSAYILAN_YOK), ("bitiş", _VARSAYILAN_YOK), ("adım", 1)],
+    "json_metin": [("değer", _VARSAYILAN_YOK), ("girinti", None)],
+    "böl": [("metin", _VARSAYILAN_YOK), ("ayraç", None)],
+    "birleştir": [("dizi", _VARSAYILAN_YOK), ("ayraç", "")],
+    "yuvarla": [("sayı", _VARSAYILAN_YOK), ("basamak", 0)],
+    "çıkar": [("koleksiyon", _VARSAYILAN_YOK), ("sıra", -1)],
+    "sil": [("koleksiyon", _VARSAYILAN_YOK), ("sıra", -1)],
+    "rastgele": [("alt", _VARSAYILAN_YOK), ("üst", _VARSAYILAN_YOK)],
+    "sayı_oku": [("mesaj", "")],
+    "doğrula": [("koşul", _VARSAYILAN_YOK), ("mesaj", None)],
+    "sayı_yaz": [("sayı", _VARSAYILAN_YOK)],
+    "sayı_okunuşu": [("sayı", _VARSAYILAN_YOK)],
+    "yazıdan_sayı": [("metin", _VARSAYILAN_YOK)],
+    "çift_mi": [("sayı", _VARSAYILAN_YOK)],
+    "tek_mi": [("sayı", _VARSAYILAN_YOK)],
+    "asal_mı": [("sayı", _VARSAYILAN_YOK)],
+    "pozitif_mi": [("sayı", _VARSAYILAN_YOK)],
+    "negatif_mi": [("sayı", _VARSAYILAN_YOK)],
+    "tam_mı": [("değer", _VARSAYILAN_YOK)],
+    "boş_mu": [("değer", _VARSAYILAN_YOK)],
+    "sayı_mı": [("değer", _VARSAYILAN_YOK)],
+    "metin_mi": [("değer", _VARSAYILAN_YOK)],
+    "dizi_mi": [("değer", _VARSAYILAN_YOK)],
+    "sözlük_mü": [("değer", _VARSAYILAN_YOK)],
+    "mantık_mı": [("değer", _VARSAYILAN_YOK)],
+    "toplam": [("dizi", _VARSAYILAN_YOK), ("başlangıç", 0)],
+    "çarpım": [("dizi", _VARSAYILAN_YOK), ("başlangıç", 1)],
+    "ortalama": [("dizi", _VARSAYILAN_YOK)],
+    "en_büyük": [("dizi", _VARSAYILAN_YOK), ("anahtar", None)],
+    "en_küçük": [("dizi", _VARSAYILAN_YOK), ("anahtar", None)],
+    "tekil": [("dizi", _VARSAYILAN_YOK)],
+    "say": [("dizi", _VARSAYILAN_YOK), ("ölçüt", None)],
+    "grupla": [("dizi", _VARSAYILAN_YOK), ("anahtar", _VARSAYILAN_YOK)],
+    "hepsi_mi": [("dizi", _VARSAYILAN_YOK), ("ölçüt", None)],
+    "herhangi_mi": [("dizi", _VARSAYILAN_YOK), ("ölçüt", None)],
+    "ekle": [("dizi", _VARSAYILAN_YOK), ("eleman", _VARSAYILAN_YOK)],
+    "ekli": [("dizi", _VARSAYILAN_YOK), ("eleman", _VARSAYILAN_YOK)],
+    "sıralan": [("dizi", _VARSAYILAN_YOK), ("anahtar", None), ("ters", None)],
+    "terslen": [("dizi", _VARSAYILAN_YOK)],
+    "süzül": [("dizi", _VARSAYILAN_YOK), ("işlev", _VARSAYILAN_YOK)],
+    "tekilleş": [("dizi", _VARSAYILAN_YOK)],
+    "temizlen": [("koleksiyon", _VARSAYILAN_YOK)],
+    "uzunluk": [("koleksiyon", _VARSAYILAN_YOK)],
+    "tam": [("değer", _VARSAYILAN_YOK)],
+    "sayı": [("değer", _VARSAYILAN_YOK)],
+    "metin": [("değer", _VARSAYILAN_YOK)],
+    "mantık": [("değer", _VARSAYILAN_YOK)],
+    "tür": [("değer", _VARSAYILAN_YOK)],
+    "mutlak": [("sayı", _VARSAYILAN_YOK)],
+    "karekök": [("sayı", _VARSAYILAN_YOK)],
+    "sinüs": [("açı", _VARSAYILAN_YOK)],
+    "kosinüs": [("açı", _VARSAYILAN_YOK)],
+    "tanjant": [("açı", _VARSAYILAN_YOK)],
+    "taban": [("sayı", _VARSAYILAN_YOK)],
+    "tavan": [("sayı", _VARSAYILAN_YOK)],
+    "küçük_harf": [("metin", _VARSAYILAN_YOK)],
+    "büyük_harf": [("metin", _VARSAYILAN_YOK)],
+    "kırp": [("metin", _VARSAYILAN_YOK)],
+    "değiştir": [("metin", _VARSAYILAN_YOK), ("eski", _VARSAYILAN_YOK), ("yeni", _VARSAYILAN_YOK)],
+    "başlar_mı": [("metin", _VARSAYILAN_YOK), ("önek", _VARSAYILAN_YOK)],
+    "biter_mi": [("metin", _VARSAYILAN_YOK), ("sonek", _VARSAYILAN_YOK)],
+    "içerir_mi": [("metin", _VARSAYILAN_YOK), ("parça", _VARSAYILAN_YOK)],
+    "petek_oku": [("yol", _VARSAYILAN_YOK)],
+    "petek_yaz": [("yol", _VARSAYILAN_YOK), ("içerik", _VARSAYILAN_YOK)],
+    "dosya_oku": [("yol", _VARSAYILAN_YOK)],
+    "dosya_yaz": [("yol", _VARSAYILAN_YOK), ("içerik", _VARSAYILAN_YOK)],
+    "dosya_ekle": [("yol", _VARSAYILAN_YOK), ("içerik", _VARSAYILAN_YOK)],
+    "dosya_var_mı": [("yol", _VARSAYILAN_YOK)],
+    "dosya_sil": [("yol", _VARSAYILAN_YOK)],
+    "json_çöz": [("metin", _VARSAYILAN_YOK)],
+    "bekle": [("saniye", _VARSAYILAN_YOK)],
+    "hata_fırlat": [("mesaj", _VARSAYILAN_YOK)],
+    "bayt_sayısı": [("metin", _VARSAYILAN_YOK)],
+    "baytlar": [("metin", _VARSAYILAN_YOK)],
+    "karakter_sayısı": [("metin", _VARSAYILAN_YOK)],
+    "karakterler": [("metin", _VARSAYILAN_YOK)],
+    "yakın_mı": [("a", _VARSAYILAN_YOK), ("b", _VARSAYILAN_YOK), ("tolerans", Decimal("0.000000001"))],
+    "kes_böl": [("a", _VARSAYILAN_YOK), ("b", _VARSAYILAN_YOK)],
+    "kes_kalan": [("a", _VARSAYILAN_YOK), ("b", _VARSAYILAN_YOK)],
+    "bit_ve": [("a", _VARSAYILAN_YOK), ("b", _VARSAYILAN_YOK)],
+    "bit_veya": [("a", _VARSAYILAN_YOK), ("b", _VARSAYILAN_YOK)],
+    "bit_özel_veya": [("a", _VARSAYILAN_YOK), ("b", _VARSAYILAN_YOK)],
+    "bit_değil": [("a", _VARSAYILAN_YOK)],
+    "sola_kaydır": [("a", _VARSAYILAN_YOK), ("n", _VARSAYILAN_YOK)],
+    "sağa_kaydır": [("a", _VARSAYILAN_YOK), ("n", _VARSAYILAN_YOK)],
+    "kopya": [("değer", _VARSAYILAN_YOK)],
+    "hatalı_mı": [("sonuç", _VARSAYILAN_YOK)],
+    "hata_al": [("sonuç", _VARSAYILAN_YOK)],
+    "değer_al": [("değer", _VARSAYILAN_YOK)],
+}
+
+_TEMEL_YERLESIK_DONUS_TURLERI = {
+    "uzunluk": "tam",
+    "tam": "tam",
+    "sayı": "sayı",
+    "yuvarla": "sayı",
+    "mutlak": "sayı",
+    "bayt_sayısı": "tam",
+    "baytlar": "dizi",
+    "karakter_sayısı": "tam",
+    "karakterler": "dizi",
+    "yakın_mı": "mantık",
+    "kes_böl": "tam",
+    "kes_kalan": "tam",
+    "bit_ve": "tam",
+    "bit_veya": "tam",
+    "bit_özel_veya": "tam",
+    "bit_değil": "tam",
+    "sola_kaydır": "tam",
+    "sağa_kaydır": "tam",
+    "zaman": "sayı",
+    "zaman_damgası": "sayı",
+    "karekök": "sayı",
+    "sinüs": "sayı",
+    "kosinüs": "sayı",
+    "tanjant": "sayı",
+    "taban": "tam",
+    "tavan": "tam",
+    "say": "tam",
+    "rastgele": "tam",
+    "yazıdan_sayı": "tam",
+    "mantık": "mantık",
+    "çift_mi": "mantık",
+    "tek_mi": "mantık",
+    "asal_mı": "mantık",
+    "pozitif_mi": "mantık",
+    "negatif_mi": "mantık",
+    "tam_mı": "mantık",
+    "boş_mu": "mantık",
+    "sayı_mı": "mantık",
+    "metin_mi": "mantık",
+    "dizi_mi": "mantık",
+    "sözlük_mü": "mantık",
+    "mantık_mı": "mantık",
+    "hepsi_mi": "mantık",
+    "herhangi_mi": "mantık",
+    "başlar_mı": "mantık",
+    "biter_mi": "mantık",
+    "içerir_mi": "mantık",
+    "dosya_var_mı": "mantık",
+    "metin": "metin",
+    "tür": "metin",
+    "büyük_harf": "metin",
+    "küçük_harf": "metin",
+    "kırp": "metin",
+    "birleştir": "metin",
+    "json_metin": "metin",
+    "sayı_yaz": "metin",
+    "sayı_okunuşu": "metin",
+    "oku": "metin",
+    "dosya_oku": "metin",
+    "petek_oku": "metin",
+    "dizi": "dizi",
+    "aralık": "dizi",
+    "böl": "dizi",
+    "sırala": "dizi",
+    "tersle": "dizi",
+    "tekil": "dizi",
+    "ekli": "dizi",
+    "sözlük": "sözlük",
+    "grupla": "sözlük",
+    "yazdır": "boş",
+    "kopya": "herhangi",
+    "hatalı_mı": "mantık",
+    "hata_al": "herhangi",
+    "değer_al": "herhangi",
+}
+
+YERLESIK_DONUS_TURLERI = {}
+for _k, _tur in _TEMEL_YERLESIK_DONUS_TURLERI.items():
+    YERLESIK_DONUS_TURLERI[_k] = _tur
+    YERLESIK_DONUS_TURLERI[ascii_katla(_k)] = _tur
+
+YERLESIK_PARAMETRELERI = {}
+for _k, _v in _TEMEL_YERLESIK_PARAMETRELERI.items():
+    YERLESIK_PARAMETRELERI[_k] = _v
+    YERLESIK_PARAMETRELERI[ascii_katla(_k)] = _v
+
+
+def turkce_buyuk(metin):
+    """Türkçe küçük/büyük harf dönüşümünü doğru yapar (i -> İ, ı -> I)."""
+    donusum = {'i': 'İ', 'ı': 'I'}
+    return ''.join(donusum.get(c, c.upper()) for c in metin)
+
+
+def _metin_argumani_denetle(metin, islev_adi):
+    if not isinstance(metin, str):
+        raise CalismaZamaniHatasi(
+            f"'{islev_adi}' bir metin bekliyor, {turkce_tur_adi(metin)} verildi.",
+            ipucu=f"'{islev_adi}(metin)' şeklinde kullan."
+        )
+
+
+def yerlesik_buyuk_harf(metin):
+    """büyük_harf(metin): Türkçe kurala göre büyük harfe çevirir."""
+    _metin_argumani_denetle(metin, "büyük_harf")
+    return turkce_buyuk(metin)
+
+
+def yerlesik_kucuk_harf(metin):
+    """küçük_harf(metin): Türkçe kurala göre küçük harfe çevirir."""
+    _metin_argumani_denetle(metin, "küçük_harf")
+    return turkce_kucuk(metin)
+
+
+# -------------------------------------------------------------
+# Dahili Fonksiyon Uygulamaları
+# -------------------------------------------------------------
+
+def _kopya_ic(deger, memo):
+    """Döngüsel kalıp/liste/sözlük grafiklerini memo tablosuyla sonsuz döngüsüz derin kopyalar."""
+    if deger is None or isinstance(deger, (int, float, Decimal, str, bool)):
+        return deger
+    kimlik = id(deger)
+    if kimlik in memo:
+        return memo[kimlik]
+    if isinstance(deger, SistemSonuc):
+        yeni = SistemSonuc(deger.basarili, None, None)
+        memo[kimlik] = yeni
+        yeni.deger = _kopya_ic(deger.deger, memo)
+        yeni.hata = _kopya_ic(deger.hata, memo)
+        return yeni
+    if hasattr(deger, "kalip") and hasattr(deger, "nitelikler"):
+        yeni = deger.__class__(deger.kalip)
+        memo[kimlik] = yeni
+        for k, v in deger.nitelikler.items():
+            yeni.nitelikler[k] = _kopya_ic(v, memo)
+        return yeni
+    if isinstance(deger, list):
+        yeni = []
+        memo[kimlik] = yeni
+        for item in deger:
+            yeni.append(_kopya_ic(item, memo))
+        return yeni
+    if isinstance(deger, dict):
+        yeni = {}
+        memo[kimlik] = yeni
+        for k, v in deger.items():
+            yeni[k] = _kopya_ic(v, memo)
+        return yeni
+    if callable(deger):
+        return deger
+    import copy
+    return copy.deepcopy(deger, memo)
+
+
+def yerlesik_kopya(deger):
+    """Her türde derin kopya üretir; skalerlerde değerin kendisidir."""
+    return _kopya_ic(deger, {})
+
+
+def yerlesik_yazdir(*argumanlar):
+    """Ekrana argümanları boşlukla ayırarak yazar."""
+    cikti = " ".join(deger_metinlestir(a) for a in argumanlar)
+    print(cikti)
+    return None
+
+
+def yerlesik_oku(mesaj=""):
+    """Kullanıcıdan terminal üzerinden girdi alır."""
+    try:
+        return input(str(mesaj))
+    except (EOFError, KeyboardInterrupt):
+        return ""
+
+
+def yerlesik_sayi(deger):
+    """Bir metin veya değeri sayıya dönüştürür."""
+    if isinstance(deger, int):
+        return deger
+    if isinstance(deger, Decimal):
+        return deger
+    if isinstance(deger, float):
+        return Decimal(str(deger))
+    if isinstance(deger, str):
+        temiz = deger.strip()
+        if temiz.count(",") == 1 and "." not in temiz:
+            temiz = temiz.replace(",", ".")
+        try:
+            if "." in temiz:
+                return Decimal(temiz)
+            return int(temiz)
+        except (ValueError, InvalidOperation):
+            try:
+                return yazidan_sayiya_cevir(deger)
+            except CalismaZamaniHatasi:
+                raise CalismaZamaniHatasi(
+                    f"'{deger}' bir sayıya dönüştürülemedi.",
+                    ipucu="Metnin yalnızca rakamlardan oluştuğundan emin ol."
+                )
+    if isinstance(deger, bool):
+        return 1 if deger else 0
+    raise CalismaZamaniHatasi(f"{turkce_tur_adi(deger)} türü sayıya dönüştürülemez.")
+
+
+def yerlesik_sayi_oku(mesaj=""):
+    """Kullanıcıdan geçerli bir sayı girilene kadar yeniden sorarak girdi alır."""
+    prompt = str(mesaj)
+    while True:
+        try:
+            ham = input(prompt)
+        except (EOFError, KeyboardInterrupt):
+            raise CalismaZamaniHatasi("Girdi akışı kapandı, sayı okunamadı.")
+        try:
+            return yerlesik_sayi(ham)
+        except CalismaZamaniHatasi:
+            print("🍯 Lütfen bir sayı yaz (ör. 42 ya da 3,5).")
+
+
+def yerlesik_metin(deger):
+    """Bir değeri metne dönüştürür."""
+    return deger_metinlestir(deger)
+
+
+def yerlesik_sayi_yaz(sayi):
+    """Bir sayıyı Türkçe okunuş metnine dönüştürür."""
+    return sayiyi_yaziya_cevir(sayi)
+
+
+def yerlesik_yazidan_sayi(metin):
+    """Türkçe sayı okunuşu metnini sayıya (int veya Decimal) dönüştürür."""
+    return yazidan_sayiya_cevir(metin)
+
+
+def yerlesik_mantik(deger):
+    """Bir değerin doğruluk durumunu döndürür."""
+    return bool(deger)
+
+
+def yerlesik_uzunluk(koleksiyon):
+    """Metin, dizi veya sözlüğün eleman sayısını verir."""
+    if isinstance(koleksiyon, (list, str, dict)):
+        return len(koleksiyon)
+    raise CalismaZamaniHatasi(
+        f"{turkce_tur_adi(koleksiyon)} türünün uzunluğu bulunamaz.",
+        ipucu="'uzunluk()' işlevi sadece metin, dizi ve sözlükler ile kullanılabilir."
+    )
+
+
+def yerlesik_ekle(dizi, eleman):
+    """Listeye yeni bir eleman ekler."""
+    if not isinstance(dizi, list):
+        raise CalismaZamaniHatasi(
+            f"İlk argüman dizi olmalı, ancak {turkce_tur_adi(dizi)} verildi.",
+            ipucu="'ekle(dizi, eleman)' şeklinde kullan."
+        )
+    dizi.append(eleman)
+    return dizi
+
+
+def yerlesik_ekli(dizi, eleman):
+    """Özgün diziyi değiştirmeden sonuna yeni eleman eklenmiş kopyasını döndürür."""
+    if not isinstance(dizi, list):
+        raise CalismaZamaniHatasi(
+            f"İlk argüman dizi olmalı, ancak {turkce_tur_adi(dizi)} verildi.",
+            ipucu="'ekli(dizi, eleman)' veya 'dizi.ekli(eleman)' şeklinde kullan."
+        )
+    return list(dizi) + [eleman]
+
+
+def yerlesik_terslen(dizi):
+    """Diziyi yerinde ters çevirir ve dizinin kendisini döndürür."""
+    if not isinstance(dizi, list):
+        raise CalismaZamaniHatasi(
+            f"'terslen' işlevi yalnızca dizi üzerinde çalışır, {turkce_tur_adi(dizi)} verildi.",
+            ipucu="Metin gibi değişmez türler için 'ters()' kullanabilirsin."
+        )
+    dizi.reverse()
+    return dizi
+
+
+def yerlesik_temizlen(koleksiyon):
+    """Dizi veya sözlüğün tüm elemanlarını yerinde siler ve koleksiyonun kendisini döndürür."""
+    if isinstance(koleksiyon, (list, dict)):
+        koleksiyon.clear()
+        return koleksiyon
+    raise CalismaZamaniHatasi(
+        f"'temizlen' işlevi yalnızca dizi veya sözlük üzerinde çalışır, {turkce_tur_adi(koleksiyon)} verildi."
+    )
+
+
+def yerlesik_cikar(koleksiyon, indeks=-1):
+    """Diziden indeksteki elemanı veya sözlükten anahtarı çıkarır ve döndürür."""
+    if isinstance(koleksiyon, dict):
+        if icinde(indeks, koleksiyon):
+            return koleksiyon.pop(indeks)
+        raise CalismaZamaniHatasi(
+            f"Sözlükte '{indeks}' anahtarı bulunamadı.",
+            ipucu=f"Mevcut anahtarlar: {list(koleksiyon.keys())}"
+        )
+    if not isinstance(koleksiyon, list):
+        raise CalismaZamaniHatasi("İlk argüman bir dizi veya sözlük olmalıdır.")
+    t_indeks = tamsayiya_donustur(indeks)
+    if t_indeks is None:
+        raise CalismaZamaniHatasi("Dizi indeksi bir tamsayı olmalıdır.")
+    indeks = t_indeks
+    try:
+        return koleksiyon.pop(indeks)
+    except IndexError:
+        uzunluk = len(koleksiyon)
+        if uzunluk == 0:
+            ipucu = "Dizi boş, hiç eleman yok."
+        else:
+            ipucu = f"Uzunluk {uzunluk}; geçerli indeksler 0 ile {uzunluk - 1} arası (sondan: -1 ile -{uzunluk})."
+        raise CalismaZamaniHatasi(
+            f"Geçersiz dizi indeksi: {indeks}",
+            ipucu=ipucu
+        )
+
+
+def yerlesik_ters(koleksiyon):
+    """Dizi veya metnin ters çevrilmiş yeni kopyasını döndürür."""
+    if isinstance(koleksiyon, list):
+        return list(reversed(koleksiyon))
+    if isinstance(koleksiyon, str):
+        return koleksiyon[::-1]
+    raise CalismaZamaniHatasi(
+        f"{turkce_tur_adi(koleksiyon)} türü ters çevrilemez.",
+        ipucu="'ters' işlevi yalnızca dizi ve metinler için geçerlidir. Örnek: ters([1, 2, 3]) veya ters(\"abc\")"
+    )
+
+
+def yerlesik_aralik(baslangic, bitis, adim=1):
+    """Başlangıçtan bitişe kadar (dahil) sayı listesi oluşturur."""
+    t_bas = tamsayiya_donustur(baslangic)
+    t_bit = tamsayiya_donustur(bitis)
+    t_adm = tamsayiya_donustur(adim)
+    if t_bas is None or t_bit is None or t_adm is None:
+        raise CalismaZamaniHatasi("Aralık parametreleri tamsayı olmalıdır.")
+    baslangic, bitis, adim = t_bas, t_bit, t_adm
+    if adim == 0:
+        raise CalismaZamaniHatasi("Aralık adımı 0 olamaz.")
+
+    if baslangic <= bitis and adim > 0:
+        return list(range(baslangic, bitis + 1, adim))
+    elif baslangic >= bitis and adim < 0:
+        return list(range(baslangic, bitis - 1, adim))
+    else:
+        return []
+
+
+def yerlesik_anahtarlar(sozluk):
+    """Sözlüğün tüm anahtarlarını liste olarak döndürür."""
+    if not isinstance(sozluk, dict):
+        raise CalismaZamaniHatasi(f"İlk argüman sözlük olmalı, ancak {turkce_tur_adi(sozluk)} verildi.")
+    return list(sozluk.keys())
+
+
+def yerlesik_degerler(sozluk):
+    """Sözlüğün tüm değerlerini liste olarak döndürür."""
+    if not isinstance(sozluk, dict):
+        raise CalismaZamaniHatasi(f"İlk argüman sözlük olmalı, ancak {turkce_tur_adi(sozluk)} verildi.")
+    return list(sozluk.values())
+
+
+def yerlesik_dizi(*elemanlar):
+    """Yeni bir dizi oluşturur."""
+    if len(elemanlar) == 1 and isinstance(elemanlar[0], (list, tuple, range)):
+        return list(elemanlar[0])
+    return list(elemanlar)
+
+
+def yerlesik_sozluk():
+    """Boş bir sözlük oluşturur."""
+    return {}
+
+
+def yerlesik_rastgele(alt, ust):
+    """Belirtilen alt ve üst sınırlar arasında rastgele bir tamsayı üretir."""
+    t_alt = tamsayiya_donustur(alt)
+    t_ust = tamsayiya_donustur(ust)
+    if t_alt is None or t_ust is None:
+        raise CalismaZamaniHatasi("'rastgele' işlevinin sınırları tamsayı olmalıdır.")
+    alt, ust = t_alt, t_ust
+    if alt > ust:
+        alt, ust = ust, alt
+    return random.randint(alt, ust)
+
+
+def yerlesik_ari_baslat(islev, *argumanlar):
+    """Yeni bir arka plan işçi arı görevi başlatır."""
+    return AriGorevi(islev, list(argumanlar))
+
+
+def yerlesik_petek_kuyrugu(kapasite=0):
+    """Arılar arası güvenli veri aktarımı sağlayan petek kuyruğu oluşturur."""
+    return PetekKuyrugu(kapasite=kapasite)
+
+
+def yerlesik_tur(deger):
+    """Kullanıcıya değerin türünü metin olarak verir."""
+    return turkce_tur_adi(deger)
+
+
+def yerlesik_temizle():
+    """Terminal ekranını temizler."""
+    os.system('cls' if os.name == 'nt' else 'clear')
+    return None
+
+
+def yerlesik_bekle(saniye):
+    """Belirtilen saniye kadar programı bekletir."""
+    if not isinstance(saniye, (int, float, Decimal)):
+        raise CalismaZamaniHatasi("Bekleme süresi bir sayı olmalıdır.")
+    time.sleep(max(0, float(saniye)))
+    return None
+
+
+def yerlesik_mutlak(sayi):
+    """Sayının mutlak değerini döndürür."""
+    if not isinstance(sayi, (int, float, Decimal)):
+        raise CalismaZamaniHatasi("Mutlak değer için bir sayı gereklidir.")
+    return abs(sayi)
+
+
+def yerlesik_yuvarla(sayi, basamak=0):
+    """Sayıyı okul matematiği kuralıyla (ROUND_HALF_UP) yuvarlar."""
+    if not isinstance(sayi, (int, float, Decimal)):
+        raise CalismaZamaniHatasi("Yuvarlama için bir sayı gereklidir.")
+    t_basamak = tamsayiya_donustur(basamak)
+    if t_basamak is None:
+        raise CalismaZamaniHatasi("Yuvarlama basamağı tamsayı olmalıdır.")
+    basamak = t_basamak
+
+    d = Decimal(str(sayi)) if isinstance(sayi, float) else (Decimal(sayi) if isinstance(sayi, int) else sayi)
+    hedef = Decimal(f"1e{-basamak}")
+    try:
+        sonuc = d.quantize(hedef, rounding=ROUND_HALF_UP)
+    except InvalidOperation:
+        raise CalismaZamaniHatasi("'yuvarla' sonucu gerçek sayı duyarlığına (28 basamak) sığmıyor.") from None
+    if basamak <= 0:
+        return int(sonuc)
+    return sonuc
+
+
+def yerlesik_karekok(sayi):
+    """Sayının karekökünü hesaplar."""
+    if not isinstance(sayi, (int, float, Decimal)):
+        raise CalismaZamaniHatasi("Karekök için bir sayı gereklidir.")
+    if sayi < 0:
+        raise CalismaZamaniHatasi("Negatif sayıların karekökü alınamaz.")
+    d = Decimal(str(sayi)) if isinstance(sayi, float) else (Decimal(sayi) if isinstance(sayi, int) else sayi)
+    sonuc = d.sqrt()
+    if sonuc == int(sonuc):
+        return int(sonuc)
+    return sonuc
+
+
+# -------------------------------------------------------------
+# Dosya İşlemleri (Kovan & Bal Veri Depolama)
+# -------------------------------------------------------------
+
+def yerlesik_dosya_oku(dosya_yolu):
+    """Belirtilen dosyanın tüm içeriğini metin olarak okur."""
+    if not isinstance(dosya_yolu, str):
+        raise CalismaZamaniHatasi(f"Dosya yolu bir metin olmalıdır, {turkce_tur_adi(dosya_yolu)} verildi.")
+    try:
+        with open(dosya_yolu, "r", encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError:
+        raise CalismaZamaniHatasi(f"'{dosya_yolu}' dosyası bulunamadı.", ipucu="Dosya yolunun ve adının doğruluğunu kontrol et.")
+    except (OSError, UnicodeDecodeError) as e:
+        mesaj, ipucu = dosya_hatasi("dosyası okunamadı", dosya_yolu, e)
+        raise CalismaZamaniHatasi(mesaj, ipucu=ipucu) from None
+    except Exception as e:
+        raise CalismaZamaniHatasi(f"'{dosya_yolu}' dosyası okunamadı: {ilk_harf_kucuk(istisna_turkce(e))}") from None
+
+
+def yerlesik_dosya_yaz(dosya_yolu, icerik):
+    """Belirtilen dosyaya içeriği yazar (varsa üzerine yazar)."""
+    if not isinstance(dosya_yolu, str):
+        raise CalismaZamaniHatasi("Dosya yolu bir metin olmalıdır.")
+    try:
+        with open(dosya_yolu, "w", encoding="utf-8") as f:
+            f.write(deger_metinlestir(icerik))
+        return True
+    except OSError as e:
+        mesaj, ipucu = dosya_hatasi("dosyasına yazılamadı", dosya_yolu, e)
+        raise CalismaZamaniHatasi(mesaj, ipucu=ipucu) from None
+    except Exception as e:
+        raise CalismaZamaniHatasi(f"'{dosya_yolu}' dosyasına yazılamadı: {ilk_harf_kucuk(istisna_turkce(e))}") from None
+
+
+def yerlesik_dosya_ekle(dosya_yolu, icerik):
+    """Belirtilen dosyanın sonuna ekleme yapar."""
+    if not isinstance(dosya_yolu, str):
+        raise CalismaZamaniHatasi("Dosya yolu bir metin olmalıdır.")
+    try:
+        with open(dosya_yolu, "a", encoding="utf-8") as f:
+            f.write(deger_metinlestir(icerik))
+        return True
+    except OSError as e:
+        mesaj, ipucu = dosya_hatasi("dosyasına ekleme yapılamadı", dosya_yolu, e)
+        raise CalismaZamaniHatasi(mesaj, ipucu=ipucu) from None
+    except Exception as e:
+        raise CalismaZamaniHatasi(f"'{dosya_yolu}' dosyasına ekleme yapılamadı: {ilk_harf_kucuk(istisna_turkce(e))}") from None
+
+
+def yerlesik_dosya_var_mi(dosya_yolu):
+    """Dosyanın veya dizinin var olup olmadığını kontrol eder."""
+    if not isinstance(dosya_yolu, str):
+        return False
+    return os.path.exists(dosya_yolu)
+
+
+def yerlesik_dosya_sil(dosya_yolu):
+    """Belirtilen dosyayı siler."""
+    if not isinstance(dosya_yolu, str):
+        raise CalismaZamaniHatasi("Dosya yolu bir metin olmalıdır.")
+    try:
+        if os.path.exists(dosya_yolu):
+            if os.path.isdir(dosya_yolu):  # derlenmiş programla aynı: klasör silinmez (EISDIR)
+                raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), dosya_yolu)
+            os.remove(dosya_yolu)
+            return True
+        return False
+    except OSError as e:
+        mesaj, ipucu = dosya_hatasi("dosyası silinemedi", dosya_yolu, e)
+        raise CalismaZamaniHatasi(mesaj, ipucu=ipucu) from None
+    except Exception as e:
+        raise CalismaZamaniHatasi(f"'{dosya_yolu}' dosyası silinemedi: {ilk_harf_kucuk(istisna_turkce(e))}") from None
+
+
+# -------------------------------------------------------------
+# JSON / Veri Dönüşüm Fonksiyonları
+# -------------------------------------------------------------
+
+def yerlesik_json_coz(metin):
+    """JSON formatındaki metni Petek sözlük/liste yapısına dönüştürür."""
+    if not isinstance(metin, str):
+        raise CalismaZamaniHatasi(f"JSON çözme işlemi için metin gereklidir, {turkce_tur_adi(metin)} verildi.")
+    try:
+        return json.loads(metin, parse_float=Decimal)
+    except json.JSONDecodeError as e:
+        raise CalismaZamaniHatasi(f"Geçersiz JSON metni: {json_hatasi_turkce(e)}.") from None
+    except RecursionError:
+        raise CalismaZamaniHatasi("JSON metni çözülemedi: yapı çok derin iç içe.") from None
+    except Exception as e:
+        raise CalismaZamaniHatasi(f"JSON metni çözülemedi: {ilk_harf_kucuk(istisna_turkce(e))}") from None
+
+
+def _json_varsayilan(obj):
+    if isinstance(obj, Decimal):
+        if obj == int(obj):
+            return int(obj)
+        return float(obj)
+    raise CalismaZamaniHatasi(f"'{turkce_tur_adi(obj)}' türündeki değer JSON metnine dönüştürülemez.")
+
+
+def yerlesik_json_metin(deger, girinti=None):
+    """Petek veri yapısını JSON metnine dönüştürür."""
+    if girinti is not None:
+        if isinstance(girinti, bool):
+            raise CalismaZamaniHatasi(
+                "json_metin() girinti parametresi bir tam sayı veya metin olmalıdır.",
+                ipucu="Örnek: json_metin(veri, 2)"
+            )
+        if isinstance(girinti, (Decimal, float)):
+            t_girinti = tamsayiya_donustur(girinti)
+            if t_girinti is None:
+                raise CalismaZamaniHatasi(
+                    "json_metin() girinti parametresi bir tam sayı veya metin olmalıdır.",
+                    ipucu="Örnek: json_metin(veri, 2)"
+                )
+            girinti = t_girinti
+        elif not isinstance(girinti, (int, str)):
+            raise CalismaZamaniHatasi(
+                "json_metin() girinti parametresi bir tam sayı veya metin olmalıdır.",
+                ipucu="Örnek: json_metin(veri, 2)"
+            )
+
+    try:
+        return json.dumps(deger, ensure_ascii=False, indent=girinti, default=_json_varsayilan)
+    except Exception as e:
+        if isinstance(e, CalismaZamaniHatasi):
+            raise
+        if isinstance(e, RecursionError):
+            raise CalismaZamaniHatasi("JSON metnine dönüştürme hatası: yapı çok derin iç içe.") from None
+        raise CalismaZamaniHatasi(f"JSON metnine dönüştürme hatası: {ilk_harf_kucuk(istisna_turkce(e))}") from None
+
+
+# -------------------------------------------------------------
+# Metin İşleme Fonksiyonları
+# -------------------------------------------------------------
+
+def yerlesik_bol(metin, ayirici=None):
+    """Metni belirtilen ayırıcıya göre bölüp liste döndürür."""
+    if not isinstance(metin, str):
+        raise CalismaZamaniHatasi("İlk argüman bir metin olmalıdır.")
+    if ayirici is None or ayirici == "":
+        return metin.split()
+    return metin.split(str(ayirici))
+
+
+def yerlesik_birlestir(liste, ayirici=""):
+    """Dizideki metin elemanlarını belirtilen ayırıcı ile birleştirir."""
+    if not isinstance(liste, (list, tuple)):
+        raise CalismaZamaniHatasi("İlk argüman bir dizi olmalıdır.")
+    return str(ayirici).join(deger_metinlestir(x) for x in liste)
+
+
+def yerlesik_degistir(metin, eski, yeni):
+    """Metin içindeki 'eski' parçaları 'yeni' ile değiştirir."""
+    if not isinstance(metin, str):
+        raise CalismaZamaniHatasi("İlk argüman bir metin olmalıdır.")
+    return metin.replace(str(eski), str(yeni))
+
+
+def yerlesik_kirp(metin):
+    """Metnin başındaki ve sonundaki boşlukları temizler."""
+    if not isinstance(metin, str):
+        raise CalismaZamaniHatasi("Argüman bir metin olmalıdır.")
+    return metin.strip()
+
+
+def yerlesik_baslar_mi(metin, onek):
+    """Metnin belirtilen önek ile başlayıp başlamadığını kontrol eder."""
+    if not isinstance(metin, str):
+        return False
+    return metin.startswith(str(onek))
+
+
+def yerlesik_biter_mi(metin, sonek):
+    """Metnin belirtilen sonek ile bitip bitmediğini kontrol eder."""
+    if not isinstance(metin, str):
+        return False
+    return metin.endswith(str(sonek))
+
+
+def yerlesik_icerir_mi(hedef, aranan):
+    """Metin veya dizinin aranan parçayı içerip içermediğini kontrol eder."""
+    if isinstance(hedef, str):
+        if not isinstance(aranan, str):
+            raise CalismaZamaniHatasi(
+                f"'içerir_mi' bir metnin içinde yalnız metin arayabilir, {turkce_tur_adi(aranan)} verildi.",
+                ipucu="Sayıyı aramak için önce metne çevir: içerir_mi(m, metin(5))"
+            )
+        return aranan in hedef
+    if isinstance(hedef, (list, dict)):
+        try:
+            return aranan in hedef
+        except TypeError:
+            raise CalismaZamaniHatasi(
+                f"Sözlük anahtarı olarak {turkce_tur_adi(aranan)} türü kullanılamaz.",
+                ipucu="Sözlük anahtarları metin veya sayı gibi değişmez değerler olmalıdır."
+            ) from None
+    return False
+
+
+# -------------------------------------------------------------
+# Türkçe Ek Uyumu (ek yerleşik işlevi)
+# -------------------------------------------------------------
+
+_BIRLER_SOZLERI = {
+    1: "bir", 2: "iki", 3: "üç", 4: "dört", 5: "beş",
+    6: "altı", 7: "yedi", 8: "sekiz", 9: "dokuz"
+}
+_ONLAR_SOZLERI = {
+    1: "on", 2: "yirmi", 3: "otuz", 4: "kırk", 5: "elli",
+    6: "altmış", 7: "yetmiş", 8: "seksen", 9: "doksan"
+}
+_BASAMAK_GRUPLARI = [
+    "", "bin", "milyon", "milyar", "trilyon", "katrilyon"
+]
+
+def _tamsayi_son_kelimesi(n):
+    n = abs(n)
+    if n == 0:
+        return "sıfır"
+    b = n % 10
+    if b != 0:
+        return _BIRLER_SOZLERI[b]
+    o = (n // 10) % 10
+    if o != 0:
+        return _ONLAR_SOZLERI[o]
+    y = (n // 100) % 10
+    if y != 0:
+        return "yüz"
+    temp = n // 1000
+    idx = 1
+    while temp > 0:
+        k = temp % 1000
+        if k != 0:
+            if idx < len(_BASAMAK_GRUPLARI):
+                return _BASAMAK_GRUPLARI[idx]
+            return "bin"
+        temp //= 1000
+        idx += 1
+    return "sıfır"
+
+def _metin_sayi_mi(m):
+    s = m.strip()
+    if s.startswith(("+", "-")):
+        s = s[1:]
+    if not s:
+        return False
+    parts = s.split(".")
+    if len(parts) == 1:
+        return parts[0].isdigit()
+    elif len(parts) == 2:
+        return parts[0].isdigit() and parts[1].isdigit()
+    return False
+
+_EK_GRUPLARI = {
+    "den": "ayrilma", "dan": "ayrilma", "ten": "ayrilma", "tan": "ayrilma",
+    "de": "bulunma", "da": "bulunma", "te": "bulunma", "ta": "bulunma",
+    "e": "yonelme", "a": "yonelme", "ye": "yonelme", "ya": "yonelme",
+    "i": "belirtme", "ı": "belirtme", "u": "belirtme", "ü": "belirtme",
+    "yi": "belirtme", "yı": "belirtme", "yu": "belirtme", "yü": "belirtme",
+    "in": "ilgi", "ın": "ilgi", "un": "ilgi", "ün": "ilgi",
+    "nin": "ilgi", "nın": "ilgi", "nun": "ilgi", "nün": "ilgi",
+    "le": "vasita", "la": "vasita", "yle": "vasita", "yla": "vasita",
+    "ler": "cogul", "lar": "cogul",
+}
+
+_KALIN_UNLULER = "aıouâû"
+_INCE_UNLULER = "eiöüî"
+_TUM_UNLULER = _KALIN_UNLULER + _INCE_UNLULER
+_SERT_UNSUZLER = "fstkçşhp"
+
+_YUMUSAMAYAN_KELIMELER = {
+    "at", "et", "ot", "süt", "ip", "top", "çöp", "saç", "suç", "koç",
+    "ok", "ek", "kök", "yük", "tek", "tok", "hukuk", "evrak", "ahlak",
+    "merak", "devlet", "millet", "sanat", "hayat", "saat", "sepet",
+    "kaset", "paket", "bilet", "kilit", "bulut",
+}
+
+_INCE_EK_ALAN_KELIMELER = {
+    "kalp", "saat", "harf", "dikkat", "şefkat", "hakikat",
+    "alkol", "rol", "gol", "sembol", "kontrol", "petrol",
+    "normal", "kabul", "meşgul", "hayal", "ideal", "hal", "meal",
+    "ihtimal", "istiklal",
+}
+
+def _ek_tamsayi(rakamlar):
+    """isdigit() geçen ama int() ile okunamayan rakamlar (ör. '²') için Türkçe hata; C çalışma anı aynı iletiyi verir."""
+    try:
+        return int(rakamlar)
+    except ValueError:
+        raise CalismaZamaniHatasi(f"'{rakamlar}' tam sayıya çevrilemez.") from None
+
+
+def yerlesik_ek(deger, ek_adi):
+    """Değere Türkçe ses uyumuna göre doğru eki ekler ve metin döndürür."""
+    ek_str = turkce_kucuk(str(ek_adi).strip())
+    if ek_str not in _EK_GRUPLARI:
+        raise CalismaZamaniHatasi(
+            f"'{ek_adi}' tanınan bir ek değil.",
+            ipucu="Kullanılabilecek ekler: den, de, e, i, in, le, ler"
+        )
+
+    grup = _EK_GRUPLARI[ek_str]
+
+    if isinstance(deger, (int, float, Decimal)):
+        metin_deger = deger_metinlestir(deger)
+        sayi_mi = True
+    else:
+        metin_deger = str(deger)
+        sayi_mi = _metin_sayi_mi(metin_deger)
+
+    if sayi_mi:
+        s = metin_deger.strip()
+        if "." in s:
+            ondalik = s.split(".")[1]
+            if _ek_tamsayi(ondalik) == 0:
+                son_kelime = "sıfır"
+            else:
+                son_kelime = _tamsayi_son_kelimesi(_ek_tamsayi(ondalik))
+        else:
+            tam_sayi = _ek_tamsayi(s.lstrip("+"))
+            son_kelime = _tamsayi_son_kelimesi(tam_sayi)
+    else:
+        kelimeler = metin_deger.strip().split()
+        son_kelime = kelimeler[-1] if kelimeler else ""
+
+    son_kelime_k = turkce_kucuk(son_kelime)
+    son_harf = ""
+    for c in reversed(son_kelime_k):
+        if c.isalpha():
+            son_harf = c
+            break
+    if not son_harf and son_kelime_k:
+        son_harf = son_kelime_k[-1]
+
+    son_unlu = ""
+    for c in reversed(son_kelime_k):
+        if c in _TUM_UNLULER:
+            son_unlu = c
+            break
+    if not son_unlu:
+        son_unlu = "e"
+    elif son_kelime_k in _INCE_EK_ALAN_KELIMELER:
+        son_unlu = "ü" if son_unlu in "ouû" else "e"
+
+    son_harf_unlu_mu = son_harf in _TUM_UNLULER
+    son_harf_sert_mi = son_harf in _SERT_UNSUZLER
+    son_unlu_kalin_mi = son_unlu in _KALIN_UNLULER
+
+    if grup == "ayrilma":
+        unsuz = "t" if son_harf_sert_mi else "d"
+        unlu = "a" if son_unlu_kalin_mi else "e"
+        uretilen_ek = unsuz + unlu + "n"
+    elif grup == "bulunma":
+        unsuz = "t" if son_harf_sert_mi else "d"
+        unlu = "a" if son_unlu_kalin_mi else "e"
+        uretilen_ek = unsuz + unlu
+    elif grup == "yonelme":
+        kaynastirma = "y" if son_harf_unlu_mu else ""
+        unlu = "a" if son_unlu_kalin_mi else "e"
+        uretilen_ek = kaynastirma + unlu
+    elif grup == "belirtme":
+        kaynastirma = "y" if son_harf_unlu_mu else ""
+        if son_unlu in "aıâ":
+            unlu = "ı"
+        elif son_unlu in "eiî":
+            unlu = "i"
+        elif son_unlu in "ouû":
+            unlu = "u"
+        else:
+            unlu = "ü"
+        uretilen_ek = kaynastirma + unlu
+    elif grup == "ilgi":
+        kaynastirma = "n" if son_harf_unlu_mu else ""
+        if son_unlu in "aıâ":
+            unlu = "ın"
+        elif son_unlu in "eiî":
+            unlu = "in"
+        elif son_unlu in "ouû":
+            unlu = "un"
+        else:
+            unlu = "ün"
+        uretilen_ek = kaynastirma + unlu
+    elif grup == "vasita":
+        kaynastirma = "y" if son_harf_unlu_mu else ""
+        unlu = "la" if son_unlu_kalin_mi else "le"
+        uretilen_ek = kaynastirma + unlu
+    elif grup == "cogul":
+        uretilen_ek = "lar" if son_unlu_kalin_mi else "ler"
+
+    ozel_ad_mi = bool(metin_deger and metin_deger[0].isalpha() and metin_deger[0] == turkce_buyuk(metin_deger[0]))
+    kesme = "'" if (sayi_mi or ozel_ad_mi) else ""
+
+    if not sayi_mi and not ozel_ad_mi and grup in ("yonelme", "belirtme", "ilgi") and not son_harf_unlu_mu:
+        if son_kelime_k not in _YUMUSAMAYAN_KELIMELER and metin_deger and turkce_kucuk(metin_deger[-1]) == son_harf:
+            yumusak = None
+            if son_kelime_k.endswith("nk"):
+                yumusak = "g"
+            elif son_harf == "p":
+                yumusak = "b"
+            elif son_harf == "ç":
+                yumusak = "c"
+            elif son_harf == "t":
+                yumusak = "d"
+            elif son_harf == "k":
+                yumusak = "ğ"
+            if yumusak is not None:
+                metin_deger = metin_deger[:-1] + yumusak
+
+    return f"{metin_deger}{kesme}{uretilen_ek}"
+
+
+# -------------------------------------------------------------
+# Dizi İşleme: sırala, eşle, süz (isimsiz işlevlerle: n => n * 2)
+# -------------------------------------------------------------
+
+def _dizi_ogeleri(koleksiyon, islev_adi):
+    if isinstance(koleksiyon, (list, str)):
+        return list(koleksiyon)
+    ipucu = f"'{islev_adi}()' dizi veya metin ile kullanılır."
+    if isinstance(koleksiyon, dict):
+        ipucu += " Sözlükler için anahtarlar(sözlük) veya değerler(sözlük) kullanabilirsin."
+    raise CalismaZamaniHatasi(f"{turkce_tur_adi(koleksiyon)} türü üzerinde '{islev_adi}' yapılamaz.", ipucu=ipucu)
+
+
+def _islev_mi_kontrol(islev, islev_adi, ornek):
+    if not callable(islev):
+        raise CalismaZamaniHatasi(
+            f"'{islev_adi}' işlevinin ikinci argümanı bir işlev olmalıdır, {turkce_tur_adi(islev)} verildi.",
+            ipucu=f"Örnek: {ornek}"
+        )
+
+
+def yerlesik_sirala(koleksiyon, anahtar=None, ters=None):
+    """Elemanları Türkçe alfabe / sayı sırasına göre dizilmiş yeni bir dizi döndürür.
+
+    sırala(d), sırala(d, doğru) (büyükten küçüğe), sırala(d, ö => ö["not"]), sırala(d, ö => ö["not"], doğru)
+    """
+    if isinstance(anahtar, bool) and ters is None:
+        anahtar, ters = None, anahtar
+    ters_bayrak = False if ters is None else bool(ters)
+    ogeler = _dizi_ogeleri(koleksiyon, "sırala")
+    if anahtar is not None:
+        _islev_mi_kontrol(anahtar, "sırala", 'sırala(öğrenciler, ö => ö["not"])')
+
+    anahtarlar = []
+    if anahtar is not None:
+        for oge in ogeler:
+            try:
+                deger = anahtar(oge)
+            except TypeError as e:
+                raise CalismaZamaniHatasi(
+                    "sırala() anahtar işlevi çağrılamadı veya geçersiz argüman aldı.",
+                    ipucu="Anahtar işlevinin tek bir eleman aldığından ve doğru parametrelerle tanımlandığından emin ol."
+                ) from e
+            anahtarlar.append(turkce_sira_anahtari(deger) if isinstance(deger, str) else deger)
+    else:
+        for oge in ogeler:
+            anahtarlar.append(turkce_sira_anahtari(oge) if isinstance(oge, str) else oge)
+
+    try:
+        sirali_indeksler = sorted(range(len(ogeler)), key=anahtarlar.__getitem__, reverse=ters_bayrak)
+    except TypeError:
+        tur_kumeleri = {turkce_tur_adi(a) for a in anahtarlar}
+        if len(tur_kumeleri) > 1:
+            raise CalismaZamaniHatasi(
+                "Farklı türdeki değerler birlikte sıralanamaz (örneğin sayı ile metin).",
+                ipucu="Sıralanacak dizideki elemanların hepsi sayı ya da hepsi metin olmalıdır."
+            )
+        ilk_tur = turkce_tur_adi(anahtarlar[0]) if anahtarlar else "nesne"
+        raise CalismaZamaniHatasi(
+            f"'{ilk_tur}' türündeki değerler sıralanamaz.",
+            ipucu="Sıralama yapabilmek için sıralanabilir değerler (sayı veya metin) kullanmalı veya bir anahtar işlevi belirtmelisin."
+        )
+
+    return [ogeler[i] for i in sirali_indeksler]
+
+
+def yerlesik_esle(koleksiyon, islev):
+    """Her elemana işlevi uygular, sonuçları yeni bir dizi olarak döndürür: eşle([1, 2], n => n * 10)"""
+    ogeler = _dizi_ogeleri(koleksiyon, "eşle")
+    _islev_mi_kontrol(islev, "eşle", "eşle(sayılar, n => n * 2)")
+    return [islev(oge) for oge in ogeler]
+
+
+def yerlesik_suz(koleksiyon, islev):
+    """İşlevin doğru döndürdüğü elemanlardan yeni bir dizi oluşturur: süz(notlar, n => n >= 50)"""
+    ogeler = _dizi_ogeleri(koleksiyon, "süz")
+    _islev_mi_kontrol(islev, "süz", "süz(notlar, n => n >= 50)")
+    return [oge for oge in ogeler if islev(oge)]
+
+
+def yerlesik_siralan(dizi, anahtar=None, ters=None):
+    """Diziyi yerinde sıralar ve dizinin kendisini döndürür."""
+    if not isinstance(dizi, list):
+        raise CalismaZamaniHatasi(
+            f"'sıralan' işlevi yalnızca dizi üzerinde çalışır, {turkce_tur_adi(dizi)} verildi.",
+            ipucu="Metin gibi değişmez türler için 'sırala()' kullanabilirsin."
+        )
+    sirali = yerlesik_sirala(dizi, anahtar=anahtar, ters=ters)
+    dizi[:] = sirali
+    return dizi
+
+
+def yerlesik_suzul(dizi, islev):
+    """Diziyi işlevin doğru döndürdüğü elemanlarla yerinde günceller ve dizinin kendisini döndürür."""
+    if not isinstance(dizi, list):
+        raise CalismaZamaniHatasi(
+            f"'süzül' işlevi yalnızca dizi üzerinde çalışır, {turkce_tur_adi(dizi)} verildi.",
+            ipucu="Metin gibi değişmez türler için 'süz()' kullanabilirsin."
+        )
+    dizi[:] = yerlesik_suz(dizi, islev)
+    return dizi
+
+
+# -------------------------------------------------------------
+# Yerleşik Yüklem (Predicate) İşlevleri (Öneri 11.2)
+# -------------------------------------------------------------
+
+def _sayi_arguman_denetle(deger, islev_adi):
+    if isinstance(deger, bool) or not isinstance(deger, (int, float, Decimal)):
+        raise CalismaZamaniHatasi(
+            f"'{islev_adi}' işlevi bir sayı bekliyor, {turkce_tur_adi(deger)} verildi."
+        )
+
+
+def yerlesik_cift_mi(sayi):
+    """Sayı tam sayıysa ve 2'ye tam bölünüyorsa True, kesirliyse False döndürür."""
+    _sayi_arguman_denetle(sayi, "çift_mi")
+    tam = tamsayiya_donustur(sayi)
+    if tam is None:
+        return False
+    return tam % 2 == 0
+
+
+def yerlesik_tek_mi(sayi):
+    """Sayı tam sayıysa ve 2'ye bölünmüyorsa True, kesirliyse False döndürür."""
+    _sayi_arguman_denetle(sayi, "tek_mi")
+    tam = tamsayiya_donustur(sayi)
+    if tam is None:
+        return False
+    return tam % 2 != 0
+
+
+def yerlesik_asal_mi(sayi):
+    """Sayı >= 2 asal tam sayı ise True, diğer tüm sayılarda False döndürür."""
+    _sayi_arguman_denetle(sayi, "asal_mı")
+    tam = tamsayiya_donustur(sayi)
+    if tam is None or tam < 2:
+        return False
+    if tam == 2:
+        return True
+    if tam % 2 == 0:
+        return False
+    sinir = math.isqrt(tam)
+    for bolen in range(3, sinir + 1, 2):
+        if tam % bolen == 0:
+            return False
+    return True
+
+
+def yerlesik_pozitif_mi(sayi):
+    """Sayı > 0 ise True, <= 0 ise False döndürür."""
+    _sayi_arguman_denetle(sayi, "pozitif_mi")
+    return sayi > 0
+
+
+def yerlesik_negatif_mi(sayi):
+    """Sayı < 0 ise True, >= 0 ise False döndürür."""
+    _sayi_arguman_denetle(sayi, "negatif_mi")
+    return sayi < 0
+
+
+def yerlesik_tam_mi(deger):
+    """Değer bool hariç int veya kesirsiz Decimal/float ise True, aksi halde False döndürür."""
+    return tamsayiya_donustur(deger) is not None
+
+
+def yerlesik_bos_mu(deger):
+    """Değer None (boş), '', [] veya {} ise True, aksi halde False döndürür."""
+    if deger is None:
+        return True
+    if isinstance(deger, (str, list, dict)) and len(deger) == 0:
+        return True
+    return False
+
+
+def yerlesik_hatali_mi(deger):
+    """Sonuç değerinin hatalı olup olmadığını döndürür."""
+    if isinstance(deger, SistemSonuc):
+        return not deger.basarili
+    return False
+
+
+def yerlesik_hata_al(deger):
+    """Hatalı bir Sonuç değerinden hata değerini alır; başarılıysa hata fırlatır."""
+    if isinstance(deger, SistemSonuc) and not deger.basarili:
+        return deger.hata
+    raise CalismaZamaniHatasi(
+        "Başarılı bir 'Sonuç' değerinden 'hata_al' ile hata alınamaz.",
+        ipucu="Önce 'hatalı_mı(s)' ile denetle ya da 'olmazsa' kullan."
+    )
+
+
+def yerlesik_deger_al(deger):
+    """Belki veya Sonuç değerinden asıl değeri alır; boş veya hatalıysa hata fırlatır."""
+    if isinstance(deger, SistemSonuc):
+        if not deger.basarili:
+            raise CalismaZamaniHatasi(
+                "Hatalı bir 'Sonuç' değerinden 'değer_al' ile değer alınamaz.",
+                ipucu="Önce 'hatalı_mı(s)' ile denetle ya da 'olmazsa' kullan."
+            )
+        return deger.deger
+    if deger is None:
+        raise CalismaZamaniHatasi(
+            "'boş' olan bir 'belki' değerinden 'değer_al' ile değer alınamaz.",
+            ipucu="Önce 'boş_mu(x)' ile denetle ya da 'x boşsa varsayılan' kullan."
+        )
+    return deger
+
+
+def yerlesik_sayi_mi(deger):
+    """Değer bir sayı (bool hariç int, float, Decimal) ise True döndürür."""
+    return not isinstance(deger, bool) and isinstance(deger, (int, float, Decimal))
+
+
+def yerlesik_metin_mi(deger):
+    """Değer bir metin ise True döndürür."""
+    return isinstance(deger, str)
+
+
+def yerlesik_dizi_mi(deger):
+    """Değer bir dizi (liste) ise True döndürür."""
+    return isinstance(deger, list)
+
+
+def yerlesik_sozluk_mu(deger):
+    """Değer bir sözlük ise True döndürür."""
+    return isinstance(deger, dict)
+
+
+def yerlesik_mantik_mi(deger):
+    """Değer bir mantıksal değer (doğru/yanlış) ise True döndürür."""
+    return isinstance(deger, bool)
+
+
+# -------------------------------------------------------------
+# Veri Akışı ve Koleksiyon Cebiri Yerleşikleri (Öneri 11.2)
+# -------------------------------------------------------------
+
+def _sayi_normalize(deger, islev_adi):
+    if isinstance(deger, bool) or not isinstance(deger, (int, float, Decimal)):
+        raise CalismaZamaniHatasi(
+            f"'{islev_adi}' işlevi yalnızca sayılarla çalışır, {turkce_tur_adi(deger)} verildi."
+        )
+    if isinstance(deger, float):
+        return Decimal(str(deger))
+    return deger
+
+
+def yerlesik_toplam(dizi, baslangic=0):
+    """Dizideki sayıların toplamını döndürür."""
+    if not isinstance(dizi, list):
+        raise CalismaZamaniHatasi(f"'toplam' işlevi bir dizi bekliyor, {turkce_tur_adi(dizi)} verildi.")
+    sonuc = _sayi_normalize(baslangic, "toplam")
+    for el in dizi:
+        norm_el = _sayi_normalize(el, "toplam")
+        sonuc = islem(sonuc, "+", norm_el)
+    return sonuc
+
+
+def yerlesik_carpim(dizi, baslangic=1):
+    """Dizideki sayıların çarpımını döndürür."""
+    if not isinstance(dizi, list):
+        raise CalismaZamaniHatasi(f"'çarpım' işlevi bir dizi bekliyor, {turkce_tur_adi(dizi)} verildi.")
+    sonuc = _sayi_normalize(baslangic, "çarpım")
+    for el in dizi:
+        norm_el = _sayi_normalize(el, "çarpım")
+        sonuc = islem(sonuc, "*", norm_el)
+    return sonuc
+
+
+def yerlesik_ortalama(dizi):
+    """Sayı dizisinin aritmetik ortalamasını döndürür."""
+    if not isinstance(dizi, list):
+        raise CalismaZamaniHatasi(f"'ortalama' işlevi bir dizi bekliyor, {turkce_tur_adi(dizi)} verildi.")
+    if not dizi:
+        raise CalismaZamaniHatasi("Boş dizinin ortalaması hesaplanamaz.")
+    top = yerlesik_toplam(dizi, 0)
+    return islem(top, "/", len(dizi))
+
+
+def _en_uc_bul(dizi, anahtar, islev_adi, en_buyuk_mu):
+    # İki argümanlı kullanım desteği: en_büyük(a, b) veya en_küçük(a, b)
+    if not isinstance(dizi, list) and anahtar is not None and not callable(anahtar):
+        islec = ">" if en_buyuk_mu else "<"
+        return dizi if islem(dizi, islec, anahtar) else anahtar
+
+    ogeler = _dizi_ogeleri(dizi, islev_adi)
+    if not ogeler:
+        raise CalismaZamaniHatasi(f"Boş dizide '{islev_adi}' eleman bulunamaz.")
+    if anahtar is not None:
+        _islev_mi_kontrol(anahtar, islev_adi, f'{islev_adi}(öğrenciler, ö => ö["not"])')
+
+    en_iyi_oge = ogeler[0]
+    en_iyi_deger = anahtar(en_iyi_oge) if anahtar is not None else en_iyi_oge
+    islec = ">" if en_buyuk_mu else "<"
+    for oge in ogeler[1:]:
+        deger = anahtar(oge) if anahtar is not None else oge
+        if islem(deger, islec, en_iyi_deger):
+            en_iyi_oge = oge
+            en_iyi_deger = deger
+    return en_iyi_oge
+
+
+def yerlesik_bayt_sayisi(metin):
+    """Metnin UTF-8 bayt sayısını verir ('şeker' -> 6, 'çiçek' -> 7)."""
+    if not isinstance(metin, str):
+        raise CalismaZamaniHatasi(
+            f"'bayt_sayısı' bir metin bekliyor, {turkce_tur_adi(metin)} verildi.",
+            ipucu="'bayt_sayısı(metin)' şeklinde kullan."
+        )
+    return len(metin.encode("utf-8"))
+
+
+def yerlesik_baytlar(metin):
+    """Metnin UTF-8 bayt dizisini döndürür (1-tabanlı liste)."""
+    if not isinstance(metin, str):
+        raise CalismaZamaniHatasi(
+            f"'baytlar' bir metin bekliyor, {turkce_tur_adi(metin)} verildi.",
+            ipucu="'baytlar(metin)' şeklinde kullan."
+        )
+    return list(metin.encode("utf-8"))
+
+
+def yerlesik_karakter_sayisi(metin):
+    """Metnin Unicode karakter (skaler değer) sayısını verir ('şeker' -> 5)."""
+    if not isinstance(metin, str):
+        raise CalismaZamaniHatasi(
+            f"'karakter_sayısı' bir metin bekliyor, {turkce_tur_adi(metin)} verildi.",
+            ipucu="'karakter_sayısı(metin)' şeklinde kullan."
+        )
+    return len(metin)
+
+
+def yerlesik_karakterler(metin):
+    """Metni tek karakterlik metinlerden oluşan bir dizi olarak döndürür."""
+    if not isinstance(metin, str):
+        raise CalismaZamaniHatasi(
+            f"'karakterler' bir metin bekliyor, {turkce_tur_adi(metin)} verildi.",
+            ipucu="'karakterler(metin)' şeklinde kullan."
+        )
+    return list(metin)
+
+
+def yerlesik_yakin_mi(a, b, tolerans=Decimal("0.000000001")):
+    """
+    İki sayının verilen tolerans dahilinde birbirine yakın olup olmadığını denetler.
+    Formül: |a - b| <= tolerans * en_büyük(1, |a|, |b|)
+    Eğitim kipinde Decimal ve float değerlerle çalışır.
+    """
+    sayi_mi_kontrol(a, b, "yakın_mı")
+    if not isinstance(tolerans, (int, float, Decimal)):
+        raise CalismaZamaniHatasi(f"'yakın_mı' toleransı bir sayı olmalıdır, {turkce_tur_adi(tolerans)} verildi.")
+    if isinstance(a, float) or isinstance(b, float) or isinstance(tolerans, float):
+        fa = float(a)
+        fb = float(b)
+        ftol = float(tolerans)
+        fark = abs(fa - fb)
+        esik = ftol * max(1.0, abs(fa), abs(fb))
+        return fark <= esik
+    else:
+        da = Decimal(int(a)) if isinstance(a, int) else a
+        db = Decimal(int(b)) if isinstance(b, int) else b
+        dtol = Decimal(int(tolerans)) if isinstance(tolerans, int) else tolerans
+        fark = abs(da - db)
+        esik = dtol * max(Decimal(1), abs(da), abs(db))
+        return fark <= esik
+
+
+def _kes_hesapla(a, b, islem_adi):
+    sayi_mi_kontrol(a, b, islem_adi)
+    a_tam = tamsayiya_donustur(a)
+    b_tam = tamsayiya_donustur(b)
+    if a_tam is None or b_tam is None:
+        raise CalismaZamaniHatasi(
+            f"'{islem_adi}' yalnızca tam sayılarla çalışır, kesirli değer verildi.",
+            ipucu="Argümanların tam sayı olduğundan emin ol."
+        )
+    if b_tam == 0:
+        raise CalismaZamaniHatasi(
+            "Sıfıra bölme hatası: bölen sıfır olamaz.",
+            ipucu="Bölenin sıfırdan farklı bir değer olduğundan emin ol."
+        )
+    q = abs(a_tam) // abs(b_tam)
+    if (a_tam < 0) ^ (b_tam < 0):
+        q = -q
+    kalan = a_tam - b_tam * q
+    return q, kalan
+
+
+def yerlesik_kes_bol(a, b):
+    """Sıfıra doğru kesen tam bölme. kes_böl(-7, 2) == -3."""
+    q, _ = _kes_hesapla(a, b, "kes_böl")
+    return q
+
+
+def yerlesik_kes_kalan(a, b):
+    """Sıfıra doğru kesen bölmenin kalanı. kes_kalan(-7, 2) == -1."""
+    _, kalan = _kes_hesapla(a, b, "kes_kalan")
+    return kalan
+
+
+def yerlesik_en_buyuk(dizi, anahtar=None):
+    """Dizinin en büyük elemanını (Türkçe metin ve sayı sıralamasıyla uyumlu) döndürür."""
+    return _en_uc_bul(dizi, anahtar, "en_büyük", en_buyuk_mu=True)
+
+
+def yerlesik_en_kucuk(dizi, anahtar=None):
+    """Dizinin en küçük elemanını (Türkçe metin ve sayı sıralamasıyla uyumlu) döndürür."""
+    return _en_uc_bul(dizi, anahtar, "en_küçük", en_buyuk_mu=False)
+
+
+def yerlesik_tekil(dizi):
+    """Sırayı koruyarak dizideki tekrarlanan öğeleri çıkarır."""
+    if not isinstance(dizi, list):
+        raise CalismaZamaniHatasi(f"'tekil' işlevi bir dizi bekliyor, {turkce_tur_adi(dizi)} verildi.")
+    sonuc = []
+    gorulen_hashli = set()
+    gorulen_hashsiz = []
+    for oge in dizi:
+        tur_etiketi = "mantik" if isinstance(oge, bool) else ("sayi" if isinstance(oge, (int, float, Decimal)) else type(oge))
+        anahtar = (tur_etiketi, oge)
+        try:
+            if anahtar not in gorulen_hashli:
+                gorulen_hashli.add(anahtar)
+                sonuc.append(oge)
+        except TypeError:
+            if not any(type(x) is type(oge) and x == oge for x in gorulen_hashsiz):
+                gorulen_hashsiz.append(oge)
+                sonuc.append(oge)
+    return sonuc
+
+
+def yerlesik_tekilles(dizi):
+    """Dizideki tekrarlanan öğeleri sırayı koruyarak yerinde çıkarır ve dizinin kendisini döndürür."""
+    if not isinstance(dizi, list):
+        raise CalismaZamaniHatasi(
+            f"'tekilleş' işlevi yalnızca dizi üzerinde çalışır, {turkce_tur_adi(dizi)} verildi."
+        )
+    dizi[:] = yerlesik_tekil(dizi)
+    return dizi
+
+
+def yerlesik_say(dizi, olcut=None):
+    """Ölçüt None ise uzunluğu; işlev ise ölçütü sağlayanların sayısını; değer ise eşit eleman sayısını döndürür."""
+    if olcut is None:
+        if isinstance(dizi, (list, str, dict)):
+            return len(dizi)
+        raise CalismaZamaniHatasi(f"'say' işlevi dizi, metin veya sözlük bekliyor, {turkce_tur_adi(dizi)} verildi.")
+    ogeler = _dizi_ogeleri(dizi, "say")
+    if callable(olcut):
+        return sum(1 for x in ogeler if dogru_mu(olcut(x)))
+    if isinstance(dizi, str) and isinstance(olcut, str):
+        return dizi.count(olcut)
+    return sum(1 for x in ogeler if (isinstance(x, bool) == isinstance(olcut, bool)) and x == olcut)
+
+
+def yerlesik_grupla(dizi, anahtar):
+    """'anahtar(x)' işlevinin döndürdüğü değere göre elemanları sözlükte gruplar."""
+    ogeler = _dizi_ogeleri(dizi, "grupla")
+    _islev_mi_kontrol(anahtar, "grupla", "grupla(sayılar, x => x % 2)")
+    sonuc = {}
+    for oge in ogeler:
+        k = anahtar(oge)
+        try:
+            if k not in sonuc:
+                sonuc[k] = []
+            sonuc[k].append(oge)
+        except TypeError:
+            raise CalismaZamaniHatasi(f"Gruplama anahtarı olarak {turkce_tur_adi(k)} türü kullanılamaz.")
+    return sonuc
+
+
+def yerlesik_hepsi_mi(dizi, olcut=None):
+    """Tüm elemanlar (veya ölçüt(eleman)) doğru ise True döndürür."""
+    ogeler = _dizi_ogeleri(dizi, "hepsi_mi")
+    if olcut is not None:
+        _islev_mi_kontrol(olcut, "hepsi_mi", "hepsi_mi(sayılar, x => x > 0)")
+        return all(dogru_mu(olcut(x)) for x in ogeler)
+    return all(dogru_mu(x) for x in ogeler)
+
+
+def yerlesik_herhangi_mi(dizi, olcut=None):
+    """En az bir eleman (veya ölçüt(eleman)) doğru ise True döndürür."""
+    ogeler = _dizi_ogeleri(dizi, "herhangi_mi")
+    if olcut is not None:
+        _islev_mi_kontrol(olcut, "herhangi_mi", "herhangi_mi(sayılar, x => x > 0)")
+        return any(dogru_mu(olcut(x)) for x in ogeler)
+    return any(dogru_mu(x) for x in ogeler)
+
+
+def yerlesik_hata_firlat(mesaj="Bir hata oluştu."):
+    """Programda bilerek bir hata oluşturur; 'dene ... yakala' ile yakalanabilir."""
+    raise CalismaZamaniHatasi(mesaj if isinstance(mesaj, str) else deger_metinlestir(mesaj))
+
+
+def yerlesik_dogrula(kosul=_VARSAYILAN_YOK, mesaj=None, **ek):
+    """Koşulun doğruluğunu denetler; yanlış ise DogrulamaHatasi fırlatır."""
+    if kosul is _VARSAYILAN_YOK:
+        if "koşul" in ek:
+            kosul = ek.pop("koşul")
+        elif "kosul" in ek:
+            kosul = ek.pop("kosul")
+        else:
+            raise CalismaZamaniHatasi("'doğrula' işlevi en az 1 parametre bekliyor, ancak 0 verildi.")
+    if ek:
+        raise CalismaZamaniHatasi(f"'doğrula' işlevinin '{next(iter(ek))}' adlı bir parametresi yok.")
+    if dogru_mu(kosul):
+        return None
+    if mesaj is None:
+        hata_metni = "Doğrulama başarısız."
+    elif isinstance(mesaj, str):
+        hata_metni = mesaj
+    else:
+        hata_metni = deger_metinlestir(mesaj)
+    raise DogrulamaHatasi(hata_metni)
+
+
+# -------------------------------------------------------------
+# Matematik ve Zaman Fonksiyonları
+# -------------------------------------------------------------
+
+def yerlesik_zaman():
+    """Mevcut sistem zamanını 'YIL-AY-GÜN SAAT:DAKİKA:SANİYE' formatında metin olarak döndürür."""
+    return datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def yerlesik_zaman_damgasi():
+    """Saniye cinsinden Unix zaman damgasını verir."""
+    return Decimal(str(time.time()))
+
+
+def yerlesik_sinus(derece):
+    """Açının (derece cinsinden) sinüsünü hesaplar."""
+    if not isinstance(derece, (int, float, Decimal)):
+        raise CalismaZamaniHatasi("Açı bir sayı olmalıdır.")
+    return Decimal(str(math.sin(math.radians(float(derece)))))
+
+
+def yerlesik_kosinus(derece):
+    """Açının (derece cinsinden) kosinüsünü hesaplar."""
+    if not isinstance(derece, (int, float, Decimal)):
+        raise CalismaZamaniHatasi("Açı bir sayı olmalıdır.")
+    return Decimal(str(math.cos(math.radians(float(derece)))))
+
+
+def yerlesik_tanjant(derece):
+    """Açının (derece cinsinden) tanjantını hesaplar."""
+    if not isinstance(derece, (int, float, Decimal)):
+        raise CalismaZamaniHatasi("Açı bir sayı olmalıdır.")
+    return Decimal(str(math.tan(math.radians(float(derece)))))
+
+
+def yerlesik_taban(sayi):
+    """Sayının taban tam sayısını (floor) verir."""
+    if not isinstance(sayi, (int, float, Decimal)):
+        raise CalismaZamaniHatasi("Argüman bir sayı olmalıdır.")
+    return int(math.floor(sayi))
+
+
+def yerlesik_tavan(sayi):
+    """Sayının tavan tam sayısını (ceil) verir."""
+    if not isinstance(sayi, (int, float, Decimal)):
+        raise CalismaZamaniHatasi("Argüman bir sayı olmalıdır.")
+    return int(math.ceil(sayi))
+
+
+def varsayilan_ortami_olustur():
+    """Başlangıçta mevcut olan tüm dahili fonksiyon ve değişkenleri içeren sözlüğü döndürür."""
+    temel_ortam = {
+        # Çıktı / Girdi
+        "yazdır": yerlesik_yazdir,
+        "oku": yerlesik_oku,
+        "girdi": yerlesik_oku,
+        "sayı_oku": yerlesik_sayi_oku,
+
+        # Tip Dönüşümleri ve Bilgi
+        "sayı": yerlesik_sayi,
+        "sayı_yaz": yerlesik_sayi_yaz,
+        "sayı_okunuşu": yerlesik_sayi_yaz,
+        "yazıdan_sayı": yerlesik_yazidan_sayi,
+        "metin": yerlesik_metin,
+        "mantık": yerlesik_mantik,
+        "tür": yerlesik_tur,
+        "kopya": yerlesik_kopya,
+
+        # Koleksiyon, Dizi ve Sözlük İşlemleri
+        "uzunluk": yerlesik_uzunluk,
+        "ekle": yerlesik_ekle,
+        "ekli": yerlesik_ekli,
+        "çıkar": yerlesik_cikar,
+        "sil": yerlesik_cikar,
+        "aralık": yerlesik_aralik,
+        "dizi": yerlesik_dizi,
+        "liste": yerlesik_dizi,
+        "sözlük": yerlesik_sozluk,
+        "anahtarlar": yerlesik_anahtarlar,
+        "sırala": yerlesik_sirala,
+        "sıralan": yerlesik_siralan,
+        "ters": yerlesik_ters,
+        "terslen": yerlesik_terslen,
+        "eşle": yerlesik_esle,
+        "süz": yerlesik_suz,
+        "süzül": yerlesik_suzul,
+        "değerler": yerlesik_degerler,
+        "toplam": yerlesik_toplam,
+        "çarpım": yerlesik_carpim,
+        "ortalama": yerlesik_ortalama,
+        "en_büyük": yerlesik_en_buyuk,
+        "en_küçük": yerlesik_en_kucuk,
+        "tekil": yerlesik_tekil,
+        "tekilleş": yerlesik_tekilles,
+        "temizlen": yerlesik_temizlen,
+        "say": yerlesik_say,
+        "grupla": yerlesik_grupla,
+        "hepsi_mi": yerlesik_hepsi_mi,
+        "herhangi_mi": yerlesik_herhangi_mi,
+
+        # Yerleşik Yüklemler (Predicates)
+        "çift_mi": yerlesik_cift_mi,
+        "tek_mi": yerlesik_tek_mi,
+        "asal_mı": yerlesik_asal_mi,
+        "pozitif_mi": yerlesik_pozitif_mi,
+        "negatif_mi": yerlesik_negatif_mi,
+        "tam_mı": yerlesik_tam_mi,
+        "boş_mu": yerlesik_bos_mu,
+        "hatalı_mı": yerlesik_hatali_mi,
+        "hata_al": yerlesik_hata_al,
+        "değer_al": yerlesik_deger_al,
+        "sayı_mı": yerlesik_sayi_mi,
+        "metin_mi": yerlesik_metin_mi,
+        "dizi_mi": yerlesik_dizi_mi,
+        "sözlük_mü": yerlesik_sozluk_mu,
+        "mantık_mı": yerlesik_mantik_mi,
+
+        # Matematik ve Mantık
+        "rastgele": yerlesik_rastgele,
+        "mutlak": yerlesik_mutlak,
+        "yuvarla": yerlesik_yuvarla,
+        "karekök": yerlesik_karekok,
+        "PI": Decimal("3.141592653589793"),
+
+        # Metin İşlemleri
+        "küçük_harf": yerlesik_kucuk_harf,
+        "büyük_harf": yerlesik_buyuk_harf,
+
+        # Hata Fırlatma ve Doğrulama
+        "hata_fırlat": yerlesik_hata_firlat,
+        "doğrula": yerlesik_dogrula,
+
+        # Sistem
+        "temizle": yerlesik_temizle,
+        "bekle": yerlesik_bekle,
+
+        # 🎨 Görsel / Eğitici "Arı Çizim" Modülü
+        "ileri": cizim.ileri,
+        "geri": cizim.geri,
+        "sağa_dön": cizim.saga_don,
+        "sola_dön": cizim.sola_don,
+        "petek_çiz": cizim.petek_ciz,
+        "renk": cizim.renk,
+        "kalem_kaldır": cizim.kalem_kaldir,
+        "kalem_indir": cizim.kalem_indir,
+        "git": cizim.git,
+        "konum": cizim.konum,
+        "açı": cizim.aci,
+        "çizim_kaydet": cizim.cizim_kaydet,
+        "ekrana_çiz": cizim.ekrana_ciz,
+        "çizim_temizle": cizim.cizim_temizle,
+        "çizim_svg": cizim.cizim_svg,
+
+        # Eşzamanlılık & İşçi Arılar
+        "arı_başlat": yerlesik_ari_baslat,
+        "petek_kuyruğu": yerlesik_petek_kuyrugu,
+        "petek": yerlesik_petek_kuyrugu,
+
+        # Dosya İşlemleri (Kovan & Bal Veri Depolama)
+        "dosya_oku": yerlesik_dosya_oku,
+        "dosya_yaz": yerlesik_dosya_yaz,
+        "dosya_ekle": yerlesik_dosya_ekle,
+        "dosya_var_mı": yerlesik_dosya_var_mi,
+        "dosya_sil": yerlesik_dosya_sil,
+        "petek_oku": yerlesik_dosya_oku,
+        "petek_yaz": yerlesik_dosya_yaz,
+
+        # JSON / Veri Dönüşüm
+        "json_çöz": yerlesik_json_coz,
+        "json_metin": yerlesik_json_metin,
+
+        # Metin İşleme
+        "ek": yerlesik_ek,
+        "böl": yerlesik_bol,
+        "birleştir": yerlesik_birlestir,
+        "değiştir": yerlesik_degistir,
+        "kırp": yerlesik_kirp,
+        "başlar_mı": yerlesik_baslar_mi,
+        "biter_mi": yerlesik_biter_mi,
+        "içerir_mi": yerlesik_icerir_mi,
+
+        # Zaman ve İleri Matematik
+        "zaman": yerlesik_zaman,
+        "zaman_damgası": yerlesik_zaman_damgasi,
+        "sinüs": yerlesik_sinus,
+        "kosinüs": yerlesik_kosinus,
+        "tanjant": yerlesik_tanjant,
+        "taban": yerlesik_taban,
+        "tavan": yerlesik_tavan,
+        "bayt_sayısı": yerlesik_bayt_sayisi,
+        "baytlar": yerlesik_baytlar,
+        "karakter_sayısı": yerlesik_karakter_sayisi,
+        "karakterler": yerlesik_karakterler,
+        "yakın_mı": yerlesik_yakin_mi,
+        "kes_böl": yerlesik_kes_bol,
+        "kes_kalan": yerlesik_kes_kalan,
+        "bit_ve": egitim_bit_ve,
+        "bit_veya": egitim_bit_veya,
+        "bit_özel_veya": egitim_bit_ozel_veya,
+        "bit_değil": egitim_bit_degil,
+        "sola_kaydır": egitim_sola_kaydir,
+        "sağa_kaydır": egitim_saga_kaydir,
+    }
+
+    ortam = dict(temel_ortam)
+    for ad, val in list(temel_ortam.items()):
+        ortam[ascii_katla(ad)] = val
+
+    for ad, params in YERLESIK_PARAMETRELERI.items():
+        if ad in ortam and callable(ortam[ad]):
+            ortam[ad]._petek_bilgi = (ad, params)
+
+    return ortam
+
+
+_YERLESIK_BASLANGIC = varsayilan_ortami_olustur()
+_YERLESIK_ADLAR = set(_YERLESIK_BASLANGIC.keys()) | {"kullan"}
+
+# Sistem kipine özgü dönüşüm adları
+SISTEM_DONUSUMLERI = {
+    "tam8", "tam16", "tam32", "tam64",
+    "doğal8", "doğal16", "doğal32", "doğal64",
+    "dogal8", "dogal16", "dogal32", "dogal64",
+    "bayt", "boyut",
+    "gerçek32", "gerçek64", "gercek32", "gercek64",
+    "karakter", "harf",
+    "tam", "doğal", "dogal", "gerçek", "gercek"
+}
+
+# Eğitim kipinde tanımsız ad hatasında özel mesaj verecek sistem kipine özgü dönüşümler
+# (tam, metin, sayı, mantık, tür eğitim kipinde zaten var)
+EGITIMDE_YASAK_SISTEM_DONUSUMLERI = {
+    "tam8", "tam16", "tam32",
+    "doğal8", "doğal16", "doğal32", "doğal64",
+    "dogal8", "dogal16", "dogal32", "dogal64",
+    "bayt", "boyut",
+    "gerçek32", "gercek32",
+    "karakter", "harf"
+}
+
+# Sistem kipine özgü sarmal / doygun aritmetik işlevleri
+SISTEM_SAR_DOY_ISLEVLERI = {
+    "sarmal_topla", "sarmal_çıkar", "sarmal_cikar", "sarmal_çarp", "sarmal_carp",
+    "doygun_topla", "doygun_çıkar", "doygun_cikar", "doygun_çarp", "doygun_carp",
+}
+
+# Bit işlemleri
+SISTEM_BIT_ISLEVLERI = {
+    "bit_ve", "bit_veya", "bit_özel_veya", "bit_ozel_veya",
+    "bit_değil", "bit_degil", "sola_kaydır", "sola_kaydir",
+    "sağa_kaydır", "saga_kaydir",
+}
+
+# Sistem kipi yerleşik tablosu: yerleşiklerin imzaları ve tür kuralları
+SISTEM_YERLESIKLERI = {
+    # G/Ç ve Genel
+    "yazdır": {"parametreler": None, "donus": "yok"},
+    "yazdir": {"parametreler": None, "donus": "yok"},
+    "kopya": {"parametreler": [("x", "herhangi", _VARSAYILAN_YOK)], "donus": "x_ile_ayni"},
+    "girdi": {"parametreler": [("istem", "metin", '""')], "donus": "metin"},
+    "metin": {"parametreler": [("x", "herhangi", _VARSAYILAN_YOK)], "donus": "metin"},
+    "tür": {"parametreler": [("x", "herhangi", _VARSAYILAN_YOK)], "donus": "metin"},
+    "tur": {"parametreler": [("x", "herhangi", _VARSAYILAN_YOK)], "donus": "metin"},
+    "doğrula": {"parametreler": [("koşul", "mantık", _VARSAYILAN_YOK), ("ileti", "metin", '""')], "donus": "yok"},
+    "dogrula": {"parametreler": [("koşul", "mantık", _VARSAYILAN_YOK), ("ileti", "metin", '""')], "donus": "yok"},
+    "bayt_boyutu": {"parametreler": [("hedef", "herhangi", _VARSAYILAN_YOK)], "donus": "tam64"},
+    "Bölge": {"parametreler": [], "donus": "Bölge"},
+    "Bolge": {"parametreler": [], "donus": "Bölge"},
+
+    # Dizi ve Sözlük
+    "uzunluk": {"parametreler": [("d", "dizi", _VARSAYILAN_YOK)], "donus": "tam64"},
+    "ekle": {"parametreler": [("d", "T dizisi", _VARSAYILAN_YOK), ("x", "T", _VARSAYILAN_YOK)], "donus": "yok"},
+    "çıkar": {"parametreler": [("d", "T dizisi", _VARSAYILAN_YOK)], "donus": "eleman_turu"},
+    "cikar": {"parametreler": [("d", "T dizisi", _VARSAYILAN_YOK)], "donus": "eleman_turu"},
+    "temizlen": {"parametreler": [("d", "T dizisi", _VARSAYILAN_YOK)], "donus": "yok"},
+    "ekli": {"parametreler": [("d", "T dizisi", _VARSAYILAN_YOK), ("x", "T", _VARSAYILAN_YOK)], "donus": "d_ile_ayni"},
+    "dizi_yap": {"parametreler": [("k", "kesit T", _VARSAYILAN_YOK)], "donus": "T dizisi"},
+    "al": {"parametreler": [("s", "sözlük[A, D]", _VARSAYILAN_YOK), ("anahtar", "A", _VARSAYILAN_YOK)], "donus": "belki_deger_turu"},
+    "sil": {"parametreler": [("s", "sözlük[A, D]", _VARSAYILAN_YOK), ("anahtar", "A", _VARSAYILAN_YOK)], "donus": "mantık"},
+    "anahtarlar": {"parametreler": [("s", "sözlük[A, D]", _VARSAYILAN_YOK)], "donus": "anahtar_dizisi"},
+    "değerler": {"parametreler": [("s", "sözlük[A, D]", _VARSAYILAN_YOK)], "donus": "deger_dizisi"},
+    "degerler": {"parametreler": [("s", "sözlük[A, D]", _VARSAYILAN_YOK)], "donus": "deger_dizisi"},
+
+    # Belki ve Sonuç
+    "boş_mu": {"parametreler": [("x", "herhangi", _VARSAYILAN_YOK)], "donus": "mantık"},
+    "bos_mu": {"parametreler": [("x", "herhangi", _VARSAYILAN_YOK)], "donus": "mantık"},
+    "değer_al": {"parametreler": [("x", "belki T", _VARSAYILAN_YOK)], "donus": "T"},
+    "deger_al": {"parametreler": [("x", "belki T", _VARSAYILAN_YOK)], "donus": "T"},
+    "hatalı_mı": {"parametreler": [("s", "Sonuç[T, H]", _VARSAYILAN_YOK)], "donus": "mantık"},
+    "hatali_mi": {"parametreler": [("s", "Sonuç[T, H]", _VARSAYILAN_YOK)], "donus": "mantık"},
+    "hata_al": {"parametreler": [("s", "Sonuç[T, H]", _VARSAYILAN_YOK)], "donus": "H"},
+
+    # Sayı
+    "mutlak": {"parametreler": [("x", "sayı", _VARSAYILAN_YOK)], "donus": "x_ile_ayni"},
+    "karekök": {"parametreler": [("x", "sayı", _VARSAYILAN_YOK)], "donus": "gerçek64"},
+    "karekok": {"parametreler": [("x", "sayı", _VARSAYILAN_YOK)], "donus": "gerçek64"},
+    "en_büyük": {"parametreler": [("a", "T", _VARSAYILAN_YOK), ("b", "T", _VARSAYILAN_YOK)], "donus": "ortak_tur"},
+    "en_buyuk": {"parametreler": [("a", "T", _VARSAYILAN_YOK), ("b", "T", _VARSAYILAN_YOK)], "donus": "ortak_tur"},
+    "en_küçük": {"parametreler": [("a", "T", _VARSAYILAN_YOK), ("b", "T", _VARSAYILAN_YOK)], "donus": "ortak_tur"},
+    "en_kucuk": {"parametreler": [("a", "T", _VARSAYILAN_YOK), ("b", "T", _VARSAYILAN_YOK)], "donus": "ortak_tur"},
+    "yakın_mı": {"parametreler": [("a", "gerçek", _VARSAYILAN_YOK), ("b", "gerçek", _VARSAYILAN_YOK), ("tolerans", "gerçek", "0.000000001")], "donus": "mantık"},
+    "yakin_mi": {"parametreler": [("a", "gerçek", _VARSAYILAN_YOK), ("b", "gerçek", _VARSAYILAN_YOK), ("tolerans", "gerçek", "0.000000001")], "donus": "mantık"},
+    "kes_böl": {"parametreler": [("a", "tam", _VARSAYILAN_YOK), ("b", "tam", _VARSAYILAN_YOK)], "donus": "ortak_tam"},
+    "kes_bol": {"parametreler": [("a", "tam", _VARSAYILAN_YOK), ("b", "tam", _VARSAYILAN_YOK)], "donus": "ortak_tam"},
+    "kes_kalan": {"parametreler": [("a", "tam", _VARSAYILAN_YOK), ("b", "tam", _VARSAYILAN_YOK)], "donus": "ortak_tam"},
+
+    # Bit İşlemleri
+    "bit_ve": {"parametreler": [("a", "tam", _VARSAYILAN_YOK), ("b", "tam", _VARSAYILAN_YOK)], "donus": "ortak_tam"},
+    "bit_veya": {"parametreler": [("a", "tam", _VARSAYILAN_YOK), ("b", "tam", _VARSAYILAN_YOK)], "donus": "ortak_tam"},
+    "bit_özel_veya": {"parametreler": [("a", "tam", _VARSAYILAN_YOK), ("b", "tam", _VARSAYILAN_YOK)], "donus": "ortak_tam"},
+    "bit_ozel_veya": {"parametreler": [("a", "tam", _VARSAYILAN_YOK), ("b", "tam", _VARSAYILAN_YOK)], "donus": "ortak_tam"},
+    "bit_değil": {"parametreler": [("a", "tam", _VARSAYILAN_YOK)], "donus": "a_ile_ayni"},
+    "bit_degil": {"parametreler": [("a", "tam", _VARSAYILAN_YOK)], "donus": "a_ile_ayni"},
+    "sola_kaydır": {"parametreler": [("a", "tam", _VARSAYILAN_YOK), ("n", "tam", _VARSAYILAN_YOK)], "donus": "a_ile_ayni"},
+    "sola_kaydir": {"parametreler": [("a", "tam", _VARSAYILAN_YOK), ("n", "tam", _VARSAYILAN_YOK)], "donus": "a_ile_ayni"},
+    "sağa_kaydır": {"parametreler": [("a", "tam", _VARSAYILAN_YOK), ("n", "tam", _VARSAYILAN_YOK)], "donus": "a_ile_ayni"},
+    "saga_kaydir": {"parametreler": [("a", "tam", _VARSAYILAN_YOK), ("n", "tam", _VARSAYILAN_YOK)], "donus": "a_ile_ayni"},
+
+    # Metin
+    "bayt_sayısı": {"parametreler": [("m", "metin", _VARSAYILAN_YOK)], "donus": "tam64"},
+    "bayt_sayisi": {"parametreler": [("m", "metin", _VARSAYILAN_YOK)], "donus": "tam64"},
+    "baytlar": {"parametreler": [("m", "metin", _VARSAYILAN_YOK)], "donus": "kesit doğal8"},
+    "karakter_sayısı": {"parametreler": [("m", "metin", _VARSAYILAN_YOK)], "donus": "tam64"},
+    "karakter_sayisi": {"parametreler": [("m", "metin", _VARSAYILAN_YOK)], "donus": "tam64"},
+    "karakterler": {"parametreler": [("m", "metin", _VARSAYILAN_YOK)], "donus": "karakter dizisi"},
+    "dilim": {"parametreler": [("m", "metin", _VARSAYILAN_YOK), ("baş", "tam64", _VARSAYILAN_YOK), ("son", "tam64", _VARSAYILAN_YOK)], "donus": "metin"},
+    "tam_çöz": {"parametreler": [("m", "metin", _VARSAYILAN_YOK)], "donus": "belki tam64"},
+    "tam_coz": {"parametreler": [("m", "metin", _VARSAYILAN_YOK)], "donus": "belki tam64"},
+    "gerçek_çöz": {"parametreler": [("m", "metin", _VARSAYILAN_YOK)], "donus": "belki gerçek64"},
+    "gercek_coz": {"parametreler": [("m", "metin", _VARSAYILAN_YOK)], "donus": "belki gerçek64"},
+
+    # Sarmal / Doygun
+    "sarmal_topla": {"parametreler": [("a", "tam", _VARSAYILAN_YOK), ("b", "tam", _VARSAYILAN_YOK)], "donus": "ortak_tam"},
+    "sarmal_çıkar": {"parametreler": [("a", "tam", _VARSAYILAN_YOK), ("b", "tam", _VARSAYILAN_YOK)], "donus": "ortak_tam"},
+    "sarmal_cikar": {"parametreler": [("a", "tam", _VARSAYILAN_YOK), ("b", "tam", _VARSAYILAN_YOK)], "donus": "ortak_tam"},
+    "sarmal_çarp": {"parametreler": [("a", "tam", _VARSAYILAN_YOK), ("b", "tam", _VARSAYILAN_YOK)], "donus": "ortak_tam"},
+    "sarmal_carp": {"parametreler": [("a", "tam", _VARSAYILAN_YOK), ("b", "tam", _VARSAYILAN_YOK)], "donus": "ortak_tam"},
+    "doygun_topla": {"parametreler": [("a", "tam", _VARSAYILAN_YOK), ("b", "tam", _VARSAYILAN_YOK)], "donus": "ortak_tam"},
+    "doygun_çıkar": {"parametreler": [("a", "tam", _VARSAYILAN_YOK), ("b", "tam", _VARSAYILAN_YOK)], "donus": "ortak_tam"},
+    "doygun_cikar": {"parametreler": [("a", "tam", _VARSAYILAN_YOK), ("b", "tam", _VARSAYILAN_YOK)], "donus": "ortak_tam"},
+    "doygun_çarp": {"parametreler": [("a", "tam", _VARSAYILAN_YOK), ("b", "tam", _VARSAYILAN_YOK)], "donus": "ortak_tam"},
+    "doygun_carp": {"parametreler": [("a", "tam", _VARSAYILAN_YOK), ("b", "tam", _VARSAYILAN_YOK)], "donus": "ortak_tam"},
+}
+
+# Dönüşümleri SISTEM_YERLESIKLERI tablosuna ekle
+for _d_ad in SISTEM_DONUSUMLERI:
+    _kanonik = _d_ad
+    if _d_ad in ("tam", "doğal", "dogal", "gerçek", "gercek"):
+        _kanonik = {"tam": "tam64", "doğal": "doğal64", "dogal": "doğal64", "gerçek": "gerçek64", "gercek": "gerçek64"}[_d_ad]
+    elif _d_ad == "bayt":
+        _kanonik = "doğal8"
+    elif _d_ad == "harf":
+        _kanonik = "karakter"
+    elif _d_ad.startswith("dogal"):
+        _kanonik = "doğal" + _d_ad[5:]
+    elif _d_ad.startswith("gercek"):
+        _kanonik = "gerçek" + _d_ad[6:]
+
+    SISTEM_YERLESIKLERI[_d_ad] = {
+        "parametreler": [("x", "kaynak_donusum", _VARSAYILAN_YOK)],
+        "donus": _kanonik,
+        "donusum": True
+    }

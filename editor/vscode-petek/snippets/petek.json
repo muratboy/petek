@@ -1,0 +1,140 @@
+{
+  "İşlev Tanımı": {
+    "prefix": ["islev", "işlev"],
+    "body": [
+      "işlev ${1:ad}(${2:param}):",
+      "\t${0:döndür }"
+    ],
+    "description": "Yeni bir Petek işlevi tanımlar."
+  },
+  "Kalıp Tanımı": {
+    "prefix": ["kalip", "kalıp"],
+    "body": [
+      "kalıp ${1:Ad}:",
+      "\t${2:alan} = ${3:0}",
+      "",
+      "\tişlev ${4:metot}():",
+      "\t\t${0:döndür bu.${2:alan}}"
+    ],
+    "description": "Alan ve metot içeren bir Petek kalıbı tanımlar."
+  },
+  "Eğer Koşulu": {
+    "prefix": ["eger", "eğer"],
+    "body": [
+      "eğer ${1:koşul} ise:",
+      "\t${0}"
+    ],
+    "description": "Tek dallı eğer koşulu."
+  },
+  "Eğer / Değilse": {
+    "prefix": ["egerd", "eğerd"],
+    "body": [
+      "eğer ${1:koşul} ise:",
+      "\t${2}",
+      "değilse:",
+      "\t${0}"
+    ],
+    "description": "İki dallı eğer / değilse koşulu."
+  },
+  "Her Döngüsü": {
+    "prefix": ["her"],
+    "body": [
+      "her ${1:öğe} içinde ${2:liste}:",
+      "\t${0}"
+    ],
+    "description": "Koleksiyon üzerinde her döngüsü."
+  },
+  "Her İkili (Sözlük / Sıra)": {
+    "prefix": ["her2", "hers"],
+    "body": [
+      "her ${1:anahtar}, ${2:değer} içinde ${3:sözlük}:",
+      "\t${0}"
+    ],
+    "description": "Sözlük anahtar-değer veya sıra-öğe ikili döngüsü."
+  },
+  "Aralık Döngüsü (için)": {
+    "prefix": ["icin", "için"],
+    "body": [
+      "${1:1} .. ${2:10} arası her ${3:i} için:",
+      "\t${0}"
+    ],
+    "description": "İki ucu dahil aralık döngüsü."
+  },
+  "İken Döngüsü": {
+    "prefix": ["iken"],
+    "body": [
+      "${1:koşul} iken:",
+      "\t${0}"
+    ],
+    "description": "Koşul doğru olduğu sürece çalışan döngü."
+  },
+  "Kez Tekrarla": {
+    "prefix": ["kez", "tekrarla"],
+    "body": [
+      "${1:5} kez tekrarla:",
+      "\t${0}"
+    ],
+    "description": "Belirli sayıda tekrarlayan döngü."
+  },
+  "Seçim (Değerine Göre)": {
+    "prefix": ["sec", "seç"],
+    "body": [
+      "${1:değer} değerine göre:",
+      "\t${2:\"durum1\"} ise ${3:yazdır(\"bir\")}",
+      "\tdeğilse ${0:yazdır(\"diğer\")}"
+    ],
+    "description": "Çoklu dal seçimi (değerine göre)."
+  },
+  "Dene / Yakala": {
+    "prefix": ["dene"],
+    "body": [
+      "dene:",
+      "\t${1}",
+      "yakala ${2:hata}:",
+      "\t${0:yazdır(\"Hata:\", ${2:hata})}"
+    ],
+    "description": "Hata yakalama bloğu."
+  },
+  "Sabit Tanımı": {
+    "prefix": ["sabit"],
+    "body": [
+      "sabit ${1:AD} = ${0:değer}"
+    ],
+    "description": "Değiştirilemez sabit tanımlar."
+  },
+  "Yazdır": {
+    "prefix": ["yazdir", "yazdır"],
+    "body": [
+      "yazdır(${0})"
+    ],
+    "description": "Ekrana çıktı yazar."
+  },
+  "Kısa İşlev (=>)": {
+    "prefix": ["kisa", "kısa", "ok"],
+    "body": [
+      "${1:x} => ${0:x * 2}"
+    ],
+    "description": "Tek satırlık isimsiz kısa işlev."
+  },
+  "Liste Üretici": {
+    "prefix": ["uretici", "üretici"],
+    "body": [
+      "[${1:x * 2} her ${2:x} için ${3:liste} içinde]"
+    ],
+    "description": "Liste üretici ifadesi."
+  },
+  "Doğrula (Test)": {
+    "prefix": ["dogrula", "doğrula"],
+    "body": [
+      "doğrula(${1:koşul}, \"${0:Beklenen sağlanmadı}\")"
+    ],
+    "description": "Çalışma zamanı doğrulama kontrolü."
+  },
+  "Modül Kullan": {
+    "prefix": ["kullan"],
+    "body": [
+      "kullan \"${1:cizim}\" olarak ${0:c}"
+    ],
+    "description": "Harici veya yerleşik modülü takma adla içe aktarır."
+  }
+}
