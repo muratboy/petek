@@ -5735,7 +5735,7 @@ def c_uret(kaynak_kod, dosya_adi="<kod>", sozlesmesiz=False):
     - Önce denetle_kaynak(..., ast_dondur=True) ile statik denetimden geçirir.
     - Hata varsa PetekHatasi fırlatır.
     """
-    kip, _ = kip_belirle(kaynak_kod)
+    kip, _ = kip_belirle(kaynak_kod, dosya_adi=dosya_adi)
     if kip != "sistem":
         raise PetekHatasi("C arka ucu yalnızca '# kip: sistem' dosyalarını derler.", dosya_adi=dosya_adi, kaynak_kod=kaynak_kod)
 
@@ -5780,6 +5780,10 @@ def derle_cli(dosya_yolu, cikti=None, yalnizca_c=False, sozlesmesiz=False):
     try:
         c_kod = c_uret(kaynak_kod, dosya_adi=dosya_yolu, sozlesmesiz=sozlesmesiz)
     except PetekHatasi as ph:
+        if ph.dosya_adi in (None, "", "<kod>"):
+            ph.dosya_adi = dosya_yolu
+        if not ph.kaynak_kod:
+            ph.kaynak_kod = kaynak_kod
         print(ph.bicimlendir())
         return 1
     except Exception as e:
@@ -6607,24 +6611,6 @@ static const char* p_g_metinlestir(p_gercek val, char *buf, size_t cap) {
     return out;
 }
 
-static const char* p_g_py_str(p_gercek v) {
-    char buf[64];
-    const char *s = p_g_metinlestir(v, buf, sizeof(buf));
-    size_t n = strlen(s) + 1;
-    char *r = (char*)p_egitim_arena_alloc(n);
-    memcpy(r, s, n);
-    return r;
-}
-
-static const char* p_g_py_repr(p_gercek v) {
-    const char *s = p_g_py_str(v);
-    if (isfinite(v) && v == floor(v) && v >= -9007199254740992.0 && v <= 9007199254740992.0) return s;
-    size_t n = strlen(s);
-    char *r = (char*)p_egitim_arena_alloc(n + 12);
-    snprintf(r, n + 12, "Decimal('%s')", s);
-    return r;
-}
-
 /* sayı(metin): tamsa tam değer, değilse double */
 /* Yazıyla sayı (yaklaşık: double) */
 static bool p_double_yazidan(const char *ham, double *sonuc) {
@@ -7267,36 +7253,6 @@ static const char* p_g_metinlestir(p_sayi a, char *buf, size_t cap) {
     }
     out[o] = '\0';
     return out;
-}
-
-static const char* p_g_py_str(p_sayi a) {
-    char buf[64];
-    if (a.tur != 1) {
-        const char *s = p_g_metinlestir(a, buf, sizeof(buf));
-        size_t n = strlen(s) + 1;
-        char *r = (char*)p_egitim_arena_alloc(n);
-        memcpy(r, s, n);
-        return r;
-    }
-    p_mpd_hazirla();
-    P_MPD(x);
-    p_sayi_mpd(&a, &x);
-    char *s = mpd_to_sci(&x, 1);
-    p_mpd_birak(&x);
-    size_t n = strlen(s) + 1;
-    char *r = (char*)p_egitim_arena_alloc(n);
-    memcpy(r, s, n);
-    mpd_free(s);
-    return r;
-}
-
-static const char* p_g_py_repr(p_sayi a) {
-    const char *s = p_g_py_str(a);
-    if (a.tur != 1) return s;
-    size_t n = strlen(s);
-    char *r = (char*)p_egitim_arena_alloc(n + 12);
-    snprintf(r, n + 12, "Decimal('%s')", s);
-    return r;
 }
 
 /* Yazıyla sayıdan değer (yazidan_sayiya_cevir'in Decimal/int işlemleriyle aynı adımlar) */
@@ -8075,19 +8031,6 @@ static void p_my_metin_temsil(p_metin_yapici *m, const char *s) {
         else { tek[0] = *s; p_my_ekle(m, tek); }
     }
     p_my_ekle(m, "\"");
-}
-
-static void p_my_py_temsil(p_metin_yapici *m, const char *s) {
-    p_my_ekle(m, "'");
-    char tek[2] = {0, 0};
-    for (; s && *s; s++) {
-        if (*s == '\'') p_my_ekle(m, "\\'");
-        else if (*s == '\\') p_my_ekle(m, "\\\\");
-        else if (*s == '\n') p_my_ekle(m, "\\n");
-        else if (*s == '\t') p_my_ekle(m, "\\t");
-        else { tek[0] = *s; p_my_ekle(m, tek); }
-    }
-    p_my_ekle(m, "'");
 }
 
 static const char* p_egitim_metin_donustur_liste_tam(p_liste_tam *l) {
@@ -9981,36 +9924,14 @@ static inline const char* p_egitim_metin_donustur_{tag}({ad} *f) {{
         return f"p_my_ekle(&{m_ad}, p_egitim_metin_donustur_{tur.etiket()}({ifade}));"
 
     @staticmethod
-    def _py_str_anahtar_kodu(ifade, tur):
-        """Python f'{anahtar}' biçimi (sözlük anahtar-yok hata iletileri için)."""
+    def _anahtar_metin_kodu(ifade, tur):
+        """metne(anahtar) biçimi (sözlük anahtar-yok hata iletileri için): metin olduğu gibi, öteki türler yazdır biçiminde."""
         if isinstance(tur, MetinTur):
             return ifade
-        if isinstance(tur, MantikTur):
-            return f'(({ifade}) ? "True" : "False")'
-        if isinstance(tur, BosDegerTur):
-            return '"None"'
-        if isinstance(tur, GercekTur):
-            return f"p_g_py_str({ifade})"
         if isinstance(tur, BelkiTur):
-            ic = CEgitimUretici._py_str_anahtar_kodu(f"({ifade}).deger", tur.ic_tur)
-            return f'(({ifade}).var_mi ? ({ic}) : "None")'
+            ic = CEgitimUretici._anahtar_metin_kodu(f"({ifade}).deger", tur.ic_tur)
+            return f'(({ifade}).var_mi ? ({ic}) : "boş")'
         return f"p_egitim_metin_donustur_{tur.etiket()}({ifade})"
-
-    @staticmethod
-    def _py_anahtar_yapici_kodu(m_ad, ifade, tur):
-        """Python list(s.keys()) repr biçimi (Mevcut anahtarlar ipucu için)."""
-        if isinstance(tur, MetinTur):
-            return f"p_my_py_temsil(&{m_ad}, {ifade});"
-        if isinstance(tur, MantikTur):
-            return f'p_my_ekle(&{m_ad}, ({ifade}) ? "True" : "False");'
-        if isinstance(tur, BosDegerTur):
-            return f'p_my_ekle(&{m_ad}, "None");'
-        if isinstance(tur, GercekTur):
-            return f"p_my_ekle(&{m_ad}, p_g_py_repr({ifade}));"
-        if isinstance(tur, BelkiTur):
-            ic = CEgitimUretici._py_anahtar_yapici_kodu(m_ad, f"({ifade}).deger", tur.ic_tur)
-            return f'if (!({ifade}).var_mi) p_my_ekle(&{m_ad}, "None"); else {{ {ic} }}'
-        return f"p_my_ekle(&{m_ad}, p_egitim_metin_donustur_{tur.etiket()}({ifade}));"
 
     def _belki_sozluk_bos_sira_tuzak(self, vk, a_tur, satir, sutun):
         """calisma.sira_al(boş, k) hata sırası: önce k tamsayı mı diye bakar, sonra boş erişimi der."""
@@ -10040,8 +9961,7 @@ static inline const char* p_egitim_metin_donustur_{tag}({ad} *f) {{
         d_yaz = self._eleman_yazdir_kodu("s->girdiler[i].deger", d_eff)
         a_met = self._eleman_metin_yapici_kodu("m", "s->girdiler[i].anahtar", a_eff)
         d_met = self._eleman_metin_yapici_kodu("m", "s->girdiler[i].deger", d_eff)
-        a_py = self._py_anahtar_yapici_kodu("m", "s->girdiler[i].anahtar", a_eff)
-        a_str = self._py_str_anahtar_kodu("key", a_eff)
+        a_str = self._anahtar_metin_kodu("key", a_eff)
         return f"""typedef struct {girdi} {{
     bool dolu;
     {a_c} anahtar;
@@ -10159,7 +10079,7 @@ static const char* {ad}_mevcut_anahtarlar_ipucu({ad} *s) {{
         if (!s->girdiler[i].dolu) continue;
         if (!ilk) p_my_ekle(&m, ", ");
         ilk = false;
-        {a_py}
+        {a_met}
     }}
     p_my_ekle(&m, "]");
     return m.veri;
@@ -10553,10 +10473,10 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 c_a = c_ad_parcasi(alan)
                 a_kac = c_egitim_metin_kacir(alan)
                 kosul = f"if (o && o->var_{c_a})" if alan in ops else "if (o)"
-                eksik.append(f'    {kosul} {{ if (!ilk) p_my_ekle(&ip, ", "); ilk = false; p_my_py_temsil(&ip, "{a_kac}"); }}')
+                eksik.append(f'    {kosul} {{ if (!ilk) p_my_ekle(&ip, ", "); ilk = false; p_my_metin_temsil(&ip, "{a_kac}"); }}')
             for m_ad in kb.metotlar:
                 m_kac = c_egitim_metin_kacir(m_ad)
-                eksik.append(f'    {{ if (!ilk) p_my_ekle(&ip, ", "); ilk = false; p_my_py_temsil(&ip, "{m_kac}"); }}')
+                eksik.append(f'    {{ if (!ilk) p_my_ekle(&ip, ", "); ilk = false; p_my_metin_temsil(&ip, "{m_kac}"); }}')
             eksik += [
                 '    p_my_ekle(&ip, "]");',
                 '    p_egitim_tuzak("Çalışma Zamanı Hatası", msg.veri, satir, sutun, ip.veri);',
@@ -11409,7 +11329,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             sag_tur = self._tur(d.deger)
             sonuc_tur = getattr(d, "bilesik_tur", d_tur)
             islem = self._ikili_kod(d.islec[:-1], ve, d_tur, vv, sag_tur, d.satir, d.sutun, sonuc_tur)
-            a_str = self._py_str_anahtar_kodu(vk, a_tur)
+            a_str = self._anahtar_metin_kodu(vk, a_tur)
             isl_kac = c_egitim_metin_kacir(d.islec)
             satirlar = [f"{b}{{"]
             if isinstance(liste_tur, BelkiTur):
@@ -12347,19 +12267,21 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
         return f"({{ {' '.join(parcalar)} {vr}; }})"
 
     def _ek_deger_kodu(self, kod, t):
-        """yerlesik_ek'in değer metni ve sayı kipi: sayı/mantık deger_metinlestir ile (isinstance(int) dalı),
-        metin olduğu gibi (sayıya benzeyip benzemediğine çalışma anında bakılır), boş için str(None)."""
+        """yerlesik_ek'in değer metni ve sayı kipi: sayı deger_metinlestir ile (sayı kipi), metin olduğu gibi,
+        mantık ve boş metne() ile ("doğru", "boş"; sayıya benzeyip benzemediğine çalışma anında bakılır)."""
         if isinstance(t, MetinTur):
             return kod, "0"
-        if isinstance(t, (TamTur, GercekTur, MantikTur)):
+        if isinstance(t, (TamTur, GercekTur)):
             return self._metne_kodu(kod, t), "1"
+        if isinstance(t, MantikTur):
+            return self._metne_kodu(kod, t), "0"
         if isinstance(t, BosDegerTur):
-            return f'((void)({kod}), "None")', "0"
+            return f'((void)({kod}), "boş")', "0"
         if isinstance(t, BelkiTur):
-            # Yalnız boş (None) "None" olur; 0, "" gibi yanlış sayılan değerler olduğu gibi (doğruluk sınaması değil)
+            # Yalnız boş "boş" olur; 0, "" gibi yanlış sayılan değerler olduğu gibi (doğruluk sınaması değil)
             var = f"({kod}).var_mi"
             m, k = self._ek_deger_kodu(f"({kod}).deger", t.ic_tur)
-            return f'({var} ? {m} : "None")', f"({var} ? {k} : 0)"
+            return f'({var} ? {m} : "boş")', f"({var} ? {k} : 0)"
         raise TurCikarimHatasi(f"ek() {t} türüyle derlemede desteklenmiyor")
 
     def _asama31b_cagri(self, cagri, e, args, turler):

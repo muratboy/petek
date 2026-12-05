@@ -7716,15 +7716,32 @@ class SistemDenetleyici(Denetleyici):
         self._blok_ziyaret(d.govde, blok_kapsam)
 
 
-def sistem_kipi_calistirma_oncesi_denetle(kaynak_kod, dosya_adi="<kod>", hizli=False, ast_ver=False):
+def _guvenli_kipte_yasak_kullan(dugum):
+    """Güvenli kipte (web oyun alanı) yüklenemeyecek ilk 'kullan' düğümünü döndürür; yalnız dahili 'cizim' serbesttir."""
+    if isinstance(dugum, KullanDugumu):
+        h = dugum.hedef
+        ad = h.deger if isinstance(h, MetinDugumu) else (h.ad if isinstance(h, DegiskenDugumu) else None)
+        if not (isinstance(ad, str) and ad.strip() in ("cizim", "çizim")):
+            return dugum
+    alt = dugum.__dict__.values() if isinstance(dugum, Dugum) else (dugum if isinstance(dugum, (list, tuple)) else ())
+    for d in alt:
+        if isinstance(d, (Dugum, list, tuple)):
+            bulunan = _guvenli_kipte_yasak_kullan(d)
+            if bulunan is not None:
+                return bulunan
+    return None
+
+
+def sistem_kipi_calistirma_oncesi_denetle(kaynak_kod, dosya_adi="<kod>", hizli=False, ast_ver=False, guvenli_mod=False):
     """
     Sistem kipindeki programlar için çalıştırma öncesi statik denetim geçidi.
+    guvenli_mod: web oyun alanı; 'cizim' dışındaki 'kullan' denetimden ÖNCE reddedilir (diske hiç dokunulmaz).
     Dönüş:
       ast_ver=False -> (engellendi: bool, cikti_metni: str or None, cikis_kodu: int)
       ast_ver=True  -> (engellendi: bool, cikti_metni: str or None, cikis_kodu: int, ast: Dugum or None)
     """
     try:
-        kip, _ = kip_belirle(kaynak_kod)
+        kip, _ = kip_belirle(kaynak_kod, dosya_adi=dosya_adi)
     except PetekHatasi as ph:
         res = (True, ph.bicimlendir(), 1)
         return (*res, None) if ast_ver else res
@@ -7736,6 +7753,28 @@ def sistem_kipi_calistirma_oncesi_denetle(kaynak_kod, dosya_adi="<kod>", hizli=F
     if hizli:
         res = (True, "Sistem kipi şimdilik yalnızca yorumlayıcıyla çalışır; --hızlı olmadan çalıştır.", 1)
         return (*res, None) if ast_ver else res
+
+    if guvenli_mod:
+        try:
+            ham_ast = SozdizimCozumleyici(
+                SozcukCozumleyici(kaynak_kod, dosya_adi=dosya_adi).belirtecleri_al(),
+                dosya_adi=dosya_adi, kaynak_kod=kaynak_kod,
+            ).ayristir()
+        except PetekHatasi as ph:
+            res = (True, ph.bicimlendir(), 1)
+            return (*res, None) if ast_ver else res
+        yasak = _guvenli_kipte_yasak_kullan(ham_ast)
+        if yasak is not None:
+            h = yasak.hedef
+            ad = h.deger if isinstance(h, MetinDugumu) else (h.ad if isinstance(h, DegiskenDugumu) else "?")
+            from petek.hata import CalismaZamaniHatasi
+            hata = CalismaZamaniHatasi(
+                f"Web oyun alanında '{ad}' kovanı yüklenemez; yalnızca dahili \"cizim\" kovanı kullanılabilir.",
+                satir=yasak.satir or None, sutun=yasak.sutun or None, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod,
+                ipucu="Kendi .bal kovanlarını bilgisayarında çalıştır: python3 ana.py program.bal",
+            )
+            res = (True, hata.bicimlendir(), 1)
+            return (*res, None) if ast_ver else res
 
     hatalar, notlar, ast = denetle_kaynak(kaynak_kod, dosya_adi=dosya_adi, ast_dondur=True)
     if hatalar:
@@ -7755,7 +7794,7 @@ def sistem_kipi_calistirma_oncesi_denetle(kaynak_kod, dosya_adi="<kod>", hizli=F
 def denetle_kaynak(kaynak_kod, dosya_adi="<kod>", ast_dondur=False):
     """Kaynak kodu ayrıştırır ve statik denetimden geçirir. (hatalar, notlar) veya (hatalar, notlar, ast) döner."""
     try:
-        kip, _ = kip_belirle(kaynak_kod)
+        kip, _ = kip_belirle(kaynak_kod, dosya_adi=dosya_adi)
     except PetekHatasi as ph:
         return ([ph], [], None) if ast_dondur else ([ph], [])
 

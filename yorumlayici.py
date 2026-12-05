@@ -254,7 +254,7 @@ class KullaniciIslevi:
                 thunks[p] = v
         return thunks
 
-    def __call__(self, *argumanlar, adli_argumanlar=None, satir=0, sutun=0, geri_yazicilar=None):
+    def __call__(self, *argumanlar, adli_argumanlar=None, satir=0, sutun=0, geri_yazicilar=None, ornek=None):
         adli_argumanlar = adli_argumanlar or []
 
         baglanan = _calisma_parametreleri_bagla(
@@ -271,6 +271,10 @@ class KullaniciIslevi:
         )
 
         yeni_ortam = Ortam(ebeveyn=self.kapanis_ortami, ad=f"işlev {self.ad}")
+        if ornek is not None:
+            # Metot: alıcı 'bu' ya da 'kendisi' diye açıkça yazılsa da iki ad da nesneyi gösterir (parametre adı önce gelir)
+            yeni_ortam.tanimla("bu", ornek)
+            yeni_ortam.tanimla("kendisi", ornek)
         for param_adi in self.parametreler:
             yeni_ortam.tanimla(param_adi, baglanan[param_adi])
 
@@ -445,7 +449,7 @@ class OrnekNesnesi:
         raise CalismaZamaniHatasi(
             f"'{self.kalip.ad}' nesnesinde '{ad}' adında bir özellik veya metot bulunamadı.",
             satir=satir, sutun=sutun, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod,
-            ipucu=f"Mevcut özellikler: {list(self.nitelikler.keys()) + list(self.kalip.metotlar.keys())}"
+            ipucu=f"Mevcut özellikler: {metne(list(self.nitelikler.keys()) + list(self.kalip.metotlar.keys()))}"
         )
 
     def nitelik_ata(self, ad, deger):
@@ -478,7 +482,7 @@ class BagliMetot:
 
         params = self.islev.parametreler
         if params and params[0] in ('bu', 'kendisi'):
-            return self.islev(self.ornek, *argumanlar, adli_argumanlar=adli_argumanlar, satir=satir, sutun=sutun, geri_yazicilar=geri_yazicilar)
+            return self.islev(self.ornek, *argumanlar, adli_argumanlar=adli_argumanlar, satir=satir, sutun=sutun, geri_yazicilar=geri_yazicilar, ornek=self.ornek)
         else:
             adli_argumanlar = adli_argumanlar or []
             baglanan = _calisma_parametreleri_bagla(
@@ -697,7 +701,7 @@ class Yorumlayici:
                 "uzunluk": len(deger),
                 "ogeler": [
                     {
-                        "indeks": i + 1,
+                        "indeks": i,  # 0 tabanlı indeks (izleyici '[0]' gösterir)
                         "deger": deger_temsil(x)[:60],
                         "tur": turkce_tur_adi(x)
                     }
@@ -1391,7 +1395,7 @@ class Yorumlayici:
                         raise self._konum_ekle(e, d)
                     if not var_mi:
                         raise self._konum_ekle(CalismaZamaniHatasi(
-                            f"'{indeks}' anahtarı sözlükte bulunmadığından '{d.islec}' işlemi yapılamaz.",
+                            f"'{metne(indeks)}' anahtarı sözlükte bulunmadığından '{d.islec}' işlemi yapılamaz.",
                             satir=d.satir
                         ), d)
                     eski = koleksiyon[indeks]
@@ -1649,8 +1653,8 @@ class Yorumlayici:
         try:
             for deyim in d.dene_govde:
                 self.calistir(deyim)
-        except (DonusIadesi, KirKontrolu, DevamKontrolu, ZamanAsimiHatasi):
-            raise
+        except (DonusIadesi, KirKontrolu, DevamKontrolu, ZamanAsimiHatasi, BrokenPipeError):
+            raise  # BrokenPipeError: çıktı borusu kapandı, program durur ('dene' ile yakalanmaz)
         except CalismaZamaniHatasi as czh:
             hata_mesaji = hata_metni(czh)
             self.ortam.ata(d.hata_degiskeni, hata_mesaji, satir=d.satir, sutun=d.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod)
@@ -1696,13 +1700,14 @@ class Yorumlayici:
             guvenli_mod=self.guvenli_mod,
             bitis_zamani=self._bitis_zamani,
         )
+        konum = dict(satir=satir, sutun=sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod)
         if takma_ad:
-            self.ortam.tanimla(takma_ad, modul_sozluk)
+            self.ortam.tanimla(takma_ad, modul_sozluk, **konum)
         elif iceri_aktar:
             for k, v in modul_sozluk.items():
-                self.ortam.tanimla(k, v)
+                self.ortam.tanimla(k, v, **konum)
             for ad in baglanacak_adlar:
-                self.ortam.tanimla(ad, modul_sozluk)
+                self.ortam.tanimla(ad, modul_sozluk, **konum)
         return modul_sozluk
 
     def _ziyaret_IslevTanimDugumu(self, d):
@@ -1719,7 +1724,7 @@ class Yorumlayici:
             parametre_degisir=getattr(d, 'parametre_degisir', {}),
             sonuc_sarmala=sonuc_sarmala,
         )
-        self.ortam.tanimla(d.ad, islev)
+        self.ortam.tanimla(d.ad, islev, satir=d.satir, sutun=d.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod)
         return islev
 
     def _ziyaret_DondurDugumu(self, d):
@@ -1801,7 +1806,7 @@ class Yorumlayici:
             yorumlayici=self,
             gorunen_ad=getattr(d, 'gorunen_ad', None),
         )
-        self.ortam.tanimla(d.ad, kalip_nesnesi)
+        self.ortam.tanimla(d.ad, kalip_nesnesi, satir=d.satir, sutun=d.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod)
         return kalip_nesnesi
 
     def _ziyaret_AriGorevDugumu(self, d):
@@ -1812,8 +1817,22 @@ class Yorumlayici:
             cagri = cagri.cagri
         if isinstance(cagri, IslevCagrisiDugumu):
             islev = self.yorumla(cagri.hedef)
-            argumanlar = [self.yorumla(a) for a in cagri.argumanlar]
+            argumanlar, adlilar = [], []
+            for a in cagri.argumanlar:  # soldan sağa, ana iş parçacığında hesaplanır
+                if isinstance(a, AdliArgumanDugumu):
+                    adlilar.append((a.ad, self.yorumla(a.deger), a.satir, a.sutun))
+                else:
+                    argumanlar.append(self.yorumla(a))
             ad = getattr(cagri.hedef, 'ad', 'işçi_arı')
+            if adlilar:
+                if not isinstance(islev, (KullaniciIslevi, BagliMetot, KalipNesnesi)):
+                    raise CalismaZamaniHatasi(
+                        "'arı başlat' ile yerleşik işleve adlı argüman verilemez.",
+                        satir=d.satir, sutun=d.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod,
+                        ipucu="Argümanları sırasıyla ver ya da yerleşiği kendi işlevinin içinden çağır.",
+                    )
+                hedef_islev = islev
+                islev = lambda *konumsal: hedef_islev(*konumsal, adli_argumanlar=adlilar)
         else:
             islev = self.yorumla(cagri)
             argumanlar = []
@@ -2122,6 +2141,12 @@ class SistemYorumlayici(Yorumlayici):
 
         # 0. Aşama: Bağımlı sistem modüllerini topolojik sırayla bir kez yürüt
         yuklenen_moduller = getattr(d, "yuklenen_moduller", None) or []
+        if yuklenen_moduller and self.guvenli_mod:
+            raise CalismaZamaniHatasi(
+                "Web oyun alanında dış kovan yüklenemez; yalnızca dahili \"cizim\" kovanı kullanılabilir.",
+                dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod,
+                ipucu="Kendi .bal kovanlarını bilgisayarında çalıştır: python3 ana.py program.bal",
+            )
         if yuklenen_moduller:
             calisan_moduller = {}
             for mod in yuklenen_moduller:

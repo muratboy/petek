@@ -11489,7 +11489,7 @@ def asm_kod_uret(kaynak: str, dosya_adi: str = "<kod>", sozlesmesiz: bool = Fals
     Petek kaynak kodunu C'ye hiç uğramadan doğrudan GNU Assembler
     (.intel_syntax noprefix) uyumlu x86-64 Assembly (.s) metnine dönüştürür.
     """
-    kip, _ = kip_belirle(kaynak)
+    kip, _ = kip_belirle(kaynak, dosya_adi=dosya_adi)
     if kip != "sistem":
         raise PetekHatasi(
             "Assembly arka ucu yalnızca '# kip: sistem' dosyalarını derler.",
@@ -11636,6 +11636,10 @@ def asm_derle_cli(
             sozlesmesiz=sozlesmesiz,
         )
     except PetekHatasi as ph:
+        if ph.dosya_adi in (None, "", "<kod>"):
+            ph.dosya_adi = dosya_yolu
+        if not ph.kaynak_kod:
+            ph.kaynak_kod = kaynak_kod
         print(ph.bicimlendir())
         return 1
     except Exception as e:

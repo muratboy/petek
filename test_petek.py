@@ -3472,9 +3472,9 @@ class TestOneri75(unittest.TestCase):
         liste_detay = deg_map["sayilar"]["detay"]
         self.assertEqual(liste_detay["bicim"], "liste")
         self.assertEqual(liste_detay["uzunluk"], 2)
-        self.assertEqual(liste_detay["ogeler"][0]["indeks"], 1)
+        self.assertEqual(liste_detay["ogeler"][0]["indeks"], 0)
         self.assertEqual(liste_detay["ogeler"][0]["deger"], "10")
-        self.assertEqual(liste_detay["ogeler"][1]["indeks"], 2)
+        self.assertEqual(liste_detay["ogeler"][1]["indeks"], 1)  # 0 tabanlı indeks
         self.assertEqual(liste_detay["ogeler"][1]["deger"], "20")
 
         # Sözlük detayı
@@ -5027,7 +5027,8 @@ kalıp Kovan:
         with open(ci_yolu, "r", encoding="utf-8") as f:
             icerik = f.read()
 
-        # Tetikleyiciler
+        # Tetikleyiciler (yayın deposunun varsayılan dalı main)
+        self.assertIn("- main", icerik)
         self.assertIn("master", icerik)
         self.assertIn("gelistirme", icerik)
         self.assertIn("push:", icerik)
@@ -8399,6 +8400,294 @@ class TestTurkceCalismaHatalari(unittest.TestCase):
         self.assertEqual(argparse_iletisi_turkce("the following arguments are required: dosya"), "Şu argümanlar gerekli: dosya.")
         self.assertEqual(argparse_iletisi_turkce("argument -o: expected one argument"), "'-o' seçeneği bir değer bekliyor.")
         self.assertEqual(argparse_iletisi_turkce("bambaşka bir ileti"), "bambaşka bir ileti")
+
+
+class TestIncelemeTuru2Regresyon(unittest.TestCase):
+    """2026-12-04 kapsamlı incelemesinde doğrulanıp düzeltilen bulguların (R1–R19, D1–D2) regresyon testleri.
+    Yorumlayıcı ile --hızlı her vakada aynı çıktıyı / aynı Türkçe hatayı verir."""
+
+    def _calistir(self, kod, hizli=False, dosya_adi="<test>"):
+        """(çıktı, hata) — hata: (sınıf adı, ileti, ipucu, satır, sütun) ya da None."""
+        from petek.cevirici import cevir_ve_calistir
+        f = io.StringIO()
+        hata = None
+        try:
+            with redirect_stdout(f), redirect_stderr(io.StringIO()):
+                if hizli:
+                    cevir_ve_calistir(kod, dosya_adi=dosya_adi)
+                else:
+                    coz = SozcukCozumleyici(kod, dosya_adi=dosya_adi)
+                    ast = SozdizimCozumleyici(coz.belirtecleri_al(), dosya_adi=dosya_adi, kaynak_kod=coz.kaynak_kod).ayristir()
+                    Yorumlayici(dosya_adi=dosya_adi, kaynak_kod=coz.kaynak_kod).yorumla(ast)
+        except PetekHatasi as e:
+            hata = (type(e).__name__, e.mesaj, e.ipucu, e.satir, e.sutun)
+        return f.getvalue().strip(), hata
+
+    def _iki_motor(self, kod, cikti=None, ileti=None, satir=None):
+        """İki motor aynı sonucu verir; verilen çıktı/ileti/satır beklentilerini de doğrular."""
+        yor = self._calistir(kod)
+        hiz = self._calistir(kod, hizli=True)
+        self.assertEqual(yor[0], hiz[0], f"çıktı farkı: {kod!r}")
+        self.assertEqual(yor[1] is None, hiz[1] is None, f"hata farkı: {kod!r}\n{yor[1]}\n{hiz[1]}")
+        if yor[1] is not None:
+            self.assertEqual(yor[1][1], hiz[1][1], f"ileti farkı: {kod!r}")
+            self.assertEqual(yor[1][3], hiz[1][3], f"satır farkı: {kod!r}")
+        if cikti is not None:
+            self.assertEqual(yor[0], cikti)
+        if ileti is not None:
+            self.assertIsNotNone(yor[1], f"hata bekleniyordu: {kod!r}")
+            self.assertEqual(yor[1][1], ileti)
+        if satir is not None:
+            self.assertEqual(yor[1][3], satir)
+        return yor
+
+    # --- R1 / R8: web oyun alanı -------------------------------------------------------------
+    def test_r1_web_sistem_kipi_kullan_diske_dokunmadan_reddedilir(self):
+        import web
+        for yol in ("/etc/passwd", "/etc/olmayan_dosya_999", "oz_derleyici/tur"):
+            with self.subTest(yol=yol):
+                r = web.petek_kodu_calistir(f'# kip: sistem\nkullan "{yol}" olarak p\nyazdır(1)\n')
+                self.assertFalse(r["basarili"])
+                self.assertIn("Web oyun alanında", r["hata"])
+                self.assertNotIn("modülü", r["hata"])  # varlık/yokluk ayırt edilmez
+                self.assertEqual(r["cikti"], "")
+
+    def test_r8_web_hata_yaniti_ortak_semada(self):
+        import web
+        r = web.petek_kodu_calistir("# kip: sistem\nx = \n")
+        self.assertFalse(r["basarili"])
+        self.assertEqual(sorted(r), ["basarili", "cikti", "cizim_svg", "hata", "izle_sinir_asildi", "izleme"])
+
+    def test_r8_d1_http_kaynak_icerik_turu_ve_json_denetimi(self):
+        import threading
+        import http.client
+        import json
+        from petek.web import PetekThreadingHTTPServer, PetekHttpIsleyici
+        self.assertEqual(PetekHttpIsleyici.timeout, 15)  # D1: yarım kalan gövde iş parçacığını sonsuza dek tutmaz
+        sunucu = PetekThreadingHTTPServer(("127.0.0.1", 0), PetekHttpIsleyici)
+        port = sunucu.server_address[1]
+        threading.Thread(target=sunucu.serve_forever, daemon=True).start()
+        govde = json.dumps({"kod": 'yazdır("tamam")'}).encode("utf-8")
+        try:
+            vakalar = [
+                ({"Content-Type": "application/json", "Origin": "http://kotu.example"}, govde, 403),
+                ({"Content-Type": "text/plain"}, govde, 415),
+                ({"Content-Type": "application/json"}, b"yazdir(1)", 400),
+                ({"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{port}"}, govde, 200),
+            ]
+            for basliklar, g, beklenen in vakalar:
+                with self.subTest(basliklar=basliklar, beklenen=beklenen):
+                    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+                    conn.request("POST", "/calistir", body=g, headers=basliklar)
+                    res = conn.getresponse()
+                    veri = json.loads(res.read().decode("utf-8"))
+                    conn.close()
+                    self.assertEqual(res.status, beklenen)
+                    if beklenen == 200:
+                        self.assertEqual(veri["cikti"], "tamam")
+                    else:
+                        self.assertFalse(veri["basarili"])
+                        self.assertEqual(veri["cikti"], "")  # çalıştırılmadı
+        finally:
+            sunucu.shutdown()
+            sunucu.server_close()
+
+    # --- R2, R4, R5, R6, R7, R9, R10 ----------------------------------------------------------
+    def test_r2_hizli_kalip_alanlari_bagimli_ve_bilesik(self):
+        self._iki_motor(
+            "kalıp K\n    değişken a = 2\n    değişken b = a * 10\n    değişken c = 1\n    c += a\nk = K()\nyazdır(k.a, k.b, k.c)\n",
+            cikti="2 20 3")
+
+    def test_r4_satir_basi_parantez_blok_disinda_kalir(self):
+        self._iki_motor('eğer yanlış ise\n    yazdır("içeride")\n(1 + 2) -> yazdır\n[4, 5] -> yazdır\n',
+                        cikti="3\n[4, 5]")
+
+    def test_r5_islev_disinda_dondur_sozdizimi_hatasidir(self):
+        for kod, metin in (("döndür 5\n", "döndür"), ('hata döndür "x"\n', "hata döndür")):
+            with self.subTest(kod=kod):
+                _, hata = self._iki_motor(kod, ileti=f"`{metin}` yalnızca bir işlevin içinde kullanılabilir.", satir=1)
+                self.assertEqual(hata[0], "SozdizimHatasi")
+
+    def test_r6_r7_mantik_ve_bos_petek_metin_bicimiyle(self):
+        self._iki_motor(
+            'yazdır(sayı(doğru), tür(sayı(doğru)), sayı(yanlış))\n'
+            'yazdır(ek(doğru, "den"), ek(boş, "de"))\n'
+            'yazdır(doğru içinde "doğru söz", boş içinde "boşluk")\n'
+            'yazdır(böl("a1b1c", 1), birleştir(["x", "y"], doğru))\n'
+            'yazdır(değiştir("a1a", 1, 2), başlar_mı("doğru!", doğru), biter_mi("hep boş", boş))\n',
+            cikti='1 sayı 0\ndoğrudan boşta\ndoğru doğru\n["a", "b", "c"] xdoğruy\na2a doğru doğru')
+
+    def test_r9_ascii_olmayan_rakam_konumlu_sozcuk_hatasi(self):
+        _, hata = self._calistir("x = ²\n")
+        self.assertEqual(hata[0], "SozcukHatasi")
+        self.assertEqual((hata[3], hata[4]), (1, 5))
+
+    def test_r10_ari_baslat_adli_arguman(self):
+        self._iki_motor("işlev f(a, b = 1)\n    döndür a + b\ng = arı başlat f(a: 5)\nyazdır(g.bekle())\n", cikti="6")
+        self._iki_motor("g = arı başlat uzunluk(a: [1])\n",
+                        ileti="'arı başlat' ile yerleşik işleve adlı argüman verilemez.", satir=1)
+
+    # --- R12: hata iletileri ------------------------------------------------------------------
+    def test_r12_sozluk_ve_nitelik_ipuclari_petek_bicimiyle(self):
+        vakalar = [
+            ('s = {"a": 1, "b": 2}\nyazdır(s["c"])\n', "Sözlükte 'c' anahtarı bulunamadı.", 'Mevcut anahtarlar: ["a", "b"]'),
+            ("s = {doğru: 1, boş: 2}\nyazdır(s[yanlış])\n", "Sözlükte 'yanlış' anahtarı bulunamadı.", "Mevcut anahtarlar: [doğru, boş]"),
+            ("s = {1.5: 1}\nçıkar(s, 2)\n", "Sözlükte '2' anahtarı bulunamadı.", "Mevcut anahtarlar: [1.5]"),
+            ("kalıp N\n    değişken x = 0\nn = N()\nyazdır(n.y)\n",
+             "'N' nesnesinde 'y' adında bir özellik veya metot bulunamadı.", 'Mevcut özellikler: ["x"]'),
+        ]
+        for kod, ileti, ipucu in vakalar:
+            with self.subTest(kod=kod):
+                for hizli in (False, True):
+                    _, hata = self._calistir(kod, hizli=hizli)
+                    self.assertEqual(hata[1], ileti)
+                    self.assertEqual(hata[2], ipucu)
+        self._iki_motor("s = {doğru: 1}\ns[yanlış] += 1\n",
+                        ileti="'yanlış' anahtarı sözlükte bulunmadığından '+=' işlemi yapılamaz.")
+
+    def test_r12_ayristirici_gorunmez_belirtecleri_sozle_anlatir(self):
+        vakalar = [
+            ("x = \n", "Beklenmeyen ifade veya sözcük: satır sonu"),
+            ("x = (1 +\n", "Beklenmeyen ifade veya sözcük: dosya sonu"),
+            ('yazdır("{1 +}")\n', "Beklenmeyen ifade veya sözcük: ifadenin sonu"),
+            ("l = [1]\nl içinden\n", "Satır sonu yerine 'her' kelimesi bekleniyordu."),
+        ]
+        for kod, ileti in vakalar:
+            with self.subTest(kod=kod):
+                _, hata = self._calistir(kod)
+                self.assertEqual(hata[1], ileti)
+                self.assertNotIn("None", hata[1])
+                self.assertNotIn("\n", hata[1])
+        from petek.belirtec import Belirtec, BelirtecTuru
+        a = SozdizimCozumleyici([])
+        self.assertEqual(a._belirtec_gosterimi(Belirtec(BelirtecTuru.DOSYA_SONU, None, 1, 1), cumle_basi=True), "Dosya sonu")
+        self.assertEqual(a._belirtec_gosterimi(Belirtec(BelirtecTuru.YENI_SATIR, ";", 1, 1)), "';'")
+        self.assertEqual(a._belirtec_gosterimi(Belirtec(BelirtecTuru.GIRINTI, None, 1, 1)), "girinti")
+
+    def test_r12_sabit_uzerine_tanim_konumlu_ve_iki_motorda_ayni(self):
+        vakalar = [
+            ("sabit f = 1\nişlev f()\n    döndür 2\n", "'f'", 2),
+            ("sabit K = 1\nkalıp K\n    değişken x = 1\n", "'K'", 2),
+            ('sabit cizim = 1\nkullan "cizim"\n', "'cizim'", 2),
+            ('sabit c = 1\nkullan "cizim" olarak c\n', "'c'", 2),
+        ]
+        for kod, ad, satir in vakalar:
+            with self.subTest(kod=kod):
+                _, hata = self._iki_motor(kod, ileti=f"{ad} bir sabittir, değeri sonradan değiştirilemez.", satir=satir)
+                self.assertEqual(hata[4], 1)  # sütun da yorumlayıcıda kayıp değil
+
+    def test_r12_hizli_islev_icinde_takma_adsiz_kullan_acik_ret(self):
+        _, hata = self._calistir('işlev f()\n    kullan "cizim"\n    döndür 1\nf()\n', hizli=True)
+        self.assertIn("--hızlı kipinde henüz desteklenmiyor", hata[1])
+        cikti, hata = self._calistir('işlev f()\n    kullan "cizim"\n    döndür 1\nyazdır(f())\n')
+        self.assertIsNone(hata)
+        self.assertEqual(cikti, "1")
+
+    def test_r12_temel_hata_basligi_ve_turkce_buyuk_harf(self):
+        import errno
+        from petek.hata import istisna_turkce
+        self.assertIn("[Petek Hatası]", PetekHatasi("deneme").bicimlendir())
+        self.assertEqual(istisna_turkce(PermissionError(errno.EPERM, "x", "/a")), "İşleme izin verilmedi: '/a'.")
+        self.assertEqual(istisna_turkce(InterruptedError(errno.EINTR, "x")), "İşlem kesintiye uğradı.")
+
+    def test_r12_hata_metni_turkce_ve_dene_kirik_boruyu_yakalamaz(self):
+        import errno
+        import subprocess
+        import tempfile
+        from petek.calisma import hata_metni
+        self.assertEqual(hata_metni(OSError(errno.EPIPE, "Broken pipe")), "Bağlantının öteki ucu kapandı.")
+        ana = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ana.py")
+        with tempfile.TemporaryDirectory() as td:
+            prog = os.path.join(td, "boru.bal")
+            isaret = os.path.join(td, "yakalandi.txt").replace("\\", "/")
+            with open(prog, "w", encoding="utf-8") as f:
+                f.write(f'dene\n    1 .. 200000 arası her i için\n        yazdır(i)\nyakala e\n    dosya_yaz("{isaret}", e)\n')
+            for bayrak in ([], ["--hızlı"]):
+                with self.subTest(bayrak=bayrak):
+                    p = subprocess.Popen([sys.executable, ana, *bayrak, prog], stdout=subprocess.PIPE,
+                                         stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+                    p.stdout.read(8)
+                    p.stdout.close()
+                    p.wait(timeout=120)
+                    self.assertFalse(os.path.exists(isaret), "kapanan çıktı borusu 'dene' ile yakalanmamalı")
+
+    def test_renk_mantik_degerini_renk_sanmaz(self):
+        self._iki_motor('kullan "cizim"\nrenk(doğru)\n', ileti="'doğru' geçerli bir renk değil.", satir=2)
+
+    # --- R13: bu / kendisi ----------------------------------------------------------------------
+    def test_r13_acik_alicida_bu_ve_kendisi_birlikte(self):
+        vakalar = [
+            ("kalıp K\n    değişken x = 1\n    işlev f(bu)\n        döndür kendisi.x\nyazdır(K().f())\n", "1"),
+            ("kalıp K\n    değişken x = 1\n    işlev f(kendisi)\n        döndür bu.x\nyazdır(K().f())\n", "1"),
+            ("kalıp K\n    değişken x = 1\n    işlev f(bu, kendisi)\n        döndür bu.x + kendisi\nyazdır(K().f(10))\n", "11"),
+            ("kalıp K\n    değişken x = 1\n    işlev f(a, kendisi)\n        döndür bu.x + a + kendisi\nyazdır(K().f(10, 100))\n", "111"),
+            ("kalıp K\n    değişken x = 0\n    işlev kur(kendisi, a)\n        bu.x = a\n    işlev g(bu)\n"
+             "        kendisi.x += 1\n        döndür bu.x\nyazdır(K(41).g())\n", "42"),
+        ]
+        for kod, beklenen in vakalar:
+            with self.subTest(kod=kod):
+                self._iki_motor(kod, cikti=beklenen)
+
+    # --- R14, R17, R18: CLI, kip ve kabuk ------------------------------------------------------
+    def test_r14_cli_gecersiz_kip_asm_bayragi_ve_port(self):
+        import subprocess
+        import tempfile
+        ana = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ana.py")
+        temizle = lambda s: re.sub(r"\x1b\[[0-9;]*m", "", s)
+        with tempfile.TemporaryDirectory() as td:
+            kip = os.path.join(td, "kip.bal")
+            egitim = os.path.join(td, "egitim.bal")
+            with open(kip, "w", encoding="utf-8") as f:
+                f.write("# kip: yanlis\nyazdır(1)\n")
+            with open(egitim, "w", encoding="utf-8") as f:
+                f.write("yazdır(42)\n")
+            r = subprocess.run([sys.executable, ana, "derle", kip], capture_output=True, text=True, timeout=60)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("[Petek Sözcük Hatası] " + kip, temizle(r.stdout + r.stderr))
+            self.assertNotIn("İç Hata", r.stdout + r.stderr)
+            r = subprocess.run([sys.executable, ana, "derle", "--hedef=asm", egitim, "-o", os.path.join(td, "x")],
+                               capture_output=True, text=True, timeout=60)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("yalnızca '# kip: sistem' dosyaları içindir", r.stderr)
+            self.assertFalse(os.path.exists(os.path.join(td, "x")))
+        for port in ("99999", "0", "²"):
+            with self.subTest(port=port):
+                r = subprocess.run([sys.executable, ana, "web", port], capture_output=True, text=True, timeout=60)
+                self.assertEqual(r.returncode, 1)
+                self.assertIn("Geçersiz port numarası", r.stderr)
+
+    def test_r17_ayni_satirda_birden_cok_blok_yorumu(self):
+        from petek.belirtec import kip_belirle
+        self.assertEqual(kip_belirle("/* a */ /* b */\n# kip: sistem\n")[0], "sistem")
+        self.assertEqual(kip_belirle("/* a */ /* b\nc */ # kip: sistem\n")[0], "sistem")
+        self.assertEqual(kip_belirle("/*/ x */\n# kip: sistem\n")[0], "sistem")
+        with self.assertRaises(SozcukHatasi) as bag:
+            kip_belirle("# kip: yanlis\n", dosya_adi="ders.bal")
+        self.assertEqual(bag.exception.dosya_adi, "ders.bal")
+
+    def test_r18_kabuk_belirtec_tabanli_devam_satiri(self):
+        for kod, beklenen in (('x = "test_yap"', 0), ("2 ^ 3", 0), ('yazdır("a:")', 0), ("x = 5  # açıklama ise", 0),
+                              ("x = 1 +", 0), ('yazdır("', 1), ("/* yorum", 1), ("eğer x ise", 1), ("l = [1,", 1)):
+            with self.subTest(kod=kod):
+                self.assertEqual(blok_derinligi(kod), beklenen)
+
+    # --- D2: terminal çizimi ------------------------------------------------------------------
+    def test_d2_dev_cizgi_ekrana_cizimde_takilmaz(self):
+        import time as _time
+        from petek import cizim
+        ari = cizim.AriCizim()
+        ari.ileri(10 ** 12)
+        ari.saga_don(90)
+        ari.ileri(10 ** 12)
+        bas = _time.monotonic()
+        with redirect_stdout(io.StringIO()) as f:
+            ari.ekrana_ciz(20, 6)
+        self.assertLess(_time.monotonic() - bas, 2.0)
+        self.assertIn("✦", f.getvalue())
+        for gen, yuk in ((0, 5), (501, 5), (10, -1), (4.5, 5), (True, 5)):
+            with self.subTest(gen=gen, yuk=yuk):
+                with self.assertRaises(CalismaZamaniHatasi):
+                    ari.ekrana_ciz(gen, yuk)
 
 
 if __name__ == "__main__":

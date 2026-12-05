@@ -42,6 +42,7 @@ class PetekHatasi(Exception):
             "SozlesmeHatasi": "Sözleşme Hatası",
             "IndeksHatasi": "İndeks Hatası",
             "AnahtarHatasi": "Anahtar Hatası",
+            "PetekHatasi": "Hatası",
         }.get(self.__class__.__name__, self.__class__.__name__)
 
         baslik = f"🐝 [Petek {tur_adi}] {self.dosya_adi}"
@@ -538,7 +539,7 @@ def istisna_turkce(e):
         kod = getattr(e, "errno", None)
         aciklama = sistem_hatasi_aciklamasi(kod) if kod is not None else "sistem hatası"
         yol = getattr(e, "filename", None)
-        aciklama = aciklama[:1].upper() + aciklama[1:]
+        aciklama = ilk_harf_buyuk(aciklama)
         return f"{aciklama}: '{yol}'." if yol is not None else f"{aciklama}."
     if isinstance(e, SyntaxError):
         for ing, tr in _PYTHON_SOZDIZIM_SINIRLARI:

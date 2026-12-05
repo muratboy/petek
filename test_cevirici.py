@@ -1308,7 +1308,8 @@ yazdır(z)"""
         self._dogrula_cikti(kod)
 
     def test_h1_ham_python_hatasi_dene_yakala(self):
-        """Çeviricide dene/yakala ham Python Exception aldığında 'str' çıplak yerleşiğine ihtiyaç duymadan çalışır."""
+        """Çeviricide dene/yakala ham Python Exception aldığında 'str' çıplak yerleşiğine ihtiyaç duymadan çalışır;
+        yakalanan ileti ham İngilizce değil, Türkçedir (calisma.hata_metni -> hata.istisna_turkce)."""
         def ham_hata():
             raise ZeroDivisionError("division by zero")
 
@@ -1326,7 +1327,7 @@ yakala h
         out_f = io.StringIO()
         with redirect_stdout(out_f):
             exec(py_kod, ortam)
-        self.assertEqual(out_f.getvalue().strip(), "YAKALANDI: division by zero")
+        self.assertEqual(out_f.getvalue().strip(), "YAKALANDI: Sıfıra bölme hatası: bölen sıfır olamaz.")
 
     def test_h1_o5_sozluk_karsilastirma_diferansiyel(self):
         """Sözlük büyüklük/küçüklük karşılaştırması ve hata yakalama diferansiyel testi."""

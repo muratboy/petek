@@ -23,6 +23,14 @@ Kaynak dosyaları **`.bal`** uzantısını kullanır ve temiz, girinti tabanlı 
 
 ## 🚀 Hızlı Başlangıç
 
+### Kurulum
+Petek yalnız Python 3.10 ve üstüyle çalışır; ek paket gerekmez. Depoyu indirdikten sonra komutları doğrudan `python3 ana.py ...` diye çalıştırabilir ya da `petek` komutunu kurabilirsin:
+```bash
+python3 -m pip install .        # 'petek' komutunu kurar (geliştirirken: python3 -m pip install -e .)
+petek --version
+```
+`petek derle` ile yerel koda derlemek için bir C derleyicisi (`cc`, `gcc` ya da `clang`) gerekir. Gerçek (ondalıklı) sayı kullanan programlar ayrıca **libmpdec** kütüphanesine bağlanır (Debian/Ubuntu: `libmpdec-dev`, Arch: `mpdecimal`); kurulu değilse `--hızlı-gerçek` kullanılabilir. Ayrıntılar: [docs/DERLEME.md](docs/DERLEME.md).
+
 ### 1. Etkileşimli Kabuğu (REPL) Başlatma
 Terminalde:
 ```bash
@@ -253,10 +261,10 @@ envanter = {"çiçek_balı": 24, "kestane_balı": 12, "polen": 5}
 envanter içinden her bal_türü, kavanoz için
     yazdır("🍯 {bal_türü}: {kavanoz} adet.")
 
-# Dizi üzerinde sıra numarası ve eleman ile döngü
+# Dizi üzerinde sıra numarası (0'dan başlar) ve eleman ile döngü
 çiçekler = ["Lavanta", "Kekik", "Akasya"]
 çiçekler içinden her sıra, çiçek için
-    yazdır("{sıra}. durak: {çiçek}")
+    yazdır("{sıra + 1}. durak: {çiçek}")   # 1. durak: Lavanta
 ```
 
 ---
@@ -579,23 +587,33 @@ petek/
 ├── yorumlayici.py       # Ağaç Gezgini Yorumlayıcı (Interpreter), Kalıp & Arı Motoru
 ├── calisma.py           # Dilin ortak çalışma zamanı anlamı (işleçler, dilim, aralık)
 ├── cevirici.py          # Petek AST'sini saf Python koduna çeviren ve yürüten çevirici (--hızlı)
-├── c_arka_uc.py         # Sistem kipi için ince C11 kaynak kodu üreteci ve derleyici (petek derle)
+├── tur_cikarimi.py      # Tür yazılmamış eğitim kodu için tür çıkarımı (petek derle)
+├── c_arka_uc.py         # C11 arka ucu: tür çıkarımlı eğitim kodu ve sistem kipi derleyicisi (petek derle)
+├── asm_arka_uc.py       # Sistem kipi için doğrudan x86-64 Assembly arka ucu (petek derle --hedef=asm)
 ├── denetle.py           # AST tabanlı statik tür, ad, aralık ve çağrı denetleyicisi (petek denetle)
 ├── lsp.py               # JSON-RPC 2.0 hafif Petek Dil Sunucusu (petek lsp)
 ├── yerlesik.py          # Dahili Türkçe işlevler (Dosya, JSON, Metin, Matematik)
 ├── web.py               # 🌐 Web Sunucusu ve Canlı Oyun Alanı (Playground)
 ├── cizim.py             # 🎨 Arı Çizim grafik motoru (ASCII + SVG)
 ├── ogretici.py          # 12 derslik müfredat, başvuru kılavuzu ve HTML üreteci (petek ogretici)
+├── ogretici_motor.js    # Çevrimdışı HTML öğretici ve oyun alanı için JavaScript Petek motoru
 ├── hata.py              # Petek temalı eğitici hata ve ipucu mekanizması
 ├── kabuk.py             # Petek temalı REPL (Etkileşimli kabuk)
 ├── ana.py               # CLI ana çalıştırıcı (.bal, web, html, lsp, derle desteği)
 ├── editor/              # Editör eklentileri
 │   └── vscode-petek/    # VS Code eklentisi (sözdizimi renklendirme ve LSP istemcisi)
+├── oz_derleyici/        # Petek sistem kipinde yazılmış öz-sözcük çözümleyici (kendi kendini barındırma denemesi)
+├── docs/                # Dil tanımı, öğretici, derleme belgeleri ve geliştirme önerileri (PGÖ)
 ├── test_petek.py        # Birim ve entegrasyon testleri (LSP dahil)
+├── test_ornekler.py     # ornekler/*.bal çıktılarını .beklenen dosyalarıyla karşılaştırır
 ├── test_denetle.py      # Statik denetleyici birim testleri (kapsam, tür, aralık, çağrı)
 ├── test_sistem.py       # Sistem kipi tür, kip ve çalışma kuralı testleri
 ├── test_cevirici.py     # Çevirici diferansiyel testleri
-├── test_c_arka_uc.py    # İnce C11 arka ucu diferansiyel ve başvuru testleri
+├── test_c_arka_uc.py    # C11 arka ucu (sistem kipi) diferansiyel ve başvuru testleri
+├── test_asm_arka_uc.py  # x86-64 Assembly arka ucu testleri
+├── test_derleme.py      # Tür çıkarımlı derleme diferansiyel testleri (yorumlayıcı = derlenmiş ikili)
+├── test_oz_derleyici.py # Öz-sözcük çözümleyici testleri
+├── test_ogretici_motor.py # JavaScript motoru ≡ yorumlayıcı denklik testleri
 ├── test_editor.py       # VS Code eklentisi ve LSP istemcisi testleri
 ├── petek_oyun_alani.html # Dışa aktarılabilir bağımsız tek sayfa Web IDE
 └── ornekler/            # Örnek betikler
@@ -605,16 +623,17 @@ petek/
     ├── 10_ari_cizim_petek.bal
     ├── 11_kalip_ve_arilar.bal
     ├── 12_standart_kutuphane.bal
-    └── ...
+    ├── 13_tekrarla.bal
+    └── 14_sistem_kipi.bal
 ```
 
 ---
 
 ## 🧪 Testleri Çalıştırma
 
-Tüm test paketini tek komutla çalıştırma:
+Tüm test paketini tek komutla çalıştırma (derleme testleri için C derleyicisi ve libmpdec, JavaScript testleri için Node.js gerekir; bulunmayanlar atlanır):
 ```bash
-python3 -m unittest test_petek.py test_ornekler.py test_editor.py test_cevirici.py test_denetle.py test_sistem.py test_c_arka_uc.py
+python3 -m unittest test_petek.py test_ornekler.py test_editor.py test_cevirici.py test_denetle.py test_sistem.py test_c_arka_uc.py test_asm_arka_uc.py test_oz_derleyici.py test_derleme.py test_ogretici_motor.py
 ```
 
 Örnekler üzerinde statik kod ve tür denetimi:

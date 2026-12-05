@@ -23,9 +23,21 @@ import threading
 from decimal import Decimal
 
 from petek.hata import CalismaZamaniHatasi
+from petek.calisma import metne, tamsayiya_donustur
 
 # SVG'ye yazılan renk: #hex, düz renk adı veya rgb(...). Başka bir şey SVG/HTML içine kod sızdırabilir.
 GECERLI_RENK = re.compile(r"#[0-9a-fA-F]{3,8}|[a-zA-Z]+|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)")
+
+
+def _ekran_boyutu(deger, ad):
+    """ekrana_çiz genişlik/yükseklik değeri: 1-500 arası tam sayı; değilse Türkçe hata."""
+    boyut = None if isinstance(deger, bool) else tamsayiya_donustur(deger)
+    if boyut is None or not 1 <= boyut <= 500:
+        raise CalismaZamaniHatasi(
+            f"'ekrana_çiz' için {ad} 1 ile 500 arasında bir tam sayı olmalıdır, {metne(deger)} verildi.",
+            ipucu="Örnek: ekrana_çiz(45, 18)"
+        )
+    return boyut
 
 
 def _cizim_sayisi(deger, islev_adi):
@@ -130,14 +142,15 @@ class AriCizim:
     def renk(self, renk_adi):
         """Kalem rengini ayarlar (Türkçe renk isimleri veya hex kodları desteklenir)."""
         with self._kilit:
-            kucuk = str(renk_adi).lower().strip()
+            metin = metne(renk_adi)  # doğru/boş gibi değerler Petek adıyla denetlenir (sessizce "True" rengi olmaz)
+            kucuk = metin.lower().strip()
             if kucuk in self.RENKLER:
                 self.aktif_renk = self.RENKLER[kucuk]
-            elif GECERLI_RENK.fullmatch(str(renk_adi).strip()):
-                self.aktif_renk = str(renk_adi).strip()
+            elif GECERLI_RENK.fullmatch(metin.strip()):
+                self.aktif_renk = metin.strip()
             else:
                 raise CalismaZamaniHatasi(
-                    f"'{renk_adi}' geçerli bir renk değil.",
+                    f"'{metin}' geçerli bir renk değil.",
                     ipucu="Türkçe bir renk adı (altın, mavi, kırmızı...), '#FFB300' gibi bir kod veya 'rgb(255, 179, 0)' kullan."
                 )
             return self.aktif_renk
@@ -241,6 +254,8 @@ class AriCizim:
 
     def ekrana_ciz(self, genislik=45, yukseklik=18):
         """Çizimi terminal konsolunda ASCII / blok karakterlerle gösterir."""
+        genislik = _ekran_boyutu(genislik, "genişlik")
+        yukseklik = _ekran_boyutu(yukseklik, "yükseklik")
         with self._kilit:
             if not self.cizgiler:
                 print("[Arı Çizim] Henüz çizilmiş bir çizgi yok.")
@@ -263,8 +278,11 @@ class AriCizim:
                 return max(0, min(genislik - 1, gx)), max(0, min(yukseklik - 1, gy))
 
             # Çizgileri örnekleyerek ızgaraya yerleştirelim
+            # Örnek sayısı ızgara boyutuyla sınırlı: ileri(10 ** 12) gibi dev bir çizgi milyarlarca adım döndürmez
+            # (bir çizgi en çok ızgaranın bir ucundan öbürüne uzanır; 4 * (genişlik + yükseklik) örnek her gözü kapsar).
+            ust_sinir = 4 * (genislik + yukseklik)
             for x1, y1, x2, y2, _, _ in self.cizgiler:
-                mesafe = max(1, int(math.hypot(x2 - x1, y2 - y1)))
+                mesafe = max(1, min(ust_sinir, int(math.hypot(x2 - x1, y2 - y1))))
                 for adim in range(mesafe + 1):
                     t = adim / mesafe
                     cx = x1 + t * (x2 - x1)

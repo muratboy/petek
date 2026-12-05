@@ -275,7 +275,7 @@ ari_deyimi          ::= ( "arı" | "ari" ) [ "başlat" | "baslat" ] cagri_ifades
 | 8 | `*`, `/`, `//`, `%` | Çarpma, Bölme, Tam Bölme, Kalan | Soldan |
 | 9 | `+`, `-` (tekli) | Pozitif / Negatif İşaret | Sağdan |
 | 10 | `**` | Üs Alma | Sağdan |
-| 11 | `(...)`, `[...]`, `[..]`, `.` | Çağrı, İndeks, Dilim, Nitelik | Soldan |
+| 11 | `(...)`, `[...]`, `[:]`, `.` | Çağrı, İndeks, Dilim, Nitelik | Soldan |
 | 12 | Atomlar | Sayı, Metin, Tanımlayıcı, Dizi, Sözlük | - |
 
 ```ebnf
@@ -428,7 +428,7 @@ Koşul ifadelerinde (`eğer`, `iken`, `olana kadar`, `ve`, `veya`, `değil`) bir
 - Gövdede yer alan doğrudan atamalar nesnenin varsayılan alanlarını, işlev tanımları ise nesnenin metotlarını oluşturur.
 - **Kurucu Metot (`kur` veya `başlat`):** Varsa nesne örneği çağrılırken ilk olarak çalıştırılır.
 - **Kendiliğinden Kurucu (Synthesized Constructor):** Kalıpta açıkça `kur` veya `başlat` yazılmamışsa, kalıbın alanları sırasıyla veya adlı argümanlarla nesne başlatılırken otomatik doldurulabilir (`Kovan(isim: "Kafkas", bal: 10)`).
-- **`bu` ve `kendisi`:** Nesne metotlarında geçerli nesne örneğine erişmek için `bu.alan` veya `kendisi.alan` sözdizimi kullanılır.
+- **`bu` ve `kendisi`:** Nesne metotlarında geçerli nesne örneğine erişmek için `bu.alan` veya `kendisi.alan` sözdizimi kullanılır. Alıcı parametre listesinde açıkça yazılsa da (`işlev f(bu)` ya da `işlev f(kendisi)`) iki ad da nesneyi gösterir; bu adlardan biri ayrıca sıradan bir parametre olarak yazılmışsa (`işlev f(bu, kendisi)`) o ad parametrenin değerini alır.
 
 > **Testler:** `test_petek.py — test_kalip_ve_hucre_nesnesi, test_kendiliginden_kurucu_uc_kullanim, test_tanimli_kurucu_ve_adli_arguman, test_kalip_nitelik_atama_ve_coklu_ornekler`
 

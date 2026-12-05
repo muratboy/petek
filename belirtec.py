@@ -406,8 +406,8 @@ class SozcukCozumleyici:
                     self.belirtecler.append(Belirtec(BelirtecTuru.YENI_SATIR, '\n', s_satir, s_sutun))
                 continue
 
-            # Sayı (Tamsayı veya Ondalıklı)
-            if ch.isdigit():
+            # Sayı (Tamsayı veya Ondalıklı); yalnız ASCII rakam ('²'.isdigit() de doğru döner)
+            if '0' <= ch <= '9':
                 self._sayi_oku()
                 continue
 
@@ -610,21 +610,6 @@ class SozcukCozumleyici:
         while i < len(ham_belirtecler):
             b = ham_belirtecler[i]
 
-            # Parantez derinliği takibi (parantez içinde yeni satır ve girintiler blok açmaz)
-            if b.tur in (BelirtecTuru.SOL_PARANTEZ, BelirtecTuru.SOL_KOSELI, BelirtecTuru.SOL_SUSLU):
-                parantez_derinligi += 1
-                satir_baslangici = False
-                sonuc.append(b)
-                i += 1
-                continue
-
-            if b.tur in (BelirtecTuru.SAG_PARANTEZ, BelirtecTuru.SAG_KOSELI, BelirtecTuru.SAG_SUSLU):
-                parantez_derinligi = max(0, parantez_derinligi - 1)
-                satir_baslangici = False
-                sonuc.append(b)
-                i += 1
-                continue
-
             if b.tur == BelirtecTuru.YENI_SATIR:
                 if parantez_derinligi == 0:
                     sonuc.append(b)
@@ -666,6 +651,13 @@ class SozcukCozumleyici:
                         )
                 satir_baslangici = False
 
+            # Parantez derinliği takibi (parantez içinde yeni satır ve girintiler blok açmaz). Girinti yukarıda,
+            # satırın ilk belirteci açan parantez olsa da hesaplanır: '(1 + 2) -> yazdır()' blok dışına çıkar.
+            if b.tur in (BelirtecTuru.SOL_PARANTEZ, BelirtecTuru.SOL_KOSELI, BelirtecTuru.SOL_SUSLU):
+                parantez_derinligi += 1
+            elif b.tur in (BelirtecTuru.SAG_PARANTEZ, BelirtecTuru.SAG_KOSELI, BelirtecTuru.SAG_SUSLU):
+                parantez_derinligi = max(0, parantez_derinligi - 1)
+
             sonuc.append(b)
             i += 1
 
@@ -678,9 +670,9 @@ class SozcukCozumleyici:
 
         while self._mevcut_karakter() is not None:
             ch = self._mevcut_karakter()
-            if ch.isdigit():
+            if '0' <= ch <= '9':
                 metin += self._ilerle()
-            elif ch == '.' and not ondalikli and self._sonraki_karakter() and self._sonraki_karakter().isdigit():
+            elif ch == '.' and not ondalikli and self._sonraki_karakter() and '0' <= self._sonraki_karakter() <= '9':
                 # .. aralık değilse ve noktadan sonra rakam varsa ondalık sayıdır
                 ondalikli = True
                 metin += self._ilerle()
@@ -791,7 +783,7 @@ def _satir_ici_yorum_baslangici(satir, baslangic_tirnak=None):
     return -1, tirnak
 
 
-def kip_belirle(kaynak_kod):
+def kip_belirle(kaynak_kod, dosya_adi="<kod>"):
     """
     Kaynak kodun kipini ve bildirim satırını belirler.
     Dönüş: ("eğitim" | "sistem", satir)
@@ -815,6 +807,7 @@ def kip_belirle(kaynak_kod):
                     satir=i,
                     sutun=yorum_idx + 1,
                     kaynak_kod=kaynak_kod,
+                    dosya_adi=dosya_adi,
                     ipucu="Kip bildirimini dosyanın ilk kod satırından öncesine taşı."
                 )
             continue
@@ -824,23 +817,18 @@ def kip_belirle(kaynak_kod):
             continue
 
         if blok_yorum_ici:
-            if "*/" in s:
-                kalan = s.split("*/", 1)[1].strip()
-                blok_yorum_ici = False
-                if not kalan:
-                    continue
-                s = kalan
-            else:
+            if "*/" not in s:
                 continue
-        elif s.startswith("/*"):
+            s = s.split("*/", 1)[1].strip()
+            blok_yorum_ici = False
+        while s.startswith("/*"):  # aynı satırda art arda birden çok blok yorumu olabilir
             if "*/" in s[2:]:
-                kalan = s.split("*/", 1)[1].strip()
-                if not kalan:
-                    continue
-                s = kalan
+                s = s[2:].split("*/", 1)[1].strip()
             else:
                 blok_yorum_ici = True
-                continue
+                s = ""
+        if not s:
+            continue
 
         # Satır '#' ile başlıyorsa yorumdur
         if s.startswith("#"):
@@ -854,6 +842,7 @@ def kip_belirle(kaynak_kod):
                         satir=i,
                         sutun=sutun,
                         kaynak_kod=kaynak_kod,
+                        dosya_adi=dosya_adi,
                         ipucu="Kip bildirimini dosyanın ilk kod satırından öncesine taşı."
                     )
 
@@ -873,6 +862,7 @@ def kip_belirle(kaynak_kod):
                         satir=i,
                         sutun=sutun,
                         kaynak_kod=kaynak_kod,
+                        dosya_adi=dosya_adi,
                         ipucu=ipucu
                     )
 
@@ -891,6 +881,7 @@ def kip_belirle(kaynak_kod):
                     satir=i,
                     sutun=sutun,
                     kaynak_kod=kaynak_kod,
+                    dosya_adi=dosya_adi,
                     ipucu="Kip bildirimini dosyanın ilk kod satırından öncesine taşı."
                 )
 
@@ -905,6 +896,7 @@ def kip_belirle(kaynak_kod):
                 satir=sat,
                 sutun=sut,
                 kaynak_kod=kaynak_kod,
+                dosya_adi=dosya_adi,
                 ipucu="Dosya başında tek bir kip bildirimi kullanmalısın."
             )
 

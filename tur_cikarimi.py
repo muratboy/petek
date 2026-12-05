@@ -1062,6 +1062,72 @@ def desteklenmeyen_yapilari_denetle(ast):
     ziyaret(ast)
 
 
+def _kullanilan_adlar(d, adlar):
+    """Düğümde geçen değişken adlarını ve nitelik/UFCS adlarını toplar (kapsam gözetmeden; ihtiyatlı)."""
+    if d is None:
+        return adlar
+    if isinstance(d, DegiskenDugumu):
+        adlar.add(d.ad)
+    elif isinstance(d, NitelikErisimDugumu):
+        adlar.add(d.nitelik)
+    for attr in dir(d):
+        if attr.startswith("_"):
+            continue
+        val = getattr(d, attr)
+        if isinstance(val, Dugum):
+            _kullanilan_adlar(val, adlar)
+        elif isinstance(val, (list, tuple)):
+            for item in val:
+                if isinstance(item, Dugum):
+                    _kullanilan_adlar(item, adlar)
+                elif isinstance(item, (list, tuple)):
+                    for alt in item:
+                        if isinstance(alt, Dugum):
+                            _kullanilan_adlar(alt, adlar)
+        elif isinstance(val, dict):
+            for item in val.values():
+                if isinstance(item, Dugum):
+                    _kullanilan_adlar(item, adlar)
+    return adlar
+
+
+def tanimdan_once_kullanimi_denetle(ast):
+    """Yorumlayıcı üst düzey işlev ve kalıp tanımını ancak o satıra gelince yapar; derlenmiş programda ise bütün
+    tanımlar baştan hazırdır. Tanımından önce (doğrudan ya da o noktada çağrılabilecek işlevler üzerinden)
+    kullanılan üst düzey işlev/kalıp derlemede açıkça reddedilir; aksi hâlde yorumlayıcının 'tanımlanmamış'
+    hatası verdiği program derlenince sessizce çalışırdı. Denetim ihtiyatlıdır: kapsam gözetmez, ölü dalları da sayar."""
+    if not isinstance(ast, ProgramDugumu):
+        return
+    tanim_sira = {}
+    govdeler = {}
+    for i, d in enumerate(ast.deyimler):
+        if isinstance(d, (IslevTanimDugumu, KalipTanimDugumu)) and d.ad not in tanim_sira:
+            tanim_sira[d.ad] = i
+            govdeler[d.ad] = d
+    if not tanim_sira:
+        return
+    tanimli = set(tanim_sira)
+    bagimli = {ad: _kullanilan_adlar(g, set()) & tanimli for ad, g in govdeler.items()}
+    for i, d in enumerate(ast.deyimler):
+        if isinstance(d, (IslevTanimDugumu, KalipTanimDugumu)):
+            continue
+        gorulen = set()
+        yigin = sorted(_kullanilan_adlar(d, set()) & tanimli)
+        while yigin:
+            ad = yigin.pop()
+            if ad in gorulen:
+                continue
+            gorulen.add(ad)
+            if tanim_sira[ad] > i:
+                tur_adi = "kalıbı" if isinstance(govdeler[ad], KalipTanimDugumu) else "işlevi"
+                raise TurCikarimHatasi(
+                    f"'{ad}' {tur_adi} tanımlandığı satırdan önce kullanılıyor; yorumlayıcıda burada '{ad}' henüz tanımlanmamıştır",
+                    satir=getattr(d, "satir", None), sutun=getattr(d, "sutun", None),
+                    ipucu=f"'{ad}' tanımını kullanıldığı yerden önceye taşı.",
+                )
+            yigin.extend(sorted(bagimli[ad] - gorulen))
+
+
 def yan_etkili_mi(e):
     """İfadenin değerlendirilmesi program durumunu değiştirebilir mi? (kullanıcı işlevi, ekle, çıkar ...)
     Değerlendirme sırasının yorumlayıcıdaki gibi soldan sağa kalması için kod üreticisi kullanır."""
@@ -1712,11 +1778,13 @@ class TurCikarici:
     @staticmethod
     def _metot_param_bilgisi(fn, kurucu_mu=False):
         """Metodun kullanıcıya açık parametre sayısı, iç parametre ad listesi ve ek 'bu'/'kendisi' takma adını döndürür."""
+        # Alıcı açıkça 'bu' ya da 'kendisi' diye yazılsa da öbür ad da nesneyi gösterir (yorumlayıcıdaki gibi);
+        # aynı ad ayrıca parametreyse parametre kazanır, takma ad kurulmaz.
         if fn.parametreler and fn.parametreler[0] in ("bu", "kendisi"):
             p_adlari = list(fn.parametreler)
-            ek = ("kendisi" if fn.parametreler[0] == "bu" else "bu") if kurucu_mu else None
-            return len(fn.parametreler) - 1, p_adlari, ek
-        return len(fn.parametreler), ["bu"] + list(fn.parametreler), "kendisi"
+            ek = "kendisi" if fn.parametreler[0] == "bu" else "bu"
+            return len(fn.parametreler) - 1, p_adlari, (None if ek in fn.parametreler else ek)
+        return len(fn.parametreler), ["bu"] + list(fn.parametreler), (None if "kendisi" in fn.parametreler else "kendisi")
 
     def _ornek_etiket_anahtari(self, tur):
         """Sabit nokta turlarında henüz çözülmemiş BosTur hücrelerinin (örn. a = [])
@@ -2882,6 +2950,7 @@ class TurCikarici:
         self._modulleri_genislet()
         yeni_sozdizimini_indirge(self.ast)
         desteklenmeyen_yapilari_denetle(self.ast)
+        tanimdan_once_kullanimi_denetle(self.ast)
 
         for d in self.ast.deyimler:
             if isinstance(d, IslevTanimDugumu):

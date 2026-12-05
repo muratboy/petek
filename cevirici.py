@@ -119,7 +119,7 @@ class _p_OrnekNesnesi:
         raise CalismaZamaniHatasi(
             f"'{self.kalip.ad}' nesnesinde '{ad}' adında bir özellik veya metot bulunamadı.",
             satir=satir, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod,
-            ipucu=f"Mevcut özellikler: {mevcut}"
+            ipucu=f"Mevcut özellikler: {_c.metne(mevcut)}"
         )
 
     def nitelik_ata(self, ad, deger):
@@ -427,7 +427,7 @@ def _p_sira_bilesik_ata(koleksiyon, sira, deger, islec, satir=0, dosya_adi="<kod
     if isinstance(koleksiyon, dict):
         if not _c.icinde(sira, koleksiyon):  # değişmez olmayan anahtarda yorumlayıcıyla aynı Türkçe hata
             raise CalismaZamaniHatasi(
-                f"'{sira}' anahtarı sözlükte bulunmadığından '{islec}=' işlemi yapılamaz.",
+                f"'{_c.metne(sira)}' anahtarı sözlükte bulunmadığından '{islec}=' işlemi yapılamaz.",
                 satir=satir, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod
             )
         eski = koleksiyon[sira]
@@ -470,8 +470,8 @@ def _alt_modul_calistir(bulunan, kaynak):
     return sonuc
 
 
-def _p_modul_kullan(hedef_str, globals_dict, satir=0, dosya_adi="<kod>", kaynak_kod="", guvenli_mod=False, bitis_zamani=None, sutun=0, iceri_aktar=True):
-    """'kullan' deyimini yürütür."""
+def _p_modul_kullan(hedef_str, globals_dict, satir=0, dosya_adi="<kod>", kaynak_kod="", guvenli_mod=False, bitis_zamani=None, sutun=0, iceri_aktar=True, sabit_denetle=None):
+    """'kullan' deyimini yürütür (sabit_denetle(ad): yorumlayıcıdaki gibi sabitin üzerine ad bağlanmasını reddeder)."""
     modul_sozluk, baglanacak_adlar = modul_yukle(
         hedef=hedef_str,
         alt_calistir_fn=_alt_modul_calistir,
@@ -483,6 +483,9 @@ def _p_modul_kullan(hedef_str, globals_dict, satir=0, dosya_adi="<kod>", kaynak_
         bitis_zamani=bitis_zamani,
     )
     if iceri_aktar:
+        if sabit_denetle is not None:
+            for ad in [*modul_sozluk.keys(), *baglanacak_adlar]:
+                sabit_denetle(ad)
         for k, v in modul_sozluk.items():
             globals_dict[guvenli_ad(k)] = v
         for ad in baglanacak_adlar:
@@ -490,7 +493,16 @@ def _p_modul_kullan(hedef_str, globals_dict, satir=0, dosya_adi="<kod>", kaynak_
     return modul_sozluk
 
 
-def _p_ari_baslat(islev, argumanlar=None, ad="işçi_arı"):
+def _p_ari_baslat(islev, argumanlar=None, ad="işçi_arı", adli=None, satir=0, dosya_adi="<kod>", kaynak_kod=""):
+    if adli:  # yorumlayıcıdaki gibi: adlı argüman yalnız kullanıcı işlevine/kalıbına/metoduna verilebilir
+        if not (hasattr(islev, "_petek_islev") or isinstance(islev, (_p_KalipNesnesi, _p_BagliMetot))):
+            raise CalismaZamaniHatasi(
+                "'arı başlat' ile yerleşik işleve adlı argüman verilemez.",
+                satir=satir, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod,
+                ipucu="Argümanları sırasıyla ver ya da yerleşiği kendi işlevinin içinden çağır.",
+            )
+        hedef = islev
+        islev = lambda *konumsal: hedef(*konumsal, _adli_argumanlar=adli, _satir=satir)
     return AriGorevi(islev, argumanlar or [], ad=ad)
 
 
@@ -573,6 +585,7 @@ class _P_CalismaOrtami:
         self.Exception = Exception
         self.SystemExit = SystemExit
         self.KeyboardInterrupt = KeyboardInterrupt
+        self.BrokenPipeError = BrokenPipeError
         self.dosya_adi = dosya_adi
         self.kaynak_kod = kaynak_kod
         self.uyari_akisi = uyari_akisi
@@ -625,12 +638,13 @@ class _P_CalismaOrtami:
     def sabit_denetle(self, ad, satir=0, sutun=0):
         self.sabit_denetle_kume(self.sabitler, ad, satir=satir, sutun=sutun)
 
-    def modul_kullan(self, hedef_str, satir=0, iceri_aktar=True):
+    def modul_kullan(self, hedef_str, satir=0, iceri_aktar=True, sutun=0):
         return _p_modul_kullan(
-            hedef_str, self.modul_sozluk, satir=satir,
+            hedef_str, self.modul_sozluk, satir=satir, sutun=sutun,
             dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod,
             guvenli_mod=self.guvenli_mod, bitis_zamani=self.bitis_zamani,
-            iceri_aktar=iceri_aktar
+            iceri_aktar=iceri_aktar,
+            sabit_denetle=lambda ad: self.sabit_denetle(ad, satir, sutun),
         )
 
     def sozlesme_hatasi(self, mesaj=None, satir=0, sutun=0):
@@ -1691,7 +1705,7 @@ class PythonCevirici:
             sutun = getattr(d, "sutun", 0)
             self._satir_ekle("try:", petek_satir=satir)
             self._blok_uret(d.dene_govde)
-            self._satir_ekle("except (_p.SystemExit, _p.KeyboardInterrupt, _p.HataDonus):", petek_satir=satir)
+            self._satir_ekle("except (_p.SystemExit, _p.KeyboardInterrupt, _p.HataDonus, _p.BrokenPipeError):", petek_satir=satir)
             self.girinti += 1
             self._satir_ekle("raise")
             self.girinti -= 1
@@ -1809,11 +1823,19 @@ class PythonCevirici:
 
         elif isinstance(d, KullanDugumu):
             hedef = self._ifade_uret(d.hedef)
+            sutun = getattr(d, "sutun", 0)
             if getattr(d, "takma_ad", None):
                 takma = guvenli_ad(d.takma_ad)
-                self._satir_ekle(f"{takma} = _p.modul_kullan({hedef}, satir={satir}, iceri_aktar=False)", petek_satir=satir)
+                self._satir_ekle(f"_p_kullanilan = _p.modul_kullan({hedef}, satir={satir}, iceri_aktar=False, sutun={sutun})", petek_satir=satir)
+                t_sabit = self._sabit_denetle_kodu(d.takma_ad, satir, sutun, yalniz_mevcut=True)
+                if t_sabit:
+                    self._satir_ekle(t_sabit, petek_satir=satir)
+                self._satir_ekle(f"{takma} = _p_kullanilan", petek_satir=satir)
+            elif self.mevcut_kapsam is not None and self.mevcut_kapsam.tur != "MODUL":
+                # Yorumlayıcı modülün adlarını işlevin yerel kapsamına bağlar; Python'da yerel adlar önceden bilinmeli
+                raise NotImplementedError("Bu yapı henüz Python'a çevrilemiyor: işlev içinde takma adsız 'kullan'")
             else:
-                self._satir_ekle(f"_p.modul_kullan({hedef}, satir={satir})", petek_satir=satir)
+                self._satir_ekle(f"_p.modul_kullan({hedef}, satir={satir}, sutun={sutun})", petek_satir=satir)
 
         else:
             raise NotImplementedError(f"Bu yapı henüz Python'a çevrilemiyor: {type(d).__name__}")
@@ -1925,23 +1947,45 @@ class PythonCevirici:
         self._satir_ekle(f"def {fabrika_adi}():", petek_satir=satir)
         self.girinti += 1
 
-        # Alan kurucu fonksiyon
+        # Alan kurucu fonksiyon. Yorumlayıcıdaki gibi alanlar kendi yerel ortamlarında sırayla çalışır: atama
+        # yerel tanımlar (bileşik atama dahil), önceki alan yerel ad olarak okunur, henüz tanımlanmamış ad
+        # dıştakine düşer; en sonda tanımlanan yereller kopyalanarak niteliklere yazılır.
         self._satir_ekle("def _alan_kurucu(ornek):")
         self.girinti += 1
         self._satir_ekle("bu = ornek")
         self._satir_ekle("kendisi = ornek")
+        alan_yerel = {ad: "_pa_" + guvenli_ad(ad) for ad in alan_adlari}
+        eklenen_okumalar = []
+        if alan_yerel and self.kapsam_analizcisi is not None:
+            gezici = _GolgeGezici(self.kapsam_analizcisi, set(alan_yerel))
+            gezici.blok(d.alanlar, frozenset(), frozenset(), False)
+            for okuma, ad, _kosullu in gezici.okumalar:
+                if id(okuma) not in self.kapsam_analizcisi.golge_okumalar:
+                    self.kapsam_analizcisi.golge_okumalar[id(okuma)] = (alan_yerel[ad], True, guvenli_ad(ad))
+                    eklenen_okumalar.append(id(okuma))
+        for yerel in alan_yerel.values():
+            self._satir_ekle(f"{yerel} = _p_YOK")
+        for alan_d in d.alanlar:
+            if isinstance(alan_d, DegiskenTanimDugumu):
+                val = self._ifade_uret(alan_d.deger) if alan_d.deger else "None"
+                self._satir_ekle(f"{alan_yerel[alan_d.ad]} = {val}")
+            elif isinstance(alan_d, AtamaDugumu) and isinstance(alan_d.hedef, DegiskenDugumu):
+                yerel = alan_yerel[alan_d.hedef.ad]
+                val = self._ifade_uret(alan_d.deger)
+                if alan_d.islec == "=":
+                    self._satir_ekle(f"{yerel} = {val}")
+                else:
+                    eski = f"({yerel} if {yerel} is not _p_YOK else {guvenli_ad(alan_d.hedef.ad)})"
+                    self._satir_ekle(f"{yerel} = _c.islem({eski}, {repr(alan_d.islec[:-1])}, {val})")
+            else:
+                self._deyim_uret(alan_d)
+        for ad, yerel in alan_yerel.items():
+            self._satir_ekle(f"if {yerel} is not _p_YOK:")
+            self._satir_ekle(f"    ornek.nitelikler[{repr(ad)}] = _p.kopya({yerel})")
         if not d.alanlar:
             self._satir_ekle("pass")
-        else:
-            for alan_d in d.alanlar:
-                if isinstance(alan_d, DegiskenTanimDugumu):
-                    val = self._ifade_uret(alan_d.deger) if alan_d.deger else "None"
-                    self._satir_ekle(f"ornek.nitelikler[{repr(alan_d.ad)}] = _p.kopya({val})")
-                elif isinstance(alan_d, AtamaDugumu) and isinstance(alan_d.hedef, DegiskenDugumu):
-                    val = self._ifade_uret(alan_d.deger)
-                    self._satir_ekle(f"ornek.nitelikler[{repr(alan_d.hedef.ad)}] = _p.kopya({val})")
-                else:
-                    self._deyim_uret(alan_d)
+        for anahtar in eklenen_okumalar:
+            del self.kapsam_analizcisi.golge_okumalar[anahtar]
         self.girinti -= 1
 
         # Metotlar
@@ -1993,10 +2037,11 @@ class PythonCevirici:
             )
             for p in m.parametreler:
                 self._satir_ekle(f"{guvenli_ad(p)} = _baglanan[{repr(p)}]")
-            if "bu" in m.parametreler:
-                self._satir_ekle("kendisi = bu")
-            elif "kendisi" in m.parametreler:
-                self._satir_ekle("bu = kendisi")
+            if has_bu:
+                # Açık alıcının öbür adı da nesneyi gösterir; o ad ayrıca parametreyse parametre kazanır (yorumlayıcıdaki gibi)
+                diger = "kendisi" if m.parametreler[0] == "bu" else "bu"
+                if diger not in m.parametreler:
+                    self._satir_ekle(f"{diger} = {guvenli_ad(m.parametreler[0])}")
 
             eski_sonuc_sarmala = getattr(self, "_aktif_islev_sonuc_sarmala", False)
             m_donus = getattr(m, "donus_turu", None)
@@ -2203,10 +2248,19 @@ class PythonCevirici:
                 cagri = cagri.cagri
             if isinstance(cagri, IslevCagrisiDugumu):
                 hedef_kod = self._ifade_uret(cagri.hedef)
-                args = [self._ifade_uret(a) for a in cagri.argumanlar]
+                args, adlilar = [], []
+                for a in cagri.argumanlar:  # soldan sağa hesaplanır (yorumlayıcıdaki gibi)
+                    if isinstance(a, AdliArgumanDugumu):
+                        adlilar.append(f"({repr(a.ad)}, {self._ifade_uret(a.deger)}, {a.satir}, {a.sutun})")
+                    else:
+                        args.append(self._ifade_uret(a))
                 ad = getattr(cagri.hedef, "ad", None) or "işçi_arı"
                 args_str = "[" + ", ".join(args) + "]"
-                baslat_kod = f"_p.ari_baslat({hedef_kod}, {args_str}, {repr(str(ad))})"
+                if adlilar:
+                    baslat_kod = (f"_p.ari_baslat({hedef_kod}, {args_str}, {repr(str(ad))}, adli=[{', '.join(adlilar)}], "
+                                  f"satir={getattr(d, 'satir', 0)}, dosya_adi=_p.dosya_adi, kaynak_kod=_p.kaynak_kod)")
+                else:
+                    baslat_kod = f"_p.ari_baslat({hedef_kod}, {args_str}, {repr(str(ad))})"
             else:
                 hedef_kod = self._ifade_uret(cagri)
                 ad = getattr(cagri, "ad", None) or "işçi_arı"

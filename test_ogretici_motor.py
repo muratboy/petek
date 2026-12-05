@@ -269,7 +269,6 @@ class TestOgreticiMotor(unittest.TestCase):
             ("anahtarli_siralama", "yazdır(sırala([1, 2, 3], x => -x))\n"),
             ("bos_kuyruk_bekle", "k = petek_kuyruğu()\nyazdır(k.al())\n"),
             ("dolu_kuyruk_bekle", "k = petek_kuyruğu(1)\nk.koy(1)\nk.koy(2)\n"),
-            ("ust_duzey_dondur", "döndür 5\n"),
             ("gecersiz_json", 'json_çöz("{bozuk")\n'),
             ("ascii_disi_siralama", 'yazdır("α" < "β")\n'),
         ]
@@ -479,6 +478,33 @@ process.stdout.write(JSON.stringify(veri.kodlar.map(k => fn(k))));
             sc = belirtec.SozcukCozumleyici(kod, dosya_adi="<oyun_alanı>")
             py_ast = ayristirici.SozdizimCozumleyici(sc.belirtecleri_al(), dosya_adi="<oyun_alanı>", kaynak_kod=kod).ayristir()
             self.assertEqual(js_r.get("ast"), _py_ast_json(py_ast), kod)
+
+    def test_14_inceleme_turu2_denkligi(self):
+        """2026-12-04 incelemesinin düzeltmeleri çevrimdışı motorda birebir: Petek biçimli ipuçları, görünmez
+        belirteçler, sabit üzerine tanım konumu, bu/kendisi, satır başı parantez, mantık değerinin metin biçimi."""
+        kodlar = [
+            's = {"a": 1, "b": 2}\nyazdır(s["c"])\n',
+            "s = {doğru: 1, boş: 2}\nyazdır(s[yanlış])\n",
+            "s = {1.5: 1, 2.25: 3}\nçıkar(s, 7.5)\n",
+            "kalıp N\n    değişken x = 0\n    işlev f()\n        döndür 1\nn = N()\nyazdır(n.y)\n",
+            "s = {doğru: 1}\ns[yanlış] += 1\n",
+            'kullan "cizim"\nrenk(doğru)\n',
+            "x = \n", "x = (1 +\n", 'yazdır("{1 +}")\n', "l = [1]\nl içinden\n",
+            "sabit f = 1\nişlev f()\n    döndür 2\n",
+            "sabit K = 1\nkalıp K\n    değişken x = 1\n",
+            'sabit cizim = 1\nkullan "cizim"\n',
+            "kalıp K\n    değişken x = 1\n    işlev f(bu)\n        döndür kendisi.x\nyazdır(K().f())\n",
+            "kalıp K\n    değişken x = 1\n    işlev f(kendisi)\n        döndür bu.x\nyazdır(K().f())\n",
+            "kalıp K\n    değişken x = 1\n    işlev f(bu, kendisi)\n        döndür bu.x + kendisi\nyazdır(K().f(10))\n",
+            "kalıp K\n    değişken x = 1\n    işlev f(a, kendisi)\n        döndür bu.x + a + kendisi\nyazdır(K().f(10, 100))\n",
+            'eğer yanlış ise\n    yazdır("içeride")\n(1 + 2) -> yazdır\n[4, 5] -> yazdır\n',
+            "döndür 5\n",  # ('hata döndür' sistem kipi yapısıdır; çevrimdışı motor onu açıkça reddeder)
+            'yazdır(sayı(doğru), tür(sayı(doğru)), sayı(yanlış))\nyazdır(ek(doğru, "den"), ek(boş, "de"))\n'
+            'yazdır(doğru içinde "doğru söz", boş içinde "boşluk")\n'
+            'yazdır(böl("a1b1c", 1), birleştir(["x", "y"], doğru))\n'
+            'yazdır(değiştir("a1a", 1, 2), başlar_mı("doğru!", doğru), biter_mi("hep boş", boş))\n',
+        ]
+        self._denklik_dogrula([(f"inceleme2_{i}", k) for i, k in enumerate(kodlar)], red_yasak=True)
 
 if __name__ == "__main__":
     unittest.main()

@@ -498,7 +498,8 @@ AYNI_PROGRAMLAR = [
     # belki değer 0 / "" iken boş sayılmamalı (rastgele_fark2 tohum 39: "0'a" yerine "None'ye" yazılıyordu)
     ("a31c_ek_belki_yanlis_degerler", 'değişken x = 0\ndeğişken y = ""\ndeğişken z = "de"\neğer yanlış ise\n    x = boş\n'
                                       '    y = boş\n    z = boş\nyazdır(ek(x, "e"), "{x:den}", ek(y, "e"), ek("ev", z))\n'),
-    ("a31c_ek_mantik", 'yazdır(ek(doğru, "den"))\n'),
+    # mantık ve boş değerler Petek metin biçimiyle eklenir (doğrudan, boşta), Python str() ile değil
+    ("a31c_ek_mantik", 'yazdır(ek(doğru, "den"), ek(yanlış, "e"), ek(boş, "de"))\n'),
     # 'değişken b' ile küreseli gölgeleyen işlevde yerel bildirilmeden yazma küresele gider (küresel yoksa yerel oluşur)
     ("golge_yazma", 'işlev erken(q):\n    eğer q ise:\n        değişken c = 1\n    c = 5\n    yazdır("erken c:", c)\n'
                     'erken(yanlış)\nc = 100\nerken(yanlış)\nyazdır(c)\nerken(doğru)\nyazdır(c)\n'
@@ -1950,6 +1951,73 @@ class TestYeniSozdizimiDerleme(unittest.TestCase):
         self.assertEqual(kisa_sayisi(
             'r = 1 değerine göre:\n    1 ise 2 değerine göre:\n        2 ise "a"\n        değilse "b"\n'
             '    değilse "c"\nyazdır(r)\n'), 1)
+
+
+
+class TestIncelemeTuru2Derleme(unittest.TestCase):
+    """2026-12-04 incelemesi: derlenmiş program hata ipuçlarını yorumlayıcıyla aynı Petek biçiminde verir, bu/kendisi
+    takma adı açık alıcıda da kurulur, tanımından önce çağrılan üst düzey işlev/kalıp açıkça reddedilir (R3)."""
+
+    AYNI = [
+        ("ipucu_metin", 's = {"a": 1, "b": 2}\nyazdır(s["c"])\n'),
+        ("ipucu_mantik", "s = {doğru: 1, yanlış: 2}\nyazdır(s[boş])\n"),
+        ("ipucu_gercek", "s = {1.5: 1, 2.25: 3}\nyazdır(s[7.5])\n"),
+        ("ipucu_cikar", 's = {"x": 1}\nçıkar(s, "y")\n'),
+        ("ipucu_bilesik", "s = {doğru: 1}\ns[yanlış] += 1\n"),
+        ("ipucu_kacis", 's = {"k\\"1": 1}\nyazdır(s["z"])\n'),
+        ("bu_kendisi_1", "kalıp K\n    değişken x = 1\n    işlev f(bu)\n        döndür kendisi.x\nyazdır(K().f())\n"),
+        ("bu_kendisi_2", "kalıp K\n    değişken x = 1\n    işlev f(kendisi)\n        döndür bu.x\nyazdır(K().f())\n"),
+        ("bu_kendisi_3", "kalıp K\n    değişken x = 1\n    işlev f(bu, kendisi)\n        döndür bu.x + kendisi\nyazdır(K().f(10))\n"),
+        ("bu_kendisi_4", "kalıp K\n    değişken x = 1\n    işlev f(a, kendisi)\n        döndür bu.x + a + kendisi\nyazdır(K().f(10, 100))\n"),
+        ("bu_kendisi_kurucu", "kalıp K\n    değişken x = 0\n    işlev kur(kendisi, a)\n        bu.x = a\n    işlev g(bu)\n"
+                              "        kendisi.x += 1\n        döndür bu.x\nyazdır(K(41).g())\n"),
+        ("tanim_sirasi_gecerli", "işlev g() = f(1)\nişlev f(x) = x + 1\nyazdır(g())\n"),
+        ("satir_basi_parantez", 'eğer yanlış ise\n    yazdır("içeride")\n(1 + 2) -> yazdır\n[4, 5] -> yazdır\n'),
+    ]
+    RED = [
+        ("once_cagri_islev", "yazdır(f(1))\nişlev f(x) = x * 2\n", "'f' işlevi tanımlandığı satırdan önce kullanılıyor"),
+        ("once_cagri_dolayli", "işlev g() = f(1)\nyazdır(g())\nişlev f(x) = x\n", "'f' işlevi tanımlandığı satırdan önce kullanılıyor"),
+        ("once_cagri_kalip", "k = K()\nkalıp K\n    değişken x = 1\n", "'K' kalıbı tanımlandığı satırdan önce kullanılıyor"),
+    ]
+
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_yorumlayici_ile_ayni_sonuc(self):
+        from concurrent.futures import ThreadPoolExecutor
+        with tempfile.TemporaryDirectory(prefix="petek_inceleme2_") as td:
+            def isle(vaka):
+                ad, kod = vaka
+                yol, ikili = os.path.join(td, ad + ".bal"), os.path.join(td, ad + "_ikili")
+                with open(yol, "w", encoding="utf-8") as f:
+                    f.write(kod)
+                r = subprocess.run([sys.executable, ANA, yol], capture_output=True, text=True, timeout=60)
+                d = _derle(yol, ikili)
+                c = subprocess.run([ikili], capture_output=True, text=True, timeout=60) if d[0] == 0 else None
+                return ad, r, d, c
+            with ThreadPoolExecutor(max_workers=8) as havuz:
+                sonuclar = list(havuz.map(isle, self.AYNI))
+        for ad, r, (d_rc, d_cikti), c in sonuclar:
+            with self.subTest(ad):
+                self.assertEqual(d_rc, 0, d_cikti)
+                self.assertEqual(_temizle(c.stdout + c.stderr), _temizle(r.stdout + r.stderr))
+                self.assertEqual(c.returncode != 0, r.returncode != 0)
+                self.assertNotIn("Decimal(", c.stdout + c.stderr)
+                self.assertNotIn("True", c.stdout + c.stderr)
+
+    def test_tanimdan_once_kullanim_acikca_reddedilir(self):
+        with tempfile.TemporaryDirectory(prefix="petek_inceleme2_red_") as td:
+            for ad, kod, parca in self.RED:
+                with self.subTest(ad):
+                    yol, ikili = os.path.join(td, ad + ".bal"), os.path.join(td, ad + "_ikili")
+                    with open(yol, "w", encoding="utf-8") as f:
+                        f.write(kod)
+                    d_rc, d_cikti = _derle(yol, ikili)
+                    self.assertNotEqual(d_rc, 0)
+                    self.assertIn("henüz derlenemiyor", d_cikti)
+                    self.assertIn(parca, d_cikti)
+                    self.assertFalse(os.path.exists(ikili))
+                    r_rc, r_cikti = _yorumla(yol)
+                    self.assertNotEqual(r_rc, 0)
+                    self.assertIn("tanımlanmamış", r_cikti)
 
 
 if __name__ == "__main__":

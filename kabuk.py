@@ -72,41 +72,54 @@ ORNEKLER_METNI = """\033[1mHızlı Kod Örnekleri (.bal):\033[0m
 """
 
 
+_BLOK_ACAN_SON_KELIMELER = ('yap', 'ise', 'için', 'icin', 'tekrarla', 'iken', 'dene', 'göre', 'gore')
+_BLOK_DALI_BAS_KELIMELER = ('değilse', 'degilse', 'yoksa', 'yakala', 'aksilik')
+_GORUNMEZ_BELIRTECLER = (BelirtecTuru.YENI_SATIR, BelirtecTuru.GIRINTI, BelirtecTuru.CIKINTI, BelirtecTuru.DOSYA_SONU)
+
+
+def _belirtec_kelimesi(b):
+    """Anahtar kelime/ad belirtecinin küçük harfli metni; metin ve sayı değişmezleri kelime sayılmaz."""
+    if b.tur in (BelirtecTuru.METIN, BelirtecTuru.SAYI):
+        return None
+    return turkce_kucuk(str(b.deger))
+
+
 def blok_derinligi(metin):
-    """Metindeki açık parantez ve açık blok sayısını hesaplar."""
-    satirlar = [s.strip() for s in metin.splitlines() if s.strip() and not s.strip().startswith('#')]
-    if not satirlar:
+    """Girdi henüz bitmediyse (açık blok, parantez, metin ya da yorum) 1, tamamsa 0 döndürür."""
+    if not any(s.strip() and not s.strip().startswith('#') for s in metin.splitlines()):
         return 0
 
-    son_satir = satirlar[-1]
-    son_kucuk = turkce_kucuk(son_satir).rstrip(':').strip()
-    son_kelimeler = son_kucuk.split()
-
-    # 1. Satır sonu veya kelime bazlı blok açma kalıpları
-    # :, yap, ise, için, tekrarla, iken, dene, göre veya satır başında değilse, yakala
-    if son_satir.endswith(':') or any(son_kucuk.endswith(k) for k in ('yap', 'ise', 'için', 'icin', 'tekrarla', 'iken', 'dene', 'göre', 'gore')):
-        return 1
-
-    # Çok satırlı şart ifadesi başlatıcı: tek '=' ile biten satır ('==', '!=', '<=', '>=' hariç)
-    if son_satir.endswith('=') and not son_satir.endswith(('==', '!=', '<=', '>=')):
-        return 1
-
-    if son_kelimeler and son_kelimeler[0] in ('değilse', 'degilse', 'yoksa', 'yakala', 'aksilik'):
-        return 1
-
-    # 2. Sözcük çözümleyici ve açık parantez derinliği
+    # 1. Sözcük çözümleme: yalnız kapanmamış metin/yorum devam satırı ister; öteki sözcük hataları
+    #    (ör. '2 ^ 3') boş satır beklemeden hemen gösterilir.
     try:
-        cozumleyici = SozcukCozumleyici(metin)
-        belirtecler = cozumleyici.belirtecleri_al()
+        belirtecler = SozcukCozumleyici(metin).belirtecleri_al()
+    except PetekHatasi as e:
+        return 1 if str(getattr(e, "mesaj", "")).startswith(("Kapatılmamış metin", "Kapatılmamış çok satırlı yorum")) else 0
     except Exception:
+        return 0
+    anlamli = [b for b in belirtecler if b.tur not in _GORUNMEZ_BELIRTECLER]
+    if not anlamli:
+        return 0
+
+    # 2. Satır sonu ya da dal başı blok açıyor mu? Belirteçlere bakılır: metnin içindeki ':' veya
+    #    'yap' (ör. yazdır("a:"), x = "test_yap") blok açmaz.
+    son = anlamli[-1]
+    ilk = next(b for b in anlamli if b.satir == son.satir)
+    if son.tur == BelirtecTuru.IKI_NOKTA or _belirtec_kelimesi(son) in _BLOK_ACAN_SON_KELIMELER:
+        return 1
+    # Çok satırlı şart ifadesi başlatıcı: tek '=' ile biten satır ('==', '!=', '<=', '>=' ayrı belirteçtir)
+    if son.tur == BelirtecTuru.ATAMA:
+        return 1
+    if _belirtec_kelimesi(ilk) in _BLOK_DALI_BAS_KELIMELER:
         return 1
 
+    # 3. Açık parantez derinliği
     acik_p = sum(1 for b in belirtecler if b.tur in (BelirtecTuru.SOL_PARANTEZ, BelirtecTuru.SOL_KOSELI, BelirtecTuru.SOL_SUSLU))
     kapali_p = sum(1 for b in belirtecler if b.tur in (BelirtecTuru.SAG_PARANTEZ, BelirtecTuru.SAG_KOSELI, BelirtecTuru.SAG_SUSLU))
     if acik_p > kapali_p:
         return 1
 
-    # 3. Ayrıştırıcı denetimi: Eksik blok / beklenmeyen dosya sonu hatası veriyorsa devam satırı iste
+    # 4. Ayrıştırıcı denetimi: eksik blok gövdesi ya da yarım çok satırlı ifade devam satırı ister
     try:
         ayristirici = SozdizimCozumleyici(belirtecler, dosya_adi="<kabuk>", kaynak_kod=metin)
         ayristirici.ayristir()
@@ -114,7 +127,6 @@ def blok_derinligi(metin):
         mesaj = getattr(e, 'mesaj', str(e))
         if (
             'girintili bir satır bekleniyordu' in mesaj
-            or 'dosya sonu' in mesaj.lower()
             or 'Çok satırlı şart ifadesinde' in mesaj
             or 'Değer üreten seçim ifadesinde en az bir durum' in mesaj
         ):

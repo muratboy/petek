@@ -3,10 +3,12 @@ name: Petek CI
 on:
   push:
     branches:
+      - main
       - master
       - gelistirme
   pull_request:
     branches:
+      - main
       - master
       - gelistirme
 
@@ -50,3 +52,8 @@ jobs:
       - name: Petek CLI Sınav Çalıştırıcısı Doğrulaması (Hızlı Çevirici Modu)
         run: |
           python3 ana.py test --hızlı ornekler/
+
+      - name: Paket Kurulumu Doğrulaması (pip install)
+        run: |
+          python3 -m pip install .
+          cd "$RUNNER_TEMP" && petek --version

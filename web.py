@@ -162,15 +162,18 @@ yazdır("Birleştirilmiş:", birleştir(kelimeler, " ✦ "))
 def petek_kodu_calistir(kod, izle=False):
     """Verilen Petek kodunu çalıştırır, çıktıyı, Arı Çizim SVG'sini ve adım adım izleme verilerini toplar."""
     from petek.denetle import sistem_kipi_calistirma_oncesi_denetle
-    engellendi, cikti_metni, _, s_ast = sistem_kipi_calistirma_oncesi_denetle(kod, dosya_adi="<oyun_alanı>", hizli=False, ast_ver=True)
+    engellendi, cikti_metni, _, s_ast = sistem_kipi_calistirma_oncesi_denetle(
+        kod, dosya_adi="<oyun_alanı>", hizli=False, ast_ver=True, guvenli_mod=True
+    )
     if engellendi:
         temiz_hata = re.sub(r'\x1b\[[0-9;]*m', '', cikti_metni or "")
         return {
             "cikti": "",
-            "cizim": "",
+            "cizim_svg": "",
             "hata": temiz_hata,
             "basarili": False,
-            "izleme": []
+            "izleme": [],
+            "izle_sinir_asildi": False
         }
 
     with _CALISTIRMA_KILIDI:
@@ -1075,6 +1078,28 @@ class PetekThreadingHTTPServer(ThreadingHTTPServer):
 
 
 class PetekHttpIsleyici(BaseHTTPRequestHandler):
+    # Yavaş ya da yarım gönderilen isteklerin iş parçacığını süresiz tutmasını önler (soket okuma zaman aşımı)
+    timeout = 15
+
+    def _hata_govdesi(self, durum_kodu, mesaj):
+        self._json_yanit_gonder(durum_kodu, {
+            "basarili": False,
+            "hata": mesaj,
+            "cikti": "",
+            "cizim_svg": "",
+            "izleme": [],
+            "izle_sinir_asildi": False
+        })
+
+    def _ayni_kaynak_mi(self):
+        """Tarayıcı başka bir siteden istek gönderiyorsa (Origin farklıysa) reddedilir (CSRF önlemi)."""
+        koken = self.headers.get("Origin")
+        if not koken:
+            return True
+        konak = self.headers.get("Host", "")
+        p = urlparse(koken)
+        return p.scheme in ("http", "https") and p.netloc == konak
+
     def _json_yanit_gonder(self, durum_kodu, veri):
         yanit_bayt = json.dumps(veri, ensure_ascii=False).encode("utf-8")
         self.send_response(durum_kodu)
@@ -1084,7 +1109,13 @@ class PetekHttpIsleyici(BaseHTTPRequestHandler):
         self.wfile.write(yanit_bayt)
 
     def _json_post_govde_oku(self):
-        """POST isteğinin gövdesini Content-Length ve UTF-8 sınır kontrolleriyle okur ve JSON olarak ayrıştırır."""
+        """POST isteğinin gövdesini Content-Length ve UTF-8 sınır kontrolleriyle okur ve JSON olarak ayrıştırır.
+
+        Yalnız aynı kaynaktan gelen 'application/json' istekler kabul edilir: başka bir sitenin ön denetimsiz
+        (text/plain) isteğiyle yerelde kod çalıştırılamaz."""
+        if not self._ayni_kaynak_mi():
+            self._hata_govdesi(403, "Başka bir siteden gelen istek reddedildi.")
+            return None
         cl_header = self.headers.get("Content-Length")
         try:
             if cl_header is None:
@@ -1114,6 +1145,10 @@ class PetekHttpIsleyici(BaseHTTPRequestHandler):
             })
             return None
 
+        icerik_turu = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if icerik_turu != "application/json":
+            self._hata_govdesi(415, "İstek gövdesi JSON olmalıdır (Content-Type: application/json).")
+            return None
         try:
             govde = self.rfile.read(uzunluk).decode("utf-8")
         except UnicodeDecodeError:
@@ -1141,7 +1176,8 @@ class PetekHttpIsleyici(BaseHTTPRequestHandler):
                 return None
             return istek
         except json.JSONDecodeError:
-            return {"kod": govde, "izle": False}
+            self._hata_govdesi(400, "İstek gövdesi geçerli bir JSON metni değil.")
+            return None
 
     def do_GET(self):
         yol = urlparse(self.path).path
@@ -1214,7 +1250,8 @@ def sunucu_baslat(port=8080, tarayici_ac=True, baslangic_yolu="/"):
     """Petek Web HTTP sunucusunu başlatır (yalnızca bu bilgisayardan erişilebilir)."""
     sunucu = None
     son_hata = None
-    for deneme_portu in range(port, port + 10):  # port meşgulse sonrakileri dene
+    son_port = min(port + 9, 65535)
+    for deneme_portu in range(port, son_port + 1):  # port meşgulse sonrakileri dene
         try:
             sunucu = PetekThreadingHTTPServer(("127.0.0.1", deneme_portu), PetekHttpIsleyici)
             port = deneme_portu
@@ -1222,7 +1259,7 @@ def sunucu_baslat(port=8080, tarayici_ac=True, baslangic_yolu="/"):
         except OSError as e:
             son_hata = e
     if sunucu is None:
-        print(f"\033[1;31m[Hata]\033[0m Web sunucusu başlatılamadı ({port}–{port + 9} bağlantı noktaları): "
+        print(f"\033[1;31m[Hata]\033[0m Web sunucusu başlatılamadı ({port}–{son_port} bağlantı noktaları): "
               f"{istisna_turkce(son_hata)}", file=sys.stderr)
         sys.exit(1)
 

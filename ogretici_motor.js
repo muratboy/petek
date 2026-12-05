@@ -786,12 +786,6 @@ class SozcukCozumleyici {
     let i = 0;
     while (i < ham.length) {
       const b = ham[i];
-      if (b.tur === "SOL_PARANTEZ" || b.tur === "SOL_KOSELI" || b.tur === "SOL_SUSLU") {
-        parantez += 1; satirBasi = false; sonuc.push(b); i++; continue;
-      }
-      if (b.tur === "SAG_PARANTEZ" || b.tur === "SAG_KOSELI" || b.tur === "SAG_SUSLU") {
-        parantez = Math.max(0, parantez - 1); satirBasi = false; sonuc.push(b); i++; continue;
-      }
       if (b.tur === "YENI_SATIR") {
         if (parantez === 0) {
           sonuc.push(b);
@@ -817,6 +811,9 @@ class SozcukCozumleyici {
         }
         satirBasi = false;
       }
+      // Parantez derinliği (girinti yukarıda, satırın ilk belirteci açan parantez olsa da hesaplanır)
+      if (b.tur === "SOL_PARANTEZ" || b.tur === "SOL_KOSELI" || b.tur === "SOL_SUSLU") parantez += 1;
+      else if (b.tur === "SAG_PARANTEZ" || b.tur === "SAG_KOSELI" || b.tur === "SAG_SUSLU") parantez = Math.max(0, parantez - 1);
       sonuc.push(b);
       i++;
     }
@@ -1011,12 +1008,22 @@ class SozdizimCozumleyici {
     this.kaynak = kaynak ? kaynak.normalize("NFC") : "";
     this.i = 0;
     this.donguDerinligi = 0;
+    this.islevDerinligi = 0;
     this.parantezDerinligi = 0;
     this.aralikEngeli = false;
     this.kosulEngeli = false;
     this.yoksaEngeli = false;
+    this.bicimliMetinIci = false;  // "{...}" içindeki ifade için açılan alt çözümleyici mi?
     this.SERT = VERI.sert_kelimeler_kume;
     this.YUMUSAK = VERI.yumusak_kelimeler_kume;
+  }
+  belirtecGosterimi(b, cumleBasi) {   // ayristirici._belirtec_gosterimi
+    let ad;
+    if (b.tur === "DOSYA_SONU") ad = this.bicimliMetinIci ? "ifadenin sonu" : "dosya sonu";
+    else if (b.tur === "YENI_SATIR" && b.deger !== ";") ad = "satır sonu";
+    else if (b.tur === "GIRINTI" || b.tur === "CIKINTI") ad = "girinti";
+    else return `'${strDeger(b.deger)}'`;
+    return cumleBasi ? { "dosya sonu": "Dosya sonu", "ifadenin sonu": "İfadenin sonu", "satır sonu": "Satır sonu", "girinti": "Girinti" }[ad] : ad;
   }
   // --- temel gezinme ---
   mevcut() { return this.i < this.b.length ? this.b[this.i] : this.b[this.b.length - 1]; }
@@ -1267,7 +1274,7 @@ class SozdizimCozumleyici {
     const b = this.mevcut();
     if (this.sertKelimeMi(b)) this.sertKelimeHatasi(b);
     if (this.adMi(b)) return this.ilerle();
-    if (mesaj === undefined || mesaj === null) mesaj = `'${strDeger(b.deger)}' yerine bir ad bekleniyordu.`;
+    if (mesaj === undefined || mesaj === null) mesaj = `${this.belirtecGosterimi(b, true)} yerine bir ad bekleniyordu.`;
     throw this.hata(mesaj, b, ipucu);
   }
   tekAtamaHedefiTara(bas) {     // ayristirici._tek_atama_hedefi_tara: geçersizse -1
@@ -1679,13 +1686,14 @@ class SozdizimCozumleyici {
     if (this.es("IKI_NOKTA")) this.ilerle();
     this.yeniSatirlariAtla();
     const eskiD = this.donguDerinligi; this.donguDerinligi = 0;
+    this.islevDerinligi += 1;
     let govde;
     try {
       if (this.es("GIRINTI") && this.parcaliIslevGovdesiMi()) {
         const k = this.cokSatirliKosulIfadesi();
         govde = [D.Dondur(k, k.satir, k.sutun)];
       } else govde = this.blok([]);
-    } finally { this.donguDerinligi = eskiD; }
+    } finally { this.donguDerinligi = eskiD; this.islevDerinligi -= 1; }
     this.yeniSatirlariAtla();
     return D.IslevTanim(adB.deger, parametreler, govde, varsayilanlar, bI.satir, bI.sutun);
   }
@@ -1696,6 +1704,10 @@ class SozdizimCozumleyici {
   }
   dondurDeyimi() {
     const bD = this.ilerle();
+    if (this.islevDerinligi <= 0) {   // ayristirici.py: _islev_disi_dondur_hatasi
+      throw this.hata(`\`${strDeger(bD.deger)}\` yalnızca bir işlevin içinde kullanılabilir.`, bD,
+        "Değer döndürmek için önce bir işlev tanımla; örnek: işlev kare(x) = x * x");
+    }
     let deger = null;
     if (this.cokSatirliKosulBasliyorMu()) deger = this.cokSatirliKosulIfadesi();
     else if (!this.es("YENI_SATIR", "CIKINTI", "DOSYA_SONU") && !(this.yoksaEngeli && this.es("DEGILSE"))) deger = this.degerIfadesi();
@@ -1754,7 +1766,7 @@ class SozdizimCozumleyici {
     }
     if (this.es("HER") || this.kelime(this.mevcut()) === "her") this.ilerle();
     else {
-      const m = arasiVar ? `'${strDeger(this.mevcut().deger)}' yerine 'her' kelimesi bekleniyordu.`
+      const m = arasiVar ? `${this.belirtecGosterimi(this.mevcut(), true)} yerine 'her' kelimesi bekleniyordu.`
         : "Aralık döngüsünde 'arası' veya 'her' kelimesi bekleniyordu.";
       throw this.hata(m, this.mevcut(), "Örnek: 1 .. 5 arası her i için: (adımlı: 2 .. 10 arası 2 adım her çift için:)");
     }
@@ -1769,7 +1781,7 @@ class SozdizimCozumleyici {
   diziDongusuDeyimi(diziIfadesi) {
     this.ilerle();   // 'içinden' / 'içinde'
     if (this.es("HER") || this.kelime(this.mevcut()) === "her") this.ilerle();
-    else throw this.hata(`'${strDeger(this.mevcut().deger)}' yerine 'her' kelimesi bekleniyordu.`, this.mevcut(), "Örnek: dizi içinden her eleman için yap");
+    else throw this.hata(`${this.belirtecGosterimi(this.mevcut(), true)} yerine 'her' kelimesi bekleniyordu.`, this.mevcut(), "Örnek: dizi içinden her eleman için yap");
     const degB = this.adTuket("'her' kelimesinden sonra döngü değişkeni adı bekleniyordu.", "Örnek: dizi içinden her eleman için yap");
     let deg2 = null;
     if (this.es("VIRGUL")) {
@@ -2544,7 +2556,7 @@ class SozdizimCozumleyici {
             this.ilerle();
             this.yeniSatirlariAtla();
             if (this.es("HER") || (this.es("TANIMLAYICI") && this.kelime(this.mevcut()) === "her")) this.ilerle();
-            else throw this.hata(`'${strDeger(this.mevcut().deger)}' yerine 'her' kelimesi bekleniyordu.`, this.mevcut(),
+            else throw this.hata(`${this.belirtecGosterimi(this.mevcut(), true)} yerine 'her' kelimesi bekleniyordu.`, this.mevcut(),
               "Örnek: [sayılar içindeki her x için x * 10]");
             const degB = this.adTuket("'her' kelimesinden sonra bir değişken adı bekleniyordu.");
             this.tuket("ICIN", `'${degB.deger}' değişkeninden sonra 'için' kelimesi bekleniyordu.`);
@@ -2615,7 +2627,7 @@ class SozdizimCozumleyici {
         ipucu = `Ondalık sayılarda virgül yerine nokta kullanılır: ${strDeger(o.deger)}.${strDeger(s.deger)}`;
       }
     }
-    throw this.hata(`Beklenmeyen ifade veya sözcük: '${strDeger(b.deger)}'`, b, ipucu);
+    throw this.hata(`Beklenmeyen ifade veya sözcük: ${this.belirtecGosterimi(b)}`, b, ipucu);
   }
   static enDisEkAyraciBul(expr) {
     let tirnak = null, kacis = false, p = 0, k = 0, s = 0, sonKolon = -1;
@@ -2696,11 +2708,12 @@ class SozdizimCozumleyici {
               t.satir = satir + t.satir - 1;
             }
             const altA = new SozdizimCozumleyici(altB, this.dosya, this.kaynak);
+            altA.bicimliMetinIci = true;
             let dugum = altA.ifade();
             altA.yeniSatirlariAtla();
             if (!altA.es("DOSYA_SONU")) {
               const kalan = altA.mevcut();
-              throw altA.hata(`Biçimli metin ifadesinde beklenmeyen belirteç: '${strDeger(kalan.deger)}'.`, kalan,
+              throw altA.hata(`Biçimli metin ifadesinde beklenmeyen belirteç: ${altA.belirtecGosterimi(kalan)}.`, kalan,
                 "Düz süslü parantez yazmak istiyorsan '\\{' veya '{{' kullan.");
             }
             if (ek !== null) {
@@ -3167,10 +3180,7 @@ function listedeVarMi(l, eleman) {
 function icinde(eleman, kol) {
   if (kol instanceof Sozluk) return sozlukteVarMi(kol, eleman);
   if (Array.isArray(kol)) return listedeVarMi(kol, eleman);
-  if (typeof kol === "string") {
-    if (typeof eleman !== "string") ret("Metin içinde metin olmayan değer arama (Python str())");
-    return kol.includes(eleman);
-  }
+  if (typeof kol === "string") return kol.includes(typeof eleman === "string" ? eleman : metne(eleman));  // doğru, boş, 2.5
   throw czh(`'${turAdi(kol)}' üzerinde 'içinde' kontrolü yapılamaz.`,
     { ipucu: "'içinde' operatörü yalnızca sözlük, dizi veya metinler için geçerlidir." });
 }
@@ -3222,7 +3232,7 @@ function siraAl(hedef, sira) {
       throw e;
     }
     if (g === undefined) {
-      throw czh(`Sözlükte '${pyStr(sira)}' anahtarı bulunamadı.`, { ipucu: `Mevcut anahtarlar: ${pyListeRepr(hedef.anahtarlar())}` });
+      throw czh(`Sözlükte '${metne(sira)}' anahtarı bulunamadı.`, { ipucu: `Mevcut anahtarlar: ${metne(hedef.anahtarlar())}` });
     }
     return g[1];
   }
@@ -3757,7 +3767,7 @@ class Yorumlayici {
       if (nesne.nitelikler.has(ad)) return nesne.nitelikler.get(ad);
       if (nesne.kalip.metotlar.has(ad)) return new BagliMetot(nesne, nesne.kalip.metotlar.get(ad));
       throw czh(`'${nesne.kalip.ad}' nesnesinde '${ad}' adında bir özellik veya metot bulunamadı.`,
-        { ipucu: `Mevcut özellikler: ${pyListeRepr([...nesne.nitelikler.keys(), ...nesne.kalip.metotlar.keys()])}` });
+        { ipucu: `Mevcut özellikler: ${metne([...nesne.nitelikler.keys(), ...nesne.kalip.metotlar.keys()])}` });
     }
     if (nesne instanceof KalipNesnesi) {
       if (nesne.metotlar.has(ad)) return nesne.metotlar.get(ad);
@@ -3953,16 +3963,17 @@ class Yorumlayici {
     } finally { this.ortam = eski; this.derinlik--; }
     return null;
   }
-  kullaniciCagir(f, konumsal, adli, satir, sutun) {
+  kullaniciCagir(f, konumsal, adli, satir, sutun, ornek) {
     const bag = parametreleriBagla(this, f.ad, f.parametreler, this.varsayilanHesaplayicilari(f), konumsal, adli, satir, sutun, false);
     const yeni = new Ortam(f.kapanis, false);
+    if (ornek !== undefined) { yeni.tanimla("bu", ornek); yeni.tanimla("kendisi", ornek); }  // alıcı açıkça yazılsa da iki ad
     for (const p of f.parametreler) yeni.tanimla(p, bag.get(p));
     return this.govdeCalistir(f, yeni);
   }
   bagliMetotCagir(m, konumsal, adli, satir, sutun) {
     const f = m.islev;
     const p = f.parametreler;
-    if (p.length && (p[0] === "bu" || p[0] === "kendisi")) return this.kullaniciCagir(f, [m.ornek, ...konumsal], adli, satir, sutun);
+    if (p.length && (p[0] === "bu" || p[0] === "kendisi")) return this.kullaniciCagir(f, [m.ornek, ...konumsal], adli, satir, sutun, m.ornek);
     const bag = parametreleriBagla(this, f.ad, p, this.varsayilanHesaplayicilari(f), konumsal, adli, satir, sutun, false);
     const yeni = new Ortam(f.kapanis, false);
     yeni.tanimla("bu", m.ornek);
@@ -4087,7 +4098,7 @@ class Yorumlayici {
           let varMi;
           try { varMi = sozlukteVarMi(kol, idx); }
           catch (e) { if (czhMi(e)) throw this.konumEkle(e, d); throw e; }
-          if (!varMi) throw this.konumEkle(czh(`'${pyStr(idx)}' anahtarı sözlükte bulunmadığından '${d.islec}' işlemi yapılamaz.`, { satir: d.satir }), d);
+          if (!varMi) throw this.konumEkle(czh(`'${metne(idx)}' anahtarı sözlükte bulunmadığından '${d.islec}' işlemi yapılamaz.`, { satir: d.satir }), d);
           const eskiD = kol.al(idx);
           const v = this.yorumla(d.deger);
           yeni = this.bilesikAtamaDegeri(eskiD, d, v);
@@ -4266,16 +4277,16 @@ class Yorumlayici {
           ipucu: "Kendi .bal kovanlarını bilgisayarında çalıştır: python3 ana.py program.bal" });
     }
     const modul = cizimModulu(this);
-    if (d.takma_ad) this.ortam.tanimla(d.takma_ad, modul);
+    if (d.takma_ad) this.ortam.tanimla(d.takma_ad, modul, false, this, d.satir, d.sutun);
     else {
-      for (const [k, v] of modul.m.values()) this.ortam.tanimla(k, v);
-      for (const ad of ["cizim", "çizim"]) this.ortam.tanimla(ad, modul);
+      for (const [k, v] of modul.m.values()) this.ortam.tanimla(k, v, false, this, d.satir, d.sutun);
+      for (const ad of ["cizim", "çizim"]) this.ortam.tanimla(ad, modul, false, this, d.satir, d.sutun);
     }
     return modul;
   }
   z_IslevTanimDugumu(d) {
     const f = new KullaniciIslevi(d.ad, d.parametreler, d.govde, this.ortam, d.varsayilanlar);
-    this.ortam.tanimla(d.ad, f);
+    this.ortam.tanimla(d.ad, f, false, this, d.satir, d.sutun);
     return f;
   }
   z_DondurDugumu(d) {
@@ -4289,7 +4300,7 @@ class Yorumlayici {
     const metotlar = new Map();
     for (const m of d.metotlar) metotlar.set(m.ad, new KullaniciIslevi(m.ad, m.parametreler, m.govde, this.ortam, m.varsayilanlar));
     const k = new KalipNesnesi(d.ad, d.alanlar, metotlar, this.ortam);
-    this.ortam.tanimla(d.ad, k);
+    this.ortam.tanimla(d.ad, k, false, this, d.satir, d.sutun);
     return k;
   }
   z_AriGorevDugumu(d) {
@@ -4435,7 +4446,7 @@ class AriCizim {
   renkAyarla(renkAdi) {
     let metin;
     if (typeof renkAdi === "string") metin = renkAdi;
-    else if (typeof renkAdi === "bigint" || renkAdi instanceof Ondalik || typeof renkAdi === "boolean" || renkAdi === null) metin = pyStr(renkAdi);
+    else if (typeof renkAdi === "bigint" || renkAdi instanceof Ondalik || typeof renkAdi === "boolean" || renkAdi === null) metin = metne(renkAdi);
     else ret("Renk olarak metin olmayan değer");
     if (/[^\x00-\x7f]/.test(metin) && !/^[\x00-\x7fıİçÇğĞöÖşŞüÜ]*$/.test(metin)) ret("ASCII/Türkçe dışı renk adı");
     const kucuk = pyStrip(metin.toLowerCase());
@@ -4594,9 +4605,9 @@ function yerlesikEk(deger, ekAdi) {
   if (!sahip(EK_GRUPLARI, ekStr)) throw czh(`'${ekAdi}' tanınan bir ek değil.`, { ipucu: "Kullanılabilecek ekler: den, de, e, i, in, le, ler" });
   const grup = EK_GRUPLARI[ekStr];
   let metinDeger, sayiMiF;
-  if (typeof deger === "boolean") ret("Mantık değerine ek (Python int('doğru') hatası)");
   if (typeof deger === "bigint" || deger instanceof Ondalik) { metinDeger = metne(deger); sayiMiF = true; }
   else if (typeof deger === "string") { metinDeger = deger; sayiMiF = metinSayiMi(metinDeger); }
+  else if (typeof deger === "boolean" || deger === null) { metinDeger = metne(deger); sayiMiF = metinSayiMi(metinDeger); }  // doğru, boş
   else ret("Metin ya da sayı olmayan değere ek");
   let sonKelime;
   if (sayiMiF) {
@@ -4650,8 +4661,8 @@ function yerlesikEk(deger, ekAdi) {
   return `${metinDeger}${kesme}${ek}`;
 }
 function yerlesikSayi(v) {
-  // Python'da bool int'in alt sınıfıdır; yerlesik_sayi(True) -> True döner
-  if (typeof v === "boolean" || typeof v === "bigint" || v instanceof Ondalik) return v;
+  if (typeof v === "boolean") return v ? 1n : 0n;   // sayı(doğru) == 1 (yerlesik_sayi ile birebir)
+  if (typeof v === "bigint" || v instanceof Ondalik) return v;
   if (typeof v === "string") {
     let temiz = pyStrip(v);
     if (temiz.split(",").length - 1 === 1 && !temiz.includes(".")) temiz = temiz.replace(",", ".");
@@ -4933,7 +4944,7 @@ const UYGULAMALAR = {
   yerlesik_cikar: (y, [k, indeks]) => {
     if (k instanceof Sozluk) {
       if (sozlukteVarMi(k, indeks)) return k.sil(indeks)[1];
-      throw czh(`Sözlükte '${pyStr(indeks)}' anahtarı bulunamadı.`, { ipucu: `Mevcut anahtarlar: ${pyListeRepr(k.anahtarlar())}` });
+      throw czh(`Sözlükte '${metne(indeks)}' anahtarı bulunamadı.`, { ipucu: `Mevcut anahtarlar: ${metne(k.anahtarlar())}` });
     }
     if (!Array.isArray(k)) throw czh("İlk argüman bir dizi veya sözlük olmalıdır.");
     const t = tamsayiyaDonustur(indeks);
@@ -5055,23 +5066,22 @@ const UYGULAMALAR = {
   yerlesik_bol: (y, [m, ay]) => {
     if (typeof m !== "string") throw czh("İlk argüman bir metin olmalıdır.");
     if (ay === null || ay === "") return pyBosluklaBol(m);
-    if (typeof ay !== "string") ret("böl: metin olmayan ayraç");
-    return m.split(ay);
+    return m.split(typeof ay === "string" ? ay : metne(ay));  // yerlesik_bol: metne(ayırıcı)
   },
   yerlesik_birlestir: (y, [l, ay]) => {
     if (!Array.isArray(l)) throw czh("İlk argüman bir dizi olmalıdır.");
-    if (typeof ay !== "string") ret("birleştir: metin olmayan ayraç");
-    return l.map(metne).join(ay);
+    return l.map(metne).join(typeof ay === "string" ? ay : metne(ay));
   },
   yerlesik_degistir: (y, [m, eski, yeni]) => {
     if (typeof m !== "string") throw czh("İlk argüman bir metin olmalıdır.");
-    if (typeof eski !== "string" || typeof yeni !== "string") ret("değiştir: metin olmayan argüman");
+    if (typeof eski !== "string") eski = metne(eski);
+    if (typeof yeni !== "string") yeni = metne(yeni);
     if (eski === "") { const h = kp(m); return yeni + h.join(yeni) + (h.length ? yeni : ""); }
     return m.split(eski).join(yeni);
   },
   yerlesik_kirp: (y, [m]) => { if (typeof m !== "string") throw czh("Argüman bir metin olmalıdır."); return pyStrip(m); },
-  yerlesik_baslar_mi: (y, [m, o]) => { if (typeof m !== "string") return false; if (typeof o !== "string") ret("başlar_mı: metin olmayan önek"); return m.startsWith(o); },
-  yerlesik_biter_mi: (y, [m, o]) => { if (typeof m !== "string") return false; if (typeof o !== "string") ret("biter_mi: metin olmayan sonek"); return m.endsWith(o); },
+  yerlesik_baslar_mi: (y, [m, o]) => { if (typeof m !== "string") return false; return m.startsWith(typeof o === "string" ? o : metne(o)); },
+  yerlesik_biter_mi: (y, [m, o]) => { if (typeof m !== "string") return false; return m.endsWith(typeof o === "string" ? o : metne(o)); },
   yerlesik_icerir_mi: (y, [h, a]) => {
     if (typeof h === "string") {
       if (typeof a !== "string") throw czh(`'içerir_mi' bir metnin içinde yalnız metin arayabilir, ${turAdi(a)} verildi.`,

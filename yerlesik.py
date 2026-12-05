@@ -310,6 +310,8 @@ def yerlesik_oku(mesaj=""):
 
 def yerlesik_sayi(deger):
     """Bir metin veya değeri sayıya dönüştürür."""
+    if isinstance(deger, bool):  # bool, int'in alt sınıfıdır: önce denetlenmeli (sayı(doğru) == 1)
+        return 1 if deger else 0
     if isinstance(deger, int):
         return deger
     if isinstance(deger, Decimal):
@@ -332,8 +334,6 @@ def yerlesik_sayi(deger):
                     f"'{deger}' bir sayıya dönüştürülemedi.",
                     ipucu="Metnin yalnızca rakamlardan oluştuğundan emin ol."
                 )
-    if isinstance(deger, bool):
-        return 1 if deger else 0
     raise CalismaZamaniHatasi(f"{turkce_tur_adi(deger)} türü sayıya dönüştürülemez.")
 
 
@@ -429,8 +429,8 @@ def yerlesik_cikar(koleksiyon, indeks=-1):
         if icinde(indeks, koleksiyon):
             return koleksiyon.pop(indeks)
         raise CalismaZamaniHatasi(
-            f"Sözlükte '{indeks}' anahtarı bulunamadı.",
-            ipucu=f"Mevcut anahtarlar: {list(koleksiyon.keys())}"
+            f"Sözlükte '{metne(indeks)}' anahtarı bulunamadı.",
+            ipucu=f"Mevcut anahtarlar: {metne(list(koleksiyon.keys()))}"
         )
     if not isinstance(koleksiyon, list):
         raise CalismaZamaniHatasi("İlk argüman bir dizi veya sözlük olmalıdır.")
@@ -733,21 +733,21 @@ def yerlesik_bol(metin, ayirici=None):
         raise CalismaZamaniHatasi("İlk argüman bir metin olmalıdır.")
     if ayirici is None or ayirici == "":
         return metin.split()
-    return metin.split(str(ayirici))
+    return metin.split(metne(ayirici))
 
 
 def yerlesik_birlestir(liste, ayirici=""):
     """Dizideki metin elemanlarını belirtilen ayırıcı ile birleştirir."""
     if not isinstance(liste, (list, tuple)):
         raise CalismaZamaniHatasi("İlk argüman bir dizi olmalıdır.")
-    return str(ayirici).join(deger_metinlestir(x) for x in liste)
+    return metne(ayirici).join(deger_metinlestir(x) for x in liste)
 
 
 def yerlesik_degistir(metin, eski, yeni):
     """Metin içindeki 'eski' parçaları 'yeni' ile değiştirir."""
     if not isinstance(metin, str):
         raise CalismaZamaniHatasi("İlk argüman bir metin olmalıdır.")
-    return metin.replace(str(eski), str(yeni))
+    return metin.replace(metne(eski), metne(yeni))
 
 
 def yerlesik_kirp(metin):
@@ -761,14 +761,14 @@ def yerlesik_baslar_mi(metin, onek):
     """Metnin belirtilen önek ile başlayıp başlamadığını kontrol eder."""
     if not isinstance(metin, str):
         return False
-    return metin.startswith(str(onek))
+    return metin.startswith(metne(onek))
 
 
 def yerlesik_biter_mi(metin, sonek):
     """Metnin belirtilen sonek ile bitip bitmediğini kontrol eder."""
     if not isinstance(metin, str):
         return False
-    return metin.endswith(str(sonek))
+    return metin.endswith(metne(sonek))
 
 
 def yerlesik_icerir_mi(hedef, aranan):
@@ -886,20 +886,20 @@ def _ek_tamsayi(rakamlar):
 
 def yerlesik_ek(deger, ek_adi):
     """Değere Türkçe ses uyumuna göre doğru eki ekler ve metin döndürür."""
-    ek_str = turkce_kucuk(str(ek_adi).strip())
+    ek_str = turkce_kucuk(metne(ek_adi).strip())
     if ek_str not in _EK_GRUPLARI:
         raise CalismaZamaniHatasi(
-            f"'{ek_adi}' tanınan bir ek değil.",
+            f"'{metne(ek_adi)}' tanınan bir ek değil.",
             ipucu="Kullanılabilecek ekler: den, de, e, i, in, le, ler"
         )
 
     grup = _EK_GRUPLARI[ek_str]
 
-    if isinstance(deger, (int, float, Decimal)):
+    if isinstance(deger, (int, float, Decimal)) and not isinstance(deger, bool):
         metin_deger = deger_metinlestir(deger)
         sayi_mi = True
     else:
-        metin_deger = str(deger)
+        metin_deger = metne(deger)  # Petek'in metin biçimi: doğru, boş, [1, 2] (Python str() değil)
         sayi_mi = _metin_sayi_mi(metin_deger)
 
     if sayi_mi:

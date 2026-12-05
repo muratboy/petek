@@ -345,6 +345,33 @@ yazdır(turler)
         )
         self.assertEqual(out_asm.strip(), beklenen)
 
+    def test_08_satir_basi_parantez_ve_noktali_virgul_girintisi(self):
+        """Satır başında '(' / '[' ile başlayan deyim blok dışına çıkar (ÇIKINTI) ya da blok açar (GİRİNTİ);
+        girintili satırda ';' sonrası sahte GİRİNTİ üretilmez. Öz-sözcük çözümleyicinin yapı belirteçleri Python
+        SozcukCozumleyici ile birebir aynıdır."""
+        import json
+        from petek.belirtec import SozcukCozumleyici
+        kaynak = ("eğer yanlış ise\n    yazdır(1); yazdır(2)\n(1 + 2) -> yazdır()\n"
+                  "eğer doğru ise\n    [1, 2] -> yazdır()\nyazdır(3)\n")
+        yapi = ("GIRINTI", "CIKINTI", "YENI_SATIR", "DOSYA_SONU")
+        python_yapi = ",".join(b.tur.name for b in SozcukCozumleyici(kaynak).belirtecleri_al() if b.tur.name in yapi)
+        test_kod = (
+            '# kip: sistem\nkullan "tur" olarak t\nkullan "belirtec" olarak b\n'
+            f'değişken ornek: metin = {json.dumps(kaynak, ensure_ascii=False)}\n'
+            'değişken toks: t.Belirtec dizisi = b.cozumle(ornek) olmazsa []\n'
+            'değişken turler: metin = ""\ndeğişken i: tam64 = 0\n'
+            'iken i < uzunluk(toks):\n'
+            '    değişken tur: metin = toks[uzaklık: i].tur\n'
+            '    eğer tur == "GIRINTI" veya tur == "CIKINTI" veya tur == "YENI_SATIR" veya tur == "DOSYA_SONU" ise:\n'
+            '        eğer turler != "" ise:\n            turler = turler + ","\n'
+            '        turler = turler + tur\n'
+            '    i += 1\nyazdır(turler)\n'
+        )
+        rc, cikti, hata = _calistir_referans(test_kod, dosya_adi=os.path.join(OZ_DIZIN, "<girinti_test>"))
+        self.assertEqual(rc, 0, hata)
+        self.assertEqual(cikti.strip(), python_yapi)
+        self.assertEqual(python_yapi.count("GIRINTI"), 2)
+
     @unittest.skipUnless(ASM_HAZIR, "ASM araçları bulunamadı.")
     def test_06_cli_derle_hedef_asm_oz_derleyici_ana_bal(self):
         """CLI: 'python3 ana.py derle --hedef=asm oz_derleyici/ana.bal -o <tmp_bin>' yerel ELF üretir ve çalıştırır."""

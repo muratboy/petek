@@ -424,23 +424,11 @@ işlev girintileri_isle(ham: kesit t.Belirtec) Sonuç[t.Belirtec dizisi, metin] 
         değişken b: t.Belirtec = ham[uzaklık: i].kopya()
         i += 1
 
-        eğer b.tur == "SOL_PARANTEZ" veya b.tur == "SOL_KOSELI" veya b.tur == "SOL_SUSLU" ise:
-            parantez_derinligi += 1
-            satir_baslangici = yanlış
-            ekle(sonuc, b.kopya())
-            devam
-
-        eğer b.tur == "SAG_PARANTEZ" veya b.tur == "SAG_KOSELI" veya b.tur == "SAG_SUSLU" ise:
-            eğer parantez_derinligi > 0 ise:
-                parantez_derinligi -= 1
-            satir_baslangici = yanlış
-            ekle(sonuc, b.kopya())
-            devam
-
         eğer b.tur == "YENI_SATIR" ise:
             eğer parantez_derinligi == 0 ise:
                 ekle(sonuc, b.kopya())
-                satir_baslangici = doğru
+                eğer b.deger != ";" ise:
+                    satir_baslangici = doğru
             devam
 
         eğer b.tur == "DOSYA_SONU" ise:
@@ -468,6 +456,12 @@ işlev girintileri_isle(ham: kesit t.Belirtec) Sonuç[t.Belirtec dizisi, metin] 
                 eğer guncel_tepe != mevcut_girinti ise:
                     hata döndür "Hatalı girinti seviyesi (" + metin(mevcut_girinti) + " boşluk, satır " + metin(b.satir) + ")"
             satir_baslangici = yanlış
+
+        eğer b.tur == "SOL_PARANTEZ" veya b.tur == "SOL_KOSELI" veya b.tur == "SOL_SUSLU" ise:
+            parantez_derinligi += 1
+        değilse eğer b.tur == "SAG_PARANTEZ" veya b.tur == "SAG_KOSELI" veya b.tur == "SAG_SUSLU" ise:
+            eğer parantez_derinligi > 0 ise:
+                parantez_derinligi -= 1
 
         ekle(sonuc, b.kopya())
 

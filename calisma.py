@@ -31,7 +31,7 @@ import difflib
 import inspect
 import re
 from decimal import Decimal, Context, ROUND_HALF_UP, InvalidOperation, DivisionByZero, Overflow as DecimalOverflow
-from petek.hata import CalismaZamaniHatasi, TasmaHatasi, IndeksHatasi, AnahtarHatasi, en_yakin_oner, turkce_kok_adaylari, INGILIZCE_SOZLUK
+from petek.hata import CalismaZamaniHatasi, TasmaHatasi, IndeksHatasi, AnahtarHatasi, en_yakin_oner, turkce_kok_adaylari, INGILIZCE_SOZLUK, istisna_turkce
 from petek.belirtec import turkce_kucuk, ascii_katla
 
 
@@ -934,7 +934,7 @@ def icinde(eleman, koleksiyon):
     elif isinstance(koleksiyon, list):
         return eleman in koleksiyon
     elif isinstance(koleksiyon, str):
-        return str(eleman) in koleksiyon
+        return metne(eleman) in koleksiyon  # Petek'in metin biçimi (doğru, boş, 2.5), Python str() değil
     else:
         raise CalismaZamaniHatasi(
             f"'{turkce_tur_adi(koleksiyon)}' üzerinde 'içinde' kontrolü yapılamaz.",
@@ -1180,8 +1180,8 @@ def sira_al(hedef, sira):
             return hedef[sira]
         except KeyError:
             raise CalismaZamaniHatasi(
-                f"Sözlükte '{sira}' anahtarı bulunamadı.",
-                ipucu=f"Mevcut anahtarlar: {list(hedef.keys())}"
+                f"Sözlükte '{metne(sira)}' anahtarı bulunamadı.",
+                ipucu=f"Mevcut anahtarlar: {metne(list(hedef.keys()))}"
             )
         except TypeError:
             raise CalismaZamaniHatasi(
@@ -1486,7 +1486,7 @@ def hata_metni(istisna):
         return f"'{ad}' adında bir değişken veya işlev tanımlanmamış."
     if isinstance(istisna, RecursionError):
         return "'işlev' kendini çok fazla çağırdı, program durduruldu."
-    return str(istisna)
+    return istisna_turkce(istisna)
 
 
 # ---------------------------------------------------------------------------

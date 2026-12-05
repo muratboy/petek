@@ -49,16 +49,16 @@ işlev belirtec_ozeti_yazdir(etiket: metin, kaynak: metin):
         j += 1
 
 Bölge() süresince bolge:
-    değişken ornek_sistem: metin = "# kip: sistem\nkalıp Ölçüm:\n    değer: gerçek64 = 3.14\nson\nişlev topla_aralık(son_değer: tam32) tam32 döndürür:\n    değişken toplam: tam32 = 0\n    1 .. 5 arası her i için:\n        toplam += i\n    son\n    döndür toplam + son_değer\nson\nyazdır(\"şeker\\nkovan\", topla_aralık(42))\n"
+    değişken ornek_sistem: metin = "# kip: sistem\nkalıp Ölçüm:\n    değer: gerçek64 = 3.14\nişlev topla_aralık(son_değer: tam32) tam32 döndürür:\n    değişken toplam: tam32 = 0\n    1 .. 5 arası her i için:\n        toplam += i\n    döndür toplam + son_değer\nyazdır(\"şeker\\nkovan\", topla_aralık(42))\n"
     belirtec_ozeti_yazdir("SISTEM", ornek_sistem)
 
-    değişken ornek_egitim: metin = "# Eğitim örneği\ndeğişken çiçek = 'arı'\n1 .. 10 arası her sayı için:\n    yazdır(çiçek, sayı)\nson\n"
+    değişken ornek_egitim: metin = "# Eğitim örneği\ndeğişken çiçek = 'arı'\n1 .. 10 arası her sayı için:\n    yazdır(çiçek, sayı)\n"
     belirtec_ozeti_yazdir("EGITIM", ornek_egitim)
 
     değişken hatali_metin: metin = "# kip: sistem\ndeğişken ad: metin = \"kapanmamis\n"
     belirtec_ozeti_yazdir("HATA_METIN", hatali_metin)
 
-    değişken hatali_girinti: metin = "# kip: sistem\neğer doğru ise:\n    yazdır(1)\n  yazdır(2)\nson\n"
+    değişken hatali_girinti: metin = "# kip: sistem\neğer doğru ise:\n    yazdır(1)\n  yazdır(2)\n"
     belirtec_ozeti_yazdir("HATA_GIRINTI", hatali_girinti)
 
     # Doğrudan olmazsa ile hata yakalama doğrulaması

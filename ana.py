@@ -566,6 +566,14 @@ def _arguman_ayristirici_olustur():
     return parser
 
 
+def _port_coz(metin):
+    """Komut satırındaki bağlantı noktası (1-65535); geçersizse Türkçe hata basıp None döndürür."""
+    if metin.isascii() and metin.isdigit() and 1 <= int(metin) <= 65535:
+        return int(metin)
+    print(f"\033[1;31m[Hata]\033[0m Geçersiz port numarası: '{metin}' (1 ile 65535 arasında bir tam sayı olmalı).", file=sys.stderr)
+    return None
+
+
 def _stdout_kapandi():
     """Çıktı borusu kapandı (ör. 'petek program.bal | head'): Python'un kapanışta bastığı İngilizce
     'Exception ignored ... BrokenPipeError' uyarısını önlemek için stdout'u /dev/null'a yönlendir."""
@@ -640,10 +648,8 @@ def _ana(argv=None):
             kalan.pop(0)
         port = 8080
         if kalan:
-            if kalan[0].isdigit():
-                port = int(kalan[0])
-            else:
-                print(f"\033[1;31m[Hata]\033[0m Geçersiz port numarası: '{kalan[0]}'", file=sys.stderr)
+            port = _port_coz(kalan[0])
+            if port is None:
                 sys.exit(1)
         sunucu_baslat(port=port)
         return 0
@@ -667,10 +673,8 @@ def _ana(argv=None):
 
         port = 8080
         if kalan:
-            if kalan[0].isdigit():
-                port = int(kalan[0])
-            else:
-                print(f"\033[1;31m[Hata]\033[0m Geçersiz port numarası: '{kalan[0]}'", file=sys.stderr)
+            port = _port_coz(kalan[0])
+            if port is None:
                 sys.exit(1)
         from petek.web import sunucu_baslat
         sunucu_baslat(port=port, baslangic_yolu="/ogretici")
@@ -727,12 +731,26 @@ def _ana(argv=None):
                 icerik = f.read()
         except Exception:
             icerik = ""
-        kip, _ = kip_belirle(icerik)
+        try:
+            kip, _ = kip_belirle(icerik, dosya_adi=dosya_yolu)
+        except PetekHatasi as ph:  # ör. geçersiz '# kip: ...' bildirimi
+            if ph.dosya_adi in (None, "", "<kod>"):
+                ph.dosya_adi = dosya_yolu
+            if not ph.kaynak_kod:
+                ph.kaynak_kod = icerik
+            print(ph.bicimlendir())
+            return 1
+        asm_istendi = args.hedef_asm or args.yalnizca_asm or args.hedef == "asm"
         if kip != "sistem":
+            if asm_istendi:
+                print("\033[1;31m[Hata]\033[0m Doğrudan x86-64 Assembly hedefi (--hedef=asm, --asm, --yalnızca-asm) "
+                      "yalnızca '# kip: sistem' dosyaları içindir.", file=sys.stderr)
+                print("İpucu: Eğitim kipindeki programı Assembly bayrağı olmadan derle: petek derle program.bal", file=sys.stderr)
+                return 1
             from petek.c_arka_uc import derle_egitim_cli
             return derle_egitim_cli(dosya_yolu, cikti=args.cikti, c_birak=args.yalnizca_c, hizli_gercek=args.hizli_gercek)
 
-        hedef = "asm" if (args.hedef_asm or args.yalnizca_asm or args.hedef == "asm") else "c"
+        hedef = "asm" if asm_istendi else "c"
         if hedef == "asm":
             from petek.asm_arka_uc import asm_derle_cli
             return asm_derle_cli(dosya_yolu, cikti=args.cikti, yalnizca_asm=args.yalnizca_asm, sozlesmesiz=args.sozlesmesiz)

@@ -846,11 +846,30 @@ class SozdizimCozumleyici:
         self.kaynak_kod = unicodedata.normalize("NFC", kaynak_kod) if kaynak_kod else ""
         self.indeks = 0
         self._dongu_derinligi = 0
+        self._islev_derinligi = 0
         self._parantez_derinligi = 0
         self._aralik_ifadesi_engeli = False
         self._kosul_ifadesi_engeli = False
         self._yoksa_engeli = False
         self._sistem_kipi = None
+        self._bicimli_metin_ici = False  # "{...}" içindeki ifade için açılan alt çözümleyici mi?
+
+    _GORUNMEZ_BELIRTEC_ADLARI = {
+        "dosya sonu": "Dosya sonu", "ifadenin sonu": "İfadenin sonu",
+        "satır sonu": "Satır sonu", "girinti": "Girinti",
+    }
+
+    def _belirtec_gosterimi(self, b, cumle_basi=False):
+        """Hata iletisinde belirtecin gösterimi: görünür belirteç tırnak içinde, satır/dosya sonu sözle anlatılır."""
+        if b.tur == BelirtecTuru.DOSYA_SONU:
+            ad = "ifadenin sonu" if self._bicimli_metin_ici else "dosya sonu"
+        elif b.tur == BelirtecTuru.YENI_SATIR and b.deger != ";":
+            ad = "satır sonu"
+        elif b.tur in (BelirtecTuru.GIRINTI, BelirtecTuru.CIKINTI):
+            ad = "girinti"
+        else:
+            return f"'{b.deger}'"
+        return self._GORUNMEZ_BELIRTEC_ADLARI[ad] if cumle_basi else ad
 
     def _sistem_kipinde_mi(self):
         """Kaynak '# kip: sistem' bildirimiyle başlıyor mu? ('uzaklık:' erişimi yalnız sistem kipinde vardır.)"""
@@ -1396,7 +1415,7 @@ class SozdizimCozumleyici:
         if self._ad_mi(b):
             return self._ilerle()
         if hata_mesaji is None:
-            hata_mesaji = f"'{b.deger}' yerine bir ad bekleniyordu."
+            hata_mesaji = f"{self._belirtec_gosterimi(b, cumle_basi=True)} yerine bir ad bekleniyordu."
         raise SozdizimHatasi(
             mesaj=hata_mesaji,
             satir=b.satir,
@@ -1798,7 +1817,7 @@ class SozdizimCozumleyici:
 
         if not (self._ad_mi(b) or b.tur in (BelirtecTuru.TANIMLAYICI,)):
             raise SozdizimHatasi(
-                mesaj=f"Geçerli bir tür adı bekleniyordu, ancak '{b.deger}' bulundu.",
+                mesaj=f"Geçerli bir tür adı bekleniyordu, ancak {self._belirtec_gosterimi(b)} bulundu.",
                 satir=b.satir,
                 sutun=b.sutun,
                 dosya_adi=self.dosya_adi,
@@ -2416,6 +2435,7 @@ class SozdizimCozumleyici:
         self._yeni_satirlari_atla()
         eski_derinlik = self._dongu_derinligi
         self._dongu_derinligi = 0
+        self._islev_derinligi += 1
         try:
             if self._eslesiyor_mu(BelirtecTuru.GIRINTI) and self._parcali_islev_govdesi_mi():
                 kosul_ifadesi = self._cok_satirli_kosul_ifadesi()
@@ -2424,6 +2444,7 @@ class SozdizimCozumleyici:
                 govde = self._blok(bitiriciler=[])
         finally:
             self._dongu_derinligi = eski_derinlik
+            self._islev_derinligi -= 1
 
         self._yeni_satirlari_atla()
 
@@ -2449,8 +2470,20 @@ class SozdizimCozumleyici:
             and sonraki.satir == b.satir
         )
 
+    def _islev_disi_dondur_hatasi(self, b, metin):
+        if self._islev_derinligi <= 0:
+            raise SozdizimHatasi(
+                mesaj=f"`{metin}` yalnızca bir işlevin içinde kullanılabilir.",
+                satir=b.satir,
+                sutun=b.sutun,
+                dosya_adi=self.dosya_adi,
+                kaynak_kod=self.kaynak_kod,
+                ipucu="Değer döndürmek için önce bir işlev tanımla; örnek: işlev kare(x) = x * x"
+            )
+
     def _hata_dondur_deyimi(self):
         b_hata = self._ilerle()  # 'hata'
+        self._islev_disi_dondur_hatasi(b_hata, "hata döndür")
         self._ilerle()           # 'döndür' / 'dondur'
         if self._eslesiyor_mu(BelirtecTuru.YENI_SATIR, BelirtecTuru.CIKINTI, BelirtecTuru.DOSYA_SONU) or (
             self._yoksa_engeli and self._eslesiyor_mu(BelirtecTuru.DEGILSE)
@@ -2468,6 +2501,7 @@ class SozdizimCozumleyici:
 
     def _dondur_deyimi(self):
         b_dondur = self._ilerle()
+        self._islev_disi_dondur_hatasi(b_dondur, str(b_dondur.deger))
         deger = None
         # Çok satırlı girintili şart ifadesi: döndür\n    n <= 1 ise 1\n    yoksa ...
         if self._cok_satirli_kosul_basliyor_mu():
@@ -2555,7 +2589,7 @@ class SozdizimCozumleyici:
             self._ilerle()
         else:
             hata_mesaji = (
-                f"'{self._mevcut().deger}' yerine 'her' kelimesi bekleniyordu."
+                f"{self._belirtec_gosterimi(self._mevcut(), cumle_basi=True)} yerine 'her' kelimesi bekleniyordu."
                 if arasi_var
                 else "Aralık döngüsünde 'arası' veya 'her' kelimesi bekleniyordu."
             )
@@ -2608,7 +2642,7 @@ class SozdizimCozumleyici:
             self._ilerle()
         else:
             raise SozdizimHatasi(
-                mesaj=f"'{self._mevcut().deger}' yerine 'her' kelimesi bekleniyordu.",
+                mesaj=f"{self._belirtec_gosterimi(self._mevcut(), cumle_basi=True)} yerine 'her' kelimesi bekleniyordu.",
                 satir=self._mevcut().satir,
                 sutun=self._mevcut().sutun,
                 dosya_adi=self.dosya_adi,
@@ -4173,7 +4207,7 @@ class SozdizimCozumleyici:
                             self._ilerle()
                         else:
                             raise SozdizimHatasi(
-                                mesaj=f"'{self._mevcut().deger}' yerine 'her' kelimesi bekleniyordu.",
+                                mesaj=f"{self._belirtec_gosterimi(self._mevcut(), cumle_basi=True)} yerine 'her' kelimesi bekleniyordu.",
                                 satir=self._mevcut().satir,
                                 sutun=self._mevcut().sutun,
                                 dosya_adi=self.dosya_adi,
@@ -4318,7 +4352,7 @@ class SozdizimCozumleyici:
                 ipucu = f"Ondalık sayılarda virgül yerine nokta kullanılır: {onceki.deger}.{sonraki.deger}"
 
         raise SozdizimHatasi(
-            mesaj=f"Beklenmeyen ifade veya sözcük: '{b.deger}'",
+            mesaj=f"Beklenmeyen ifade veya sözcük: {self._belirtec_gosterimi(b)}",
             satir=b.satir,
             sutun=b.sutun,
             dosya_adi=self.dosya_adi,
@@ -4458,12 +4492,13 @@ class SozdizimCozumleyici:
                                 b.sutun = bas_sutun + b.sutun - 1
                             b.satir = satir + b.satir - 1
                         alt_ayristirici = SozdizimCozumleyici(alt_belirtecler, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod)
+                        alt_ayristirici._bicimli_metin_ici = True
                         dugum = alt_ayristirici._ifade()
                         alt_ayristirici._yeni_satirlari_atla()
                         if not alt_ayristirici._eslesiyor_mu(BelirtecTuru.DOSYA_SONU):
                             kalan = alt_ayristirici._mevcut()
                             raise SozdizimHatasi(
-                                mesaj=f"Biçimli metin ifadesinde beklenmeyen belirteç: '{kalan.deger}'.",
+                                mesaj=f"Biçimli metin ifadesinde beklenmeyen belirteç: {alt_ayristirici._belirtec_gosterimi(kalan)}.",
                                 satir=kalan.satir,
                                 sutun=kalan.sutun,
                                 dosya_adi=self.dosya_adi,
