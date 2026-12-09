@@ -5442,6 +5442,12 @@ class AsmUretici:
             raise PetekHatasi("Assembly arka ucunda desteklenmiyor: çoklu atama", satir=dugum.satir, sutun=dugum.sutun)
         if isinstance(dugum, SecimIfadesiDugumu):
             raise PetekHatasi("Assembly arka ucunda desteklenmiyor: değer üreten seçim ifadesi", satir=dugum.satir, sutun=dugum.sutun)
+        if isinstance(dugum, IkiTerimliIslemDugumu) and getattr(dugum, "zincirli", False):
+            raise PetekHatasi("Assembly arka ucunda desteklenmiyor: zincirli karşılaştırma", satir=dugum.satir, sutun=dugum.sutun)
+        if type(dugum).__name__ == "OrneklerDugumu":
+            raise PetekHatasi("Assembly arka ucunda desteklenmiyor: örnekler bloğu", satir=dugum.satir, sutun=dugum.sutun)
+        if type(dugum).__name__ == "KumeDugumu":
+            raise PetekHatasi("Assembly arka ucunda desteklenmiyor: küme", satir=dugum.satir, sutun=dugum.sutun)
         if isinstance(dugum, IkiTerimliIslemDugumu) and dugum.islec in ("==", "!="):
             st_sol = getattr(dugum.sol, "statik_tur", "")
             st_sag = getattr(dugum.sag, "statik_tur", "")

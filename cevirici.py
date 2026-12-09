@@ -41,7 +41,7 @@ from petek.ayristirici import (
     DevamDugumu, IfadeDeyimiDugumu, ProgramDugumu, ListeUreticiDugumu, YoksaDugumu,
     OlmazsaDugumu, KosulIfadesiDugumu, SozdizimCozumleyici,
     CokluAtamaDugumu, CokluAtamaOgesiDugumu, coklu_atama_acilimi,
-    AralikDeseniDugumu, CokluDesenDugumu, SecimIfadesiDugumu, secim_desenleri,
+    AralikDeseniDugumu, CokluDesenDugumu, SecimIfadesiDugumu, secim_desenleri, OrneklerDugumu, KumeDugumu,
 )
 from petek.hata import PetekHatasi, CalismaZamaniHatasi, DogrulamaHatasi, istisna_turkce
 from petek.yerlesik import (
@@ -64,6 +64,9 @@ PYTHON_BUILTINS = set(dir(builtins))
 
 def guvenli_ad(ad):
     """Python anahtar kelimeleri, builtins veya dahili ön eklerle çakışan adları güvenli hâle getirir."""
+    if "'" in ad:
+        # Sözcük çözümleyicinin üleştirme belirteci (2'şer, 10'ar) döngü dışında ad olarak kalabilir: Python adı olamaz
+        return "_pkesme_" + ad.replace("'", "_", 1)
     if ad in PYTHON_KEYWORDS or ad in PYTHON_BUILTINS or ad.startswith("_") or ad == "__build_class__":
         return f"_pvar_{ad}"
     return ad
@@ -71,6 +74,8 @@ def guvenli_ad(ad):
 
 def guvensiz_ad_orijinal(ad):
     """guvenli_ad tarafından dönüştürülmüş adı orijinaline çevirir."""
+    if ad.startswith("_pkesme_"):
+        return ad[8:].replace("_", "'", 1)
     if ad.startswith("_pvar_"):
         return ad[6:]
     if ad.endswith("_") and (ad[:-1] in PYTHON_KEYWORDS or ad[:-1] in PYTHON_BUILTINS):
@@ -596,6 +601,8 @@ class _P_CalismaOrtami:
         self.sabitler = set()
         self.modul_sozluk = None
         self.yerlesik_baslangic = {}
+        # 'örnekler:' blokları: (işlev adı, sıra, satır, sol/ifade thunk'ı, sağ thunk ya da None); 'petek test' çalıştırır
+        self.ornekler = []
 
     def kullanimdan_kalkma_uyarisi(self, anahtar, ileti, ipucu=None, satir=None):
         _c.kullanimdan_kalkma_uyarisi(
@@ -939,6 +946,9 @@ class _KapsamAnalizcisi:
             for k, v in dugum.ciftler:
                 self._ziyaret(k)
                 self._ziyaret(v)
+        elif isinstance(dugum, KumeDugumu):
+            for e in dugum.elemanlar:
+                self._ziyaret(e)
         elif isinstance(dugum, AriGorevDugumu):
             self._ziyaret(dugum.cagri)
         elif isinstance(dugum, KullanDugumu):
@@ -1821,6 +1831,15 @@ class PythonCevirici:
             self._satir_ekle(f"_p.yikici_cagir({ad_guv})", petek_satir=satir)
             self.girinti -= 1
 
+        elif isinstance(d, OrneklerDugumu):
+            # Normal çalışmada hesaplanmaz: her ifade thunk olarak kaydedilir, 'petek test' modül bitince çağırır
+            for sira, e in enumerate(d.ifadeler, 1):
+                if isinstance(e, IkiTerimliIslemDugumu) and e.islec == "==" and not e.zincirli:
+                    kod = f"(lambda: {self._ifade_uret(e.sol)}), (lambda: {self._ifade_uret(e.sag)})"
+                else:
+                    kod = f"(lambda: {self._ifade_uret(e)}), None"
+                self._satir_ekle(f"_p.ornekler.append(({d.islev_adi!r}, {sira}, {e.satir}, {kod}))", petek_satir=e.satir)
+
         elif isinstance(d, KullanDugumu):
             hedef = self._ifade_uret(d.hedef)
             sutun = getattr(d, "sutun", 0)
@@ -1839,6 +1858,29 @@ class PythonCevirici:
 
         else:
             raise NotImplementedError(f"Bu yapı henüz Python'a çevrilemiyor: {type(d).__name__}")
+
+    def _zincir_uret(self, d):
+        """Zincirli karşılaştırma: 'a < b < c' -> (_c.islem(A, '<', (_pzN := B)) and _c.islem(_pzN, '<', C)).
+        Her terim bir kez ve soldan sağa hesaplanır; bir halka yanlışsa sağındakiler hesaplanmaz (yorumlayıcıdaki gibi)."""
+        halkalar = []
+        n = d
+        while isinstance(n, IkiTerimliIslemDugumu) and getattr(n, "zincirli", False):
+            halkalar.append((n.islec, n.sag))
+            n = n.sol
+        halkalar.append((n.islec, n.sag))
+        halkalar.reverse()
+        sol_kod = self._ifade_uret(n.sol)
+        parcalar = []
+        for i, (islec, terim) in enumerate(halkalar):
+            sag_kod = self._ifade_uret(terim)
+            if i < len(halkalar) - 1:
+                self._zincir_sayac = getattr(self, "_zincir_sayac", 0) + 1
+                gecici = f"_pz{self._zincir_sayac}"
+                parcalar.append(f"_c.islem({sol_kod}, {islec!r}, ({gecici} := {sag_kod}))")
+                sol_kod = gecici
+            else:
+                parcalar.append(f"_c.islem({sol_kod}, {islec!r}, {sag_kod})")
+        return "(" + " and ".join(parcalar) + ")"
 
     def _sabit_ekle_kodu(self, ad):
         k = self.mevcut_kapsam
@@ -2102,6 +2144,10 @@ class PythonCevirici:
             ifade_kod = self._ifade_uret(d.ifade)
             var_kod = guvenli_ad(d.degisken_adi)
             kol_kod = self._ifade_uret(d.koleksiyon)
+            if getattr(d, "kume", False):
+                # {ifade her x için ...}: üreteç öğeleri sırayla kümeye ekler (hata ilk değişmez olmayan öğede)
+                kosul_ek = f" if _c.dogru_mu({self._ifade_uret(d.kosul)})" if d.kosul is not None else ""
+                return f"_c.Kume({ifade_kod} for {var_kod} in _c.gez({kol_kod}){kosul_ek})"
             if d.kosul is not None:
                 kosul_kod = self._ifade_uret(d.kosul)
                 return f"[{ifade_kod} for {var_kod} in _c.gez({kol_kod}) if _c.dogru_mu({kosul_kod})]"
@@ -2153,6 +2199,9 @@ class PythonCevirici:
             ciftler = [f"{self._ifade_uret(k)}: {self._ifade_uret(v)}" for k, v in d.ciftler]
             return "{" + ", ".join(ciftler) + "}"
 
+        elif isinstance(d, KumeDugumu):
+            return f"_c.Kume([{', '.join(self._ifade_uret(e) for e in d.elemanlar)}])"
+
         elif isinstance(d, DegiskenDugumu):
             golge = self.kapsam_analizcisi.golge_okumalar.get(id(d)) if self.kapsam_analizcisi else None
             if golge is not None:
@@ -2166,6 +2215,8 @@ class PythonCevirici:
             return f"_c.tekli({repr(d.islec)}, {val})"
 
         elif isinstance(d, IkiTerimliIslemDugumu):
+            if getattr(d, "zincirli", False):
+                return self._zincir_uret(d)
             sol = self._ifade_uret(d.sol)
             sag = self._ifade_uret(d.sag)
             if d.islec == "ve":

@@ -11,7 +11,7 @@ const os = require('os');
 const path = require('path');
 
 const {
-    PetekSinavDenetleyicisi, sinavDosyasiMi, sinavIslevleriniBul, jsonKaydiAyristir, sonuclariUygula, surecHatasiMetni
+    PetekSinavDenetleyicisi, sinavDosyasiMi, sinavIslevleriniBul, ornekleriBul, jsonKaydiAyristir, sonuclariUygula, surecHatasiMetni
 } = require('../sinav');
 
 const ANA_PY = path.resolve(__dirname, '..', '..', '..', 'ana.py');
@@ -135,6 +135,35 @@ async function testleriCalistir() {
     }
     console.log('  ✓ sınav işlevlerini bulma');
 
+    // 2b. İşlev örnekleri ('örnekler:' bloğu): ad petek test'teki gibi "işlev örneği N"; ';' ve çok satırlı örnek
+    {
+        const metin = [
+            'işlev kare(x)',
+            '    döndür x * x',
+            'örnekler:',
+            '    kare(3) == 9',
+            '    # yorum satırı sayılmaz',
+            '',
+            '    kare(-2) == 4; kare(0) == 0',
+            '    kare(',
+            '        2) == 4',
+            'işlev yarım(x) = x / 2',
+            'örnekler   # iki nokta isteğe bağlı',
+            '    yarım(4) == 2',
+            'yazdır("örnekler; değil")',
+            'örnekler:',
+            '    kare(1) == 1'
+        ].join('\n');
+        const bulunan = ornekleriBul(metin);
+        assert.deepStrictEqual(bulunan.map((o) => o.ad),
+            ['kare örneği 1', 'kare örneği 2', 'kare örneği 3', 'kare örneği 4', 'yarım örneği 1']);
+        assert.deepStrictEqual(bulunan[0], { ad: 'kare örneği 1', satir: 3, sutun: 4, bitis: 16 });
+        assert.deepStrictEqual([bulunan[1].satir, bulunan[1].sutun, bulunan[2].satir, bulunan[2].sutun], [6, 4, 6, 19]);
+        assert.strictEqual(bulunan[3].satir, 7, 'çok satırlı örnek ilk satırında');
+        assert.strictEqual(bulunan[4].satir, 11);
+    }
+    console.log('  ✓ işlev örneklerini bulma');
+
     // 3. JSON kaydı: önceki satırlar (uyarı vb.) atlanır, bozuk JSON null
     {
         const k = jsonKaydiAyristir('uyarı satırı\n{"bozuk"\n{"surum": 1, "dosyalar": []}\n');
@@ -179,6 +208,17 @@ async function testleriCalistir() {
         fs.writeFileSync(path.join(dizin, 'cikti.beklenen'), 'merhaba dünya\n');
         fs.writeFileSync(path.join(dizin, 'test_duz.bal'), 'değişken a = 1\n');
         fs.writeFileSync(path.join(dizin, 'yardimci.bal'), 'işlev yardım()\n    döndür 1\n');
+        fs.writeFileSync(path.join(dizin, 'kare.bal'), [
+            'işlev kare(x)',
+            '    döndür x * x',
+            'örnekler:',
+            '    kare(3) == 9',
+            '    kare(-2) == 5',
+            'işlev yarım(x) = x / 2',
+            'örnekler',
+            '    yarım(4) == 2; yarım(1) == 0.5',
+            ''
+        ].join('\n'));
 
         const { api, denetleyici, kayit } = sahteApiKur(dizin);
         const gunluk = [];
@@ -195,7 +235,12 @@ async function testleriCalistir() {
         hesap.children.forEach((c) => islevAdlari.push(c.label));
         assert.deepStrictEqual(islevAdlari, ['test_topla', 'test_yanlış', 'sına_bölme']);
         assert.strictEqual(hesap.children.get(kimlik('sinav_hesap.bal') + '::test_topla').range.start.line, 3);
-        console.log('  ✓ çalışma alanı keşfi');
+        const kare = denetleyici.items.get(kimlik('kare.bal'));
+        assert.ok(kare, 'örnekler bloğu olan dosya keşfedilmeli');
+        const ornekAdlari = [];
+        kare.children.forEach((c) => ornekAdlari.push(c.label));
+        assert.deepStrictEqual(ornekAdlari, ['kare örneği 1', 'kare örneği 2', 'yarım örneği 1', 'yarım örneği 2']);
+        console.log('  ✓ çalışma alanı keşfi (sınav işlevleri ve işlev örnekleri)');
 
         const varsayilan = kayit.profiller.find((p) => p.varsayilan);
         const hizliProfil = kayit.profiller.find((p) => !p.varsayilan);
@@ -218,7 +263,24 @@ async function testleriCalistir() {
         assert.strictEqual(cikti[2].actualOutput, 'merhaba\n');
         assert.strictEqual(run.sonuc(kimlik('test_duz.bal'))[0], 'passed');
         assert.ok(run.cikti.includes('ara çıktı'), 'sınav çıktısı çıktı paneline yazılmalı');
-        console.log('  ✓ hepsini çalıştırma (geçen, kalan, hata konumu, .beklenen farkı)');
+        const k = kimlik('kare.bal');
+        assert.strictEqual(run.sonuc(k + '::kare örneği 1')[0], 'passed');
+        const kalanOrnek = run.sonuc(k + '::kare örneği 2');
+        assert.strictEqual(kalanOrnek[0], 'failed');
+        assert.ok(kalanOrnek[2].message.includes('beklenen 5, bulunan 4'), kalanOrnek[2].message);
+        assert.strictEqual(kalanOrnek[2].location.range.start.line, 4, 'örneğin satırı (0 tabanlı)');
+        assert.strictEqual(run.sonuc(k + '::yarım örneği 1')[0], 'passed');
+        assert.strictEqual(run.sonuc(k + '::yarım örneği 2')[0], 'passed');
+        console.log('  ✓ hepsini çalıştırma (geçen, kalan, hata konumu, .beklenen farkı, örnekler)');
+
+        // 5a2. Tek örnek (dosya::işlev örneği N)
+        await varsayilan.isleyici({ include: [kare.children.get(k + '::kare örneği 2')], exclude: [] },
+            { isCancellationRequested: false, onCancellationRequested: () => ({ dispose: () => {} }) });
+        run = kayit.kosular[kayit.kosular.length - 1];
+        assert.strictEqual(run.sonuc(k + '::kare örneği 2')[0], 'failed');
+        assert.strictEqual(run.sonuc(k + '::kare örneği 1'), null, 'istenmeyen örnek çalışmamalı');
+        assert.ok(gunluk.some((s) => s.includes('kare.bal::kare örneği 2')), gunluk.join('\n'));
+        console.log('  ✓ tek örnek çalıştırma');
 
         // 5b. Tek işlev (dosya::işlev) — yalnız o çalışır
         const tek = hesap.children.get(h + '::test_topla');

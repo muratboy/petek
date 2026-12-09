@@ -39,6 +39,7 @@ from petek.belirtec import SozcukCozumleyici, turkce_kucuk, ascii_katla, kip_bel
 from petek.ayristirici import (
     SozdizimCozumleyici,
     Dugum,
+    KumeDugumu,
     SayiDugumu,
     MetinDugumu,
     MantikDugumu,
@@ -1206,7 +1207,7 @@ class Denetleyici:
                     sutun=d.sutun,
                     ipucu="Nokta erişimi yalnızca kalıp alanları, metotlar ve modüller içindir."
                 )
-        elif isinstance(d, ListeDugumu):
+        elif isinstance(d, (ListeDugumu, KumeDugumu)):
             for e in d.elemanlar:
                 self._ziyaret(e, kapsam)
         elif isinstance(d, SozlukDugumu):
@@ -3726,6 +3727,9 @@ class SistemDenetleyici(Denetleyici):
             return self._tur_BicimliMetin(dugum, kapsam, beklenen_tur)
         if isinstance(dugum, ListeDugumu):
             return self._tur_Liste(dugum, kapsam, beklenen_tur)
+        if isinstance(dugum, KumeDugumu):
+            self._ziyaret_Kume(dugum, kapsam)
+            return "hata"
         if isinstance(dugum, IcindeDugumu):
             return self._tur_Icinde(dugum, kapsam, beklenen_tur)
         if isinstance(dugum, KisaIslevDugumu):
@@ -4095,6 +4099,14 @@ class SistemDenetleyici(Denetleyici):
                 return "hata"
 
         elif op in ("==", "!=", "<", "<=", ">", ">="):
+            if getattr(dugum, "zincirli", False):
+                self.hata_ekle(
+                    "Sistem kipinde zincirli karşılaştırma desteklenmiyor.",
+                    satir=dugum.satir, sutun=dugum.sutun,
+                    ipucu="Karşılaştırmaları 've' ile bağla: a < b ve b < c"
+                )
+                dugum.statik_tur = "mantık"
+                return "mantık"
             # BosDugumu kontrolü: belki T ile boş karşılaştırması (Madde 3)
             if isinstance(dugum.sag, BosDugumu):
                 sol_tur = self.cikar_tur(dugum.sol, kapsam)
@@ -4441,6 +4453,11 @@ class SistemDenetleyici(Denetleyici):
         return "hata"
 
     def _tur_ListeUretici(self, dugum, kapsam, beklenen_tur):
+        if getattr(dugum, "kume", False):
+            self.hata_ekle("Sistem kipinde küme desteklenmiyor.", satir=dugum.satir, sutun=dugum.sutun,
+                           ipucu="Sistem kipinde dizi kullan.")
+            dugum.statik_tur = "hata"
+            return "hata"
         self.hata_ekle(
             "Sistem kipinde liste üretici henüz desteklenmiyor.",
             satir=dugum.satir, sutun=dugum.sutun
@@ -4465,6 +4482,17 @@ class SistemDenetleyici(Denetleyici):
         )
         dugum.statik_tur = "hata"
         return "hata"
+
+    def _ziyaret_Kume(self, d, kapsam):
+        self.hata_ekle("Sistem kipinde küme desteklenmiyor.", satir=d.satir, sutun=d.sutun,
+                       ipucu="Sistem kipinde dizi kullan.")
+
+    def _ziyaret_Ornekler(self, d, kapsam):
+        self.hata_ekle(
+            "Sistem kipinde örnekler bloğu desteklenmiyor.",
+            satir=d.satir, sutun=d.sutun,
+            ipucu="Sınavları 'işlev test_...' biçiminde yaz."
+        )
 
     def _ziyaret_CokluAtama(self, d, kapsam):
         self.hata_ekle(

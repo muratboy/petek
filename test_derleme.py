@@ -2020,5 +2020,595 @@ class TestIncelemeTuru2Derleme(unittest.TestCase):
                     self.assertIn("tanımlanmamış", r_cikti)
 
 
+
+class TestZincirliKarsilastirmaDerleme(unittest.TestCase):
+    """Zincirli karşılaştırma derleme hattında '(a < b) ve (b < c)' biçimine indirgenir; ortadaki terimde çağrı
+    varsa açıkça reddedilir (ikinci okuma gözlenebilir olurdu)."""
+
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_yorumlayici_ile_ayni_ve_cagrida_ret(self):
+        ayni = ("x = 50\ny = 2.5\nyazdır(0 < x < 10, 10 > 5 > 1, 1 < 2 < 3 < 4, 1 < 3 < 2 < 4, 1 == 1 != 2, 0 < y <= 2.5)\n"
+                "l = [3, 7, 1]\nyazdır([v her v için l içinde eğer 2 < v < 8], \"a\" < \"ç\" < \"d\")\n"
+                "i = 0\ntoplam = 0\n0 <= i < 5 iken\n    toplam += i\n    i += 1\nyazdır(toplam)\n")
+        with tempfile.TemporaryDirectory(prefix="petek_zincir_") as td:
+            yol, ikili = os.path.join(td, "z.bal"), os.path.join(td, "z_ikili")
+            with open(yol, "w", encoding="utf-8") as f:
+                f.write(ayni)
+            d_rc, d_cikti = _derle(yol, ikili)
+            self.assertEqual(d_rc, 0, d_cikti)
+            self.assertEqual(_calistir(ikili), _yorumla(yol))
+            red = os.path.join(td, "r.bal")
+            with open(red, "w", encoding="utf-8") as f:
+                f.write("işlev f(n) = n\nyazdır(1 < f(2) < 3)\n")
+            d_rc, d_cikti = _derle(red, os.path.join(td, "r_ikili"))
+            self.assertNotEqual(d_rc, 0)
+            self.assertIn("ortadaki terim bir çağrı içeriyor", d_cikti)
+
+
+
+class TestRakamAyraciDerleme(unittest.TestCase):
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_yorumlayici_ile_ayni(self):
+        kod = ("yazdır(1_000_000, 3.141_592, 1_0 + 2_0, -2_5, 0.000_1)\nnüfus = 85_000_000\nyazdır(nüfus // 1_000)\n"
+               "dene\n    yazdır(sayı(\"1_000\"))\nyakala e\n    yazdır(e)\n")
+        with tempfile.TemporaryDirectory(prefix="petek_ayrac_") as td:
+            yol, ikili = os.path.join(td, "a.bal"), os.path.join(td, "a_ikili")
+            with open(yol, "w", encoding="utf-8") as f:
+                f.write(kod)
+            d_rc, d_cikti = _derle(yol, ikili)
+            self.assertEqual(d_rc, 0, d_cikti)
+            self.assertEqual(_calistir(ikili), _yorumla(yol))
+
+
+
+class TestIslevOrnekleriDerleme(unittest.TestCase):
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_derlenmis_programda_atlanir(self):
+        kod = ('işlev kare(x)\n    döndür x * x\nörnekler:\n    kare(3) == 9\n    sonra(1) == 2\n'
+               'işlev sonra(n) = n + 1\nyazdır(kare(4), sonra(1))\n')
+        with tempfile.TemporaryDirectory(prefix="petek_ornek_") as td:
+            yol, ikili = os.path.join(td, "o.bal"), os.path.join(td, "o_ikili")
+            with open(yol, "w", encoding="utf-8") as f:
+                f.write(kod)
+            d_rc, d_cikti = _derle(yol, ikili)
+            self.assertEqual(d_rc, 0, d_cikti)
+            self.assertEqual(_calistir(ikili), _yorumla(yol))
+            self.assertEqual(_calistir(ikili), (0, "16 2"))
+
+
+
+class TestBicimleDerleme(unittest.TestCase):
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_iki_sayi_kipinde_yorumlayici_ile_ayni(self):
+        from petek.test_petek import BICIMLE_KOD
+        kod = (BICIMLE_KOD +
+               'fiyatlar = {"elma": 12.5, "armut": 7}\nfiyatlar içinden her ad, fiyat için\n'
+               '    yazdır(biçimle(ad, genişlik: 8) + biçimle(fiyat, basamak: 2, genişlik: 9) + " TL")\n'
+               'dene\n    yazdır(biçimle("a", basamak: 2))\nyakala e\n    yazdır(e)\n'
+               'dene\n    yazdır(biçimle(3, hizala: "yukarı"))\nyakala e\n    yazdır(e)\n')
+        with tempfile.TemporaryDirectory(prefix="petek_bicimle_") as td:
+            yol, ikili = os.path.join(td, "b.bal"), os.path.join(td, "b_ikili")
+            with open(yol, "w", encoding="utf-8") as f:
+                f.write(kod)
+            r = _yorumla(yol)
+            for hizli in (False, True):
+                with self.subTest(hizli_gercek=hizli):
+                    komut = [sys.executable, ANA, "derle", yol, "-o", ikili] + (["--hızlı-gerçek"] if hizli else [])
+                    d = subprocess.run(komut, capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
+                    self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
+                    self.assertEqual(_calistir(ikili), r)
+
+
+
+# Küme derlemesi (p_kume_*: ekleme sıralı karma küme; eşitlik sırasız)
+KUME_DERLEME_KOD = (
+    'A = {1, 2, 3}\nB = {3, 4}\n'
+    'yazdır(A, B, uzunluk(A), 2 içinde A, 5 içinde A, tür(A), küme_mi(A), küme_mi(3), "a" içinde A, 1.5 içinde A)\n'
+    'yazdır(birleşim(A, B), kesişim(A, B), fark(A, B), alt_küme_mi({1, 2}, A), alt_küme_mi(A, B))\n'
+    'yazdır(küme(), küme([3, 1, 3, 2]), küme("arı"), küme({"a": 1, "b": 2}), küme(A), küme(boş), {2, 1} == {1, 2}, {1} != {1, 2})\n'
+    'yazdır({1, 1.0, 2}, {1, 2} == {2.0, 1.0}, birleşim({1, 2}, {2.5}), kesişim({1, 2}, {2.0}), fark({1.5, 2}, {2}))\n'
+    'yazdır({kesir(1, 2), kesir(2, 4), kesir(1, 3)}, {doğru, yanlış, doğru}, {"b", "a"}, [{1}, küme()], "{A}", metin(B))\n'
+    'k = küme()\nk.ekle(5)\nekle(k, 3)\nk.ekle(5)\nyazdır(k, uzunluk(k), çıkar(k, 5), k)\n'
+    'dene\n    çıkar(k, 9)\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(en_büyük(küme()))\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(ortalama(küme()))\nyakala e\n    yazdır(e)\n'
+    'm = {"elma", "armut", "elma"}\nher meyve içinde m\n    yazdır(meyve)\nher i, meyve içinde m\n    yazdır(i, meyve)\n'
+    'yazdır([x + "!" her x için m içinde], sırala(m, doğru), sırala(m, x => x), birleştir(sırala(m), "-"))\n'
+    's = {3, 1, 2}\n'
+    'yazdır(toplam(s), çarpım(s), ortalama(s), en_büyük(s), en_küçük(s), sırala(s), eşle(s, x => x * 2), süz(s, x => x > 1))\n'
+    'yazdır(say(s, 2), hepsi_mi(s, x => x > 0), herhangi_mi(s, x => x > 2), grupla(s, x => x % 2))\n'
+    'a = {1, 2}\nb = a\nb.ekle(3)\nc = kopya(a)\nc.ekle(4)\nyazdır(a, b, c, a == b, a == c)\n'
+    'boşk = küme()\neğer boşk ise\n    yazdır("dolu")\ndeğilse\n    yazdır("boş küme")\n'
+    'yazdır(boş_mu(küme()), boş_mu(boşk), boşk == küme())\n'
+    'g = {1, 2, 3}\nher y içinde g\n    g.ekle(y + 10)\nyazdır(g, uzunluk(g))\n'
+    'h = küme()\n1 .. 1000 arası her i için\n    h.ekle(i % 300)\n1 .. 299 arası 2 adım her i için\n    çıkar(h, i)\n'
+    'h.ekle(1)\nyazdır(uzunluk(h), toplam(h), en_büyük(h), en_küçük(h), sırala(h)[0], sırala(h)[-1], küme(sırala(h)) == h)\n'
+    'kalıp Nokta\n    x = 0\n    y = 0\np1 = Nokta(1, 2)\np2 = Nokta(1, 2)\nn = {p1, p2, p1}\n'
+    'yazdır(uzunluk(n), p1 içinde n, Nokta(1, 2) içinde n)\n'
+    'kalıp Kutu\n    içerik = küme()\n    işlev koy(bu, x)\n        bu.içerik.ekle(x)\n        döndür bu\n'
+    'kt = Kutu()\nkt.koy(2).koy(1).koy(2)\nyazdır(kt.içerik, kt)\n'
+    'bk = boş\neğer doğru ise\n    bk = {1, 2}\nyazdır(bk, uzunluk(bk), 1 içinde bk)\n'
+    'd = {"a": {1, 2}}\nd["a"].ekle(3)\nll = [{1}, {2, 3}]\nkl = kopya(ll)\nkl[0].ekle(5)\nyazdır(d, ll, kl, uzunluk(ll[1]))\n'
+    'işlev ekle_hepsi(kk, liste)\n    her x içinde liste\n        kk.ekle(x)\n    döndür kk\n'
+    'yazdır(ekle_hepsi(küme(), [3, 1, 3]), ekle_hepsi({"x"}, ["y", "x"]))\n'
+    # Küme kurucu (2026-12-06): {ifade her x için kaynak (eğer koşul)}
+    'yazdır({x % 3 her x için 1 .. 10 arası}, {x her x için [3, 1, 3] içinde eğer x > 0}, {c her c için "arı" içinde})\n'
+    'yazdır({["a", "b", "a"] içindeki her c için c + "!"}, {[1, 2, 3] içindeki her x için eğer x > 1 ise x % 2})\n'
+    'kk = {x * x her x için küme([-2, 2, 3]) içinde}\nyazdır(kk, tür(kk), uzunluk(kk), {x her x için [] içinde}, {1, 2})\n'
+    'ss = {"a": 1, "b": 2}\nyazdır({v * 10 her v için değerler(ss) içinde}, {a2 her a2 için ss içinde}, {kesir(1, i) her i için 1 .. 4 arası})\n'
+    'yy = 10\nişlev ff(n)\n    döndür {i * yy her i için 1 .. n arası eğer i % 2 == 1}\nyazdır(ff(5), ff(0))\n'
+    'gg = m2 => {c her c için m2 içinde}\nyazdır(gg("kovan"), birleşim(gg("arı"), {"z"}))\n'
+)
+KUME_RET_PROGRAMLARI = [
+    ("yazdır({1, 2} < {1, 2, 3})\n", "kümeler '<' ile karşılaştırılamaz"),
+    ("yazdır({1} + {2})\n", "toplanamaz"),
+    ("d = {{1}: 2}\n", "sözlük anahtarı olarak küme[tam] türü kullanılamaz"),
+    ("yazdır({[1, 2]})\n", "küme elemanı olarak liste[tam] türü kullanılamaz"),
+]
+
+
+class TestKumeDerleme(unittest.TestCase):
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_iki_sayi_kipinde_yorumlayici_ile_ayni(self):
+        with tempfile.TemporaryDirectory(prefix="petek_kume_") as td:
+            yol, ikili = os.path.join(td, "k.bal"), os.path.join(td, "k_ikili")
+            with open(yol, "w", encoding="utf-8") as f:
+                f.write(KUME_DERLEME_KOD)
+            r = _yorumla(yol)
+            self.assertEqual(r[0], 0, r[1])
+            for hizli in (False, True):
+                with self.subTest(hizli_gercek=hizli):
+                    komut = [sys.executable, ANA, "derle", yol, "-o", ikili] + (["--hızlı-gerçek"] if hizli else [])
+                    d = subprocess.run(komut, capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
+                    self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
+                    self.assertEqual(_calistir(ikili), r)
+
+    def test_acik_retler(self):
+        with tempfile.TemporaryDirectory(prefix="petek_kume_ret_") as td:
+            for i, (kod, ileti) in enumerate(KUME_RET_PROGRAMLARI):
+                with self.subTest(kod=kod):
+                    yol, ikili = os.path.join(td, f"r{i}.bal"), os.path.join(td, f"r{i}_ikili")
+                    with open(yol, "w", encoding="utf-8") as f:
+                        f.write(kod)
+                    d_rc, d_cikti = _derle(yol, ikili)
+                    self.assertNotEqual(d_rc, 0)
+                    self.assertIn("henüz derlenemiyor", d_cikti)
+                    self.assertIn(ileti, d_cikti)
+                    self.assertNotIn("error:", d_cikti)
+
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_asan_ubsan_werror_iki_sayi_kipi(self):
+        from petek.c_arka_uc import c_uret_egitim_ayrintili
+        with tempfile.TemporaryDirectory(prefix="petek_kume_asan_") as td:
+            bal = os.path.join(td, "kume.bal")
+            with open(bal, "w", encoding="utf-8") as fh:
+                fh.write(KUME_DERLEME_KOD)
+            r_rc, r_cikti = _yorumla(bal)
+            self.assertEqual(r_rc, 0, r_cikti)
+            for hizli in (False, True):
+                with self.subTest(hizli_gercek=hizli):
+                    c_kod, mpdec = c_uret_egitim_ayrintili(KUME_DERLEME_KOD, dosya_adi=bal, hizli_gercek=hizli)
+                    cf, bf = os.path.join(td, f"kume_{int(hizli)}.c"), os.path.join(td, f"kume_{int(hizli)}")
+                    with open(cf, "w", encoding="utf-8") as fh:
+                        fh.write(c_kod)
+                    cmd = [
+                        C_DERLEYICI, "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
+                        "-Wno-unused-function", "-Wno-unused-parameter",
+                        "-fsanitize=address,undefined", "-fno-sanitize-address-use-after-scope",
+                        "-fno-optimize-sibling-calls", cf, "-o", bf, "-lm",
+                    ] + (["-lmpdec"] if mpdec else [])
+                    comp = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+                    self.assertEqual(comp.returncode, 0, comp.stderr)
+                    run = subprocess.run([bf], capture_output=True, text=True, timeout=60)
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertEqual(run.stderr, "")
+                    self.assertEqual(_temizle(run.stdout), r_cikti)
+
+
+
+# Kesir derlemesi (p_kesir: 64 bit pay/payda; değişken tam ya da kesir tutabilir, gerçekle karışamaz)
+KESIR_DERLEME_KOD = (
+    'a = kesir(3, 4)\nb = kesir(1, 6)\n'
+    'yazdır(a + b, a - b, a * b, a / b, a // b, a % b, a ** 2, a ** -2, -a, +a)\n'
+    'yazdır(a + 1, 1 + a, a * 2, 2 / a, a - 1, 7 // a, a % 1, 7 % kesir(2, 3), kesir(-7, 2) // 2, kesir(-7, 2) % 2)\n'
+    'yazdır(a < b, a > b, a == kesir(6, 8), a != b, a == 0.75, a < 0.8, 0.5 < a, a == 1, kesir(3, 1) == 3, 3 == kesir(3, 1))\n'
+    'yazdır(kesir(2, 4), kesir(4, 2), kesir(-3, 6), kesir(3, -6), kesir(5), kesir(0, 5), kesir(-2, 3) ** -3, a ** 0)\n'
+    'birikim = 0\nher k içinde [kesir(1, 2), kesir(1, 3), kesir(1, 6)]\n    birikim = birikim + k\n'
+    'yazdır(birikim, kesir_mi(birikim), pay(birikim), payda(birikim), tür(birikim))\n'
+    'y = 3\neğer yanlış ise\n    y = kesir(1, 2)\n'
+    'yazdır(tür(y), y, kesir_mi(y), y + 1, y * 2, y - 5, y // 2, y % 2, y ** 2, y / 3, tür(y / 3))\n'
+    'x = kesir(1, 3)\n'
+    'yazdır(x + 0.5, x * 1.5, 0.25 + x, sayı(x), sayı(kesir(4, 2)), x / 0.5, x // 0.1, kesir(1, 4) ** 0.5, 2.0 ** kesir(1, 2))\n'
+    'yazdır(kesir("3/4"), kesir(" -6 / 8 "), kesir("  7/ 21 "), kesir("+3/-9"), kesir("0.25"), kesir(0.125), kesir("üç"), kesir(2.5))\n'
+    'yazdır(kesir("10"), kesir("1,5"), kesir("2.50"), kesir(-0.0), kesir(pay: 2, payda: 8))\n'
+    'yazdır(pay(kesir(2, 6)), payda(kesir(2, 6)), pay(5), payda(5), pay(0.25), payda(0.25))\n'
+    'l = [kesir(1, 2), kesir(3, 4), kesir(1, 4)]\n'
+    'yazdır(l, toplam(l), en_büyük(l), en_küçük(l), ortalama(l), çarpım(l), sırala(l), sırala(l, doğru), sırala(l, v => -v))\n'
+    'yazdır(mutlak(kesir(-2, 3)), taban(kesir(7, 2)), tavan(kesir(7, 2)), taban(kesir(-7, 2)), tavan(kesir(-7, 2)), karekök(kesir(1, 4)))\n'
+    'yazdır(çift_mi(kesir(4, 2)), tek_mi(kesir(3, 1)), çift_mi(kesir(1, 2)), sayı_mı(kesir(1, 2)), tam_mı(kesir(4, 2)), tam_mı(kesir(1, 2)))\n'
+    'yazdır(en_büyük(kesir(1, 2), 1), en_küçük(kesir(1, 2), 1), tür(en_büyük(1, kesir(1, 1))), tür(en_büyük(kesir(1, 1), 1)))\n'
+    'yazdır(pozitif_mi(kesir(-1, 2)), negatif_mi(kesir(-1, 2)), asal_mı(kesir(14, 2)), yuvarla(kesir(1, 3), 3), yuvarla(kesir(5, 2)), yuvarla(kesir(-5, 2)))\n'
+    'yazdır(yuvarla(sinüs(kesir(30, 1)), 3), kosinüs(kesir(0, 1)), yakın_mı(kesir(1, 3), 0.33333, 0.0001), kes_böl(kesir(7, 1), 2), kes_kalan(kesir(9, 1), kesir(4, 2)))\n'
+    'yazdır(ek(kesir(1, 3), "i"), ek(kesir(3, 4), "de"), ek(kesir(5, 6), "den"), ek(kesir(4, 2), "e"), ek(kesir(-3, 7), "in"), "{kesir(2, 5):i}")\n'
+    'yazdır(sayı_yaz(kesir(3, 4)), "|", sayı_yaz(kesir(-5, 6)), "|", sayı_yaz(kesir(7, 1000)), "|", sayı_yaz(kesir(4, 2)))\n'
+    'yazdır(biçimle(kesir(2, 3), basamak: 3, genişlik: 8), biçimle(kesir(-1, 3), genişlik: 6, hizala: "sol"), biçimle(kesir(1, 3)), "|")\n'
+    'd = {kesir(1, 2): "yarım", kesir(1, 4): "çeyrek"}\n'
+    'yazdır(d[kesir(2, 4)], d, kesir(1, 2) içinde d, "{kesir(2, 3)} ve {kesir(4, 2)}", metin(kesir(5, 10)), tür(kesir(1, 2)))\n'
+    'kalıp Tarif\n    ad = ""\n    oran = kesir(1, 2)\n    işlev iki_kat(bu)\n        döndür bu.oran * 2\n'
+    't = Tarif("kek", kesir(3, 4))\nyazdır(t.ad, t.oran, t.iki_kat(), t)\n'
+    'm = [kesir(1, 2), kesir(1, 3)]\nn = kopya(m)\nn.ekle(kesir(1, 4))\n'
+    'yazdır(m, n, m == [kesir(2, 4), kesir(2, 6)], kesir(1, 3) içinde m, 1 içinde [kesir(1, 1)], tekil([kesir(2, 4), kesir(1, 2), 1, kesir(1, 1)]))\n'
+    'yazdır(birleştir(m, ", "), say(n, kesir(1, 2)), hepsi_mi(n, v => v < 1), grupla(n, v => payda(v)), ters(m), m[0:1])\n'
+    'işlev f(p, q = kesir(1, 2))\n    döndür p + q\n'
+    'g = k => kesir(1, k)\nyazdır(f(1), f(kesir(1, 3)), f(1, q: kesir(1, 4)), g(5), eşle([1, 2, 3], g), süz([kesir(1, 2), kesir(3, 2)], v => v > 1))\n'
+    'z = kesir(1, 2)\nz += 1\nz -= kesir(1, 4)\nz *= 2\nz /= 3\nyazdır(z, boş_mu(kesir(0, 1)), kesir(0, 1) ise "e" yoksa "h", değil kesir(1, 2), kesir(0, 1) veya kesir(1, 3))\n'
+    'h = boş\neğer yanlış ise\n    h = kesir(1, 3)\n'
+    'w = 5\neğer yanlış ise\n    w = kesir(1, 2)\n'
+    'dene\n    yazdır(kesir(1, 0))\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(kesir(1, 2) / 0)\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(kesir(1, 2) // 0)\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(kesir(1, 2) % 0)\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(kesir(0, 1) ** -1)\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(kesir("abc"))\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(kesir("1/2/3"))\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(kesir(1.5, 2))\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(kesir("1/0"))\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(kesir(doğru))\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(kesir(h))\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(kesir("3", 4))\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(kesir(3, kesir(1, 2)))\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(pay("a"))\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(payda(doğru))\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(kes_böl(kesir(7, 2), 2))\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(h + 1)\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(kesir(1, 3) - h)\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(h < kesir(1, 3))\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(w * h)\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(yakın_mı(kesir(1, 3), h))\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(kes_kalan(h, kesir(4, 2)))\nyakala e\n    yazdır(e)\n'
+    'sx = kesir(1, 2)\nsx değerine göre\n    0 .. 1 ise yazdır("içinde")\n    değilse yazdır("dışında")\nsy = seç kesir(3, 2):\n    kesir(1, 2) .. 1 ise "ilk"\n    1 .. kesir(5, 2) ise "ikinci"\n    değilse "yok"\nyazdır(sy)\nsz = 0.75 değerine göre:\n    kesir(1, 2) .. kesir(3, 4) ise "aralıkta"\n    değilse "dışında"\nyazdır(sz)\n"b" değerine göre\n    kesir(1, 2) .. 1 ise yazdır("olmaz")\n    değilse yazdır("metin eşleşmez")\ndene\n    kesir(1, 2) değerine göre\n        kesir(1, 3) .. "z" ise yazdır("x")\n        değilse yazdır("y")\nyakala e\n    yazdır(e)\n'
+    'st = 3\neğer yanlış ise\n    st = kesir(1, 3)\nst değerine göre\n    1 .. kesir(7, 2) ise yazdır("st içinde")\n    değilse yazdır("st dışında")\n'
+)
+# Python'un kesin Fraction/Decimal karşılaştırması (28 basamak; --hızlı-gerçek double'da tutulamaz)
+KESIR_ONDALIK_KOD = ('yazdır(kesir(1, 3) == 0.3333333333333333333333333333, kesir(1, 3) > 0.3333333333333333333333333333, '
+                     'kesir(1, 3) < 0.3333333333333333333333333334, 0.3333333333333333333333333333 < kesir(1, 3))\n')
+KESIR_RET_PROGRAMLARI = [
+    ("yazdır(kesir(1, 2) ** kesir(1, 2))\n", "kesir üs derlemede desteklenmiyor"),
+    ("x = kesir(1, 2)\nx = 0.5\nyazdır(x)\n", "önce kesir"),
+    ("yazdır([kesir(1, 2), 0.5])\n", "karışık liste türleri: kesir ve gerçek"),
+    ('yazdır(kesir(1, 2) + "a")\n', "'kesir' ile 'metin' arasında '+' işlemi yapılamaz"),
+]
+KESIR_TUZAK_PROGRAMLARI = [
+    # Tam sayı tutan kesir değişkeni tam sayıya bölünürse yorumlayıcıda ondalık sayı çıkar
+    ("y = 7\neğer yanlış ise\n    y = kesir(1, 2)\ndene\n    yazdır(y / 2)\nyakala e\n    yazdır(\"yakalandı\")\n",
+     "Bu bölme derlenmiş programda kesir değil ondalık sayı verirdi"),
+    ("s = 0\n1 .. 50 arası her n için\n    s = s + kesir(1, n)\nyazdır(s)\n", "Kesrin payı ya da paydası 64 bit sınırını aştı."),
+]
+
+
+class TestKesirDerleme(unittest.TestCase):
+    def _derle_calistir(self, td, ad, kod, hizli=False):
+        yol, ikili = os.path.join(td, ad + ".bal"), os.path.join(td, ad + "_ikili")
+        with open(yol, "w", encoding="utf-8") as f:
+            f.write(kod)
+        komut = [sys.executable, ANA, "derle", yol, "-o", ikili] + (["--hızlı-gerçek"] if hizli else [])
+        d = subprocess.run(komut, capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
+        return yol, ikili, d
+
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_iki_sayi_kipinde_yorumlayici_ile_ayni(self):
+        with tempfile.TemporaryDirectory(prefix="petek_kesir_") as td:
+            for hizli in (False, True):
+                for ad, kod in (("k", KESIR_DERLEME_KOD), ("o", KESIR_ONDALIK_KOD)):
+                    if hizli and ad == "o":
+                        continue
+                    with self.subTest(program=ad, hizli_gercek=hizli):
+                        yol, ikili, d = self._derle_calistir(td, ad, kod, hizli)
+                        self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
+                        r = _yorumla(yol)
+                        self.assertEqual(r[0], 0, r[1])
+                        self.assertEqual(_calistir(ikili), r)
+
+    def test_acik_retler(self):
+        with tempfile.TemporaryDirectory(prefix="petek_kesir_ret_") as td:
+            for i, (kod, ileti) in enumerate(KESIR_RET_PROGRAMLARI):
+                with self.subTest(kod=kod):
+                    _yol, ikili, d = self._derle_calistir(td, f"r{i}", kod)
+                    cikti = _temizle(d.stdout + d.stderr)
+                    self.assertNotEqual(d.returncode, 0)
+                    self.assertIn("henüz derlenemiyor", cikti)
+                    self.assertIn(ileti, cikti)
+                    self.assertNotIn("error:", cikti)
+                    self.assertFalse(os.path.exists(ikili))
+
+    @unittest.skipUnless(C_DERLEYICI, "C derleyicisi bulunamadı")
+    def test_bilinen_farklar_tuzakla_biter(self):
+        with tempfile.TemporaryDirectory(prefix="petek_kesir_tuzak_") as td:
+            for i, (kod, parca) in enumerate(KESIR_TUZAK_PROGRAMLARI):
+                with self.subTest(kod=kod):
+                    _yol, ikili, d = self._derle_calistir(td, f"t{i}", kod)
+                    self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
+                    c = subprocess.run([ikili], capture_output=True, text=True, timeout=60)
+                    self.assertNotEqual(c.returncode, 0)
+                    cikti = _temizle(c.stdout + c.stderr)
+                    self.assertIn(parca, cikti)
+                    self.assertNotIn("yakalandı", cikti)  # bilinen fark tuzağı dene ile yakalanmaz
+
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_asan_ubsan_werror_iki_sayi_kipi(self):
+        from petek.c_arka_uc import c_uret_egitim_ayrintili
+        with tempfile.TemporaryDirectory(prefix="petek_kesir_asan_") as td:
+            bal = os.path.join(td, "kesir.bal")
+            with open(bal, "w", encoding="utf-8") as fh:
+                fh.write(KESIR_DERLEME_KOD)
+            r_rc, r_cikti = _yorumla(bal)
+            self.assertEqual(r_rc, 0, r_cikti)
+            for hizli in (False, True):
+                with self.subTest(hizli_gercek=hizli):
+                    c_kod, mpdec = c_uret_egitim_ayrintili(KESIR_DERLEME_KOD, dosya_adi=bal, hizli_gercek=hizli)
+                    cf, bf = os.path.join(td, f"kesir_{int(hizli)}.c"), os.path.join(td, f"kesir_{int(hizli)}")
+                    with open(cf, "w", encoding="utf-8") as fh:
+                        fh.write(c_kod)
+                    cmd = [
+                        C_DERLEYICI, "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
+                        "-Wno-unused-function", "-Wno-unused-parameter",
+                        "-fsanitize=address,undefined", "-fno-sanitize-address-use-after-scope",
+                        "-fno-optimize-sibling-calls", cf, "-o", bf, "-lm",
+                    ] + (["-lmpdec"] if mpdec else [])
+                    comp = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+                    self.assertEqual(comp.returncode, 0, comp.stderr)
+                    run = subprocess.run([bf], capture_output=True, text=True, timeout=60)
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertEqual(run.stderr, "")
+                    self.assertEqual(_temizle(run.stdout), r_cikti)
+
+
+
+GRAFIK_DERLEME_KOD = (
+    'grafik_çiz({"elma": 12, "armut": 7, "kiraz": 0, "şeftali": 20})\n'
+    'grafik_çiz([3, 1, 4, 1, 5], genişlik: 10, başlık: "Rakamlar")\n'
+    'grafik_çiz({"Ocak": 120, "Şubat": 95.5}, genişlik: 20, başlık: "Bal hasadı (kg)")\n'
+    'grafik_çiz([0.1, 0.25, 1.0, 0.333], 8)\n'
+    'grafik_çiz({"yarım": kesir(1, 2), "çeyrek": kesir(1, 4), "tam": 1}, genişlik: 16)\n'
+    'grafik_çiz([kesir(1, 3), kesir(2, 3), 1], genişlik: 3)\n'
+    'grafik_çiz([0, 0, 0])\ngrafik_çiz({1: 5, 2: 10, 30: 15}, 5, 42)\n'
+    'grafik_çiz([1, 3, 5, 7, 16], genişlik: 1)\ngrafik_çiz([kesir(1, 32), kesir(3, 32), kesir(5, 32), 1], genişlik: 1)\n'
+    'grafik_çiz([0.03125, 0.09375, 1], genişlik: 1)\ngrafik_çiz([1, 2], genişlik: kesir(4, 2))\ngrafik_çiz([1, 2], genişlik: 10.0)\n'
+    'grafik_çiz({"ğüşiöç": 1, "a": 2}, genişlik: 4, başlık: boş)\n'
+    'grafik_çiz([kesir(9223372036854775807, 2), 9223372036854775807], genişlik: 7)\n'
+    'grafik_çiz([9223372036854775807, 1, 4611686018427387904], genişlik: 200)\n'
+    'grafik_çiz({doğru: 1, yanlış: 2})\ngrafik_çiz({kesir(1, 2): 3, 0: 4})\n'
+    'b = boş\neğer yanlış ise\n    b = "Başlık"\ngrafik_çiz([1, 2], 4, b)\nb = "Var"\ngrafik_çiz([1, 2], 4, b)\n'
+    'x = grafik_çiz([1])\nyazdır(x)\n'
+    'd = {"a": 1}\nd["b"] = boş\nl = [1, boş, 3]\n'
+    'dene\n    grafik_çiz(d)\nyakala e\n    yazdır(e)\n'
+    'dene\n    grafik_çiz(l)\nyakala e\n    yazdır(e)\n'
+    'dene\n    grafik_çiz([1, -2, 3])\nyakala e\n    yazdır(e)\n'
+    'dene\n    grafik_çiz({"a": 1, "b": -0.5})\nyakala e\n    yazdır(e)\n'
+    'dene\n    grafik_çiz([], 10)\nyakala e\n    yazdır(e)\n'
+    'dene\n    grafik_çiz([1, 2], 0)\nyakala e\n    yazdır(e)\n'
+    'dene\n    grafik_çiz([1, 2], 201)\nyakala e\n    yazdır(e)\n'
+    'dene\n    grafik_çiz([1, 2], 2.5)\nyakala e\n    yazdır(e)\n'
+    'dene\n    grafik_çiz([1], 10.0 ** 30)\nyakala e\n    yazdır(e)\n'
+    'dene\n    grafik_çiz([1], boş)\nyakala e\n    yazdır(e)\n'
+    'dene\n    grafik_çiz(["a", "b"])\nyakala e\n    yazdır(e)\n'
+    'dene\n    grafik_çiz({"x": "a"})\nyakala e\n    yazdır(e)\n'
+    'dene\n    grafik_çiz([doğru])\nyakala e\n    yazdır(e)\n'
+    'dene\n    grafik_çiz([1, kesir(-1, 3)])\nyakala e\n    yazdır(e)\n'
+)
+
+
+class TestGrafikDerleme(unittest.TestCase):
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_iki_sayi_kipinde_ve_asan_ubsan_yorumlayici_ile_ayni(self):
+        from petek.c_arka_uc import c_uret_egitim_ayrintili
+        with tempfile.TemporaryDirectory(prefix="petek_grafik_") as td:
+            bal = os.path.join(td, "grafik.bal")
+            with open(bal, "w", encoding="utf-8") as fh:
+                fh.write(GRAFIK_DERLEME_KOD)
+            r_rc, r_cikti = _yorumla(bal)
+            self.assertEqual(r_rc, 0, r_cikti)
+            for hizli in (False, True):
+                with self.subTest(hizli_gercek=hizli):
+                    ikili = os.path.join(td, f"g_{int(hizli)}")
+                    komut = [sys.executable, ANA, "derle", bal, "-o", ikili] + (["--hızlı-gerçek"] if hizli else [])
+                    d = subprocess.run(komut, capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
+                    self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
+                    self.assertEqual(_calistir(ikili), (0, r_cikti))
+                    c_kod, mpdec = c_uret_egitim_ayrintili(GRAFIK_DERLEME_KOD, dosya_adi=bal, hizli_gercek=hizli)
+                    cf, bf = os.path.join(td, f"grafik_{int(hizli)}.c"), os.path.join(td, f"grafik_asan_{int(hizli)}")
+                    with open(cf, "w", encoding="utf-8") as fh:
+                        fh.write(c_kod)
+                    cmd = [
+                        C_DERLEYICI, "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
+                        "-Wno-unused-function", "-Wno-unused-parameter",
+                        "-fsanitize=address,undefined", "-fno-sanitize-address-use-after-scope",
+                        "-fno-optimize-sibling-calls", cf, "-o", bf, "-lm",
+                    ] + (["-lmpdec"] if mpdec else [])
+                    comp = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+                    self.assertEqual(comp.returncode, 0, comp.stderr)
+                    run = subprocess.run([bf], capture_output=True, text=True, timeout=60)
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertEqual(run.stderr, "")
+                    self.assertEqual(_temizle(run.stdout), r_cikti)
+
+    def test_sozluk_ya_da_dizi_olmayan_veri_acikca_reddedilir(self):
+        with tempfile.TemporaryDirectory(prefix="petek_grafik_ret_") as td:
+            yol, ikili = os.path.join(td, "r.bal"), os.path.join(td, "r_ikili")
+            with open(yol, "w", encoding="utf-8") as f:
+                f.write('grafik_çiz("abc")\n')
+            d_rc, d_cikti = _derle(yol, ikili)
+            self.assertNotEqual(d_rc, 0)
+            self.assertIn("'grafik_çiz' derlemede sözlük ya da dizi bekler", d_cikti)
+
+
+# CSV derlemesi: alanlar çalışma anında boş, sayı ya da metin olan değer türüdür (p_deger)
+CSV_DERLEME_KOD = (
+    's = csv_çöz("ad,yaş,şehir\nAyşe,12,Rize\nCan,9,\n")\nyazdır(s)\n'
+    'her satır içinde s\n    yazdır(satır["ad"], satır["yaş"], satır["şehir"], tür(satır["yaş"]), tür(satır["şehir"]))\n'
+    'p = csv_çöz("ad,puan\nA,10\nB,2.5\nC,abc\nD,\n")\ntoplam = 0\nher satır içinde p\n'
+    '    eğer sayı_mı(satır["puan"]) ise\n        toplam += satır["puan"]\nyazdır(toplam)\n'
+    'yazdır(p[0]["puan"] + 1, p[1]["puan"] * 2, p[0]["puan"] > 5, p[2]["puan"] == "abc", p[3]["puan"] boşsa 0)\n'
+    'z = csv_çöz("a,b,c,d\n3,x,2.5,\n-4,yy,0,\n")\nr = z[0]\nq = z[1]\n'
+    'yazdır(r["a"] + q["a"], r["a"] * q["a"], r["a"] / q["a"], r["a"] // q["a"], r["a"] % q["a"], r["a"] ** 2, r["c"] * r["a"])\n'
+    'yazdır(r["b"] + q["b"], r["b"] * r["a"], r["a"] * r["b"], r["b"] < q["b"], r["b"] >= "x", r["a"] < q["a"], r["a"] == 3, '
+    'r["a"] == 3.0, r["b"] == "x", r["d"] == boş)\n'
+    'yazdır(r["a"] != r["b"], r["d"] boşsa "yok", r["a"] boşsa 7, tür(r["d"]), sayı_mı(r["a"]), metin_mi(r["b"]), tam_mı(r["c"]), '
+    'tam_mı(r["a"]), boş_mu(r["d"]), boş_mu(r["b"]))\n'
+    'yazdır(-r["a"], sayı(r["a"]), metin(r["a"]) + "!", ek(r["a"], "den"), r["a"] ve r["b"], r["d"] veya 5, değil r["a"])\n'
+    'eğer r["d"] ise\n    yazdır("d dolu")\ndeğilse\n    yazdır("d boş")\n'
+    'b = r["b"]\nyazdır("{b:i}", "{b}", büyük_harf(metin(b)))\n'
+    'işlev çift(v)\n    döndür v * 2\nyazdır(çift(r["a"]), çift(r["b"]), çift(q["c"]))\n'
+    'l = [r["a"], r["b"], r["d"]]\nyazdır(l, l[1], uzunluk(l), "x" içinde l, 3 içinde l, boş içinde l)\n'
+    'd = {}\nher satır içinde z\n    her k, v içinde satır\n        d[v] = k\nyazdır(d, d[3], d["x"], d[boş])\n'
+    'x = r["a"]\nx = x + 1\ny = r["b"]\ny = 5\nyazdır(x, y)\n'
+    'kalıp Kayıt\n    ad = ""\n    değer = boş\n'
+    'kl = []\nher satır içinde p\n    kl.ekle(Kayıt(satır["ad"], satır["puan"]))\nyazdır(kl)\n'
+    'grafik_çiz({"a": p[0]["puan"], "b": p[1]["puan"]}, genişlik: 10)\n'
+    'dene\n    grafik_çiz({"c": p[2]["puan"]})\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(r["b"] - 1)\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(r["d"] + 1)\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(r["b"] < 1)\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(r["d"] < r["d"])\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(r["b"] * 1.5)\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(-r["b"])\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(sayı(r["d"]))\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(sayı(r["b"]))\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(r["b"] + r["d"])\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(csv_çöz("a,b\n1,2,3\n"))\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(csv_çöz("a,\\"b\n"))\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(csv_çöz("a,a\n1,2\n"))\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(csv_çöz("a,,b\n1,2,3\n"))\nyakala e\n    yazdır(e)\n'
+    'dene\n    yazdır(csv_çöz("a\n1\n", "ab"))\nyakala e\n    yazdır(e)\n'
+    'yazdır(csv_çöz("sep=;\r\nx;y\r\n1,5;0532\r\n"), csv_çöz("\ufeffa\tb\n-0\t+3\n"), csv_çöz("a|b\n1|2\n", "|"))\n'
+)
+CSV_RET_PROGRAMLARI = [
+    ('s = csv_çöz("a,b\\n1,x\\n")\nyazdır(uzunluk(s[0]["b"]))\n', "CSV değeri türünün uzunluğu bulunamaz"),
+    ('s = csv_çöz("a,b\\n1,x\\n")\nyazdır(s[0]["a"] + kesir(1, 2))\n', "CSV değeri ile kesir arasında '+' derlemede desteklenmiyor"),
+    ('s = csv_çöz("a,b\\n1,x\\n")\nyazdır(s[0]["a"] == doğru)\n', "CSV değeri ile mantık derlemede karşılaştırılamaz"),
+    ("yazdır(csv_çöz(5))\n", "'csv_çöz' derlemede metin bekler"),
+]
+
+
+def _csv_rastgele_metin(r):
+    """csv_çöz rastgele sınaması için metin (başlık + satırlar ya da rastgele parçalar)."""
+    if r.random() < 0.6:
+        ayr = r.choice([",", ";", "\t"])
+        bas = ayr.join(r.choice(["ad", "yaş", "not", "şehir", "", " x "]) for _ in range(r.randint(1, 4)))
+        satirlar = [bas] + [ayr.join(r.choice(["", "12", "-3", "0532", "3,5", "2.5", '"a;b"', '"x""y"', "Ç ş", " 7 ", "abc"])
+                                     for _ in range(r.randint(0, 5))) for _ in range(r.randint(0, 4))]
+        m = r.choice(["\n", "\r\n", "\r"]).join(satirlar)
+        if r.random() < 0.2:
+            m = r.choice(["sep=;", "sep=,", "sep=\t", "SEP=;"]) + r.choice(["\n", "\r\n"]) + m
+    else:
+        parcalar = ["a", "Ç", "ş", " ", ",", ";", "\t", '"', "\n", "\r", "\r\n", "1", "0", "-", ".", "12", "3,5", "0532",
+                    "sep=;", "|", '""', '"a,b"', '"x\ny"', '"q""r"', "1e5", "+3", "\u3000"]
+        m = "".join(r.choice(parcalar) for _ in range(r.randint(0, 14)))
+    if r.random() < 0.1:
+        m = "\ufeff" + m
+    return m
+
+
+class TestCsvDerleme(unittest.TestCase):
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_iki_sayi_kipinde_ve_asan_ubsan_yorumlayici_ile_ayni(self):
+        from petek.c_arka_uc import c_uret_egitim_ayrintili
+        with tempfile.TemporaryDirectory(prefix="petek_csv_") as td:
+            bal = os.path.join(td, "csv.bal")
+            with open(bal, "w", encoding="utf-8") as fh:
+                fh.write(CSV_DERLEME_KOD)
+            r_rc, r_cikti = _yorumla(bal)
+            self.assertEqual(r_rc, 0, r_cikti)
+            for hizli in (False, True):
+                with self.subTest(hizli_gercek=hizli):
+                    ikili = os.path.join(td, f"c_{int(hizli)}")
+                    komut = [sys.executable, ANA, "derle", bal, "-o", ikili] + (["--hızlı-gerçek"] if hizli else [])
+                    d = subprocess.run(komut, capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL)
+                    self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
+                    self.assertEqual(_calistir(ikili), (0, r_cikti))
+                    c_kod, mpdec = c_uret_egitim_ayrintili(CSV_DERLEME_KOD, dosya_adi=bal, hizli_gercek=hizli)
+                    cf, bf = os.path.join(td, f"csv_{int(hizli)}.c"), os.path.join(td, f"csv_asan_{int(hizli)}")
+                    with open(cf, "w", encoding="utf-8") as fh:
+                        fh.write(c_kod)
+                    cmd = [
+                        C_DERLEYICI, "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
+                        "-Wno-unused-function", "-Wno-unused-parameter",
+                        "-fsanitize=address,undefined", "-fno-sanitize-address-use-after-scope",
+                        "-fno-optimize-sibling-calls", cf, "-o", bf, "-lm",
+                    ] + (["-lmpdec"] if mpdec else [])
+                    comp = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+                    self.assertEqual(comp.returncode, 0, comp.stderr)
+                    run = subprocess.run([bf], capture_output=True, text=True, timeout=60)
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertEqual(run.stderr, "")
+                    self.assertEqual(_temizle(run.stdout), r_cikti)
+
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_csv_oku_dosyadan(self):
+        with tempfile.TemporaryDirectory(prefix="petek_csv_dosya_") as td:
+            dosyalar = {
+                "excel.csv": "\ufeffsep=;\r\nkovan;bal\r\nKaçkar;120\r\nUludağ;95,5\r\n".encode("utf-8"),
+                "bozuk.csv": "ad,şehir\nAyşe,İzmir\n".encode("cp1254"),
+                "nul.csv": b"a,b\n1,\x002\n",
+                "fazla.csv": "ad,yaş\nA,1\nB,2,3\n".encode("utf-8"),
+                "cok.csv": ("x,y\n" + "".join(f"{i},{i * 7 % 13}\n" for i in range(2000))).encode(),
+            }
+            for ad, icerik in dosyalar.items():
+                with open(os.path.join(td, ad), "wb") as fh:
+                    fh.write(icerik)
+            y = lambda ad: os.path.join(td, ad).replace("\\", "/")
+            kod = (f'yazdır(csv_oku("{y("excel.csv")}"))\n'
+                   f'dene\n    yazdır(csv_oku("{y("excel.csv")}", ","))\nyakala e\n    yazdır(e)\n'
+                   f'v = csv_oku("{y("cok.csv")}")\nt = 0\nher r içinde v\n    t = t + r["x"] * r["y"]\nyazdır(uzunluk(v), t, v[1999])\n'
+                   + "".join(f'dene\n    csv_oku("{y(ad)}")\nyakala e\n    yazdır(e)\n'
+                             for ad in ("bozuk.csv", "nul.csv", "fazla.csv", "yok.csv", "."))
+                   + f'csv_oku("{y("bozuk.csv")}")\n')
+            bal = os.path.join(td, "oku.bal")
+            with open(bal, "w", encoding="utf-8") as fh:
+                fh.write(kod)
+            r = _yorumla(bal)
+            self.assertNotEqual(r[0], 0)
+            self.assertIn("CSV UTF-8", r[1])
+            ikili = os.path.join(td, "oku_ikili")
+            d_rc, d_cikti = _derle(bal, ikili)
+            self.assertEqual(d_rc, 0, d_cikti)
+            self.assertEqual(_calistir(ikili), r)
+
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_rastgele_csv_metinleri_yorumlayici_ile_ayni(self):
+        import random
+        r = random.Random(20261205)
+
+        def kacir(m):
+            return (m.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", "\\r")
+                    .replace("\t", "\\t").replace("{", "\\{").replace("}", "\\}"))
+        parcalar = []
+        for i in range(150):
+            ayr = r.choice([None] * 8 + [",", ";", "\t", "|", "ş", "", "ab"])
+            arg = f'"{kacir(_csv_rastgele_metin(r))}"' + ("" if ayr is None else f', "{kacir(ayr)}"')
+            parcalar.append(f'yazdır("#{i}")\ndene\n    yazdır(csv_çöz({arg}))\nyakala e\n    yazdır("HATA", e)\n')
+        with tempfile.TemporaryDirectory(prefix="petek_csv_rastgele_") as td:
+            bal, ikili = os.path.join(td, "r.bal"), os.path.join(td, "r_ikili")
+            with open(bal, "w", encoding="utf-8") as fh:
+                fh.write("".join(parcalar))
+            r_sonuc = _yorumla(bal)
+            d_rc, d_cikti = _derle(bal, ikili)
+            self.assertEqual(d_rc, 0, d_cikti)
+            self.assertEqual(_calistir(ikili), r_sonuc)
+
+    def test_acik_retler(self):
+        with tempfile.TemporaryDirectory(prefix="petek_csv_ret_") as td:
+            for i, (kod, ileti) in enumerate(CSV_RET_PROGRAMLARI):
+                with self.subTest(kod=kod):
+                    yol, ikili = os.path.join(td, f"r{i}.bal"), os.path.join(td, f"r{i}_ikili")
+                    with open(yol, "w", encoding="utf-8") as f:
+                        f.write(kod)
+                    d_rc, d_cikti = _derle(yol, ikili)
+                    self.assertNotEqual(d_rc, 0)
+                    self.assertIn("henüz derlenemiyor", d_cikti)
+                    self.assertIn(ileti, d_cikti)
+                    self.assertNotIn("error:", d_cikti)
+
+
 if __name__ == "__main__":
     unittest.main()

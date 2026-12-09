@@ -8690,5 +8690,417 @@ class TestIncelemeTuru2Regresyon(unittest.TestCase):
                     ari.ekrana_ciz(gen, yuk)
 
 
+class TestZincirliKarsilastirma(unittest.TestCase):
+    """Zincirli karşılaştırma (karar: 2026-12-05): 'a < b < c' = 'a < b ve b < c'; her terim bir kez ve soldan sağa,
+    bir halka yanlışsa sağı hesaplanmaz. Eskiden '(a < b) < c' diye hesaplanıp sessizce yanlış sonuç veriyordu."""
+
+    _calistir = TestIncelemeTuru2Regresyon._calistir
+    _iki_motor = TestIncelemeTuru2Regresyon._iki_motor
+
+    def test_degerler_ve_isleç_karisimi(self):
+        self._iki_motor(
+            "x = 50\nyazdır(0 < x < 10, 10 > 5 > 1, 1 < 2 < 3 < 4, 1 < 3 < 2 < 4)\n"
+            "yazdır(1 == 1 == 1, 1 == 1 != 2, 5 >= 5 > 4 <= 4, \"a\" < \"ç\" < \"d\")\n",
+            cikti="yanlış doğru doğru yanlış\ndoğru doğru doğru doğru")
+
+    def test_her_terim_bir_kez_ve_kisa_devre(self):
+        self._iki_motor(
+            'işlev f(n)\n    yazdır("f", n)\n    döndür n\n'
+            "yazdır(f(1) < f(2) < f(3))\nyazdır(f(3) < f(2) < f(10))\n",
+            cikti="f 1\nf 2\nf 3\ndoğru\nf 3\nf 2\nyanlış")
+
+    def test_parantezli_karsilastirma_zincir_degildir(self):
+        self._iki_motor("yazdır((1 < 2) == doğru, (3 > 2) > 0)\n", cikti="doğru doğru")
+
+    def test_kume_kurucu_kisa_islev_ve_son_takili_degil(self):
+        self._iki_motor(
+            "l = [3, 7, 1]\nyazdır([x her x için l içinde eğer 2 < x < 8])\n"
+            "g = n => 0 < n < 10\nyazdır(g(5), g(50), 0 < 5 < 10 değil)\n",
+            cikti="[3, 7]\ndoğru yanlış yanlış")
+
+    def test_hata_yanlis_giden_halkanin_konumunda(self):
+        _, hata = self._iki_motor('yazdır(1 < 2 < "a")\n', ileti="Farklı türler karşılaştırılamaz: 'sayı' ve 'metin'.", satir=1)
+        self.assertEqual(hata[4], 14)  # ikinci '<'
+        _, hata = self._iki_motor('yazdır(5 < 2 < "a")\n', cikti="yanlış")  # ilk halka yanlış: sağ hesaplanmaz
+        self.assertIsNone(hata)
+
+    def test_ast_isareti(self):
+        from petek.ayristirici import IkiTerimliIslemDugumu
+        coz = SozcukCozumleyici("a < b <= c\n")
+        ast = SozdizimCozumleyici(coz.belirtecleri_al(), kaynak_kod=coz.kaynak_kod).ayristir()
+        dis = ast.deyimler[0].ifade
+        self.assertIsInstance(dis, IkiTerimliIslemDugumu)
+        self.assertTrue(dis.zincirli)
+        self.assertFalse(getattr(dis.sol, "zincirli", False))
+        self.assertEqual((dis.sol.islec, dis.islec), ("<", "<="))
+
+
+class TestRakamAyraci(unittest.TestCase):
+    """Rakam ayracı (karar: 2026-12-05): 1_000_000; '_' yalnız iki rakam arasında, değere katılmaz."""
+
+    _calistir = TestIncelemeTuru2Regresyon._calistir
+    _iki_motor = TestIncelemeTuru2Regresyon._iki_motor
+
+    def test_gecerli_yazimlar(self):
+        self._iki_motor(
+            "yazdır(1_000_000, 3.141_592, 1_0 + 2_0, -2_5, 0.000_1)\nnüfus = 85_000_000\nyazdır(nüfus // 1_000)\n"
+            "1 .. 1_0 arası 3 adım her i için\n    yazdır(i)\n",
+            cikti="1000000 3.141592 30 -25 0.0001\n85000\n1\n4\n7\n10")
+
+    def test_hatali_yazimlar_konumlu_sozcuk_hatasi(self):
+        for kod, sutun in (("yazdır(1__000)\n", 9), ("yazdır(1_000_)\n", 13), ("x = 5_kat\n", 6), ("x = 2._5\n", 7)):
+            with self.subTest(kod=kod):
+                _, hata = self._calistir(kod)
+                if kod == "x = 2._5\n":  # '2.' ondalık değil: nokta erişimi; ayraç kuralına girmez
+                    self.assertNotEqual(hata[1], "Sayıda '_' yalnızca iki rakam arasında kullanılabilir.")
+                    continue
+                self.assertEqual(hata[0], "SozcukHatasi")
+                self.assertEqual(hata[1], "Sayıda '_' yalnızca iki rakam arasında kullanılabilir.")
+                self.assertEqual((hata[3], hata[4]), (1, sutun))
+
+    def test_metinden_donusumde_ayrac_ve_ascii_olmayan_rakam_reddedilir(self):
+        for metin in ("1_000", "٣", "1_0.5"):
+            with self.subTest(metin=metin):
+                self._iki_motor(f'yazdır(sayı("{metin}"))\n', ileti=f"'{metin}' bir sayıya dönüştürülemedi.")
+        self._iki_motor('yazdır(sayı(" 1000 "), sayı("3,5"), sayı("üç"))\n', cikti="1000 3.5 3")
+
+    def test_hizli_kipte_uleştirme_belirteci_ad_olarak(self):
+        self._iki_motor("yazdır(2'şer)\n", ileti="'2'şer' adında bir değişken veya işlev tanımlanmamış.")
+
+
+class TestIslevOrnekleri(unittest.TestCase):
+    """İşlev örnekleri (karar: 2026-12-05): en dış düzeyde işlevin ardından 'örnekler:'; normal çalışmada atlanır,
+    'petek test' her ifadeyi ayrı sınav olarak çalıştırır."""
+
+    _calistir = TestIncelemeTuru2Regresyon._calistir
+    _iki_motor = TestIncelemeTuru2Regresyon._iki_motor
+
+    KOD = ('işlev kare(x)\n    döndür x * x\nörnekler:\n    kare(3) == 9\n    kare(2) == 5\n    0 < kare(2) < 5\n\n'
+           'işlev selam(ad) = "Merhaba {ad}"\nornekler\n    selam("Ali") == "Merhaba Ali"\n    çift_mi(kare(3))\n'
+           '    sonra(1) == 2\n\nişlev sonra(n) = n + 1\nyazdır(kare(4))\n')
+
+    def test_normal_calismada_atlanir(self):
+        self._iki_motor(self.KOD, cikti="16")
+
+    def test_ayristirma_kurallari(self):
+        vakalar = [
+            ("x = 1\nörnekler:\n    x == 1\n", "`örnekler` bloğu bir işlev tanımından hemen sonra gelmeli."),
+            ("işlev f()\n    örnekler:\n        f() == 1\n", "`örnekler` bloğu yalnızca en dış düzeydeki bir işlev tanımından sonra yazılabilir."),
+            ("işlev f() = 1\nörnekler:\n    y = 2\n", "`örnekler` bloğuna yalnızca sınanacak ifadeler yazılır (ör. kare(3) == 9)."),
+        ]
+        for kod, ileti in vakalar:
+            with self.subTest(kod=kod):
+                _, hata = self._iki_motor(kod, ileti=ileti)
+                self.assertEqual(hata[0], "SozdizimHatasi")
+        # 'örnekler' sıradan bir ad olarak kullanılmaya devam eder
+        self._iki_motor("örnekler = [1, 2]\nyazdır(örnekler)\n", cikti="[1, 2]")
+
+    def _petek_test(self, *bayraklar):
+        import json
+        import subprocess
+        import tempfile
+        ana = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ana.py")
+        with tempfile.TemporaryDirectory() as td:
+            yol = os.path.join(td, "kare.bal")  # adı sınav kalıbına uymaz: 'örnekler:' bloğu yüzünden bulunmalı
+            with open(yol, "w", encoding="utf-8") as f:
+                f.write(self.KOD)
+            r = subprocess.run([sys.executable, ana, "test", *bayraklar, td], capture_output=True, text=True, timeout=120)
+            rj = subprocess.run([sys.executable, ana, "test", "--json", *bayraklar, td], capture_output=True, text=True, timeout=120)
+            rs = subprocess.run([sys.executable, ana, "test", *bayraklar, yol + "::selam"], capture_output=True, text=True, timeout=120)
+            temiz = lambda s: re.sub(r"\x1b\[[0-9;]*m", "", s).replace(td, "<dizin>")
+            return temiz(r.stdout), json.loads(rj.stdout), temiz(rs.stdout), r.returncode
+
+    def test_petek_test_iki_kipte_ayni(self):
+        sonuclar = []
+        for bayraklar in ((), ("--hızlı",)):
+            with self.subTest(bayraklar=bayraklar):
+                cikti, js, suzgecli, rc = self._petek_test(*bayraklar)
+                self.assertEqual(rc, 1)
+                self.assertIn("✓ Sınav Sonucu", cikti.replace("✗ Sınav Sonucu", "✓ Sınav Sonucu"))
+                self.assertIn("4 geçti, 2 kaldı (Toplam: 6)", cikti)
+                self.assertIn("kare örneği 2", cikti)
+                self.assertIn("Satır 5: kare(2) == 5", cikti)
+                self.assertIn("Örnek sağlanmadı: beklenen 5, bulunan 4.", cikti)
+                self.assertIn("Örnek sağlanmadı: sonuç yanlış.", cikti)
+                sinavlar = {s["ad"]: s for s in js["dosyalar"][0]["sinavlar"]}
+                self.assertEqual(sorted(sinavlar), ["kare örneği 1", "kare örneği 2", "kare örneği 3",
+                                                    "selam örneği 1", "selam örneği 2", "selam örneği 3"])
+                self.assertEqual(sinavlar["kare örneği 2"]["hata"]["satir"], 5)
+                self.assertEqual(sinavlar["selam örneği 3"]["durum"], "gecti")  # sonra tanımlanan işlev görülür
+                self.assertIn("2 geçti, 1 kaldı (Toplam: 3)", suzgecli)  # yalnız selam örnekleri
+                sonuclar.append(cikti.replace(" (Hızlı Mod)", ""))
+        self.assertEqual(sonuclar[0], sonuclar[1])
+
+
+BICIMLE_KOD = ('yazdır("[" + biçimle(2.5, basamak: 2) + "]", "[" + biçimle(3, basamak: 2, genişlik: 8) + "]")\n'
+               'yazdır("[" + biçimle("Ali", genişlik: 6) + "]", "[" + biçimle("Ali", genişlik: 7, hizala: "orta") + "]", '
+               '"[" + biçimle("Şü", genişlik: 4, hizala: "SAĞ") + "]")\n'
+               'yazdır(biçimle(2.675, basamak: 2), biçimle(0.125, basamak: 2), biçimle(-0.004, basamak: 2), biçimle(1234.5), '
+               'bicimle(doğru, genişlik: 3), biçimle(-2.5, basamak: 0))\n'
+               'yazdır(biçimle([1, 2], genişlik: 10, hizala: "orta"), biçimle(boş), biçimle(7, 0), biçimle(0.000001234, 9), '
+               'biçimle(1 / 3, basamak: 5))\n')
+BICIMLE_CIKTI = ('[2.50] [    3.00]\n[Ali   ] [  Ali  ] [  Şü]\n2.68 0.13 0.00 1234.5 doğru -3\n'
+                 '  [1, 2]   boş 7 0.000001234 0.33333')
+BICIMLE_HATALARI = [
+    ('yazdır(biçimle("a", basamak: 2))\n', "'biçimle' işlevinde basamak yalnız sayılarla kullanılabilir, metin verildi."),
+    ("yazdır(biçimle(3, basamak: -1))\n", "'biçimle' işlevinde basamak 0 ile 100 arasında bir tam sayı olmalıdır."),
+    ("yazdır(biçimle(3, genişlik: 2.5))\n", "'biçimle' işlevinde genişlik 0 ile 1000 arasında bir tam sayı olmalıdır."),
+    ('yazdır(biçimle(3, hizala: "yukarı"))\n', "'biçimle' işlevinde hizala \"sol\", \"sağ\" ya da \"orta\" olmalıdır."),
+    ("yazdır(biçimle(10.0 ** 30, basamak: 2))\n", "'biçimle' sonucu gerçek sayı duyarlığına (28 basamak) sığmıyor."),
+]
+
+
+class TestBicimle(unittest.TestCase):
+    """biçimle(değer, basamak, genişlik, hizala) (karar: 2026-12-05): sabit ondalık (okul yuvarlaması), genişlik,
+    hizalama; denetim sırası ve iletiler bütün motorlarda aynı."""
+
+    _calistir = TestIncelemeTuru2Regresyon._calistir
+    _iki_motor = TestIncelemeTuru2Regresyon._iki_motor
+
+    def test_bicimler(self):
+        self._iki_motor(BICIMLE_KOD, cikti=BICIMLE_CIKTI)
+
+    def test_hatalar(self):
+        for kod, ileti in BICIMLE_HATALARI:
+            with self.subTest(kod=kod):
+                self._iki_motor(kod, ileti=ileti, satir=1)
+
+
+
+KUME_KOD = ('A = {1, 2, 3, 2}\nB = küme([3, 4])\n'
+            'yazdır(A, B, küme(), {}, uzunluk(A), 2 içinde A, tür(A), küme("elma"), küme({"x": 1, "y": 2}))\n'
+            'yazdır(birleşim(A, B), kesişim(A, B), fark(A, B), alt_küme_mi({1, 2}, A), A == {3, 2, 1}, A != B, küme_mi(A), küme_mi([1]))\n'
+            'ekle(A, 9)\nçıkar(A, 1)\n'
+            'yazdır(A, sırala({"c", "a", "b"}), toplam(A), [x * 2 her x için A içinde], dizi(A), kopya(A) == A, {1, 1.0, "1"})\n'
+            'A içinden her i, x için\n    yazdır(i, x)\n'
+            'eğer küme() ise\n    yazdır("boş küme doğru")\ndeğilse\n    yazdır("boş küme yanlış")\n'
+            'yazdır(A.birleşim({7}), {doğru, boş, 2.5}, en_büyük({3, 8, 1}), ortalama({2, 4}))\n')
+KUME_CIKTI = ('{1, 2, 3} {3, 4} küme() {} 3 doğru küme {"e", "l", "m", "a"} {"x", "y"}\n'
+              '{1, 2, 3, 4} {3} {1, 2} doğru doğru doğru doğru yanlış\n'
+              '{2, 3, 9} ["a", "b", "c"] 14 [4, 6, 18] [2, 3, 9] doğru {1, "1"}\n'
+              '0 2\n1 3\n2 9\nboş küme yanlış\n{2, 3, 9, 7} {doğru, boş, 2.5} 8 3')
+KUME_HATALARI = [
+    ("yazdır({1, [2]})\n", "Kümeye dizi türünde eleman eklenemez."),
+    ("yazdır({1, 2} + {3})\n", "'küme' ile 'küme' toplanamaz."),
+    ("yazdır({1, 2} - {1})\n", "'-' işlemi yalnızca sayılar arasında yapılabilir ('küme' ve 'küme' verildi)."),
+    ("yazdır({1} < {1, 2})\n", "'küme' türündeki değerler büyüklük/küçüklük olarak karşılaştırılamaz."),
+    ("yazdır(birleşim({1}, [2]))\n", "'birleşim' işlevi iki küme ister, dizi verildi."),
+    ("çıkar({1, 2}, 5)\n", "Kümede '5' elemanı bulunamadı."),
+    ("yazdır({1, 2: 3})\n", "Küme değişmezinde ':' kullanılmaz."),
+    ("yazdır(küme(5))\n", "'küme' işlevi dizi, metin, sözlük ya da küme bekler, sayı verildi."),
+    ("s = {}\ns[{1}] = 2\n", "Sözlük anahtarı olarak küme türü kullanılamaz."),
+    ("yazdır([1] içinde {1, 2})\n", "Kümede dizi türünde eleman aranamaz."),
+]
+
+
+class TestKume(unittest.TestCase):
+    """Küme türü (karar: 2026-12-05): {1, 2, 3}, küme(...), birleşim/kesişim/fark/alt_küme_mi; ekleme sıralı."""
+
+    _calistir = TestIncelemeTuru2Regresyon._calistir
+    _iki_motor = TestIncelemeTuru2Regresyon._iki_motor
+
+    def test_kume_islemleri(self):
+        self._iki_motor(KUME_KOD, cikti=KUME_CIKTI)
+
+    def test_hatalar_ve_yonlendiren_ipuclari(self):
+        for kod, ileti in KUME_HATALARI:
+            with self.subTest(kod=kod):
+                self._iki_motor(kod, ileti=ileti)
+        _, hata = self._calistir("yazdır({1, 2} + {3})\n")
+        self.assertEqual(hata[2], "Kümelerde birleşim(A, B), kesişim(A, B) ve fark(A, B) kullanılır.")
+        _, hata = self._calistir("yazdır({1} < {1, 2})\n")
+        self.assertEqual(hata[2], "Alt küme için alt_küme_mi(A, B) kullan.")
+
+    def test_kume_kurucu(self):
+        """Küme kurucu (karar: 2026-12-06): {ifade her x için kaynak (eğer koşul)}, liste kurucuyla aynı iki yazım."""
+        self._iki_motor(
+            'yazdır({x % 3 her x için 1 .. 10 arası}, {x her x için [3, 1, 3] içinde eğer x > 0}, {h her h için "arı" içinde})\n'
+            'yazdır({["a", "b", "a"] içindeki her h için h + "!"}, {[1, 2, 3] içindeki her x için eğer x > 1 ise x % 2})\n'
+            'k = {x * x her x için küme([-2, 2, 3]) içinde}\nyazdır(k, tür(k), uzunluk(k), {x her x için [] içinde}, {}, {1, 2})\n'
+            's = {"a": 1, "b": 2}\nyazdır({v * 10 her v için değerler(s) içinde}, {a her a için s içinde})\n',
+            cikti='{1, 2, 0} {3, 1} {"a", "r", "ı"}\n{"a!", "b!"} {0, 1}\n{4, 9} küme 2 küme() {} {1, 2}\n{10, 20} {"a", "b"}')
+        self._iki_motor("yazdır({[x] her x için [1, 2] içinde})\n", ileti="Kümeye dizi türünde eleman eklenemez.", satir=1)
+        self._iki_motor("yazdır({x her x için [1] içinde)\n", ileti="Küme kurucu ifadeyi kapatmak için '}' bekleniyordu.")
+
+    def test_yerlesik_adlarini_golgeleyen_degiskenler(self):
+        self._iki_motor("fark = 5 - 3\nküme = [1]\nyazdır(fark, küme)\n", cikti="2 [1]")
+        self._iki_motor('yazdır({"a" 1})\n', ileti="Sözlük elemanında anahtar ile değer arasında ':' bekleniyordu.")
+
+
+
+KESIR_KOD = ('a = kesir(1, 3)\nb = kesir(1, 6)\n'
+             'yazdır(a + b, a - b, a * b, a / b, a // b, a % b, -a, a ** 2, a ** -1, (a + b) * 2)\n'
+             'yazdır(kesir(2, 4), kesir(0.25), kesir("3/4"), kesir(" -6 / 8 "), kesir(5), kesir(6, 2), tür(a), kesir_mi(a), kesir_mi(0.5))\n'
+             'yazdır(a + 0.5, a < 0.34, a > 0.3333, kesir(1, 2) == 0.5, kesir(2, 1) == 2, pay(kesir(2, 6)), payda(kesir(2, 6)), payda(0.25))\n'
+             'yazdır(sayı(a), sayı(kesir(6, 3)), yuvarla(a, 3), mutlak(-a), taban(kesir(7, 2)), tavan(kesir(7, 2)), karekök(kesir(1, 4)))\n'
+             'yazdır(toplam([kesir(1, 2), kesir(1, 3), kesir(1, 6)]), ortalama([kesir(1, 2), kesir(1, 4)]), en_büyük([a, b, kesir(1, 2)]), sırala([kesir(1, 2), 0.3, 1]))\n'
+             'yazdır(biçimle(a, basamak: 4), biçimle(a), [1, 2, 3][kesir(4, 2)], {kesir(1, 2), 0.5, kesir(2, 4)}, sayı_mı(a), tam_mı(kesir(4, 2)))\n'
+             'yazdır(kesir(-7, 2) // 2, kesir(-7, 2) % 2, kesir(7, -2), kesir(1, 3) + doğru, taban(kesir(-7, 2)), tavan(kesir(-7, 2)), kesir(0, 5))\n'
+             's = {kesir(1, 2): "yarım", 2: "iki"}\nyazdır(s[0.5], s[kesir(4, 2)], kesir("+3/4"), kesir("üç"), kesir("0,5"))\n'
+             'yazdır(ek(kesir(1, 3), "i"), ek(kesir(3, 4), "de"), ek(kesir(-1, 2), "e"), "{kesir(2, 5):i}", çift_mi(kesir(4, 2)), tek_mi(kesir(1, 2)), pozitif_mi(kesir(-1, 2)), negatif_mi(kesir(-1, 2)))\n')
+KESIR_CIKTI = ('1/2 1/6 1/18 2 2 0 -1/3 1/9 3 1\n1/2 1/4 3/4 -3/4 5 3 kesir doğru yanlış\n'
+               '0.833333333333333 doğru doğru doğru doğru 1 3 4\n0.333333333333333 2 0.333 1/3 3 4 0.5\n'
+               '1 3/8 1/2 [0.3, 1/2, 1]\n0.3333 1/3 3 {1/2} doğru doğru\n-2 1/2 -7/2 4/3 -4 -3 0\nyarım iki 3/4 3 1/2\n'
+               "1/3'i 3/4'te -1/2'e 2/5'yi doğru yanlış yanlış doğru")
+KESIR_HATALARI = [
+    ("yazdır(kesir(1, 0))\n", "Kesrin paydası sıfır olamaz."),
+    ("yazdır(kesir(1.5, 2))\n", "'kesir(pay, payda)' için pay ve payda tam sayı olmalıdır."),
+    ('yazdır(kesir("abc"))\n', "'abc' bir kesre dönüştürülemedi."),
+    ('yazdır(kesir(1, 2) + "a")\n', "Metin ile kesir doğrudan toplanamaz."),
+    ("yazdır(kesir(1, 2) / 0)\n", "Sıfıra bölme hatası: Bir sayı 0'a bölünemez."),
+    ("yazdır(kesir([1]))\n", "'kesir' işlevi sayı ya da \"3/4\" biçiminde metin bekler, dizi verildi."),
+    ('yazdır(pay("a"))\n', "'pay' işlevi bir sayı bekler, metin verildi."),
+    ('yazdır(kesir("1/0"))\n', "Kesrin paydası sıfır olamaz."),
+]
+
+
+class TestKesir(unittest.TestCase):
+    """Kesin kesir (karar: 2026-12-05): kesir(1, 3) + kesir(1, 6) -> 1/2; gerçek sayıyla karışınca ondalık."""
+
+    _calistir = TestIncelemeTuru2Regresyon._calistir
+    _iki_motor = TestIncelemeTuru2Regresyon._iki_motor
+
+    def test_kesir_aritmetigi_ve_yerlesikler(self):
+        self._iki_motor(KESIR_KOD, cikti=KESIR_CIKTI)
+
+    def test_secim_araliginda_kesir_sayidir(self):
+        """Seçim aralığının uçları ve hedefi kesir olabilir (karar: 2026-12-06): kesir sayı sayılır."""
+        self._iki_motor('x = kesir(1, 2)\nx değerine göre\n    0 .. 1 ise yazdır("içinde")\n    değilse yazdır("dışında")\ny = seç kesir(3, 2):\n    kesir(1, 2) .. 1 ise "ilk"\n    1 .. kesir(5, 2) ise "ikinci"\n    değilse "yok"\nyazdır(y)\nz = 0.75 değerine göre:\n    kesir(1, 2) .. kesir(3, 4) ise "aralıkta"\n    değilse "dışında"\nyazdır(z)\n"b" değerine göre\n    kesir(1, 2) .. 1 ise yazdır("olmaz")\n    değilse yazdır("metin eşleşmez")\ndene\n    kesir(1, 2) değerine göre\n        kesir(1, 3) .. "z" ise yazdır("x")\n        değilse yazdır("y")\nyakala e\n    yazdır(e)\n',
+                        cikti="içinde\nikinci\naralıkta\nmetin eşleşmez\nSeçim aralığının iki ucu da sayı veya ikisi de metin olmalıdır.")
+
+    def test_hatalar(self):
+        for kod, ileti in KESIR_HATALARI:
+            with self.subTest(kod=kod):
+                self._iki_motor(kod, ileti=ileti)
+
+    def test_python_yerlesikleri_kesri_sayi_sayar(self):
+        """Çevrimdışı motorda olmayan yerleşikler de kesri sayı sayar (sayı_mı(kesir) doğru)."""
+        self._iki_motor('yazdır(sayı_yaz(kesir(3, 4)), "|", sayı_yaz(kesir(-5, 6)), "|", sayı_yaz(kesir(1, 40)), "|", sayı_yaz(kesir(6, 3)))\n'
+                        'yazdır(kes_böl(kesir(7, 1), 2), kes_kalan(kesir(-7, 1), 2), yakın_mı(kesir(1, 3), 0.3333, 0.001), tekil([kesir(2, 4), 0.5, 1, kesir(1, 1)]))\n'
+                        'yazdır(yuvarla(sinüs(kesir(30, 1)), 3), asal_mı(kesir(7, 1)), yakın_mı(0.5, 0.5, kesir(1, 100)))\n',
+                        cikti="dörtte üç | eksi altıda beş | kırkta bir | iki\n3 -1 doğru [1/2, 1]\n0.5 doğru doğru")
+        self._iki_motor("yazdır(kes_böl(kesir(7, 2), 2))\n", ileti="'kes_böl' yalnızca tam sayılarla çalışır, kesirli değer verildi.")
+
+
+
+GRAFIK_KOD = ('satış = {"elma": 12, "armut": 7.5, "kiraz": kesir(1, 3), "muz": 0}\n'
+              'grafik_çiz(satış, başlık: "Meyve satışları")\n'
+              'grafik_çiz([3, 1, 4, 1, 5], genişlik: 10)\n'
+              'grafik_çiz({1: 2, boş: 3, kesir(1, 2): 1, "çğıöşü": 0.001}, genişlik: 4, başlık: 42)\n'
+              'grafik_çiz([1, 2.4, 9.99, 10], genişlik: 7)\n'
+              'grafik_çiz({"a": 0, "b": 0}, genişlik: 5)\n'
+              'yazdır(grafik_çiz([1], genişlik: 1))\n')
+GRAFIK_CIKTI = """Meyve satışları
+elma  │████████████████████████████████████████ 12
+armut │█████████████████████████ 7.5
+kiraz │█▏ 1/3
+muz   │ 0
+0 │██████ 3
+1 │██ 1
+2 │████████ 4
+3 │██ 1
+4 │██████████ 5
+42
+1      │██▋ 2
+boş    │████ 3
+1/2    │█▍ 1
+çğıöşü │ 0.001
+0 │▊ 1
+1 │█▋ 2.4
+2 │███████ 9.99
+3 │███████ 10
+a │ 0
+b │ 0
+0 │█ 1
+boş"""
+GRAFIK_HATALARI = [
+    ("grafik_çiz(5)\n", "'grafik_çiz' işlevi sözlük ya da sayı dizisi bekler, sayı verildi."),
+    ('grafik_çiz({"a": "x"})\n', "'grafik_çiz' yalnız sayıları çizer; 'a' için metin verildi."),
+    ("grafik_çiz([1, -2])\n", "'grafik_çiz' negatif değer çizemez; [1] için -2 verildi."),
+    ("grafik_çiz([])\n", "'grafik_çiz' için çizilecek değer yok (veri boş)."),
+    ("grafik_çiz([1], genişlik: 0)\n", "'grafik_çiz' işlevinde genişlik 1 ile 200 arasında bir tam sayı olmalıdır."),
+    ("grafik_çiz([1], genişlik: 2.5)\n", "'grafik_çiz' işlevinde genişlik 1 ile 200 arasında bir tam sayı olmalıdır."),
+    ("grafik_çiz([doğru])\n", "'grafik_çiz' yalnız sayıları çizer; [0] için mantık verildi."),
+]
+CSV_DURUMLARI = [
+    (r'yazdır(csv_çöz("ad,yaş,boy,şehir,posta\nAli,12,1.45,Ankara,06100\nAyşe, 11 ,,\"İzmir, Türkiye\",35000\n\nCan,13\n"))',
+     '[{"ad": "Ali", "yaş": 12, "boy": 1.45, "şehir": "Ankara", "posta": "06100"}, '
+     '{"ad": "Ayşe", "yaş": 11, "boy": boş, "şehir": "İzmir, Türkiye", "posta": 35000}, '
+     '{"ad": "Can", "yaş": 13, "boy": boş, "şehir": boş, "posta": boş}]'),
+    (r'yazdır(csv_çöz("ürün;fiyat;not\nelma;3,5;1.5\narmut;-0,25;-7\n"))',
+     '[{"ürün": "elma", "fiyat": 3.5, "not": "1.5"}, {"ürün": "armut", "fiyat": -0.25, "not": -7}]'),
+    (r'yazdır(csv_çöz("a\tb\n1\t2.5\n"), csv_çöz("x|y\n1|+2\n", ayraç: "|"), csv_çöz("sep=;\r\na;b\r\n1,5;x\r\n"))',
+     '[{"a": 1, "b": 2.5}] [{"x": 1, "y": "+2"}] [{"a": 1.5, "b": "x"}]'),
+    (r'yazdır(csv_çöz(""), csv_çöz("a,b\n"), csv_çöz("a,b,\n1,2,\n3,4\n"))', '[] [] [{"a": 1, "b": 2}, {"a": 3, "b": 4}]'),
+    (r'yazdır(csv_çöz("a,b\n\"x \"\"y\"\"\",\"1\n2\"\n"))', r'[{"a": "x \"y\"", "b": "1\n2"}]'),
+    (r'yazdır(csv_çöz("a,b,c,d,e,f\n1e5,0532,12.,.5,1_000,٣\n"))',
+     '[{"a": "1e5", "b": "0532", "c": "12.", "d": ".5", "e": "1_000", "f": "٣"}]'),
+]
+CSV_HATALARI = [
+    (r'csv_çöz("a,b\n1,2,3\n")', "CSV metninin 2. satırında 3 alan var; başlıkta 2 sütun var."),
+    (r'csv_çöz("a,a\n1,2\n")', "CSV metninin başlık satırında 'a' sütunu birden çok kez geçiyor."),
+    (r'csv_çöz("a,,b\n1,2,3\n")', "CSV metninin başlık satırında adı boş bir sütun var."),
+    (r'csv_çöz("a,b\n\"x,1\n")', "CSV metninin 2. satırı CSV biçimine uymuyor."),
+    (r'csv_çöz("a,b\n\"x\"y,1\n")', "CSV metninin 2. satırı CSV biçimine uymuyor."),
+    (r'csv_çöz("a", ayraç: ",,")', "'csv_çöz' ayracı tek karakterlik bir metin olmalıdır (ör. \",\" ya da \";\")."),
+    (r'csv_çöz("a", ayraç: "\"")', "'csv_çöz' ayracı tek karakterlik bir metin olmalıdır (ör. \",\" ya da \";\")."),
+    ('csv_çöz(5)', "'csv_çöz' işlevi metin bekler, sayı verildi."),
+    ('csv_oku(5)', "Dosya yolu bir metin olmalıdır, sayı verildi."),
+]
+
+
+class TestCsvVeGrafik(unittest.TestCase):
+    """csv_oku / csv_çöz ve metin çubuk grafiği grafik_çiz (karar: 2026-12-05)."""
+
+    _calistir = TestIncelemeTuru2Regresyon._calistir
+    _iki_motor = TestIncelemeTuru2Regresyon._iki_motor
+
+    def test_grafik(self):
+        self._iki_motor(GRAFIK_KOD, cikti=GRAFIK_CIKTI)
+
+    def test_grafik_hatalari(self):
+        for kod, ileti in GRAFIK_HATALARI:
+            with self.subTest(kod=kod):
+                self._iki_motor(kod, ileti=ileti)
+
+    def test_csv_coz(self):
+        for kod, cikti in CSV_DURUMLARI:
+            with self.subTest(kod=kod):
+                self._iki_motor(kod + "\n", cikti=cikti)
+
+    def test_csv_hatalari(self):
+        for kod, ileti in CSV_HATALARI:
+            with self.subTest(kod=kod):
+                self._iki_motor(kod + "\n", ileti=ileti)
+
+    def test_csv_oku_dosyadan(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            def yaz(ad, veri):
+                yol = os.path.join(td, ad)
+                with open(yol, "wb") as f:
+                    f.write(veri)
+                return yol
+            excel = yaz("excel.csv", "﻿sep=;\r\nürün;fiyat\r\nelma;3,5\r\n".encode("utf-8"))
+            self._iki_motor(f'yazdır(csv_oku("{excel}"))\n', cikti='[{"ürün": "elma", "fiyat": 3.5}]')
+            fazla = yaz("fazla.csv", b"sep=;\na;b\n1;2;3\n")
+            self._iki_motor(f'csv_oku("{fazla}")\n', ileti=f"'{fazla}' dosyasının 3. satırında 3 alan var; başlıkta 2 sütun var.")
+            ansi = yaz("ansi.csv", "ad;şehir\nAyşe;İzmir\n".encode("cp1254"))
+            sonuc = self._iki_motor(f'csv_oku("{ansi}")\n', ileti=f"'{ansi}' dosyası okunamadı: içerik UTF-8 biçiminde değil.")
+            self.assertIn("CSV UTF-8", sonuc[1][2])
+            self._iki_motor(f'csv_oku("{os.path.join(td, "yok.csv")}")\n', ileti=f"'{os.path.join(td, 'yok.csv')}' dosyası bulunamadı.")
+            aylar = yaz("aylar.csv", "ay,satış\nOcak,120\nŞubat,95\n".encode("utf-8"))
+            self._iki_motor(f'veri = csv_oku("{aylar}")\ntoplamlar = {{}}\nher s içinde veri\n    toplamlar[s["ay"]] = s["satış"]\n'
+                            'grafik_çiz(toplamlar, genişlik: 10)\n',
+                            cikti="Ocak  │██████████ 120\nŞubat │███████▉ 95")
+
+    def test_csv_oku_web_oyun_alaninda_kapali(self):
+        from petek import web
+        sonuc = web.petek_kodu_calistir('csv_oku("veri.csv")\n')
+        self.assertFalse(sonuc["basarili"])
+        self.assertIn("'csv_oku' işlevi web oyun alanında güvenlik nedeniyle kapalıdır.", sonuc["hata"])
+        self.assertTrue(web.petek_kodu_calistir('yazdır(csv_çöz("a\\n1\\n"))\n')["basarili"])
+
+
 if __name__ == "__main__":
     unittest.main()

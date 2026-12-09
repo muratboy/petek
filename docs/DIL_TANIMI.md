@@ -104,6 +104,7 @@ Tam liste (ve ASCII alternatifleri):
   - Tam sayılar: `42`, `0`, `1000` (`int`)
   - Ondalıklı sayılar: `3.14`, `0.5` (`Decimal`)
   - Sayılarda ondalık ayracı olarak nokta (`.`) zorunludur. Virgül kullanıldığında (örn. `3,14`) sözdizim hatasında açıklayıcı nokta ipucu verilir.
+  - **Rakam ayracı (karar: 2026-12-05):** Uzun sayılar alt çizgiyle gruplanabilir: `1_000_000`, `85_000_000`, `3.141_592`. `_` yalnız iki rakam arasında geçerlidir ve değere katılmaz; `1__000`, `1_000_` ya da `5_kat` sözcük hatasıdır. `sayı("1_000")` gibi metinden dönüşümde ayraç kabul edilmez (yalnız ASCII rakamlar).
 - **Metin Değişmezleri:**
   - Çift tırnak (`"..."`) veya tek tırnak (`'...'`) içine yazılır.
   - Kaçış karakterleri: `\n` (yeni satır), `\t` (sekme), `\r` (satır başı), `\\` (ters bölü), `\"` (çift tırnak), `\'` (tek tırnak).
@@ -296,6 +297,7 @@ mantiksal_veya      ::= mantiksal_ve { "veya" mantiksal_ve }
 mantiksal_ve        ::= mantiksal_degil { "ve" mantiksal_degil }
 mantiksal_degil     ::= ( "değil" | "degil" | "!" ) mantiksal_degil | karsilastirma
 karsilastirma       ::= aralik_ifadesi [ ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) aralik_ifadesi
+                                         { ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) aralik_ifadesi }
                                        | "içinde" aralik_ifadesi [ "değil" ]
                                        | aralik_ifadesi "içinde" [ "değil" | "değilse" ] ]
                         [ "değil" | "degil" ]
@@ -329,15 +331,15 @@ atom                ::= SAYI
                       | "boş" | "bos" | "yok"
                       | ad
                       | "[" [ liste_elemanlari | kume_kurucu_ifadesi ] "]"
-                      | "{" [ sozluk_elemanlari | kume_kurucu_sozluk ] "}"
+                      | "{" [ sozluk_elemanlari | kume_elemanlari | kume_kurucu_ifadesi ] "}"
                       | "(" ifade ")"
                       | ari_deyimi
 
 kume_kurucu_ifadesi ::= ifade "her" ad "için" ifade [ ( "içinde" | "içinden" | "arası" ) ] [ "eğer" ifade [ "ise" ] ]
                       | ifade ( "içindeki" | "içinden" | "içinde" | "arası" ) "her" ad "için" [ "eğer" ifade "ise" ] ifade [ "eğer" ifade [ "ise" ] ]
-kume_kurucu_sozluk  ::= ifade ":" ifade "için" ad "içinde" ifade [ "eğer" ifade ]
 liste_elemanlari    ::= ifade { "," ifade } [ "," ]
 sozluk_elemanlari   ::= ifade ":" ifade { "," ifade ":" ifade } [ "," ]
+kume_elemanlari     ::= ifade { "," ifade } [ "," ]        (* {1, 2, 3}; boş küme: küme() *)
 ```
 
 ---
@@ -352,6 +354,8 @@ Petek dinamik tipli bir dildir. `tür(değer)` yerleşik işlevi şu metin dizgi
 - `"boş"`: Değer yokluğu (`None`).
 - `"liste"`: Sıralı ve dinamik eleman koleksiyonları (`list`).
 - `"sözlük"`: Anahtar-değer haritaları (`dict`).
+- `"küme"`: Matematikteki küme (karar: 2026-12-05): aynı eleman bir kez bulunur, ekleme sırası korunur (bkz. §4.17).
+- `"kesir"`: Kesin kesir (karar: 2026-12-05): `kesir(1, 3)`; bkz. §4.4.
 - `"işlev"`: Kullanıcı tanımlı veya yerleşik fonksiyonlar ile kapanışlar (`KullaniciIslevi`).
 - `"kalıp"`: Tanımlanmış sınıf şablonu (`KalipNesnesi`).
 - `"örnek"`: Kalıptan üretilmiş somut nesne (`OrnekNesnesi`).
@@ -370,6 +374,7 @@ Koşul ifadelerinde (`eğer`, `iken`, `olana kadar`, `ve`, `veya`, `değil`) bir
 ### 4.3 Eşitlik ve Karşılaştırma
 - `==` ve `!=` işleçleri değer eşitliğini denetler. Sayılarda `int` ve `Decimal` eşitliği desteklenir (`1 == 1.0` doğrudur).
 - `<, <=, >, >=` işleçleri sayı ve metinlerde sıralama yapar. Farklı uyumsuz türlerin karşılaştırılması `CalismaZamaniHatasi` fırlatır.
+- **Zincirli karşılaştırma (karar: 2026-12-05):** Karşılaştırma işleçleri matematikteki gibi zincirlenir: `0 < x < 10`, `a == b == c`, `1 <= i < n`. `a op1 b op2 c` ifadesi `a op1 b ve b op2 c` anlamına gelir; her terim bir kez ve soldan sağa hesaplanır, bir halka yanlışsa sağındaki terimler hesaplanmaz. Hata, yanlış giden karşılaştırmanın işlecinde gösterilir. Parantezli `(a < b) < c` zincir değildir (önce `a < b` mantık değeri hesaplanır). Derleyici ortadaki terimi çağrı içeren zinciri açıkça reddeder; sistem kipinde zincirli karşılaştırma desteklenmez.
 - **Türkçe Alfabe Sıralaması:** Metinlerin sıralanmasında ve karşılaştırılmasında Türk alfabesi geçerlidir:  
   `a < b < c < ç < d < ... < g < ğ < h < ı < i < ... < o < ö < ... < s < ş < ... < u < ü < v < y < z`.
   Şapkalı harfler (`â -> a`, `î -> i`, `û -> u`) taban harfle birincil düzeyde eşlenir; büyük/küçük harf ayrımı metinler yalnızca aynı harflerden oluştuğunda ikincil ayırıcıdır.
@@ -377,6 +382,7 @@ Koşul ifadelerinde (`eğer`, `iken`, `olana kadar`, `ve`, `veya`, `değil`) bir
 > **Testler:** `test_petek.py — test_turkce_alfabe_siralamasi, test_aritmetik_islemler`
 
 ### 4.4 Sayılar ve Aritmetik
+- **Kesirler (karar: 2026-12-05):** `kesir(pay, payda)` kesin bir kesir kurar ve kendiliğinden sadeleşir (`kesir(2, 4)` → `1/2`); `kesir(0.25)` → `1/4` (ondalığın kesin değeri), `kesir("3/4")` metinden kurar. Kesirle kesir ya da tam sayı işlemleri (`+ - * / // % **`, tam sayı üs) kesin sonuç verir ve kesir kalır: `kesir(1, 3) + kesir(1, 6)` → `1/2`. Kesirle gerçek sayı işlemi gerçek sayı verir (`kesir(1, 3) + 0.5` → `0.833333333333333`). Karşılaştırma ve eşitlik kesindir (`kesir(1, 2) == 0.5` doğru; eşit sayılar aynı sözlük anahtarı/küme elemanıdır). Yazdırma `1/2` (payda 1 ise yalnız pay); `tür(k)` → `"kesir"`. `pay(k)`, `payda(k)`, `kesir_mi(x)`, `sayı(k)` (ondalığa çevirir), `yuvarla`, `mutlak`, `taban`, `tavan`, `karekök`, `toplam`, `ortalama`, `biçimle`, `sinüs`, `yakın_mı` ve öteki sayı yerleşikleri kesirle çalışır (`sayı_mı(k)` doğru); tam sayı bekleyenler (`çift_mi`, `asal_mı`, `kes_böl`, indeks, döngü sınırı) paydası 1 olan kesri tam sayı gibi kabul eder. `sayı_yaz` kesri paydasıyla okur (`kesir(3, 4)` → `"dörtte üç"`); `ek` de okunuşa uyar, yani son okunan paya: `ek(kesir(3, 4), "i")` → `3/4'ü` ("dörtte üçü"). Değeri tam olan kesir de kesir kalır (karar: 2026-12-09): `kesir(4, 2)` ekrana `2` yazar ve `kesir(4, 2) == 2` doğrudur, ama `tür` sonucu `"kesir"`dir ve sonraki bölmeler kesin kalır (`(kesir(1, 2) + kesir(1, 2)) / 3` → `1/3`); kesirden çıkıp sayıyla sürdürmek için `sayı(k)`. Derlenmiş programda (`petek derle`) kesrin payı ve paydası 64 bittir; aşan sonuç açık bir taşma hatasıyla durur.
 - **İki Sayı Türü:** Tam sayılar (`int`) ve ondalıklı sayılar (`Decimal`). Petek'te okul matematiği kuralları geçerlidir; Python'un kayan noktalı `float` türünün ikili taban yuvarlama kusurları dile sızdırılmaz.
 - **Bölme (`/`):** Her zaman duyarlıklı bölme yapar ve `Decimal` döner (örn. `4 / 2` sonucu `2` veya `2.0` kesinlikli Decimal'dir; `1 / 3` sonucu `0.333333333333333` şeklindedir). Sıfıra bölme `CalismaZamaniHatasi` verir.
 - **Tam Bölme (`//`) ve Kalan (`%`):** Tam sayılı bölme ve kalan işlemlerini yapar. Tam sayılarda `int`, ondalıklarda `Decimal` üretir.
@@ -473,7 +479,7 @@ Koşul ifadelerinde (`eğer`, `iken`, `olana kadar`, `ve`, `veya`, `değil`) bir
 
 ### 4.15 Seçim Desenleri ve Değer Üreten Seçim
 - **Desenler:** Bir seçim dalı virgülle ayrılmış tek değerler (`"muaf", "izinli" ise ...`) ve kapalı aralıklar (`85 .. 100 ise ...`) içerebilir; ikisi karışabilir (`1 .. 3, 10 ise ...`). Tek değer `==` ile karşılaştırılır. Desenler sırayla ve ilk eşleşmede durarak hesaplanır; hedef yalnız bir kez hesaplanır.
-- **Aralık:** İki uç da sayı ya da ikisi de metin olmalıdır (mantık değeri sayı sayılmaz); aksi hâlde "Seçim aralığının iki ucu da sayı veya ikisi de metin olmalıdır." çalışma hatası. Metin aralıkları Türk alfabesi sırasıyla karşılaştırılır (`"c" .. "d"` aralığına `"ç"` girer). Hedefin türü aralığın türüyle uyuşmuyorsa hata değil, eşleşmeme olur. Aralıkta adım yazılamaz.
+- **Aralık:** İki uç da sayı (kesir dahil: `kesir(1, 2) .. 1 ise`) ya da ikisi de metin olmalıdır (mantık değeri sayı sayılmaz); aksi hâlde "Seçim aralığının iki ucu da sayı veya ikisi de metin olmalıdır." çalışma hatası. Metin aralıkları Türk alfabesi sırasıyla karşılaştırılır (`"c" .. "d"` aralığına `"ç"` girer). Hedefin türü aralığın türüyle uyuşmuyorsa hata değil, eşleşmeme olur. Aralıkta adım yazılamaz.
 - **Değer üreten seçim:** `sonuç = puan değerine göre:` (ya da `seç puan:`) biçiminde atama, tanım, `döndür` ve kısa işlev gövdesinde değer olarak kullanılabilir. Her dal `desen ise değer` (ya da `desen: değer`) biçimindedir; `değilse`/`yoksa` dalı zorunludur ve en sonda yer alır.
 
 ```petek
@@ -485,6 +491,37 @@ not_harfi = puan değerine göre:
 ```
 
 > **Testler:** `test_cevirici.py — TestYeniSozdizimiCeviriciEsligi, test_cok_satirli_ifade_hata_satiri`, `test_sistem.py — test_yeni_sozdizimi_sistem_kipi_dort_katman_reddi`
+
+### 4.16 İşlev Örnekleri (`örnekler:`) (karar: 2026-12-05)
+- En dış düzeydeki bir işlev tanımının hemen altına girintisiz `örnekler:` (iki nokta isteğe bağlı; ASCII yazımı `ornekler`) ve girintili satırlarda sınanacak ifadeler yazılır. Her satır bir ifadedir; atama ya da döngü gibi deyimler sözdizimi hatasıdır.
+- Normal çalışmada (yorumlayıcı, `--hızlı`, derlenmiş program, web oyun alanı) blok hesaplanmaz.
+- `petek test` (ve `--hızlı`) modül çalıştıktan sonra her ifadeyi ayrı bir sınav olarak çalıştırır (`kare örneği 1`, `kare örneği 2` …). İfade `a == b` ise iki yan ayrı hesaplanır ve başarısızlıkta `beklenen b, bulunan a` gösterilir; öteki ifadeler doğru değer vermelidir. `örnekler:` içeren dosyalar dizin taramasında sınav dosyası sayılır; `petek test dosya.bal::kare` yalnız o işlevin örneklerini çalıştırır.
+- Örnek ifadeleri modülün bütün tanımlarını görür (sonra tanımlanan işlevler de kullanılabilir). Blok bir işlevin ardından değilse ya da iç blokta yazılırsa sözdizimi hatasıdır. Sistem kipinde desteklenmez.
+
+```petek
+işlev kare(x)
+    döndür x * x
+örnekler:
+    kare(3) == 9
+    kare(-2) == 4
+    0 < kare(2) < 5
+```
+
+---
+
+### 4.17 Kümeler (`küme`) (karar: 2026-12-05)
+- **Kurma:** `{1, 2, 3}` küme değişmezidir (ilk öğeden sonra `:` yerine `,` ya da `}` gelir); `{}` boş sözlük olarak kalır, boş küme `küme()` ile kurulur. `küme(dizi)`, `küme(metin)` (harfleri), `küme(sözlük)` (anahtarları) dönüştürür. Küme kurucu: `{x * x her x için 1 .. 5 arası}` (liste kurucunun süslü parantezli biçimi, §5.3).
+- **Elemanlar** sözlük anahtarı gibi değişmez değerlerdir (sayı, metin, mantık, boş); dizi, sözlük ya da küme eleman olamaz. Aynı eleman bir kez bulunur (`{1, 1.0, "1"}` → `{1, "1"}`). Ekleme sırası korunur: yazdırma ve yineleme bütün motorlarda aynıdır.
+- **Yazdırma:** `{1, 2, 3}`; boş küme `küme()`. `tür(A)` → `"küme"`, boş küme yanlış sayılır.
+- **İşlemler:** `x içinde A`, `uzunluk(A)`, `her x için A içinde`, `A == B` (sıradan bağımsız), `ekle(A, x)` (yerinde), `çıkar(A, x)` (yoksa hata), `birleşim(A, B)`, `kesişim(A, B)`, `fark(A, B)`, `alt_küme_mi(A, B)`, `küme_mi(x)`; UFCS ile `A.birleşim(B)`. `dizi(A)`, `sırala(A)`, `toplam(A)`, `en_büyük(A)` gibi dizi işlevleri kümeyi elemanlarının dizisi olarak alır. `A + B`, `A - B`, `A < B` hata verir ve küme işlevlerine yönlendirir.
+- Derleyici (`petek derle`) tek türlü kümeleri derler (`küme[tam]`, `küme[metin]` ...); sistem kipinde desteklenmez.
+
+```petek
+A = {1, 2, 3}
+B = küme([3, 4])
+yazdır(birleşim(A, B), kesişim(A, B), fark(A, B))   # {1, 2, 3, 4} {3} {1, 2}
+yazdır(2 içinde A, alt_küme_mi({1, 2}, A))          # doğru doğru
+```
 
 ---
 
@@ -518,11 +555,11 @@ not_harfi = puan değerine göre:
 ### 5.3 Koleksiyon, Dizi, Küme Kurucu ve Sözlük İşlemleri
 - **Birinci Sınıf Aralık ve Üleştirme (`a .. b [ikişer | 2'şer | adım k]`):** İfade içinde `1 .. 5` veya `1 .. 9 ikişer` (`2'şer`) doğrudan kapalı aralık listesi üretir; döngülerde de aynı üleştirme adımları geçerlidir (dilimde adım sayıyla yazılır: `dizi[0:10:2]`).
   > **Testler:** `test_petek.py — test_01_kisa_aralik_dongusu_ve_ulestirme, test_06_birinci_sinif_aralik_ifadesi`
-- **Küme Kurucu (List & Dict Comprehension):**
+- **Küme Kurucu (List & Set Comprehension):**
   - Matematiksel gösterim: `[x ** 2 her x için 1 .. 10 içinde eğer x.çift_mi()]`
   - Türkçe SOV gösterimi: `[sayılar içindeki her x için eğer x > 0 ise x * 10]`
-  - Sözlük kurucu: `{k: v her öge için liste içinde}`
-  > **Testler:** `test_petek.py — test_01_liste_uretici_temel, test_02_liste_uretici_filtreli, test_04_turkce_kume_kurucu_soz_dizimi, test_05_kume_kurucu_sozluk`
+  - Küme kurucu (karar: 2026-12-06): aynı iki gösterim süslü parantezle küme üretir: `{x % 3 her x için 1 .. 10 arası}` → `{1, 2, 0}`, `{sayılar içindeki her x için eğer x > 0 ise x * 10}`. Öğeler sırayla eklenir, aynı öğe bir kez bulunur; değişmez olmayan öğe (dizi, sözlük, küme) "Kümeye dizi türünde eleman eklenemez." hatası verir. Sözlük kurucu yoktur.
+  > **Testler:** `test_petek.py — test_01_liste_uretici_temel, test_02_liste_uretici_filtreli, test_04_turkce_kume_kurucu_soz_dizimi, TestKume.test_kume_kurucu`
 - **Eğer'siz `koşul ise:` ve Tek Satır Koruyucular:**
   - `eğer` anahtar kelimesi olmadan doğrudan `koşul ise:` blokları yazılabilir.
   - Tek satır koruyucularda `k == 3 ise devam`, `x > 10 ise kır`, `hata_var ise döndür 0` biçiminde satır içi koruyucular desteklenir.
@@ -582,6 +619,7 @@ not_harfi = puan değerine göre:
 - `birleştir(dizi, ayraç="")`: Dizi elemanlarını aralarına ayracı koyarak tek metin yapar.
 - `değiştir(metin, eski, yeni)`: Metindeki eski parçaları yeni parçayla değiştirir.
 - `kırp(metin)`: Metnin başındaki ve sonundaki boşlukları temizler.
+- `biçimle(değer, basamak=boş, genişlik=0, hizala=boş)` (karar: 2026-12-05): Değeri biçimli metne çevirir. `basamak` sayılarda sabit ondalık basamak sayısıdır (0–100; okul yuvarlaması, `yuvarla` ile aynı: `biçimle(2.5, basamak: 2)` → `"2.50"`, `biçimle(-0.004, basamak: 2)` → `"0.00"`); `genişlik` en az karakter sayısıdır (0–1000, eksik kısım boşlukla doldurulur); `hizala` `"sol"`, `"sağ"` ya da `"orta"` olur (verilmezse sayılar sağa, öteki değerler sola). Basamak yalnız sayılarla kullanılabilir. Tablo, para ve yüzde çıktıları içindir: `biçimle(fiyat, basamak: 2, genişlik: 9)`.
 - `başlar_mı(metin, önek)`: Metnin belirtilen önekle başlayıp başlamadığını denetler.
 - `biter_mi(metin, sonek)`: Metnin belirtilen sonekle bitip bitmediğini denetler.
 - `içerir_mi(hedef, aranan)`: Metin veya koleksiyonun aranan ögeyi içerip içermediğini denetler.
@@ -595,6 +633,8 @@ not_harfi = puan değerine göre:
 - `dosya_sil(dosya_yolu)`: Dosyayı diskten siler.
 - `json_çöz(metin)`: JSON biçimli metni Petek dizi/sözlük yapısına dönüştürür.
 - `json_metin(değer, girinti=None)`: Petek değerini JSON metnine dönüştürür.
+- `csv_oku(yol, ayraç=boş)` / `csv_çöz(metin, ayraç=boş)` (karar: 2026-12-05): CSV verisini, başlık satırını anahtar yapan sözlüklerin dizisine çevirir. Dosya UTF-8 okunur (baştaki BOM atlanır; UTF-8 değilse Excel'in "CSV UTF-8" kaydı önerilir). Ayraç verilmezse ilk satırda en sık geçen `,`, `;` ya da sekme seçilir; Excel'in `sep=;` ilk satırı ayracı bildirir ve veriden sayılmaz. Alanların baştaki/sondaki boşlukları atılır; boş alan ve eksik alan `boş` olur; tümüyle boş satırlar atlanır. Sayıya benzeyen alan sayıya çevrilir: `12`, `-3`, `1.45`; `;` ayracında ondalık ayırıcı virgüldür (`3,5`) ve noktalı yazım metin kalır (`1.234` binlik ayracı olabilir). Bilgi kaybolmasın diye `0532` (baştaki sıfır), `+3`, `1e5`, `12.`, `.5` metin kalır. Başlıkta boş ya da tekrarlanan sütun adı, başlıktan fazla dolu alan ve kapanmamış tırnak satır numarasıyla hata verir; sondaki fazladan boş alanlar (`ad,yaş,`) yok sayılır. `csv_oku` web oyun alanında kapalıdır; `csv_çöz` çalışır. Derleyici (`petek derle`) ikisini de derler; alan değerleri orada çalışma anında boş, sayı ya da metin olan bir CSV değeridir ve işlemler yorumlayıcının kuralıyla yürür.
+- `grafik_çiz(veri, genişlik=40, başlık=boş)` (karar: 2026-12-05): Sözlüğü (anahtar → sayı) ya da sayı dizisini (etiket: indeks) yatay çubuk grafiği olarak yazdırır ve `boş` döndürür. Çıktı düz metindir (`█` ve sekizde bir parçalar `▏▎▍▌▋▊▉`), bu yüzden terminalde, web oyun alanında ve çevrimdışı öğreticide aynı görünür. En büyük değer `genişlik` karakter olur; her çubuk sekizde bir karakter çözünürlüğünde, kesin kesir aritmetiğiyle yarım yukarı yuvarlanır. Değerler sıfır ya da pozitif sayı (kesir dahil) olmalı; `genişlik` 1–200 arası tam sayı.
 
 ### 5.7 Sistem ve Zaman
 - `bekle(saniye)`: Programın çalışmasını belirtilen saniye kadar duraklatır.

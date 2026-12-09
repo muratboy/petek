@@ -149,7 +149,7 @@ python3 ana.py derle hiz.bal -o hiz    # yerel ikili üretir
 ./hiz                                   # 166669166600000 (yorumlayıcıda 0,88 sn, derlenmiş 0,4 ms)
 ```
 
-Desteklenenler: sayılar (varsayılan olarak `libmpdec` ile yorumlayıcıdaki gibi 28 basamaklı ondalık, `--hızlı-gerçek` ile yüksek hızlı `double`), metin, `boş` ve `boşsa`, tek türlü ve iç içe listeler, ekleme sıralı sözlükler, `kalıp`/`hücre` nesneleri, işlevler (özyineleme dahil), `=>` kısa işlevler ve kapanışlar, `->` boru hattı, `eşle`/`süz`, girdi (`oku`/`sayı_oku`), `rastgele`, bütün döngüler, koşullar, `değerine göre`, küme kurucu ve biçimli metin. Desteklenmeyen bir yapı kullanıldığında derleyici satırı gösteren açık bir ileti verir ve program yorumlayıcıda çalışmaya devam eder. Bilinen farklar: derlenmiş programda tam sayı değişkenleri 64 bittir (taşmada program durur). Ayrıntılar: [docs/DERLEME.md](docs/DERLEME.md).
+Desteklenenler: sayılar (varsayılan olarak `libmpdec` ile yorumlayıcıdaki gibi 28 basamaklı ondalık, `--hızlı-gerçek` ile yüksek hızlı `double`), metin, `boş` ve `boşsa`, tek türlü ve iç içe listeler, ekleme sıralı sözlükler, `kalıp`/`hücre` nesneleri, işlevler (özyineleme dahil), `=>` kısa işlevler ve kapanışlar, `->` boru hattı, `eşle`/`süz`, girdi (`oku`/`sayı_oku`), `rastgele`, bütün döngüler, koşullar, `değerine göre`, küme kurucu, biçimli metin, kesirler, kümeler, CSV (`csv_oku`/`csv_çöz`) ve `grafik_çiz`. Desteklenmeyen bir yapı kullanıldığında derleyici satırı gösteren açık bir ileti verir ve program yorumlayıcıda çalışmaya devam eder. Bilinen farklar: derlenmiş programda tam sayı değişkenleri ile kesirlerin payı ve paydası 64 bittir (taşmada program durur). Ayrıntılar: [docs/DERLEME.md](docs/DERLEME.md).
 
 Sistem kipi programları (`# kip: sistem`) da aynı komutla derlenir; ayrıntı için [docs/C_ARKA_UCU.md](docs/C_ARKA_UCU.md).
 
@@ -285,6 +285,26 @@ eğer "bal" kovan içinde ise
     yazdır("Kovanda bal mevcut.")
 ```
 
+#### 3.1. Kümeler (`{1, 2, 3}`)
+Matematikteki kümeler doğrudan yazılır; aynı eleman bir kez bulunur, sıra korunur:
+```text
+A = {1, 2, 3}
+B = küme([3, 4, 4])
+yazdır(birleşim(A, B), kesişim(A, B), fark(A, B))   # {1, 2, 3, 4} {3} {1, 2}
+yazdır(2 içinde A, alt_küme_mi({1, 2}, A))          # doğru doğru
+```
+Boş küme `küme()` ile kurulur (`{}` boş sözlüktür). Liste kurucu süslü parantezle küme üretir: `{x % 3 her x için 1 .. 10 arası}` → `{1, 2, 0}`.
+
+#### 3.2. Zincirli Karşılaştırma (`0 < x < 10`)
+Karşılaştırmalar matematikte yazıldığı gibi zincirlenebilir; `a < b < c` ifadesi `a < b ve b < c` demektir ve ortadaki terim bir kez hesaplanır:
+```text
+not = 80
+eğer 70 <= not < 85 ise
+    yazdır("İyi")        # İyi
+yazdır(10 > 5 > 1)        # doğru
+yazdır(0 < 50 < 10)       # yanlış
+```
+
 ---
 
 ### 4. Seçim ve Eşleme Yapısı (`göre ... ise` — Match/Switch)
@@ -385,6 +405,22 @@ p2 = Nokta(x: 3, y: 4)   # x=3, y=4
 p3 = Nokta(y: 4)         # x=0, y=4 (x varsayılan değerinde kalır)
 ```
 - **Boru Hattı:** `notlar -> sırala(ters: doğru)` şeklinde ilk konumsal argüman boru hattından aktarılır.
+
+### 5.4. İşlev Örnekleri (`örnekler:`) ve `petek test`
+Bir işlevin hemen altına, işlevin nasıl davranması gerektiğini gösteren örnekler yazabilirsin. Program normal çalışırken bu blok atlanır; `petek test` her satırı ayrı bir sınav olarak çalıştırır:
+```text
+işlev kare(x)
+    döndür x * x
+örnekler:
+    kare(3) == 9
+    kare(-2) == 4
+```
+```bash
+python3 ana.py test kare.bal
+#   ✓ kare.bal::kare örneği 1
+#   ✓ kare.bal::kare örneği 2
+```
+Tutmayan bir örnekte satırı ve `Örnek sağlanmadı: beklenen 9, bulunan 6.` gibi bir açıklamayı gösterir.
 
 ---
 
@@ -520,6 +556,7 @@ işlev kare(n):
 Öğrencilerin gerçek dünyada veri depolaması, dosya okuyup yazması ve JSON formatında haberleşmesi için dahili araçlar:
 * **Dosya İşlemleri:** `dosya_oku(yol)`, `dosya_yaz(yol, içerik)`, `dosya_ekle(yol, içerik)`, `dosya_var_mı(yol)`, `dosya_sil(yol)`
 * **JSON İşleme:** `json_metin(değer, girinti)`, `json_çöz(metin)`
+* **CSV ve Grafik:** `csv_oku(yol)` başlık satırını anahtar yapıp sözlük listesi döndürür (Türkçe Excel'in `;` ayracını ve `3,5` ondalığını kendisi tanır; `0532` gibi baştaki sıfırlı alanlar metin kalır); `grafik_çiz(veri, genişlik, başlık)` sözlükten ya da sayı dizisinden düz metin çubuk grafiği yazdırır.
 * **Metin Yardımcıları:** `böl(metin, ayraç)`, `birleştir(dizi, ayraç)`, `değiştir(metin, eski, yeni)`, `kırp(metin)`, `başlar_mı(m, önek)`, `biter_mi(m, sonek)`, `içerir_mi(m, parça)`
 * **Matematik & Zaman:** `zaman()`, `zaman_damgası()`, `sinüs(açı)`, `kosinüs(açı)`, `tanjant(açı)`, `taban(sayı)`, `tavan(sayı)`
 
@@ -527,6 +564,8 @@ işlev kare(n):
 * **Okul Matematiği:** Ondalık sayılar Python `decimal` ile tutulur; kayan nokta (IEEE 754 float) hataları yaşanmaz: `0.1 + 0.2 == 0.3` doğrudur (`yazdır(0.1 + 0.2)` → `0.3`). Bölme kalansızsa tam sayı (`10 / 2` → `5`), kalanlıysa ondalık (`7 / 2` → `3.5`) üretir.
 * **Okul Yuvarlaması:** `yuvarla(sayı, basamak = 0)` yarım değerleri yukarı yuvarlar (`ROUND_HALF_UP`): `yuvarla(2.5)` → `3`, `yuvarla(-2.5)` → `-3`, `yuvarla(3.14159, 2)` → `3.14`.
 * **"3,5" Kabulü:** Türk öğrencilerin alışkanlığı olarak `sayı("3,5")` geçerli bir ondalık sayı (`3.5`) kabul edilir.
+* **Kesirler:** `kesir(1, 3) + kesir(1, 6)` → `1/2`; kesirler kendiliğinden sadeleşir, kesirle tam sayı işlemleri kesin kalır, gerçek sayıyla karışınca ondalığa döner. `pay(k)`, `payda(k)`, `sayı(k)` (ondalık değeri); `sayı_yaz(kesir(3, 4))` → `dörtte üç`, `ek(kesir(3, 4), "i")` → `3/4'ü`.
+* **Rakam Ayracı:** Uzun sayılar okunaklı yazılabilir: `nüfus = 85_000_000`, `pi = 3.141_592`. Alt çizgi yalnız iki rakam arasında geçerlidir ve değere katılmaz.
 * **Güvenli Sayı Girdisi (`sayı_oku`):** `sayı_oku("Yaşın: ")` geçerli bir sayı girilene kadar `"🍯 Lütfen bir sayı yaz (ör. 42 ya da 3,5)."` diyerek yeniden sorar; girdi akışı kapanırsa (EOF) Türkçe bir hatayla durur.
 
 ```text
@@ -537,6 +576,22 @@ yazdır(dosya_oku("kovan.txt"))
 değişken veri = {"kovan": "Kaçkar", "bal": 120}
 değişken json_str = json_metin(veri)
 yazdır(json_str)
+```
+
+```text
+# hasat.csv:  kovan;bal
+#             Kaçkar;120
+#             Uludağ;95,5
+toplamlar = {}
+her satır içinde csv_oku("hasat.csv")
+    toplamlar[satır["kovan"]] = satır["bal"]
+grafik_çiz(toplamlar, genişlik: 20, başlık: "Bal hasadı (kg)")
+```
+
+```text
+Bal hasadı (kg)
+Kaçkar │████████████████████ 120
+Uludağ │███████████████▉ 95.5
 ```
 
 ---
@@ -567,7 +622,11 @@ python3 ana.py html
 | **Sözlük Anahtar/Değer** | `anahtarlar(s)`, `değerler(s)` | Sözlük anahtar ve değer listeleri. |
 | **📁 Dosya İşlemleri** | `dosya_oku(yol)`, `dosya_yaz(yol, i)`, `dosya_ekle(yol, i)`, `dosya_var_mı(yol)`, `dosya_sil(yol)` | Dosya okuma, yazma, ekleme, kontrol ve silme. |
 | **🍯 JSON / Veri** | `json_metin(d, girinti)`, `json_çöz(m)` | Petek verisini JSON'a çevirme ve JSON'dan çözme. |
+| **📊 CSV ve Grafik** | `csv_oku(yol, ayraç)`, `csv_çöz(m, ayraç)`, `grafik_çiz(veri, genişlik, başlık)` | CSV'den sözlük listesi; sözlükten ya da sayı dizisinden düz metin çubuk grafiği. |
 | **📝 Metin İşleme** | `ek(d, ek)`, `böl(m, a)`, `birleştir(d, a)`, `değiştir(m, e, y)`, `kırp(m)`, `başlar_mı(m, ö)`, `biter_mi(m, s)` | Türkçe ek uyumu, metin parçalama, birleştirme, temizleme ve arama. |
+| **➗ Kesirler** | `kesir(p, q)`, `pay(k)`, `payda(k)`, `kesir_mi(d)` | Kesin kesir aritmetiği: `kesir(1, 3) + kesir(1, 6)` → `1/2`. |
+| **🧮 Kümeler** | `küme(k)`, `birleşim(a, b)`, `kesişim(a, b)`, `fark(a, b)`, `alt_küme_mi(a, b)`, `küme_mi(d)` | Matematikteki küme işlemleri; değişmez: `{1, 2, 3}`. |
+| **🧾 Biçimleme** | `biçimle(d, basamak, genişlik, hizala)` | Sabit ondalık (`biçimle(12.5, basamak: 2)` → `12.50`), hizalı tablo sütunları (`biçimle(ad, genişlik: 10)`). |
 | **Aralık & Matematik**| `aralık(b, s, a)`, `rastgele(a, u)`, `karekök(s)`, `mutlak(s)`, `taban(s)`, `tavan(s)` | Sayı aralıkları, mutlak değer ve yuvarlama. |
 | **📐 Trigonometri & Zaman**| `sinüs(açı)`, `kosinüs(açı)`, `tanjant(açı)`, `zaman()`, `zaman_damgası()` | Derece cinsinden trigonometri ve sistem saati. |
 | **🐝 Eşzamanlılık & Arılar** | `arı_başlat(işlev, *arg)`, `petek_kuyruğu()` | Arka plan işçi arı görevi ve thread-safe petek kuyruğu. |

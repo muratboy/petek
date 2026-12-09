@@ -131,7 +131,7 @@ PETEK
 Program akışını yönlendirmek için `eğer ... ise ... değilse` ve çoklu dallanmalar için `değerine göre ... ise` eşleme blokları kullanılır.
 
 - **Mantıksal İşleçler:** `ve`, `veya`, `değil`.
-- **Karşılaştırmalar:** `==`, `!=`, `<`, `<=`, `>`, `>=`.
+- **Karşılaştırmalar:** `==`, `!=`, `<`, `<=`, `>`, `>=`. Matematikteki gibi zincirlenebilir: `0 < x < 10` ifadesi `0 < x ve x < 10` demektir.
 - **Aralık ve çoklu seçenek:** Bir seçim dalı `85 .. 100 ise ...` (kapalı aralık) ya da `"muaf", "izinli" ise ...` biçiminde yazılabilir.
 - **Değer üreten seçim:** `not_harfi = puan değerine göre:` ardından girintili `85 .. 100 ise "Pekiyi"` dalları ve zorunlu son `değilse "Kaldı"` dalı.
 
@@ -389,7 +389,7 @@ Geçersiz bir sayı dönüşümünü `dene ... yakala` ile ele al, ardından eş
 Petek profesyonel yazılım geliştirme araçları içerir:
 
 - **`doğrula(koşul, [mesaj])`**: Bir savı (assertion) test eder; yanlışsa `DogrulamaHatasi` üretir.
-- **`petek test`**: Otomatik test bulucu ve çalıştırıcı. `petek test dosya.bal::test_ad` yalnız o sınav işlevini çalıştırır; `--json` sonuçları makine okunur verir (VS Code eklentisinin Test Gezgini bunu kullanır).
+- **`petek test`**: Otomatik test bulucu ve çalıştırıcı. `petek test dosya.bal::test_ad` yalnız o sınav işlevini, `dosya.bal::kare` bir işlevin bütün örneklerini (`örnekler:` bloğu), `dosya.bal::kare örneği 2` tek örneği çalıştırır; `--json` sonuçları makine okunur verir (VS Code eklentisinin Test Gezgini sınav işlevlerini ve örnekleri bununla gösterir).
 - **`petek --hızlı`**: Kodu Python'a çevirerek yaklaşık 10 kat daha hızlı çalıştırma modu.
 - **`petek derle`**: Tür yazmadan yerel makine koduna derleme (arka planda C). Derlenmiş program yorumlayıcıyla aynı çıktıyı verir; güvenle derlenemeyen yapı açıkça reddedilir. `--hızlı-gerçek` ondalıklı sayıları `double` ile hesaplar (çok hızlı, son basamaklar ayrılabilir). Ayrıntı: [DERLEME.md](DERLEME.md).
 - **`petek lsp`**: Dil Sunucusu (Language Server Protocol) desteği.

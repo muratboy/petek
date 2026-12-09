@@ -261,7 +261,7 @@ def test_dosyalarini_bul(hedefler):
                     kok_yol, _ = os.path.splitext(tam_yol)
                     beklenen_var = os.path.isfile(kok_yol + ".beklenen")
                     kalip_uyuyor = any(fnmatch.fnmatch(dosya, k) for k in TEST_KALIPLARI)
-                    if kalip_uyuyor or beklenen_var:
+                    if kalip_uyuyor or beklenen_var or _ornek_blogu_var_mi(tam_yol):
                         adaylar.append(os.path.normpath(tam_yol))
 
     # Tekilleştir ve sıralı tut
@@ -273,6 +273,65 @@ def test_dosyalarini_bul(hedefler):
             tekil.append(yol)
 
     return tekil, None
+
+
+_ORNEK_BLOGU_RE = re.compile(r"^(?:örnekler|ornekler)[ \t]*:?[ \t]*(?:#.*)?$", re.MULTILINE)
+
+
+def _ornek_blogu_var_mi(yol):
+    """Dosyada en dış düzeyde bir 'örnekler:' bloğu var mı? (dizin taramasında sınav dosyası sayılır)"""
+    try:
+        with open(yol, "r", encoding="utf-8", errors="replace") as f:
+            return _ORNEK_BLOGU_RE.search(f.read()) is not None
+    except OSError:
+        return False
+
+
+def _ornek_sinavlari(ast, yorumlayici, modul_globals):
+    """'örnekler:' ifadelerini sınav olarak döndürür: (işlev adı, sıra, satır, sütun, çalıştır).
+    çalıştır() -> (sol değer, sağ değer ya da _YOK, geçti mi); '==' ise iki yan ayrı hesaplanır (beklenen/bulunan)."""
+    from petek.ayristirici import OrneklerDugumu, IkiTerimliIslemDugumu
+    from petek.calisma import dogru_mu, islem, hata_metni
+    sinavlar = []
+    if modul_globals is not None:  # --hızlı: çevirici her ifadeyi thunk olarak kaydetti
+        for islev_adi, sira, satir, sol_fn, sag_fn in getattr(modul_globals.get("_p"), "ornekler", []):
+            def calistir(sol_fn=sol_fn, sag_fn=sag_fn):
+                try:
+                    if sag_fn is None:
+                        deger = sol_fn()
+                        return deger, _YOK, dogru_mu(deger)
+                    sol = sol_fn()
+                    sag = sag_fn()
+                    return sol, sag, dogru_mu(islem(sol, "==", sag))
+                except PetekHatasi:
+                    raise
+                except Exception as e:
+                    raise PetekHatasi(hata_metni(e)) from None
+            sinavlar.append((islev_adi, sira, satir, None, calistir))
+        return sinavlar
+    if ast is None or yorumlayici is None:
+        return sinavlar
+    for d in ast.deyimler:
+        if not isinstance(d, OrneklerDugumu):
+            continue
+        for sira, e in enumerate(d.ifadeler, 1):
+            def calistir(e=e):
+                try:
+                    if isinstance(e, IkiTerimliIslemDugumu) and e.islec == "==" and not e.zincirli:
+                        sol = yorumlayici.yorumla(e.sol)
+                        sag = yorumlayici.yorumla(e.sag)
+                        return sol, sag, dogru_mu(yorumlayici._islem_uygula(sol, "==", sag, e))
+                    deger = yorumlayici.yorumla(e)
+                    return deger, _YOK, dogru_mu(deger)
+                except PetekHatasi:
+                    raise
+                except Exception as e2:
+                    raise PetekHatasi(istisna_turkce(e2)) from None
+            sinavlar.append((d.islev_adi, sira, e.satir, e.sutun, calistir))
+    return sinavlar
+
+
+_YOK = object()
 
 
 def _hata_kaydi(hata, dosya_yolu):
@@ -378,6 +437,7 @@ def _testleri_calistir(hedefler, hizli, kayit):
         ust_duzey_istisna = None
         yorumlayici_nesnesi = None
         modul_globals = None
+        ast = None
 
         if hizli and s_ast is None:
             try:
@@ -469,13 +529,51 @@ def _testleri_calistir(hedefler, hizli, kayit):
                     if islev_adi.startswith("test_") or islev_adi.startswith("sına_") or islev_adi.startswith("sina_"):
                         test_islevleri.append((islev_adi, val))
 
+        ornekler = _ornek_sinavlari(ast, yorumlayici_nesnesi, modul_globals if hizli else None)
         bulunamayanlar = []
         if suzgec is not None:
-            bulunan_adlar = {ad for ad, _ in test_islevleri}
+            bulunan_adlar = {ad for ad, _ in test_islevleri} | {o[0] for o in ornekler} | {f"{o[0]} örneği {o[1]}" for o in ornekler}
             bulunamayanlar = sorted(suzgec - bulunan_adlar)
             test_islevleri = [(ad, fn) for ad, fn in test_islevleri if ad in suzgec]
+            ornekler = [o for o in ornekler if o[0] in suzgec or f"{o[0]} örneği {o[1]}" in suzgec]
 
-        if not test_islevleri and suzgec is None:
+        if ornekler:
+            from petek.calisma import deger_temsil
+            from petek.hata import CalismaZamaniHatasi
+            satirlar = kaynak_kod.splitlines()
+            for islev_adi, sira, satir, sutun, calistir in ornekler:
+                ad = f"{islev_adi} örneği {sira}"
+                fn_buf = io.StringIO()
+                sinav_kaydi = {"ad": ad, "durum": "gecti", "hata": None, "cikti": "", "sure_ms": 0.0}
+                dosya_kaydi["sinavlar"].append(sinav_kaydi)
+                sinav_baslangic = time.perf_counter()
+                kaynak_satiri = satirlar[satir - 1].strip() if satir and 0 < satir <= len(satirlar) else ""
+                ileti = None
+                try:
+                    with contextlib.redirect_stdout(fn_buf):
+                        sol, sag, gecti = calistir()
+                    if not gecti:
+                        if sag is _YOK:
+                            ileti = f"Örnek sağlanmadı: sonuç {deger_temsil(sol)}."
+                        else:
+                            ileti = f"Örnek sağlanmadı: beklenen {deger_temsil(sag)}, bulunan {deger_temsil(sol)}."
+                except PetekHatasi as ph:
+                    ileti = ph.mesaj
+                if ileti is None:
+                    toplam_gecen += 1
+                    print(f"\033[1;32m  ✓ {dosya_yolu}::{ad}\033[0m")
+                else:
+                    toplam_kalan += 1
+                    sinav_kaydi["durum"] = "kaldi"
+                    hata_nesnesi = CalismaZamaniHatasi(ileti, satir=satir, sutun=sutun, dosya_adi=dosya_yolu, kaynak_kod=kaynak_kod)
+                    sinav_kaydi["hata"] = _hata_kaydi(hata_nesnesi, dosya_yolu)
+                    print(f"\033[1;31m  ✗ {dosya_yolu}::{ad}\033[0m")
+                    print(f"    Satır {satir}: {kaynak_satiri}")
+                    print(f"    {ileti}")
+                sinav_kaydi["cikti"] = ansi_temizle(fn_buf.getvalue())
+                sinav_kaydi["sure_ms"] = round((time.perf_counter() - sinav_baslangic) * 1000, 2)
+
+        if not test_islevleri and not ornekler and suzgec is None:
             # İşlev yoksa dosyanın kendisi 1 testtir ve geçti
             toplam_gecen += 1
             print(f"\033[1;32m  ✓ {dosya_yolu}\033[0m")

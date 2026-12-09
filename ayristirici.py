@@ -176,16 +176,20 @@ class ListeDugumu(Dugum):
 
 
 class ListeUreticiDugumu(Dugum):
-    def __init__(self, ifade, degisken_adi, koleksiyon, kosul=None, satir=0, sutun=0):
+    """Küme kurucu: [ifade her x için koleksiyon (eğer koşul)] liste; kume=True ise {ifade her x için ...} küme
+    (karar: 2026-12-06) — öğeler sırayla eklenir, aynı öğe bir kez bulunur."""
+    def __init__(self, ifade, degisken_adi, koleksiyon, kosul=None, satir=0, sutun=0, kume=False):
         super().__init__(satir, sutun)
         self.ifade = ifade
         self.degisken_adi = degisken_adi
         self.koleksiyon = koleksiyon
         self.kosul = kosul
+        self.kume = kume
 
     def __repr__(self):
         kosul_str = f" eğer {self.kosul}" if self.kosul is not None else ""
-        return f"ListeÜretici([{self.ifade} her {self.degisken_adi} için {self.koleksiyon}{kosul_str}])"
+        ac, kapa = ("{", "}") if self.kume else ("[", "]")
+        return f"ListeÜretici({ac}{self.ifade} her {self.degisken_adi} için {self.koleksiyon}{kosul_str}{kapa})"
 
 
 class YoksaDugumu(Dugum):
@@ -237,6 +241,16 @@ class SozlukDugumu(Dugum):
         return f"Sözlük({len(self.ciftler)} çift)"
 
 
+class KumeDugumu(Dugum):
+    """Küme değişmezi {1, 2, 3} (matematikteki yazım); boş küme 'küme()' ile kurulur ({} boş sözlüktür)."""
+    def __init__(self, elemanlar, satir=0, sutun=0):
+        super().__init__(satir, sutun)
+        self.elemanlar = elemanlar
+
+    def __repr__(self):
+        return f"Küme({len(self.elemanlar)} eleman)"
+
+
 class DegiskenDugumu(Dugum):
     def __init__(self, ad, satir=0, sutun=0):
         super().__init__(satir, sutun)
@@ -247,6 +261,10 @@ class DegiskenDugumu(Dugum):
 
 
 class IkiTerimliIslemDugumu(Dugum):
+    # Zincirli karşılaştırmanın ikinci ve sonraki halkası (a < b < c): yalnız bu düğümlerde örnek özniteliği olarak
+    # atanır; öteki düğümler sınıf değerini okur (sıcak döngüde getattr varsayılanı yerine doğrudan alan okuma)
+    zincirli = False
+
     def __init__(self, sol, islec, sag, satir=0, sutun=0):
         super().__init__(satir, sutun)
         self.sol = sol
@@ -826,6 +844,18 @@ class IfadeDeyimiDugumu(Dugum):
         return f"İfadeDeyimi({self.ifade})"
 
 
+class OrneklerDugumu(Dugum):
+    """En dış düzeydeki bir işlev tanımının hemen ardından gelen 'örnekler:' bloğu (Pyret'teki 'where:').
+    Normal çalışmada hiçbir şey yapmaz; 'petek test' her ifadeyi ayrı bir sınav olarak çalıştırır."""
+    def __init__(self, islev_adi, ifadeler, satir=0, sutun=0):
+        super().__init__(satir, sutun)
+        self.islev_adi = islev_adi
+        self.ifadeler = ifadeler
+
+    def __repr__(self):
+        return f"Örnekler({self.islev_adi}, {self.ifadeler})"
+
+
 class ProgramDugumu(Dugum):
     def __init__(self, deyimler, satir=0, sutun=0):
         super().__init__(satir, sutun)
@@ -1335,6 +1365,10 @@ class SozdizimCozumleyici:
                 if self._eslesiyor_mu(BelirtecTuru.GIRINTI, BelirtecTuru.CIKINTI):
                     self._ilerle()
                     continue
+                if self._ornekler_basi_mi():
+                    deyimler.append(self._ornekler_blogu(deyimler[-1] if deyimler else None))
+                    self._yeni_satirlari_atla()
+                    continue
                 deyim = self._deyim()
                 if deyim:
                     deyimler.append(deyim)
@@ -1348,6 +1382,39 @@ class SozdizimCozumleyici:
             ) from None
 
         return ProgramDugumu(deyimler)
+
+    def _ornekler_basi_mi(self):
+        """Satır bir 'örnekler:' bloğu mu başlatıyor? ('örnekler' + isteğe bağlı ':' + satır sonu + girinti)"""
+        b = self._mevcut()
+        if b.tur != BelirtecTuru.TANIMLAYICI or ascii_katla(turkce_kucuk(str(b.deger))) != "ornekler":
+            return False
+        s1 = self._sonraki(1)
+        if s1.tur == BelirtecTuru.IKI_NOKTA:
+            s2 = self._sonraki(2)
+            return s2.tur == BelirtecTuru.YENI_SATIR and s2.deger != ";"
+        return s1.tur == BelirtecTuru.YENI_SATIR and s1.deger != ";" and self._sonraki(2).tur == BelirtecTuru.GIRINTI
+
+    def _ornekler_blogu(self, onceki):
+        """'örnekler:' bloğu: en dış düzeyde, bir işlev tanımının hemen ardından; her satır sınanacak bir ifade."""
+        b = self._ilerle()
+        if self._eslesiyor_mu(BelirtecTuru.IKI_NOKTA):
+            self._ilerle()
+        if not isinstance(onceki, IslevTanimDugumu):
+            raise SozdizimHatasi(
+                mesaj="`örnekler` bloğu bir işlev tanımından hemen sonra gelmeli.",
+                satir=b.satir, sutun=b.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod,
+                ipucu="Örnek: 'işlev kare(x) = x * x' satırının altına 'örnekler:' yaz, girintili satırlara 'kare(3) == 9' gibi beklentiler ekle."
+            )
+        ifadeler = []
+        for d in self._blok():
+            if not isinstance(d, IfadeDeyimiDugumu):
+                raise SozdizimHatasi(
+                    mesaj="`örnekler` bloğuna yalnızca sınanacak ifadeler yazılır (ör. kare(3) == 9).",
+                    satir=d.satir, sutun=d.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod,
+                    ipucu="Atama ya da döngü gibi deyimleri işlevin içine ya da bir sınav işlevine (işlev test_...) taşı."
+                )
+            ifadeler.append(d.ifade)
+        return OrneklerDugumu(onceki.ad, ifadeler, satir=b.satir, sutun=b.sutun)
 
     def _son_hatasi(self, b):
         return SozdizimHatasi(
@@ -1638,6 +1705,13 @@ class SozdizimCozumleyici:
             return None
 
         b = self._mevcut()
+
+        if self._ornekler_basi_mi():  # en dış düzeydeki 'örnekler:' bloğunu ayristir() yakalar; burası iç bloklar
+            raise SozdizimHatasi(
+                mesaj="`örnekler` bloğu yalnızca en dış düzeydeki bir işlev tanımından sonra yazılabilir.",
+                satir=b.satir, sutun=b.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod,
+                ipucu="'örnekler:' satırını girintisiz yaz ve işlev tanımının hemen altına koy."
+            )
 
         # Atama kontrolü: satır başında çoklu atama (a, b = ...) veya tekli atama (x =, x.y =, x[0] =)
         if self._coklu_atama_hedefi_mi():
@@ -3637,10 +3711,16 @@ class SozdizimCozumleyici:
             BelirtecTuru.BUYUK_ESIT
         )
 
+        zincir = False
         while self._eslesiyor_mu(*karsilastirmalar):
             islec_b = self._ilerle()
             sag = self._aralik_ifadesi()
             dugum = IkiTerimliIslemDugumu(dugum, islec_b.deger, sag, satir=islec_b.satir, sutun=islec_b.sutun)
+            if zincir:
+                # Zincirli karşılaştırma (Python'daki gibi): 'a < b < c' = 'a < b ve b < c', b bir kez hesaplanır.
+                # İşaretli düğümün solu bir önceki karşılaştırmadır; onun sağ terimi bu karşılaştırmanın sol terimidir.
+                dugum.zincirli = True
+            zincir = True
 
         # Genel son-takılı 'değil': ifade değil ('!' hariç, yalnızca Türkçe kelime ve aynı satırda)
         if (
@@ -4110,6 +4190,95 @@ class SozdizimCozumleyici:
 
         return dugum
 
+    def _uretici_kuyrugu(self, ilk_ifade, b, kapanis, kapanis_karakteri, kume=False):
+        """Küme kurucunun ilk ifadeden sonraki kısmı; kurucu değilse None. İki gösterim:
+        1. [ifade her x için koleksiyon (içinde|içinden|arası)? (eğer koşul (ise)?)?]
+        2. [koleksiyon (içindeki|içinden|içinde|arası) her x için (eğer koşul ise)? ifade (eğer koşul)?]
+        kapanis ']' (liste) ya da '}' (küme, kume=True)."""
+        ornek = f"[sayılar içindeki her x için x * 10]" if not kume else "{sayılar içindeki her x için x * 10}"
+        ornek_kosul = (f"[sayılar içindeki her x için eğer x > 5 ise x * 10]" if not kume
+                       else "{sayılar içindeki her x için eğer x > 5 ise x * 10}")
+        # 1. Matematiksel gösterim
+        if self._eslesiyor_mu(BelirtecTuru.HER) or (
+            self._eslesiyor_mu(BelirtecTuru.TANIMLAYICI) and turkce_kucuk(str(self._mevcut().deger)) == "her"
+        ):
+            self._ilerle()  # 'her'
+            degisken_b = self._ad_tuket("'her' kelimesinden sonra bir değişken adı bekleniyordu.")
+            self._tuket(
+                BelirtecTuru.ICIN,
+                f"'{degisken_b.deger}' değişkeninden sonra 'için' kelimesi bekleniyordu."
+            )
+            self._yeni_satirlari_atla()
+            koleksiyon = self._aralik_ifadesi()
+            self._yeni_satirlari_atla()
+            if self._eslesiyor_mu(BelirtecTuru.ICINDE, BelirtecTuru.ICINDEN, BelirtecTuru.ARASI):
+                self._ilerle()
+            self._yeni_satirlari_atla()
+            kosul = None
+            if self._eslesiyor_mu(BelirtecTuru.EGER):
+                self._ilerle()
+                kosul = self._ifade_kosulsuz()
+                if self._eslesiyor_mu(BelirtecTuru.ISE):
+                    self._ilerle()
+            self._yeni_satirlari_atla()
+            self._tuket(
+                kapanis,
+                f"Küme kurucu ifadeyi kapatmak için '{kapanis_karakteri}' bekleniyordu."
+            )
+            return ListeUreticiDugumu(
+                ilk_ifade, degisken_b.deger, koleksiyon, kosul=kosul, satir=b.satir, sutun=b.sutun, kume=kume
+            )
+
+        # 2. Türkçe SOV gösterimi
+        if self._eslesiyor_mu(BelirtecTuru.ICINDEN, BelirtecTuru.ICINDE, BelirtecTuru.ARASI):
+            self._ilerle()  # 'içindeki' / 'içinden' / 'içinde' / 'arası'
+            self._yeni_satirlari_atla()
+            if self._eslesiyor_mu(BelirtecTuru.HER) or (
+                self._eslesiyor_mu(BelirtecTuru.TANIMLAYICI) and turkce_kucuk(str(self._mevcut().deger)) == "her"
+            ):
+                self._ilerle()
+            else:
+                raise SozdizimHatasi(
+                    mesaj=f"{self._belirtec_gosterimi(self._mevcut(), cumle_basi=True)} yerine 'her' kelimesi bekleniyordu.",
+                    satir=self._mevcut().satir,
+                    sutun=self._mevcut().sutun,
+                    dosya_adi=self.dosya_adi,
+                    kaynak_kod=self.kaynak_kod,
+                    ipucu=f"Örnek: {ornek}"
+                )
+            degisken_b = self._ad_tuket("'her' kelimesinden sonra bir değişken adı bekleniyordu.")
+            self._tuket(
+                BelirtecTuru.ICIN,
+                f"'{degisken_b.deger}' değişkeninden sonra 'için' kelimesi bekleniyordu."
+            )
+            self._yeni_satirlari_atla()
+            kosul = None
+            if self._eslesiyor_mu(BelirtecTuru.EGER):
+                self._ilerle()
+                kosul = self._ifade_kosulsuz()
+                self._tuket(
+                    BelirtecTuru.ISE,
+                    "Küme kurucuda ön koşuldan ('eğer ...') sonra 'ise' bekleniyordu.",
+                    f"Örnek: {ornek_kosul}"
+                )
+            self._yeni_satirlari_atla()
+            uretici_ifade = self._ifade()
+            self._yeni_satirlari_atla()
+            if kosul is None and self._eslesiyor_mu(BelirtecTuru.EGER):
+                self._ilerle()
+                kosul = self._ifade_kosulsuz()
+                if self._eslesiyor_mu(BelirtecTuru.ISE):
+                    self._ilerle()
+            self._yeni_satirlari_atla()
+            self._tuket(
+                kapanis,
+                f"Küme kurucu ifadeyi kapatmak için '{kapanis_karakteri}' bekleniyordu."
+            )
+            return ListeUreticiDugumu(
+                uretici_ifade, degisken_b.deger, ilk_ifade, kosul=kosul, satir=b.satir, sutun=b.sutun, kume=kume
+            )
+        return None
+
     def _atom(self):
         b = self._mevcut()
 
@@ -4166,85 +4335,9 @@ class SozdizimCozumleyici:
                     ilk_ifade = self._ifade()
                     self._yeni_satirlari_atla()
 
-                    # 1. Matematiksel Küme Gösterimi: [ifade her x için koleksiyon (içinde|içinden|arası)? (eğer koşul (ise)?)?]
-                    if self._eslesiyor_mu(BelirtecTuru.HER) or (
-                        self._eslesiyor_mu(BelirtecTuru.TANIMLAYICI) and turkce_kucuk(str(self._mevcut().deger)) == "her"
-                    ):
-                        self._ilerle()  # 'her'
-                        degisken_b = self._ad_tuket("'her' kelimesinden sonra bir değişken adı bekleniyordu.")
-                        self._tuket(
-                            BelirtecTuru.ICIN,
-                            f"'{degisken_b.deger}' değişkeninden sonra 'için' kelimesi bekleniyordu."
-                        )
-                        self._yeni_satirlari_atla()
-                        koleksiyon = self._aralik_ifadesi()
-                        self._yeni_satirlari_atla()
-                        if self._eslesiyor_mu(BelirtecTuru.ICINDE, BelirtecTuru.ICINDEN, BelirtecTuru.ARASI):
-                            self._ilerle()
-                        self._yeni_satirlari_atla()
-                        kosul = None
-                        if self._eslesiyor_mu(BelirtecTuru.EGER):
-                            self._ilerle()
-                            kosul = self._ifade_kosulsuz()
-                            if self._eslesiyor_mu(BelirtecTuru.ISE):
-                                self._ilerle()
-                        self._yeni_satirlari_atla()
-                        self._tuket(
-                            BelirtecTuru.SAG_KOSELI,
-                            "Küme kurucu ifadeyi kapatmak için ']' bekleniyordu."
-                        )
-                        return ListeUreticiDugumu(
-                            ilk_ifade, degisken_b.deger, koleksiyon, kosul=kosul, satir=b.satir, sutun=b.sutun
-                        )
-
-                    # 2. Türkçe SOV Gösterimi: [koleksiyon (içindeki|içinden) her x için (eğer koşul ise)? ifade (eğer koşul)?]
-                    if self._eslesiyor_mu(BelirtecTuru.ICINDEN, BelirtecTuru.ICINDE, BelirtecTuru.ARASI):
-                        self._ilerle()  # 'içindeki' / 'içinden' / 'içinde' / 'arası'
-                        self._yeni_satirlari_atla()
-                        if self._eslesiyor_mu(BelirtecTuru.HER) or (
-                            self._eslesiyor_mu(BelirtecTuru.TANIMLAYICI) and turkce_kucuk(str(self._mevcut().deger)) == "her"
-                        ):
-                            self._ilerle()
-                        else:
-                            raise SozdizimHatasi(
-                                mesaj=f"{self._belirtec_gosterimi(self._mevcut(), cumle_basi=True)} yerine 'her' kelimesi bekleniyordu.",
-                                satir=self._mevcut().satir,
-                                sutun=self._mevcut().sutun,
-                                dosya_adi=self.dosya_adi,
-                                kaynak_kod=self.kaynak_kod,
-                                ipucu="Örnek: [sayılar içindeki her x için x * 10]"
-                            )
-                        degisken_b = self._ad_tuket("'her' kelimesinden sonra bir değişken adı bekleniyordu.")
-                        self._tuket(
-                            BelirtecTuru.ICIN,
-                            f"'{degisken_b.deger}' değişkeninden sonra 'için' kelimesi bekleniyordu."
-                        )
-                        self._yeni_satirlari_atla()
-                        kosul = None
-                        if self._eslesiyor_mu(BelirtecTuru.EGER):
-                            self._ilerle()
-                            kosul = self._ifade_kosulsuz()
-                            self._tuket(
-                                BelirtecTuru.ISE,
-                                "Küme kurucuda ön koşuldan ('eğer ...') sonra 'ise' bekleniyordu.",
-                                "Örnek: [sayılar içindeki her x için eğer x > 5 ise x * 10]"
-                            )
-                        self._yeni_satirlari_atla()
-                        uretici_ifade = self._ifade()
-                        self._yeni_satirlari_atla()
-                        if kosul is None and self._eslesiyor_mu(BelirtecTuru.EGER):
-                            self._ilerle()
-                            kosul = self._ifade_kosulsuz()
-                            if self._eslesiyor_mu(BelirtecTuru.ISE):
-                                self._ilerle()
-                        self._yeni_satirlari_atla()
-                        self._tuket(
-                            BelirtecTuru.SAG_KOSELI,
-                            "Küme kurucu ifadeyi kapatmak için ']' bekleniyordu."
-                        )
-                        return ListeUreticiDugumu(
-                            uretici_ifade, degisken_b.deger, ilk_ifade, kosul=kosul, satir=b.satir, sutun=b.sutun
-                        )
+                    uretici = self._uretici_kuyrugu(ilk_ifade, b, BelirtecTuru.SAG_KOSELI, "]")
+                    if uretici is not None:
+                        return uretici
 
                     elemanlar.append(ilk_ifade)
                     while self._eslesiyor_mu(BelirtecTuru.VIRGUL):
@@ -4277,6 +4370,7 @@ class SozdizimCozumleyici:
             self._yoksa_engeli = False
             try:
                 ciftler = []
+                kume_ogeleri = None  # {1, 2, 3}: ilk öğeden sonra ':' yerine ',' ya da '}' gelirse küme değişmezi
                 self._yeni_satirlari_atla()
                 if not self._eslesiyor_mu(BelirtecTuru.SAG_SUSLU):
                     while True:
@@ -4284,13 +4378,31 @@ class SozdizimCozumleyici:
                         if self._eslesiyor_mu(BelirtecTuru.SAG_SUSLU):
                             break
                         anahtar = self._ifade()
-                        self._tuket(
-                            BelirtecTuru.IKI_NOKTA,
-                            "Sözlük elemanında anahtar ile değer arasında ':' bekleniyordu.",
-                            "Örnek: {\"isim\": \"Ali\", \"yaş\": 15}"
-                        )
-                        deger = self._ifade()
-                        ciftler.append((anahtar, deger))
+                        if kume_ogeleri is None and not ciftler:
+                            self._yeni_satirlari_atla()
+                            uretici = self._uretici_kuyrugu(anahtar, b, BelirtecTuru.SAG_SUSLU, "}", kume=True)
+                            if uretici is not None:
+                                return uretici
+                            if self._eslesiyor_mu(BelirtecTuru.VIRGUL, BelirtecTuru.SAG_SUSLU):
+                                kume_ogeleri = []
+                        if kume_ogeleri is not None:
+                            if self._eslesiyor_mu(BelirtecTuru.IKI_NOKTA):
+                                b_iki = self._mevcut()
+                                raise SozdizimHatasi(
+                                    mesaj="Küme değişmezinde ':' kullanılmaz.",
+                                    satir=b_iki.satir, sutun=b_iki.sutun,
+                                    dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod,
+                                    ipucu="Küme için yalnız değerleri yaz: {1, 2, 3}; sözlük için her eleman 'anahtar: değer' olmalı."
+                                )
+                            kume_ogeleri.append(anahtar)
+                        else:
+                            self._tuket(
+                                BelirtecTuru.IKI_NOKTA,
+                                "Sözlük elemanında anahtar ile değer arasında ':' bekleniyordu.",
+                                "Örnek: {\"isim\": \"Ali\", \"yaş\": 15}"
+                            )
+                            deger = self._ifade()
+                            ciftler.append((anahtar, deger))
                         self._yeni_satirlari_atla()
                         if self._eslesiyor_mu(BelirtecTuru.VIRGUL):
                             self._ilerle()
@@ -4301,8 +4413,11 @@ class SozdizimCozumleyici:
                             break
                 self._tuket(
                     BelirtecTuru.SAG_SUSLU,
-                    "Sözlüğü kapatmak için '}' bekleniyordu."
+                    "Kümeyi kapatmak için '}' bekleniyordu." if kume_ogeleri is not None
+                    else "Sözlüğü kapatmak için '}' bekleniyordu."
                 )
+                if kume_ogeleri is not None:
+                    return KumeDugumu(kume_ogeleri, satir=b.satir, sutun=b.sutun)
                 return SozlukDugumu(ciftler, satir=b.satir, sutun=b.sutun)
             finally:
                 self._parantez_derinligi -= 1

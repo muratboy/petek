@@ -372,6 +372,21 @@ yazdır(turler)
         self.assertEqual(cikti.strip(), python_yapi)
         self.assertEqual(python_yapi.count("GIRINTI"), 2)
 
+    def test_09_rakam_ayraci(self):
+        """Rakam ayracı (1_000_000): öz-sözcük çözümleyici '_' işaretini değere katmadan tek SAYI belirteci üretir."""
+        test_kod = (
+            '# kip: sistem\nkullan "tur" olarak t\nkullan "belirtec" olarak b\n'
+            'değişken ornek: metin = "1_000 3.141_5 x_1 7\\n"\n'
+            'değişken toks: t.Belirtec dizisi = b.cozumle(ornek) olmazsa []\n'
+            'değişken cikti: metin = ""\ndeğişken i: tam64 = 0\n'
+            'iken i < uzunluk(toks):\n'
+            '    cikti = cikti + toks[uzaklık: i].tur + ":" + toks[uzaklık: i].deger + " "\n'
+            '    i += 1\nyazdır(cikti)\n'
+        )
+        rc, cikti, hata = _calistir_referans(test_kod, dosya_adi=os.path.join(OZ_DIZIN, "<ayrac_test>"))
+        self.assertEqual(rc, 0, hata)
+        self.assertTrue(cikti.startswith("SAYI:1000 SAYI:3.1415 TANIMLAYICI:x_1 SAYI:7 "), cikti)
+
     @unittest.skipUnless(ASM_HAZIR, "ASM araçları bulunamadı.")
     def test_06_cli_derle_hedef_asm_oz_derleyici_ana_bal(self):
         """CLI: 'python3 ana.py derle --hedef=asm oz_derleyici/ana.bal -o <tmp_bin>' yerel ELF üretir ve çalıştırır."""

@@ -2,8 +2,9 @@
  * Petek VS Code Eklentisi - Test Gezgini (Testing API) bütünleşmesi
  *
  * Çalışma alanındaki sınav dosyalarını (sinav_*.bal, test_*.bal, ... ya da yanında .beklenen olan, ya da
- * üst düzeyde test_/sına_/sina_ işlevi tanımlayan .bal dosyaları) ve içlerindeki sınav işlevlerini Test
- * Gezgini'ne ekler; çalıştırma `petek test --json dosya.bal[::işlev]` ile yapılır. Sıfır bağımlılık.
+ * üst düzeyde test_/sına_/sina_ işlevi ya da işlev 'örnekler:' bloğu tanımlayan .bal dosyaları) ve içlerindeki
+ * sınav işlevlerini ve örnekleri ("kare örneği 1") Test Gezgini'ne ekler; çalıştırma
+ * `petek test --json dosya.bal[::işlev]` ile yapılır. Sıfır bağımlılık.
  */
 'use strict';
 
@@ -41,6 +42,8 @@ const KALIP_IFADELERI = SINAV_DOSYA_KALIPLARI.map((k) =>
     new RegExp('^' + k.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$', 'u'));
 
 const ISLEV_TANIMI = /^(?:işlev|fonksiyon)[ \t]+([\p{L}_][\p{L}\p{N}_]*)[ \t]*\(/u;
+// ana.py _ORNEK_BLOGU_RE ile aynı: girintisiz 'örnekler:' satırı (iki nokta ve satır sonu yorumu isteğe bağlı)
+const ORNEK_BLOGU = /^(?:örnekler|ornekler)[ \t]*:?[ \t]*(?:#.*)?$/u;
 
 function sinavDosyasiMi(dosyaAdi) {
     const ad = path.basename(dosyaAdi).normalize('NFC');
@@ -63,6 +66,89 @@ function sinavIslevleriniBul(metin) {
         gorulen.add(ad);
         const sutun = m[0].indexOf(ad);
         sonuc.push({ ad, satir: i, sutun, bitis: sutun + ad.length });
+    }
+    return sonuc;
+}
+
+/**
+ * Satırdaki parantez derinliği farkı: metin değişmezleri ("..." / '...', kaçışlarla) ve '#' yorumu sayılmaz.
+ */
+function parantezFarki(satir) {
+    let fark = 0;
+    let tirnak = null;
+    for (let i = 0; i < satir.length; i++) {
+        const c = satir[i];
+        if (tirnak) {
+            if (c === '\\') i++;
+            else if (c === tirnak) tirnak = null;
+        } else if (c === '"' || c === "'") tirnak = c;
+        else if (c === '#') break;
+        else if (c === '(' || c === '[' || c === '{') fark++;
+        else if (c === ')' || c === ']' || c === '}') fark--;
+    }
+    return fark;
+}
+
+/**
+ * Satırı en dış düzeydeki ';' işaretlerinden ifadelere böler (metin, parantez ve '#' yorumu içindekiler sayılmaz):
+ * [[başlangıç sütunu, bitiş sütunu]] — boş parçalar atlanır.
+ */
+function ifadeParcalari(satir) {
+    const parcalar = [];
+    let derinlik = 0;
+    let tirnak = null;
+    let bas = 0;
+    let son = satir.length;
+    const ekle = (a, b) => {
+        const parca = satir.slice(a, b);
+        if (parca.trim()) parcalar.push([a + (parca.length - parca.trimStart().length), a + parca.trimEnd().length]);
+    };
+    for (let i = 0; i < satir.length; i++) {
+        const c = satir[i];
+        if (tirnak) {
+            if (c === '\\') i++;
+            else if (c === tirnak) tirnak = null;
+        } else if (c === '"' || c === "'") tirnak = c;
+        else if (c === '#') { son = i; break; }
+        else if (c === '(' || c === '[' || c === '{') derinlik++;
+        else if (c === ')' || c === ']' || c === '}') derinlik = Math.max(0, derinlik - 1);
+        else if (c === ';' && derinlik === 0) { ekle(bas, i); bas = i + 1; }
+    }
+    ekle(bas, son);
+    return parcalar;
+}
+
+/**
+ * İşlevlerin 'örnekler:' bloklarındaki örnekleri bulur: [{ad: "kare örneği 1", satir, sutun, bitis}] (0 tabanlı).
+ * Ad, `petek test`in verdiği addır: bloğun ait olduğu (kendisinden önceki son girintisiz) işlev ve bloktaki sırası.
+ * Birden çok satıra yayılan örnek (açık parantezle devam eden) tek örnek sayılır.
+ */
+function ornekleriBul(metin) {
+    const sonuc = [];
+    const satirlar = String(metin || '').split(/\r?\n/);
+    let sonIslev = null;
+    for (let i = 0; i < satirlar.length; i++) {
+        const satir = satirlar[i].normalize('NFC');
+        const m = ISLEV_TANIMI.exec(satir);
+        if (m) { sonIslev = m[1]; continue; }
+        if (!sonIslev || !ORNEK_BLOGU.test(satir)) continue;
+        let sira = 0;
+        let derinlik = 0;
+        for (let j = i + 1; j < satirlar.length; j++) {
+            const s = satirlar[j].normalize('NFC');
+            const govde = s.trim();
+            if (derinlik === 0) {
+                if (!govde || govde.startsWith('#')) continue;   // boş satır ya da yorum
+                if (!/^[ \t]/.test(s)) break;                     // girintisiz satır: blok bitti
+                // Aynı satırda ';' ile ayrılmış her ifade ayrı bir örnektir
+                for (const [bas, son] of ifadeParcalari(s)) {
+                    sira++;
+                    sonuc.push({ ad: `${sonIslev} örneği ${sira}`, satir: j, sutun: bas, bitis: son });
+                }
+            }
+            derinlik = Math.max(0, derinlik + parantezFarki(s));
+        }
+        sonIslev = null;   // blok yalnız kendinden önceki işleve aittir
     }
     return sonuc;
 }
@@ -150,7 +236,9 @@ function sonuclariUygula(kayit, istenenler, run, api) {
         }
         for (const [ad, oge] of islevler.entries()) {
             if (!gorulen.has(ad)) {
-                run.errored(oge, new api.TestMessage(`'${ad}' sınav işlevi çalıştırılamadı (yorumlayıcı onu sınav olarak görmedi).`));
+                run.errored(oge, new api.TestMessage(/ örneği \d+$/u.test(ad)
+                    ? `'${ad}' çalıştırılamadı (yorumlayıcı bu örneği bulmadı; dosyayı kaydedip yeniden dene).`
+                    : `'${ad}' sınav işlevi çalıştırılamadı (yorumlayıcı onu sınav olarak görmedi).`));
             }
         }
         if (!istek.islevOgeleri) {
@@ -266,7 +354,7 @@ class PetekSinavDenetleyicisi {
      */
     ogeGuncelle(uri, metin) {
         const kimlik = uri.toString();
-        const islevler = metin === null ? [] : sinavIslevleriniBul(metin);
+        const islevler = metin === null ? [] : sinavIslevleriniBul(metin).concat(ornekleriBul(metin));
         const beklenenVar = fs.existsSync(uri.fsPath.replace(/\.bal$/, '.beklenen'));
         const sinavMi = metin !== null && (sinavDosyasiMi(uri.fsPath) || beklenenVar || islevler.length > 0);
         if (!sinavMi) {
@@ -401,6 +489,7 @@ module.exports = {
     SINAV_DOSYA_KALIPLARI,
     sinavDosyasiMi,
     sinavIslevleriniBul,
+    ornekleriBul,
     sonuclariUygula,
     jsonKaydiAyristir
 };

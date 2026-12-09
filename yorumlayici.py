@@ -44,7 +44,7 @@ from petek.calisma import (
     sira_al, sira_ata, uzaklik_al, uzaklik_ata, dilim, metne,
     gez, gez_ikili, aralik_degerleri, tekrar_sayisi, sayi_mi_kontrol,
     nitelik_al, nitelik_ata, hata_metni, SistemSonuc, SistemBolge, sonuc_turlerini_ayir,
-    SistemModulNesnesi, sistem_anahtar_hatasi,
+    SistemModulNesnesi, sistem_anahtar_hatasi, Kume,
     AriGorevi, PetekKuyrugu, _kalan_sure,
     parametreleri_bagla as _calisma_parametreleri_bagla, kurucu_alanlari_bagla, hal_eki_parametre_esle,
     tanimsiz_ad_hatasi, kapali_islev, kisitlamalari_uygula, kapsam_uyarisi_yaz, modul_yukle,
@@ -880,7 +880,8 @@ class Yorumlayici:
         except CalismaZamaniHatasi as e:
             raise self._konum_ekle(e, d)
 
-        sonuc = []
+        kume_mi = getattr(d, "kume", False)  # {ifade her x için ...}: öğeler sırayla kümeye eklenir
+        sonuc = Kume() if kume_mi else []
         uretici_ortami = Ortam(ebeveyn=self.ortam, ad="küme kurucu")
         eski_ortam = self.ortam
         try:
@@ -890,7 +891,14 @@ class Yorumlayici:
                 if d.kosul is not None:
                     if not dogru_mu(self.yorumla(d.kosul)):
                         continue
-                sonuc.append(self.yorumla(d.ifade))
+                if kume_mi:
+                    deger = self.yorumla(d.ifade)
+                    try:
+                        sonuc.ekle(deger)
+                    except CalismaZamaniHatasi as h:
+                        raise self._konum_ekle(h, d.ifade)
+                else:
+                    sonuc.append(self.yorumla(d.ifade))
         except CalismaZamaniHatasi as e:
             raise self._konum_ekle(e, d)
         finally:
@@ -987,9 +995,39 @@ class Yorumlayici:
                 return sol
             return self.yorumla(d.sag)
 
+        if d.zincirli:
+            return self._zincir_degerlendir(d)[0]
+
         sol = self.yorumla(d.sol)
         sag = self.yorumla(d.sag)
         return self._islem_uygula(sol, d.islec, sag, d)
+
+    def _ziyaret_OrneklerDugumu(self, d):
+        """'örnekler:' bloğu normal çalışmada hesaplanmaz; 'petek test' ifadeleri modül bittikten sonra çalıştırır."""
+        return None
+
+    def _ziyaret_KumeDugumu(self, d):
+        """Küme değişmezi {1, 2, 3}: öğeler soldan sağa hesaplanır; değişmez olmayan öğe konumlu hata verir."""
+        kume = Kume()
+        for e in d.elemanlar:
+            deger = self.yorumla(e)
+            try:
+                kume.ekle(deger)
+            except CalismaZamaniHatasi as h:
+                raise self._konum_ekle(h, e)
+        return kume
+
+    def _zincir_degerlendir(self, d):
+        """Zincirli karşılaştırma ('a < b < c'): her terim bir kez ve soldan sağa hesaplanır; bir halka yanlışsa
+        sağındaki terimler hesaplanmaz (Python'daki gibi). (sonuç, son terimin değeri) döndürür."""
+        if d.zincirli:
+            onceki, sol = self._zincir_degerlendir(d.sol)
+            if not dogru_mu(onceki):
+                return onceki, None
+        else:
+            sol = self.yorumla(d.sol)
+        sag = self.yorumla(d.sag)
+        return self._islem_uygula(sol, d.islec, sag, d), sag
 
     def _islem_uygula(self, sol, islec, sag, d):
         """İki değere işleci uygular; d hata konumunu verir (+=, -= gibi atamalar da bunu kullanır)."""
@@ -2221,6 +2259,8 @@ class SistemYorumlayici(Yorumlayici):
         if dugum is None:
             return None
 
+        if type(dugum) is IkiTerimliIslemDugumu and dugum.zincirli:
+            return self._ziyaret_IkiTerimliIslemDugumu(dugum)  # açık ret (denetleyicisiz doğrudan AST'de de)
         if isinstance(dugum, self.IFADE_DUGUMLERI):
             tur = getattr(dugum, "statik_tur", None)
             if tur is None or tur == "herhangi":
@@ -2258,7 +2298,27 @@ class SistemYorumlayici(Yorumlayici):
         except PetekHatasi as e:
             raise self._konum_ekle(e, d)
 
+    def _ziyaret_KumeDugumu(self, d):
+        raise CalismaZamaniHatasi(
+            "Sistem kipinde küme desteklenmiyor.",
+            satir=d.satir, sutun=d.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod,
+            ipucu="Sistem kipinde dizi kullan.",
+        )
+
+    def _ziyaret_OrneklerDugumu(self, d):
+        raise CalismaZamaniHatasi(
+            "Sistem kipinde örnekler bloğu desteklenmiyor.",
+            satir=d.satir, sutun=d.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod,
+            ipucu="Sınavları 'işlev test_...' biçiminde yaz.",
+        )
+
     def _ziyaret_IkiTerimliIslemDugumu(self, d):
+        if getattr(d, "zincirli", False):
+            raise CalismaZamaniHatasi(
+                "Sistem kipinde zincirli karşılaştırma desteklenmiyor.",
+                satir=d.satir, sutun=d.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod,
+                ipucu="Karşılaştırmaları 've' ile bağla: a < b ve b < c",
+            )
         if d.islec == 've':
             sol = self.yorumla(d.sol)
             if not sol:

@@ -20,6 +20,8 @@ if "petek" not in sys.modules:
 import time
 import datetime
 import json
+import csv
+import io
 import math
 import random
 import types
@@ -30,8 +32,9 @@ from petek.calisma import (
     AriGorevi, PetekKuyrugu, GUVENLI_MODDA_KAPALI, dogru_mu, islem,
     sayiyi_yaziya_cevir, yazidan_sayiya_cevir,
     egitim_bit_ve, egitim_bit_veya, egitim_bit_ozel_veya, egitim_bit_degil,
-    egitim_sola_kaydir, egitim_saga_kaydir, SistemSonuc, icinde
+    egitim_sola_kaydir, egitim_saga_kaydir, SistemSonuc, icinde, Kume, gez, _kesir_ondalik
 )
+from fractions import Fraction
 from petek.hata import CalismaZamaniHatasi, DogrulamaHatasi, dosya_hatasi, istisna_turkce, ilk_harf_kucuk, json_hatasi_turkce
 from petek.belirtec import turkce_kucuk, ascii_katla
 from petek import cizim
@@ -47,6 +50,20 @@ _TEMEL_YERLESIK_PARAMETRELERI = {
     "böl": [("metin", _VARSAYILAN_YOK), ("ayraç", None)],
     "birleştir": [("dizi", _VARSAYILAN_YOK), ("ayraç", "")],
     "yuvarla": [("sayı", _VARSAYILAN_YOK), ("basamak", 0)],
+    "biçimle": [("değer", _VARSAYILAN_YOK), ("basamak", None), ("genişlik", 0), ("hizala", None)],
+    "küme": [("kaynak", None)],
+    "birleşim": [("a", _VARSAYILAN_YOK), ("b", _VARSAYILAN_YOK)],
+    "kesişim": [("a", _VARSAYILAN_YOK), ("b", _VARSAYILAN_YOK)],
+    "fark": [("a", _VARSAYILAN_YOK), ("b", _VARSAYILAN_YOK)],
+    "alt_küme_mi": [("a", _VARSAYILAN_YOK), ("b", _VARSAYILAN_YOK)],
+    "küme_mi": [("değer", _VARSAYILAN_YOK)],
+    "kesir": [("pay", _VARSAYILAN_YOK), ("payda", None)],
+    "pay": [("sayı", _VARSAYILAN_YOK)],
+    "payda": [("sayı", _VARSAYILAN_YOK)],
+    "kesir_mi": [("değer", _VARSAYILAN_YOK)],
+    "csv_oku": [("yol", _VARSAYILAN_YOK), ("ayraç", None)],
+    "csv_çöz": [("metin", _VARSAYILAN_YOK), ("ayraç", None)],
+    "grafik_çiz": [("veri", _VARSAYILAN_YOK), ("genişlik", 40), ("başlık", None)],
     "çıkar": [("koleksiyon", _VARSAYILAN_YOK), ("sıra", -1)],
     "sil": [("koleksiyon", _VARSAYILAN_YOK), ("sıra", -1)],
     "rastgele": [("alt", _VARSAYILAN_YOK), ("üst", _VARSAYILAN_YOK)],
@@ -138,6 +155,19 @@ _TEMEL_YERLESIK_DONUS_TURLERI = {
     "tam": "tam",
     "sayı": "sayı",
     "yuvarla": "sayı",
+    "biçimle": "metin",
+    "küme": "küme",
+    "birleşim": "küme",
+    "kesişim": "küme",
+    "fark": "küme",
+    "alt_küme_mi": "mantık",
+    "küme_mi": "mantık",
+    "pay": "tam",
+    "payda": "tam",
+    "kesir_mi": "mantık",
+    "csv_oku": "dizi",
+    "csv_çöz": "dizi",
+    "grafik_çiz": "boş",
     "mutlak": "sayı",
     "bayt_sayısı": "tam",
     "baytlar": "dizi",
@@ -282,6 +312,10 @@ def _kopya_ic(deger, memo):
         for k, v in deger.items():
             yeni[k] = _kopya_ic(v, memo)
         return yeni
+    if isinstance(deger, Kume):  # elemanlar değişmezdir
+        yeni = Kume(deger.ogeler)
+        memo[kimlik] = yeni
+        return yeni
     if callable(deger):
         return deger
     import copy
@@ -318,11 +352,17 @@ def yerlesik_sayi(deger):
         return deger
     if isinstance(deger, float):
         return Decimal(str(deger))
+    if isinstance(deger, Fraction):
+        return _kesir_ondalik(deger)
     if isinstance(deger, str):
         temiz = deger.strip()
         if temiz.count(",") == 1 and "." not in temiz:
             temiz = temiz.replace(",", ".")
         try:
+            if not temiz.isascii() or "_" in temiz:
+                # Python int()/Decimal() '٣' ve '1_000' yazımlarını da kabul eder; derlenmiş program ve dilin
+                # kendi kuralı yalnız ASCII rakam ister (rakam ayracı '_' yalnız kaynak koddaki sayılarda geçerli)
+                raise ValueError
             if "." in temiz:
                 return Decimal(temiz)
             return int(temiz)
@@ -372,17 +412,20 @@ def yerlesik_mantik(deger):
 
 
 def yerlesik_uzunluk(koleksiyon):
-    """Metin, dizi veya sözlüğün eleman sayısını verir."""
-    if isinstance(koleksiyon, (list, str, dict)):
+    """Metin, dizi, sözlük ya da kümenin eleman sayısını verir."""
+    if isinstance(koleksiyon, (list, str, dict, Kume)):
         return len(koleksiyon)
     raise CalismaZamaniHatasi(
         f"{turkce_tur_adi(koleksiyon)} türünün uzunluğu bulunamaz.",
-        ipucu="'uzunluk()' işlevi sadece metin, dizi ve sözlükler ile kullanılabilir."
+        ipucu="'uzunluk()' işlevi sadece metin, dizi, sözlük ve kümeler ile kullanılabilir."
     )
 
 
 def yerlesik_ekle(dizi, eleman):
-    """Listeye yeni bir eleman ekler."""
+    """Listeye (sonuna) ya da kümeye yeni bir eleman ekler."""
+    if isinstance(dizi, Kume):
+        dizi.ekle(eleman)
+        return dizi
     if not isinstance(dizi, list):
         raise CalismaZamaniHatasi(
             f"İlk argüman dizi olmalı, ancak {turkce_tur_adi(dizi)} verildi.",
@@ -424,7 +467,15 @@ def yerlesik_temizlen(koleksiyon):
 
 
 def yerlesik_cikar(koleksiyon, indeks=-1):
-    """Diziden indeksteki elemanı veya sözlükten anahtarı çıkarır ve döndürür."""
+    """Diziden indeksteki elemanı, sözlükten anahtarı ya da kümeden elemanı çıkarır ve döndürür."""
+    if isinstance(koleksiyon, Kume):
+        if koleksiyon.var_mi(indeks):
+            del koleksiyon.ogeler[indeks]
+            return indeks
+        raise CalismaZamaniHatasi(
+            f"Kümede '{metne(indeks)}' elemanı bulunamadı.",
+            ipucu=f"Mevcut elemanlar: {metne(koleksiyon)}"
+        )
     if isinstance(koleksiyon, dict):
         if icinde(indeks, koleksiyon):
             return koleksiyon.pop(indeks)
@@ -499,7 +550,7 @@ def yerlesik_degerler(sozluk):
 
 def yerlesik_dizi(*elemanlar):
     """Yeni bir dizi oluşturur."""
-    if len(elemanlar) == 1 and isinstance(elemanlar[0], (list, tuple, range)):
+    if len(elemanlar) == 1 and isinstance(elemanlar[0], (list, tuple, range, Kume)):
         return list(elemanlar[0])
     return list(elemanlar)
 
@@ -544,7 +595,7 @@ def yerlesik_temizle():
 
 def yerlesik_bekle(saniye):
     """Belirtilen saniye kadar programı bekletir."""
-    if not isinstance(saniye, (int, float, Decimal)):
+    if not isinstance(saniye, (int, float, Decimal, Fraction)):
         raise CalismaZamaniHatasi("Bekleme süresi bir sayı olmalıdır.")
     time.sleep(max(0, float(saniye)))
     return None
@@ -552,13 +603,170 @@ def yerlesik_bekle(saniye):
 
 def yerlesik_mutlak(sayi):
     """Sayının mutlak değerini döndürür."""
-    if not isinstance(sayi, (int, float, Decimal)):
+    if not isinstance(sayi, (int, float, Decimal, Fraction)):
         raise CalismaZamaniHatasi("Mutlak değer için bir sayı gereklidir.")
     return abs(sayi)
 
 
+_KESIR_METNI = __import__("re").compile(r"([+-]?[0-9]+)[ \t]*/[ \t]*([+-]?[0-9]+)")
+
+
+def yerlesik_kesir(pay, payda=None):
+    """Kesin kesir (karar: 2026-12-05): kesir(1, 3) -> 1/3, kendiliğinden sadeleşir (kesir(2, 4) -> 1/2);
+    kesir(0.25) -> 1/4 (ondalığın kesin değeri); kesir("3/4"). Kesirle tam sayı işlemleri kesin sonuç verir."""
+    if payda is None:
+        if isinstance(pay, Fraction):
+            return pay
+        if isinstance(pay, (int, Decimal)) and not isinstance(pay, bool):
+            return Fraction(pay)
+        if isinstance(pay, str):
+            m = _KESIR_METNI.fullmatch(pay.strip())
+            if m:
+                if int(m.group(2)) == 0:
+                    raise CalismaZamaniHatasi("Kesrin paydası sıfır olamaz.")
+                return Fraction(int(m.group(1)), int(m.group(2)))
+            try:
+                return yerlesik_kesir(yerlesik_sayi(pay))
+            except CalismaZamaniHatasi:
+                raise CalismaZamaniHatasi(f"'{pay}' bir kesre dönüştürülemedi.",
+                                          ipucu='Örnek: kesir("3/4") ya da kesir(3, 4)') from None
+        raise CalismaZamaniHatasi(
+            f"'kesir' işlevi sayı ya da \"3/4\" biçiminde metin bekler, {turkce_tur_adi(pay)} verildi.",
+            ipucu="Örnek: kesir(3, 4)"
+        )
+    t_pay, t_payda = tamsayiya_donustur(pay), tamsayiya_donustur(payda)
+    if t_pay is None or t_payda is None:
+        raise CalismaZamaniHatasi("'kesir(pay, payda)' için pay ve payda tam sayı olmalıdır.", ipucu="Örnek: kesir(3, 4)")
+    if t_payda == 0:
+        raise CalismaZamaniHatasi("Kesrin paydası sıfır olamaz.")
+    return Fraction(t_pay, t_payda)
+
+
+def _kesir_parcasi(sayi, islev_adi):
+    if isinstance(sayi, bool) or not isinstance(sayi, (int, Decimal, Fraction)):
+        raise CalismaZamaniHatasi(f"'{islev_adi}' işlevi bir sayı bekler, {turkce_tur_adi(sayi)} verildi.")
+    return Fraction(sayi)
+
+
+def yerlesik_pay(sayi):
+    """Kesrin (sadeleşmiş) payı: pay(kesir(2, 6)) -> 1."""
+    return _kesir_parcasi(sayi, "pay").numerator
+
+
+def yerlesik_payda(sayi):
+    """Kesrin (sadeleşmiş) paydası: payda(kesir(2, 6)) -> 3."""
+    return _kesir_parcasi(sayi, "payda").denominator
+
+
+def yerlesik_kesir_mi(deger):
+    """Değer bir kesir mi?"""
+    return isinstance(deger, Fraction)
+
+
+def yerlesik_kume(kaynak=None):
+    """Yeni bir küme: küme() boş küme; küme(dizi), küme(metin) (harfleri), küme(sözlük) (anahtarları)."""
+    if kaynak is None:
+        return Kume()
+    if isinstance(kaynak, (list, str, dict, Kume)):
+        return Kume(gez(kaynak))
+    raise CalismaZamaniHatasi(
+        f"'küme' işlevi dizi, metin, sözlük ya da küme bekler, {turkce_tur_adi(kaynak)} verildi.",
+        ipucu="Örnek: küme([1, 2, 2]) ya da {1, 2, 3}"
+    )
+
+
+def _iki_kume(a, b, islev_adi):
+    for x in (a, b):
+        if not isinstance(x, Kume):
+            raise CalismaZamaniHatasi(
+                f"'{islev_adi}' işlevi iki küme ister, {turkce_tur_adi(x)} verildi.",
+                ipucu=f"Diziyi önce kümeye çevir: {islev_adi}(küme(dizi), B)"
+            )
+
+
+def yerlesik_birlesim(a, b):
+    """İki kümenin birleşimi (A ∪ B): önce A'nın elemanları, sonra B'de olup A'da olmayanlar."""
+    _iki_kume(a, b, "birleşim")
+    return Kume([*a.ogeler, *b.ogeler])
+
+
+def yerlesik_kesisim(a, b):
+    """İki kümenin kesişimi (A ∩ B), A'daki sırayla."""
+    _iki_kume(a, b, "kesişim")
+    return Kume(x for x in a.ogeler if x in b.ogeler)
+
+
+def yerlesik_fark(a, b):
+    """İki kümenin farkı (A \\ B): A'da olup B'de olmayan elemanlar."""
+    _iki_kume(a, b, "fark")
+    return Kume(x for x in a.ogeler if x not in b.ogeler)
+
+
+def yerlesik_alt_kume_mi(a, b):
+    """A kümesi B'nin alt kümesi mi (A ⊆ B)?"""
+    _iki_kume(a, b, "alt_küme_mi")
+    return all(x in b.ogeler for x in a.ogeler)
+
+
+def yerlesik_kume_mi(deger):
+    """Değer bir küme mi?"""
+    return isinstance(deger, Kume)
+
+
+_BICIMLE_HIZALAR = {"sol": "sol", "sağ": "sağ", "sag": "sağ", "orta": "orta"}
+
+
+def yerlesik_bicimle(deger, basamak=None, genislik=0, hizala=None):
+    """Değeri biçimli metne çevirir (tablo, para, yüzde çıktıları için):
+    basamak: sabit ondalık basamak sayısı (okul yuvarlaması ROUND_HALF_UP, 'yuvarla' ile aynı; 2.5 -> "2.50");
+    genişlik: en az karakter sayısı (boşlukla doldurulur); hizala: "sol", "sağ" ya da "orta" (sayılar varsayılan
+    olarak sağa, öteki değerler sola). Denetim sırası JS motoru ve derlenmiş programla aynıdır."""
+    sayi_mi = isinstance(deger, (int, float, Decimal, Fraction)) and not isinstance(deger, bool)
+    if basamak is not None:
+        t_basamak = tamsayiya_donustur(basamak)
+        if t_basamak is None or not 0 <= t_basamak <= 100:
+            raise CalismaZamaniHatasi("'biçimle' işlevinde basamak 0 ile 100 arasında bir tam sayı olmalıdır.")
+        if not sayi_mi:
+            raise CalismaZamaniHatasi(
+                f"'biçimle' işlevinde basamak yalnız sayılarla kullanılabilir, {turkce_tur_adi(deger)} verildi.",
+                ipucu="Metni hizalamak için yalnız genişlik ver: biçimle(ad, genişlik: 10)"
+            )
+        if isinstance(deger, Fraction):
+            deger = _kesir_ondalik(deger)
+        d = Decimal(str(deger)) if isinstance(deger, float) else (Decimal(deger) if isinstance(deger, int) else deger)
+        try:
+            q = d.quantize(Decimal(f"1e{-t_basamak}"), rounding=ROUND_HALF_UP)
+        except InvalidOperation:
+            raise CalismaZamaniHatasi("'biçimle' sonucu gerçek sayı duyarlığına (28 basamak) sığmıyor.") from None
+        metin = format(q, "f")
+        if q == 0 and metin.startswith("-"):  # -0.004 -> "0.00" (eksi sıfır yazılmaz)
+            metin = metin[1:]
+    else:
+        metin = metne(deger)
+    t_genislik = tamsayiya_donustur(genislik)
+    if t_genislik is None or not 0 <= t_genislik <= 1000:
+        raise CalismaZamaniHatasi("'biçimle' işlevinde genişlik 0 ile 1000 arasında bir tam sayı olmalıdır.")
+    if hizala is None:
+        yon = "sağ" if sayi_mi else "sol"
+    else:
+        yon = _BICIMLE_HIZALAR.get(turkce_kucuk(hizala.strip())) if isinstance(hizala, str) else None
+        if yon is None:
+            raise CalismaZamaniHatasi("'biçimle' işlevinde hizala \"sol\", \"sağ\" ya da \"orta\" olmalıdır.")
+    eksik = t_genislik - len(metin)
+    if eksik <= 0:
+        return metin
+    if yon == "sol":
+        return metin + " " * eksik
+    if yon == "sağ":
+        return " " * eksik + metin
+    sol = eksik // 2
+    return " " * sol + metin + " " * (eksik - sol)
+
+
 def yerlesik_yuvarla(sayi, basamak=0):
     """Sayıyı okul matematiği kuralıyla (ROUND_HALF_UP) yuvarlar."""
+    if isinstance(sayi, Fraction):
+        sayi = _kesir_ondalik(sayi)
     if not isinstance(sayi, (int, float, Decimal)):
         raise CalismaZamaniHatasi("Yuvarlama için bir sayı gereklidir.")
     t_basamak = tamsayiya_donustur(basamak)
@@ -579,6 +787,8 @@ def yerlesik_yuvarla(sayi, basamak=0):
 
 def yerlesik_karekok(sayi):
     """Sayının karekökünü hesaplar."""
+    if isinstance(sayi, Fraction):
+        sayi = _kesir_ondalik(sayi)
     if not isinstance(sayi, (int, float, Decimal)):
         raise CalismaZamaniHatasi("Karekök için bir sayı gereklidir.")
     if sayi < 0:
@@ -721,6 +931,151 @@ def yerlesik_json_metin(deger, girinti=None):
         if isinstance(e, RecursionError):
             raise CalismaZamaniHatasi("JSON metnine dönüştürme hatası: yapı çok derin iç içe.") from None
         raise CalismaZamaniHatasi(f"JSON metnine dönüştürme hatası: {ilk_harf_kucuk(istisna_turkce(e))}") from None
+
+
+# -------------------------------------------------------------
+# Veri: CSV okuma ve metin çubuk grafiği
+# -------------------------------------------------------------
+
+def _csv_alan_degeri(alan, ondalik):
+    """CSV alanını Petek değerine çevirir: boş alan boş, sayıya benzeyen alan sayı, gerisi metin.
+
+    '12', '-3', '0.5' (';' ayracında '0,5') sayı olur; '0532' (baştaki sıfır), '+3', '1e5',
+    '1.234,5' gibi yazımlar bilgi kaybolmasın diye metin kalır.
+    """
+    alan = alan.strip()
+    if not alan:
+        return None
+    govde = alan[1:] if alan.startswith("-") else alan
+    tam, ayrac_var, kesirli = govde.partition(ondalik)
+    if not (tam.isascii() and tam.isdigit()) or (len(tam) > 1 and tam[0] == "0"):
+        return alan
+    if not ayrac_var:
+        return int(alan)
+    if not (kesirli.isascii() and kesirli.isdigit()):
+        return alan
+    return Decimal(("-" if alan.startswith("-") else "") + tam + "." + kesirli)
+
+
+def _csv_coz(metin, ayrac, islev_adi, dosya_yolu=None):
+    """CSV metnini başlık satırı anahtar olan sözlüklerin dizisine çevirir (csv_oku ve csv_çöz ortak)."""
+    kaynak = f"'{dosya_yolu}' dosyasının" if dosya_yolu is not None else "CSV metninin"
+    if ayrac is not None and (not isinstance(ayrac, str) or len(ayrac) != 1 or ayrac in "\"\r\n"):
+        raise CalismaZamaniHatasi(f"'{islev_adi}' ayracı tek karakterlik bir metin olmalıdır (ör. \",\" ya da \";\").")
+    if metin.startswith("﻿"):
+        metin = metin[1:]
+    if "\x00" in metin:
+        raise CalismaZamaniHatasi(f"{kaynak} içinde NUL karakteri var; CSV metni olarak okunamadı.")
+    ilk_satir, _, kalan = metin.partition("\n")
+    if ilk_satir.strip().lower().startswith("sep=") and len(ilk_satir.strip()) == 5:
+        # Excel'in ayraç bildirimi: ilk satır "sep=;" ise ayraç odur ve satır veriden sayılmaz.
+        if ayrac is None:
+            ayrac = ilk_satir.strip()[4]
+        metin, ilk_satir = kalan, kalan.partition("\n")[0]
+        satir_kaymasi = 1
+    else:
+        satir_kaymasi = 0
+    if ayrac is None:
+        sayilar = {a: ilk_satir.count(a) for a in (",", ";", "\t")}
+        ayrac = max((",", ";", "\t"), key=lambda a: sayilar[a]) if any(sayilar.values()) else ","
+    ondalik = "," if ayrac == ";" else "."
+    okuyucu = csv.reader(io.StringIO(metin, newline=""), delimiter=ayrac, strict=True)
+    satirlar = []
+    try:
+        for alanlar in okuyucu:
+            if any(a.strip() for a in alanlar):   # tümüyle boş satırlar atlanır
+                satirlar.append((okuyucu.line_num + satir_kaymasi, alanlar))
+    except csv.Error:
+        raise CalismaZamaniHatasi(
+            f"{kaynak} {okuyucu.line_num + satir_kaymasi}. satırı CSV biçimine uymuyor.",
+            ipucu="Tırnak içindeki alanlarda tırnağın kapandığından emin ol; alanın içindeki tırnak \"\" diye yazılır."
+        ) from None
+    if not satirlar:
+        return []
+    anahtarlar = [a.strip() for a in satirlar[0][1]]
+    while anahtarlar and not anahtarlar[-1]:   # sondaki fazladan ayraçlar ("ad,yaş,")
+        anahtarlar.pop()
+    if "" in anahtarlar:
+        raise CalismaZamaniHatasi(f"{kaynak} başlık satırında adı boş bir sütun var.",
+                                  ipucu="Başlık satırındaki her sütuna bir ad ver.")
+    for i, anahtar in enumerate(anahtarlar):
+        if anahtar in anahtarlar[:i]:
+            raise CalismaZamaniHatasi(f"{kaynak} başlık satırında '{anahtar}' sütunu birden çok kez geçiyor.",
+                                      ipucu="Her sütunun adı ayrı olmalı; satırlar bu adlarla sözlüğe dönüşür.")
+    sonuc = []
+    for satir_no, alanlar in satirlar[1:]:
+        if any(a.strip() for a in alanlar[len(anahtarlar):]):
+            raise CalismaZamaniHatasi(
+                f"{kaynak} {satir_no}. satırında {len(alanlar)} alan var; başlıkta {len(anahtarlar)} sütun var.",
+                ipucu="Alanın içinde ayraç geçiyorsa alanı tırnak içine al: \"Ankara, Türkiye\"."
+            )
+        sonuc.append({anahtar: (_csv_alan_degeri(alanlar[i], ondalik) if i < len(alanlar) else None)
+                      for i, anahtar in enumerate(anahtarlar)})
+    return sonuc
+
+
+def yerlesik_csv_coz(metin, ayrac=None):
+    """CSV metnini çözer: başlık satırı anahtar olur, her satır bir sözlük olarak döner."""
+    if not isinstance(metin, str):
+        raise CalismaZamaniHatasi(f"'csv_çöz' işlevi metin bekler, {turkce_tur_adi(metin)} verildi.")
+    return _csv_coz(metin, ayrac, "csv_çöz")
+
+
+def yerlesik_csv_oku(dosya_yolu, ayrac=None):
+    """CSV dosyasını okur: başlık satırı anahtar olur, her satır bir sözlük olarak döner."""
+    if not isinstance(dosya_yolu, str):
+        raise CalismaZamaniHatasi(f"Dosya yolu bir metin olmalıdır, {turkce_tur_adi(dosya_yolu)} verildi.")
+    try:
+        with open(dosya_yolu, "r", encoding="utf-8", newline="") as f:
+            metin = f.read()
+    except FileNotFoundError:
+        raise CalismaZamaniHatasi(f"'{dosya_yolu}' dosyası bulunamadı.", ipucu="Dosya yolunun ve adının doğruluğunu kontrol et.") from None
+    except UnicodeDecodeError as e:
+        mesaj, _ = dosya_hatasi("dosyası okunamadı", dosya_yolu, e)
+        raise CalismaZamaniHatasi(
+            mesaj, ipucu="Excel'de 'Farklı Kaydet' → 'CSV UTF-8 (Virgülle ayrılmış)' seçeneğiyle kaydet."
+        ) from None
+    except OSError as e:
+        mesaj, ipucu = dosya_hatasi("dosyası okunamadı", dosya_yolu, e)
+        raise CalismaZamaniHatasi(mesaj, ipucu=ipucu) from None
+    return _csv_coz(metin, ayrac, "csv_oku", dosya_yolu)
+
+
+_GRAFIK_PARCALARI = "▏▎▍▌▋▊▉"
+
+
+def yerlesik_grafik_ciz(veri, genislik=40, baslik=None):
+    """Sözlüğü ya da sayı dizisini yatay çubuk grafiği olarak yazdırır (düz metin, her ortamda aynı)."""
+    if type(veri) is dict:
+        ogeler = [(metne(k), f"'{metne(k)}'", v) for k, v in veri.items()]
+    elif isinstance(veri, list):
+        ogeler = [(str(i), f"[{i}]", v) for i, v in enumerate(veri)]
+    else:
+        raise CalismaZamaniHatasi(
+            f"'grafik_çiz' işlevi sözlük ya da sayı dizisi bekler, {turkce_tur_adi(veri)} verildi.",
+            ipucu="Örnek: grafik_çiz({\"elma\": 12, \"armut\": 7})"
+        )
+    t_genislik = tamsayiya_donustur(genislik)
+    if t_genislik is None or not 1 <= t_genislik <= 200:
+        raise CalismaZamaniHatasi("'grafik_çiz' işlevinde genişlik 1 ile 200 arasında bir tam sayı olmalıdır.")
+    for _, yer, v in ogeler:
+        if isinstance(v, bool) or not isinstance(v, (int, Decimal, Fraction)):
+            raise CalismaZamaniHatasi(f"'grafik_çiz' yalnız sayıları çizer; {yer} için {turkce_tur_adi(v)} verildi.")
+        if v < 0:
+            raise CalismaZamaniHatasi(f"'grafik_çiz' negatif değer çizemez; {yer} için {metne(v)} verildi.")
+    if not ogeler:
+        raise CalismaZamaniHatasi("'grafik_çiz' için çizilecek değer yok (veri boş).")
+    en_buyuk = max(Fraction(v) for _, _, v in ogeler)
+    etiket_genisligi = max(len(etiket) for etiket, _, _ in ogeler)
+    satirlar = [] if baslik is None else [metne(baslik)]
+    for etiket, _, v in ogeler:
+        # Çubuk sekizde bir karakter çözünürlüğüyle, kesin kesir aritmetiğiyle yuvarlanır (yarım yukarı).
+        sekizde = 0 if en_buyuk == 0 else math.floor(Fraction(v) * t_genislik * 8 / en_buyuk + Fraction(1, 2))
+        tam, artan = divmod(sekizde, 8)
+        cubuk = "█" * tam + (_GRAFIK_PARCALARI[artan - 1] if artan else "")
+        satirlar.append(f"{etiket.ljust(etiket_genisligi)} │{cubuk} {metne(v)}")
+    print("\n".join(satirlar))
+    return None
 
 
 # -------------------------------------------------------------
@@ -895,14 +1250,20 @@ def yerlesik_ek(deger, ek_adi):
 
     grup = _EK_GRUPLARI[ek_str]
 
-    if isinstance(deger, (int, float, Decimal)) and not isinstance(deger, bool):
+    if isinstance(deger, Fraction):
+        metin_deger = metne(deger)
+        sayi_mi = True
+    elif isinstance(deger, (int, float, Decimal)) and not isinstance(deger, bool):
         metin_deger = deger_metinlestir(deger)
         sayi_mi = True
     else:
         metin_deger = metne(deger)  # Petek'in metin biçimi: doğru, boş, [1, 2] (Python str() değil)
         sayi_mi = _metin_sayi_mi(metin_deger)
 
-    if sayi_mi:
+    if isinstance(deger, Fraction):
+        # Kesir önce paydasıyla okunur (3/4: "dörtte üç"); ek, son okunan sözcüğe, yani paya uyar.
+        son_kelime = _tamsayi_son_kelimesi(abs(deger.numerator))
+    elif sayi_mi:
         s = metin_deger.strip()
         if "." in s:
             ondalik = s.split(".")[1]
@@ -1008,7 +1369,7 @@ def yerlesik_ek(deger, ek_adi):
 # -------------------------------------------------------------
 
 def _dizi_ogeleri(koleksiyon, islev_adi):
-    if isinstance(koleksiyon, (list, str)):
+    if isinstance(koleksiyon, (list, str, Kume)):
         return list(koleksiyon)
     ipucu = f"'{islev_adi}()' dizi veya metin ile kullanılır."
     if isinstance(koleksiyon, dict):
@@ -1111,7 +1472,7 @@ def yerlesik_suzul(dizi, islev):
 # -------------------------------------------------------------
 
 def _sayi_arguman_denetle(deger, islev_adi):
-    if isinstance(deger, bool) or not isinstance(deger, (int, float, Decimal)):
+    if isinstance(deger, bool) or not isinstance(deger, (int, float, Decimal, Fraction)):
         raise CalismaZamaniHatasi(
             f"'{islev_adi}' işlevi bir sayı bekliyor, {turkce_tur_adi(deger)} verildi."
         )
@@ -1213,8 +1574,8 @@ def yerlesik_deger_al(deger):
 
 
 def yerlesik_sayi_mi(deger):
-    """Değer bir sayı (bool hariç int, float, Decimal) ise True döndürür."""
-    return not isinstance(deger, bool) and isinstance(deger, (int, float, Decimal))
+    """Değer bir sayı (bool hariç int, float, Decimal, kesir) ise True döndürür."""
+    return not isinstance(deger, bool) and isinstance(deger, (int, float, Decimal, Fraction))
 
 
 def yerlesik_metin_mi(deger):
@@ -1242,7 +1603,7 @@ def yerlesik_mantik_mi(deger):
 # -------------------------------------------------------------
 
 def _sayi_normalize(deger, islev_adi):
-    if isinstance(deger, bool) or not isinstance(deger, (int, float, Decimal)):
+    if isinstance(deger, bool) or not isinstance(deger, (int, float, Decimal, Fraction)):
         raise CalismaZamaniHatasi(
             f"'{islev_adi}' işlevi yalnızca sayılarla çalışır, {turkce_tur_adi(deger)} verildi."
         )
@@ -1252,7 +1613,9 @@ def _sayi_normalize(deger, islev_adi):
 
 
 def yerlesik_toplam(dizi, baslangic=0):
-    """Dizideki sayıların toplamını döndürür."""
+    """Dizideki (ya da kümedeki) sayıların toplamını döndürür."""
+    if isinstance(dizi, Kume):
+        dizi = list(dizi)
     if not isinstance(dizi, list):
         raise CalismaZamaniHatasi(f"'toplam' işlevi bir dizi bekliyor, {turkce_tur_adi(dizi)} verildi.")
     sonuc = _sayi_normalize(baslangic, "toplam")
@@ -1263,7 +1626,9 @@ def yerlesik_toplam(dizi, baslangic=0):
 
 
 def yerlesik_carpim(dizi, baslangic=1):
-    """Dizideki sayıların çarpımını döndürür."""
+    """Dizideki (ya da kümedeki) sayıların çarpımını döndürür."""
+    if isinstance(dizi, Kume):
+        dizi = list(dizi)
     if not isinstance(dizi, list):
         raise CalismaZamaniHatasi(f"'çarpım' işlevi bir dizi bekliyor, {turkce_tur_adi(dizi)} verildi.")
     sonuc = _sayi_normalize(baslangic, "çarpım")
@@ -1274,7 +1639,9 @@ def yerlesik_carpim(dizi, baslangic=1):
 
 
 def yerlesik_ortalama(dizi):
-    """Sayı dizisinin aritmetik ortalamasını döndürür."""
+    """Sayı dizisinin (ya da kümesinin) aritmetik ortalamasını döndürür."""
+    if isinstance(dizi, Kume):
+        dizi = list(dizi)
     if not isinstance(dizi, list):
         raise CalismaZamaniHatasi(f"'ortalama' işlevi bir dizi bekliyor, {turkce_tur_adi(dizi)} verildi.")
     if not dizi:
@@ -1353,8 +1720,9 @@ def yerlesik_yakin_mi(a, b, tolerans=Decimal("0.000000001")):
     Eğitim kipinde Decimal ve float değerlerle çalışır.
     """
     sayi_mi_kontrol(a, b, "yakın_mı")
-    if not isinstance(tolerans, (int, float, Decimal)):
+    if not isinstance(tolerans, (int, float, Decimal, Fraction)):
         raise CalismaZamaniHatasi(f"'yakın_mı' toleransı bir sayı olmalıdır, {turkce_tur_adi(tolerans)} verildi.")
+    a, b, tolerans = _kesir_ondalik(a), _kesir_ondalik(b), _kesir_ondalik(tolerans)
     if isinstance(a, float) or isinstance(b, float) or isinstance(tolerans, float):
         fa = float(a)
         fb = float(b)
@@ -1422,7 +1790,7 @@ def yerlesik_tekil(dizi):
     gorulen_hashli = set()
     gorulen_hashsiz = []
     for oge in dizi:
-        tur_etiketi = "mantik" if isinstance(oge, bool) else ("sayi" if isinstance(oge, (int, float, Decimal)) else type(oge))
+        tur_etiketi = "mantik" if isinstance(oge, bool) else ("sayi" if isinstance(oge, (int, float, Decimal, Fraction)) else type(oge))
         anahtar = (tur_etiketi, oge)
         try:
             if anahtar not in gorulen_hashli:
@@ -1536,35 +1904,35 @@ def yerlesik_zaman_damgasi():
 
 def yerlesik_sinus(derece):
     """Açının (derece cinsinden) sinüsünü hesaplar."""
-    if not isinstance(derece, (int, float, Decimal)):
+    if not isinstance(derece, (int, float, Decimal, Fraction)):
         raise CalismaZamaniHatasi("Açı bir sayı olmalıdır.")
     return Decimal(str(math.sin(math.radians(float(derece)))))
 
 
 def yerlesik_kosinus(derece):
     """Açının (derece cinsinden) kosinüsünü hesaplar."""
-    if not isinstance(derece, (int, float, Decimal)):
+    if not isinstance(derece, (int, float, Decimal, Fraction)):
         raise CalismaZamaniHatasi("Açı bir sayı olmalıdır.")
     return Decimal(str(math.cos(math.radians(float(derece)))))
 
 
 def yerlesik_tanjant(derece):
     """Açının (derece cinsinden) tanjantını hesaplar."""
-    if not isinstance(derece, (int, float, Decimal)):
+    if not isinstance(derece, (int, float, Decimal, Fraction)):
         raise CalismaZamaniHatasi("Açı bir sayı olmalıdır.")
     return Decimal(str(math.tan(math.radians(float(derece)))))
 
 
 def yerlesik_taban(sayi):
     """Sayının taban tam sayısını (floor) verir."""
-    if not isinstance(sayi, (int, float, Decimal)):
+    if not isinstance(sayi, (int, float, Decimal, Fraction)):
         raise CalismaZamaniHatasi("Argüman bir sayı olmalıdır.")
     return int(math.floor(sayi))
 
 
 def yerlesik_tavan(sayi):
     """Sayının tavan tam sayısını (ceil) verir."""
-    if not isinstance(sayi, (int, float, Decimal)):
+    if not isinstance(sayi, (int, float, Decimal, Fraction)):
         raise CalismaZamaniHatasi("Argüman bir sayı olmalıdır.")
     return int(math.ceil(sayi))
 
@@ -1635,6 +2003,8 @@ def varsayilan_ortami_olustur():
         "metin_mi": yerlesik_metin_mi,
         "dizi_mi": yerlesik_dizi_mi,
         "sözlük_mü": yerlesik_sozluk_mu,
+        "küme_mi": yerlesik_kume_mi,
+        "kesir_mi": yerlesik_kesir_mi,
         "mantık_mı": yerlesik_mantik_mi,
 
         # Matematik ve Mantık
@@ -1647,6 +2017,19 @@ def varsayilan_ortami_olustur():
         # Metin İşlemleri
         "küçük_harf": yerlesik_kucuk_harf,
         "büyük_harf": yerlesik_buyuk_harf,
+        "biçimle": yerlesik_bicimle,
+
+        # Kümeler (matematikteki küme işlemleri)
+        "küme": yerlesik_kume,
+        "birleşim": yerlesik_birlesim,
+        "kesişim": yerlesik_kesisim,
+        "fark": yerlesik_fark,
+        "alt_küme_mi": yerlesik_alt_kume_mi,
+
+        # Kesirler (kesin kesir aritmetiği)
+        "kesir": yerlesik_kesir,
+        "pay": yerlesik_pay,
+        "payda": yerlesik_payda,
 
         # Hata Fırlatma ve Doğrulama
         "hata_fırlat": yerlesik_hata_firlat,
@@ -1690,6 +2073,11 @@ def varsayilan_ortami_olustur():
         # JSON / Veri Dönüşüm
         "json_çöz": yerlesik_json_coz,
         "json_metin": yerlesik_json_metin,
+
+        # Veri: CSV ve metin çubuk grafiği
+        "csv_oku": yerlesik_csv_oku,
+        "csv_çöz": yerlesik_csv_coz,
+        "grafik_çiz": yerlesik_grafik_ciz,
 
         # Metin İşleme
         "ek": yerlesik_ek,

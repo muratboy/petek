@@ -4792,5 +4792,66 @@ yazdır(yt.uzunluk(), yt.cek() boşsa -1, ym.cek() boşsa "", m.kimlik[metin]("s
             self.assertIn(parca, ctx_a.exception.mesaj)
 
 
+class TestZincirliKarsilastirmaSistemKipi(unittest.TestCase):
+    def test_sistem_kipinde_dort_katman_reddi(self):
+        """Zincirli karşılaştırma sistem kipinde (dondurulmuş katman) 4 katmanda açıkça reddedilir."""
+        from petek.yorumlayici import SistemYorumlayici
+        from petek.c_arka_uc import CUretici
+        from petek.asm_arka_uc import AsmUretici
+        from petek.hata import PetekHatasi
+        kod = "# kip: sistem\ndeğişken x: tam32 = 5\nyazdır(0 < x < 10)\n"
+        hatalar, _ = denetle_kaynak(kod)
+        self.assertTrue(any("zincirli karşılaştırma" in h.mesaj for h in hatalar), [h.mesaj for h in hatalar])
+        kod = "# kip: sistem\n0 < 1 < 2\n"  # denetleyicisiz doğrudan AST: zincir ilk hesaplanan ifade
+        coz = SozcukCozumleyici(kod)
+        ast = SozdizimCozumleyici(coz.belirtecleri_al(), kaynak_kod=coz.kaynak_kod).ayristir()
+        with self.assertRaises(PetekHatasi) as ctx_y:
+            SistemYorumlayici(kaynak_kod=coz.kaynak_kod).calistir(ast)
+        self.assertIn("zincirli karşılaştırma", ctx_y.exception.mesaj)
+        for uretici in (CUretici(), AsmUretici()):
+            with self.assertRaises(PetekHatasi) as ctx:
+                uretici._yapilari_denetle(ast)
+            self.assertIn("zincirli karşılaştırma", ctx.exception.mesaj)
+
+
+class TestIslevOrnekleriSistemKipi(unittest.TestCase):
+    def test_sistem_kipinde_dort_katman_reddi(self):
+        from petek.yorumlayici import SistemYorumlayici
+        from petek.c_arka_uc import CUretici
+        from petek.asm_arka_uc import AsmUretici
+        from petek.hata import PetekHatasi
+        kod = "# kip: sistem\nişlev kare(x: tam32) tam32 döndürür:\n    döndür x * x\nörnekler:\n    kare(3) == 9\n"
+        hatalar, _ = denetle_kaynak(kod)
+        self.assertTrue(any("örnekler bloğu" in h.mesaj for h in hatalar), [h.mesaj for h in hatalar])
+        coz = SozcukCozumleyici(kod)
+        ast = SozdizimCozumleyici(coz.belirtecleri_al(), kaynak_kod=coz.kaynak_kod).ayristir()
+        with self.assertRaises(PetekHatasi) as ctx_y:
+            SistemYorumlayici(kaynak_kod=coz.kaynak_kod)._ziyaret_OrneklerDugumu(ast.deyimler[1])
+        self.assertIn("örnekler bloğu", ctx_y.exception.mesaj)
+        for uretici in (CUretici(), AsmUretici()):
+            with self.assertRaises(PetekHatasi) as ctx:
+                uretici._yapilari_denetle(ast)
+            self.assertIn("örnekler bloğu", ctx.exception.mesaj)
+
+
+class TestKumeSistemKipi(unittest.TestCase):
+    def test_sistem_kipinde_dort_katman_reddi(self):
+        from petek.yorumlayici import SistemYorumlayici
+        from petek.c_arka_uc import CUretici
+        from petek.asm_arka_uc import AsmUretici
+        from petek.hata import PetekHatasi
+        hatalar, _ = denetle_kaynak("# kip: sistem\nyazdır({1, 2})\n")
+        self.assertTrue(any("küme desteklenmiyor" in h.mesaj for h in hatalar), [h.mesaj for h in hatalar])
+        coz = SozcukCozumleyici("# kip: sistem\n{1, 2}\n")
+        ast = SozdizimCozumleyici(coz.belirtecleri_al(), kaynak_kod=coz.kaynak_kod).ayristir()
+        with self.assertRaises(PetekHatasi) as ctx_y:
+            SistemYorumlayici(kaynak_kod=coz.kaynak_kod)._ziyaret_KumeDugumu(ast.deyimler[0].ifade)
+        self.assertIn("küme", ctx_y.exception.mesaj)
+        for uretici in (CUretici(), AsmUretici()):
+            with self.assertRaises(PetekHatasi) as ctx:
+                uretici._yapilari_denetle(ast)
+            self.assertIn("küme", ctx.exception.mesaj)
+
+
 if __name__ == "__main__":
     unittest.main()

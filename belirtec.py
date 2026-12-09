@@ -672,6 +672,19 @@ class SozcukCozumleyici:
             ch = self._mevcut_karakter()
             if '0' <= ch <= '9':
                 metin += self._ilerle()
+            elif ch == '_' and metin and '0' <= metin[-1] <= '9':
+                # Rakam ayracı (1_000_000, 3.141_592): yalnız iki rakam arasında, değere katılmaz
+                sonraki = self._sonraki_karakter()
+                if not (sonraki and '0' <= sonraki <= '9'):
+                    raise SozcukHatasi(
+                        mesaj="Sayıda '_' yalnızca iki rakam arasında kullanılabilir.",
+                        satir=self.satir,
+                        sutun=self.sutun,
+                        dosya_adi=self.dosya_adi,
+                        kaynak_kod=self.kaynak_kod,
+                        ipucu="Basamakları gruplamak için: 1_000_000 ya da 3.141_592"
+                    )
+                self._ilerle()
             elif ch == '.' and not ondalikli and self._sonraki_karakter() and '0' <= self._sonraki_karakter() <= '9':
                 # .. aralık değilse ve noktadan sonra rakam varsa ondalık sayıdır
                 ondalikli = True

@@ -31,6 +31,7 @@ import difflib
 import inspect
 import re
 from decimal import Decimal, Context, ROUND_HALF_UP, InvalidOperation, DivisionByZero, Overflow as DecimalOverflow
+from fractions import Fraction
 from petek.hata import CalismaZamaniHatasi, TasmaHatasi, IndeksHatasi, AnahtarHatasi, en_yakin_oner, turkce_kok_adaylari, INGILIZCE_SOZLUK, istisna_turkce
 from petek.belirtec import turkce_kucuk, ascii_katla
 
@@ -42,6 +43,51 @@ from petek.belirtec import turkce_kucuk, ascii_katla
 class ModulNesnesi(dict):
     """'kullan ... olarak' veya dahili kovanlarla yüklenen modüllerin ad alanı nesnesi."""
     pass
+
+
+class Kume:
+    """Petek kümesi (karar: 2026-12-05): matematikteki küme. Elemanlar sözlük anahtarı gibi değişmez değerlerdir
+    (sayı, metin, mantık, boş); aynı eleman bir kez bulunur. Ekleme sırası korunur, böylece yazdırma ve yineleme
+    bütün motorlarda aynıdır; eşitlik sıradan bağımsızdır. Yazdırma: {1, 2, 3}, boş küme: küme()."""
+    __slots__ = ("ogeler",)
+    __hash__ = None  # değişebilir: küme elemanı ya da sözlük anahtarı olamaz
+
+    def __init__(self, ogeler=()):
+        self.ogeler = {}
+        for x in ogeler:
+            self.ekle(x)
+
+    def ekle(self, x):
+        try:
+            self.ogeler[x] = None
+        except TypeError:
+            raise CalismaZamaniHatasi(
+                f"Kümeye {turkce_tur_adi(x)} türünde eleman eklenemez.",
+                ipucu="Küme elemanları sayı, metin, mantık ya da boş gibi değişmez değerler olmalıdır."
+            ) from None
+
+    def var_mi(self, x):
+        try:
+            return x in self.ogeler
+        except TypeError:
+            raise CalismaZamaniHatasi(
+                f"Kümede {turkce_tur_adi(x)} türünde eleman aranamaz.",
+                ipucu="Küme elemanları sayı, metin, mantık ya da boş gibi değişmez değerler olmalıdır."
+            ) from None
+
+    def __iter__(self):
+        return iter(list(self.ogeler))  # anlık görüntü: döngüde ekleme/çıkarma yinelemeyi bozmaz
+
+    def __len__(self):
+        return len(self.ogeler)
+
+    def __eq__(self, other):
+        if not isinstance(other, Kume):
+            return NotImplemented
+        return len(self.ogeler) == len(other.ogeler) and all(x in other.ogeler for x in self.ogeler)
+
+
+KUME_ISLEM_IPUCU = "Kümelerde birleşim(A, B), kesişim(A, B) ve fark(A, B) kullanılır."
 
 
 class SistemModulNesnesi(ModulNesnesi):
@@ -422,10 +468,14 @@ def turkce_tur_adi(deger):
         return "mantık"
     if isinstance(deger, (int, float, Decimal)):
         return "sayı"
+    if isinstance(deger, Fraction):
+        return "kesir"
     if isinstance(deger, str):
         return "metin"
     if isinstance(deger, list):
         return "dizi"
+    if isinstance(deger, Kume):
+        return "küme"
     if isinstance(deger, ModulNesnesi):
         return "modül"
     if isinstance(deger, dict):
@@ -451,11 +501,13 @@ def turkce_tur_adi(deger):
 
 
 def tamsayiya_donustur(val):
-    """Eğer val tam sayı veya tam değerli Decimal/float ise int döndürür, değilse None."""
+    """Eğer val tam sayı veya tam değerli Decimal/float/kesir ise int döndürür, değilse None."""
     if isinstance(val, bool):
         return None
     if isinstance(val, int):
         return val
+    if isinstance(val, Fraction):
+        return val.numerator if val.denominator == 1 else None
     if isinstance(val, float):
         try:
             if val.is_integer():
@@ -474,9 +526,10 @@ def tamsayiya_donustur(val):
 
 def sayi_mi_kontrol(sol, sag, islec):
     """sol ve sag değerlerinin sayı olup olmadığını denetler."""
-    if not isinstance(sol, (int, Decimal)) or not isinstance(sag, (int, Decimal)):
+    if not isinstance(sol, (int, Decimal, Fraction)) or not isinstance(sag, (int, Decimal, Fraction)):
         raise CalismaZamaniHatasi(
-            f"'{islec}' işlemi yalnızca sayılar arasında yapılabilir ('{turkce_tur_adi(sol)}' ve '{turkce_tur_adi(sag)}' verildi)."
+            f"'{islec}' işlemi yalnızca sayılar arasında yapılabilir ('{turkce_tur_adi(sol)}' ve '{turkce_tur_adi(sag)}' verildi).",
+            ipucu=KUME_ISLEM_IPUCU if isinstance(sol, Kume) and isinstance(sag, Kume) else None
         )
 
 
@@ -541,8 +594,12 @@ def metne(deger):
     if isinstance(deger, dict):
         ciftler = [f"{deger_temsil(k)}: {deger_temsil(v)}" for k, v in deger.items()]
         return "{" + ", ".join(ciftler) + "}"
+    if isinstance(deger, Kume):
+        return "{" + ", ".join(deger_temsil(x) for x in deger.ogeler) + "}" if deger.ogeler else "küme()"
     if isinstance(deger, (int, Decimal)):
         return sayi_metinlestir(deger)
+    if isinstance(deger, Fraction):
+        return f"{deger.numerator}/{deger.denominator}" if deger.denominator != 1 else str(deger.numerator)
     if isinstance(deger, float):
         return sayi_metinlestir(Decimal(str(deger)))
     if isinstance(deger, (types.FunctionType, types.BuiltinFunctionType, types.MethodType)):
@@ -660,7 +717,18 @@ def _pozitif_tamsayi_yaziya_cevir(n):
 
 
 def sayiyi_yaziya_cevir(deger):
-    """Bir sayıyı (int, Decimal veya float) Türkçe yazılışına çevirir."""
+    """Bir sayıyı (int, Decimal, float veya kesir) Türkçe yazılışına çevirir."""
+    if isinstance(deger, Fraction):
+        if deger.denominator == 1:
+            deger = deger.numerator
+        else:
+            # Kesir paydasıyla okunur: 3/4 "dörtte üç", 7/4 "dörtte yedi".
+            payda = _pozitif_tamsayi_yaziya_cevir(deger.denominator)
+            son = payda.split()[-1]
+            unlu = next((c for c in reversed(son) if c in "aeıioöuü"), "e")
+            ek = ("t" if son[-1] in "fstkçşhp" else "d") + ("a" if unlu in "aıou" else "e")
+            sonuc = f"{payda}{ek} {_pozitif_tamsayi_yaziya_cevir(abs(deger.numerator))}"
+            return f"eksi {sonuc}" if deger < 0 else sonuc
     if isinstance(deger, bool) or not isinstance(deger, (int, float, Decimal)):
         raise CalismaZamaniHatasi(
             f"'sayı_yaz' işlevi bir sayı bekliyor, {turkce_tur_adi(deger)} verildi."
@@ -902,14 +970,14 @@ def dogru_mu(deger):
 def tekli(islec, deger):
     """Tekli eksi (-), artı (+) veya değil/! işlemini uygular."""
     if islec == '-':
-        if not isinstance(deger, (int, Decimal)):
+        if not isinstance(deger, (int, Decimal, Fraction)):
             raise CalismaZamaniHatasi(
                 f"Eksi işareti (-) yalnızca sayılar için geçerlidir, {turkce_tur_adi(deger)} verildi."
             )
         return -deger
 
     if islec == '+':
-        if not isinstance(deger, (int, Decimal)):
+        if not isinstance(deger, (int, Decimal, Fraction)):
             raise CalismaZamaniHatasi(
                 f"Artı işareti (+) yalnızca sayılar için geçerlidir, {turkce_tur_adi(deger)} verildi."
             )
@@ -933,6 +1001,8 @@ def icinde(eleman, koleksiyon):
             ) from None
     elif isinstance(koleksiyon, list):
         return eleman in koleksiyon
+    elif isinstance(koleksiyon, Kume):
+        return koleksiyon.var_mi(eleman)
     elif isinstance(koleksiyon, str):
         return metne(eleman) in koleksiyon  # Petek'in metin biçimi (doğru, boş, 2.5), Python str() değil
     else:
@@ -942,8 +1012,67 @@ def icinde(eleman, koleksiyon):
         )
 
 
+_KESIR_YOK = object()
+
+
+def _kesir_ondalik(x):
+    """Kesri gerçek sayıya çevirir ('/' ile aynı: kalansızsa tam, değilse 28 basamaklı ondalık)."""
+    if type(x) is Fraction:
+        return islem(x.numerator, '/', x.denominator)
+    return x
+
+
+def _kesir_islem(sol, islec, sag):
+    """Kesirli işlemler (karar: 2026-12-05): kesir ile kesir/tam kesin sonuç verir (kesir kalır); kesir ile gerçek
+    sayı gerçek sayı verir. Sayı olmayan işlenende _KESIR_YOK: olağan hata iletisi 'kesir' tür adıyla üretilir."""
+    if islec in ('==', '!='):
+        return _KESIR_YOK  # Python sayı eşitliği: kesir(1, 2) == 0.5
+    if not (isinstance(sol, (int, Decimal, Fraction)) and isinstance(sag, (int, Decimal, Fraction))):
+        return _KESIR_YOK
+    if islec in ('<', '<=', '>', '>='):  # Python'un kesir/ondalık/tam karşılaştırması kesindir
+        if islec == '<':
+            return sol < sag
+        if islec == '<=':
+            return sol <= sag
+        if islec == '>':
+            return sol > sag
+        return sol >= sag
+    if isinstance(sol, Decimal) or isinstance(sag, Decimal):
+        return islem(_kesir_ondalik(sol), islec, _kesir_ondalik(sag))
+    a, b = Fraction(sol), Fraction(sag)
+    if islec == '+':
+        return a + b
+    if islec == '-':
+        return a - b
+    if islec == '*':
+        return a * b
+    if islec == '/':
+        if b == 0:
+            raise CalismaZamaniHatasi("Sıfıra bölme hatası: Bir sayı 0'a bölünemez.")
+        return a / b
+    if islec == '//':
+        if b == 0:
+            raise CalismaZamaniHatasi("Sıfıra bölme hatası.")
+        return a // b
+    if islec == '%':
+        if b == 0:
+            raise CalismaZamaniHatasi("Sıfıra göre mod alınamaz.")
+        return a % b
+    if islec == '**':
+        if b.denominator == 1:
+            if a == 0 and b < 0:
+                raise CalismaZamaniHatasi("Sıfırın negatif kuvveti alınamaz.")
+            return a ** b.numerator
+        return islem(_kesir_ondalik(a), '**', _kesir_ondalik(b))
+    return _KESIR_YOK
+
+
 def islem(sol, islec, sag):
     """İki değere belirtilen işleci uygular (+, -, *, /, //, %, ^, ==, !=, <, <=, >, >=)."""
+    if type(sol) is Fraction or type(sag) is Fraction:
+        sonuc = _kesir_islem(sol, islec, sag)
+        if sonuc is not _KESIR_YOK:
+            return sonuc
     # Hızlı yol (fast-path): Toplama işlemi
     if islec == '+':
         if type(sol) is int and type(sag) is int:
@@ -968,7 +1097,8 @@ def islem(sol, islec, sag):
             return sol + sag
         raise CalismaZamaniHatasi(
             f"'{turkce_tur_adi(sol)}' ile '{turkce_tur_adi(sag)}' toplanamaz.",
-            ipucu="Metin ve sayıları birleştirmek için 'metin()' işlevini kullanabilirsin."
+            ipucu=KUME_ISLEM_IPUCU if isinstance(sol, Kume) and isinstance(sag, Kume)
+            else "Metin ve sayıları birleştirmek için 'metin()' işlevini kullanabilirsin."
         )
 
     # Eşitlik ve Eşitsizlik
@@ -1096,7 +1226,8 @@ def islem(sol, islec, sag):
         except TypeError:
             if tur_sol == tur_sag:
                 raise CalismaZamaniHatasi(
-                    f"'{tur_sol}' türündeki değerler büyüklük/küçüklük olarak karşılaştırılamaz."
+                    f"'{tur_sol}' türündeki değerler büyüklük/küçüklük olarak karşılaştırılamaz.",
+                    ipucu="Alt küme için alt_küme_mi(A, B) kullan." if tur_sol == "küme" else None
                 )
             raise CalismaZamaniHatasi(
                 f"Farklı türler karşılaştırılamaz: '{tur_sol}' ve '{tur_sag}'."
@@ -1121,8 +1252,8 @@ def liste_carpimi_ipucu(sol, sag):
 
 
 def _aralik_sayi_mi(deger):
-    """Seçim aralığı için saf sayı kontrolü (mantık/bool hariç)."""
-    return isinstance(deger, (int, Decimal)) and not isinstance(deger, bool)
+    """Seçim aralığı için sayı kontrolü: tam, ondalık ve kesir (karar: 2026-12-06); mantık/bool hariç."""
+    return isinstance(deger, (int, Decimal, Fraction)) and not isinstance(deger, bool)
 
 
 def secim_aralik_eslesir_mi(hedef, bas, bit):
@@ -1339,11 +1470,14 @@ def _sozluk_gez(sozluk, ikili=False):
 
 
 def gez(koleksiyon):
-    """'her' döngüsünün üzerinde döneceği öğeler (liste -> elemanlar, metin -> harfler, sözlük -> anahtarlar)."""
+    """'her' döngüsünün üzerinde döneceği öğeler (liste -> elemanlar, metin -> harfler, sözlük -> anahtarlar,
+    küme -> elemanlar, ekleme sırasıyla)."""
+    if isinstance(koleksiyon, Kume):
+        return iter(koleksiyon)
     if not isinstance(koleksiyon, (list, str, dict)):
         raise CalismaZamaniHatasi(
             f"'{turkce_tur_adi(koleksiyon)}' üzerinde döngü kurulamaz.",
-            ipucu="'her' döngüsü yalnızca liste, sözlük veya metinler üzerinde çalışır."
+            ipucu="'her' döngüsü yalnızca liste, sözlük, küme veya metinler üzerinde çalışır."
         )
     if isinstance(koleksiyon, dict):
         return _sozluk_gez(koleksiyon, ikili=False)
@@ -1351,11 +1485,13 @@ def gez(koleksiyon):
 
 
 def gez_ikili(koleksiyon):
-    """'her k, v' döngüsünün üzerinde döneceği ikililer (liste/metin: 0'dan başlayan indeks ve öğe)."""
+    """'her k, v' döngüsünün üzerinde döneceği ikililer (liste/metin/küme: 0'dan başlayan sıra ve öğe)."""
+    if isinstance(koleksiyon, Kume):
+        return enumerate(list(koleksiyon.ogeler))
     if not isinstance(koleksiyon, (list, str, dict)):
         raise CalismaZamaniHatasi(
             f"'{turkce_tur_adi(koleksiyon)}' üzerinde döngü kurulamaz.",
-            ipucu="'her' döngüsü yalnızca liste, sözlük veya metinler üzerinde çalışır."
+            ipucu="'her' döngüsü yalnızca liste, sözlük, küme veya metinler üzerinde çalışır."
         )
     if isinstance(koleksiyon, dict):
         return _sozluk_gez(koleksiyon, ikili=True)
@@ -1872,7 +2008,7 @@ def kurucu_alanlari_bagla(
 _TEMEL_GUVENLI_MODDA_KAPALI = {
     "dosya_oku", "dosya_yaz", "dosya_ekle", "dosya_var_mı", "dosya_sil",
     "petek_oku", "petek_yaz", "çizim_kaydet", "temizle", "oku", "girdi",
-    "sayı_oku",
+    "sayı_oku", "csv_oku",
 }
 GUVENLI_MODDA_KAPALI = {es for ad in _TEMEL_GUVENLI_MODDA_KAPALI for es in (ad, ascii_katla(ad))}
 
@@ -1955,7 +2091,7 @@ def kisitlamalari_uygula(degerler, guvenli_mod=False, bitis_zamani=None):
         return
 
     def sinirli_bekle(saniye):
-        if not isinstance(saniye, (int, float, Decimal)):
+        if not isinstance(saniye, (int, float, Decimal, Fraction)):
             raise CalismaZamaniHatasi("Bekleme süresi bir sayı olmalıdır.")
         time.sleep(min(max(0, float(saniye)), _kalan_sure(bitis_zamani)))
 

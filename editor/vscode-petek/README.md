@@ -23,9 +23,9 @@ Petek programlama dili (`.bal`) için Visual Studio Code ve VSCodium sözdizimi 
   - **Belge Biçimlendirme (`Shift+Alt+F`):** Metin, yorum ve `2'şer` gibi üleştirmeleri bozmadan boşluk, virgül, işleç ve sekmeleri düzenler.
   - **Modül Bağlantıları:** `kullan "araclar"` satırındaki modül adına `Ctrl+tıklayınca` modül dosyası açılır (yorumlayıcının arama kuralıyla: belgenin klasöründe `ad`, sonra `ad.bal`).
 - **Test Gezgini (Sınavlar):**
-  - Çalışma alanındaki sınav dosyaları (`sinav_*.bal`, `test_*.bal`, `*_sınav.bal` ..., yanında `.beklenen` olan dosyalar ya da üst düzeyde `test_`/`sına_`/`sina_` işlevi tanımlayanlar) ve içlerindeki sınav işlevleri **Test** görünümünde listelenir.
+  - Çalışma alanındaki sınav dosyaları (`sinav_*.bal`, `test_*.bal`, `*_sınav.bal` ..., yanında `.beklenen` olan dosyalar ya da üst düzeyde `test_`/`sına_`/`sina_` işlevi ya da işlev `örnekler:` bloğu tanımlayanlar), içlerindeki sınav işlevleri ve işlev örnekleri (`kare örneği 1`, `kare örneği 2` ...; her örnek kendi satırında) **Test** görünümünde listelenir.
   - Satır başındaki `▶` ile tek işlev, dosya ya da hepsi çalışır (**Çalıştır** ya da **Hızlı çalıştır (`--hızlı`)**); kalan sınavın hata iletisi hata satırında gösterilir, `.beklenen` farkı yan yana karşılaştırma olarak açılır, sınavın `yazdır` çıktısı sınav çıktı panelindedir.
-  - Arka planda `petek test --json dosya.bal::test_ad` kullanılır; kaydedilmemiş sınav dosyası önce kaydedilir.
+  - Arka planda `petek test --json dosya.bal::test_ad` (örnek için `dosya.bal::kare örneği 2`) kullanılır; kaydedilmemiş sınav dosyası önce kaydedilir.
 - **Derlenebilirlik Göstergesi:** Durum çubuğu etkin dosyanın `petek derle` ile yerel koda derlenip derlenemeyeceğini gösterir (`⚡ Derlenebilir` / `⊘ Derlenemez`). Derlenemiyorsa ipucu nedeni ve satırı söyler; tıklayınca satıra gidilir ya da program yorumlayıcıda çalıştırılır. C derleyicisi çağrılmaz, derleyicinin kendi ret kararı kullanılır.
 - **Komutlar:** `Petek: Etkileşimli Kabuğu (REPL) Aç` ve `Petek: Öğreticiyi Aç` (12 derslik çevrimdışı öğretici tarayıcıda açılır; sunucu ya da port gerekmez).
 

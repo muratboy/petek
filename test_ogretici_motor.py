@@ -506,5 +506,92 @@ process.stdout.write(JSON.stringify(veri.kodlar.map(k => fn(k))));
         ]
         self._denklik_dogrula([(f"inceleme2_{i}", k) for i, k in enumerate(kodlar)], red_yasak=True)
 
+    def test_15_zincirli_karsilastirma_denkligi_ve_ast(self):
+        """Zincirli karşılaştırma çevrimdışı motorda yorumlayıcıyla birebir; AST'deki 'zincirli' işareti de aynı."""
+        kodlar = [
+            "x = 50\nyazdır(0 < x < 10, 10 > 5 > 1, 1 < 2 < 3 < 4, 1 < 3 < 2 < 4, 1 == 1 != 2)\n",
+            'işlev f(n)\n    yazdır("f", n)\n    döndür n\nyazdır(f(1) < f(2) < f(3))\nyazdır(f(3) < f(2) < f(10))\n',
+            "yazdır((1 < 2) == doğru)\nl = [3, 7, 1]\nyazdır([x her x için l içinde eğer 2 < x < 8])\n",
+            'yazdır(1 < 2 < "a")\n',
+        ]
+        self._denklik_dogrula([(f"zincir_{i}", k) for i, k in enumerate(kodlar)], red_yasak=True)
+        for kod in kodlar:
+            js_r = _node_toplu_calistir(self.motor_js, [kod], islev="ayristirJson")[0]
+            sc = belirtec.SozcukCozumleyici(kod, dosya_adi="<oyun_alanı>")
+            py_ast = ayristirici.SozdizimCozumleyici(sc.belirtecleri_al(), dosya_adi="<oyun_alanı>", kaynak_kod=kod).ayristir()
+            self.assertEqual(js_r.get("ast"), _py_ast_json(py_ast), kod)
+
+    def test_16_rakam_ayraci_denkligi(self):
+        """Rakam ayracı ve hatalı yazımları çevrimdışı motorda yorumlayıcıyla birebir."""
+        kodlar = [
+            "yazdır(1_000_000, 3.141_592, 1_0 + 2_0, -2_5, 0.000_1)\n1 .. 1_0 arası 3 adım her i için\n    yazdır(i)\n",
+            "yazdır(1__000)\n", "yazdır(1_000_)\n", "x = 5_kat\n", "yazdır(2'şer)\n",
+        ]
+        self._denklik_dogrula([(f"ayrac_{i}", k) for i, k in enumerate(kodlar)], red_yasak=True)
+
+    def test_17_islev_ornekleri_denkligi_ve_ast(self):
+        """'örnekler:' bloğu çevrimdışı motorda da atlanır; ayrıştırma hataları ve AST yorumlayıcıyla birebir."""
+        kodlar = [
+            'işlev kare(x)\n    döndür x * x\nörnekler:\n    kare(3) == 9\n    0 < kare(2) < 5\n'
+            'işlev selam(ad) = "Merhaba {ad}"\nornekler\n    selam("Ali") == "Merhaba Ali"\nyazdır(kare(4))\n',
+            "x = 1\nörnekler:\n    x == 1\n",
+            "işlev f()\n    örnekler:\n        f() == 1\n",
+            "işlev f() = 1\nörnekler:\n    y = 2\n",
+            "örnekler = [1, 2]\nyazdır(örnekler)\n",
+        ]
+        self._denklik_dogrula([(f"ornekler_{i}", k) for i, k in enumerate(kodlar)], red_yasak=True)
+        js_r = _node_toplu_calistir(self.motor_js, [kodlar[0]], islev="ayristirJson")[0]
+        sc = belirtec.SozcukCozumleyici(kodlar[0], dosya_adi="<oyun_alanı>")
+        py_ast = ayristirici.SozdizimCozumleyici(sc.belirtecleri_al(), dosya_adi="<oyun_alanı>", kaynak_kod=kodlar[0]).ayristir()
+        self.assertEqual(js_r.get("ast"), _py_ast_json(py_ast))
+
+    def test_18_bicimle_denkligi(self):
+        """biçimle çevrimdışı motorda yorumlayıcıyla birebir (28 basamağı aşan quantize açıkça reddedilir)."""
+        from petek.test_petek import BICIMLE_KOD, BICIMLE_HATALARI
+        kodlar = [BICIMLE_KOD] + [k for k, _ in BICIMLE_HATALARI[:4]]
+        self._denklik_dogrula([(f"bicimle_{i}", k) for i, k in enumerate(kodlar)], red_yasak=True)
+
+    def test_19_kume_denkligi_ve_ast(self):
+        """Küme türü çevrimdışı motorda yorumlayıcıyla birebir (json_metin(küme) açıkça reddedilir); AST de aynı."""
+        from petek.test_petek import KUME_KOD, KUME_HATALARI
+        kodlar = [KUME_KOD] + [k for k, _ in KUME_HATALARI]
+        self._denklik_dogrula([(f"kume_{i}", k) for i, k in enumerate(kodlar)], red_yasak=True)
+        for kod in ("A = {1, 2, 3}\nyazdır(A)\n", "yazdır({1, 2: 3})\n"):
+            js_r = _node_toplu_calistir(self.motor_js, [kod], islev="ayristirJson")[0]
+            sc = belirtec.SozcukCozumleyici(kod, dosya_adi="<oyun_alanı>")
+            try:
+                py_ast = _py_ast_json(ayristirici.SozdizimCozumleyici(sc.belirtecleri_al(), dosya_adi="<oyun_alanı>", kaynak_kod=kod).ayristir())
+            except hata.PetekHatasi:
+                py_ast = None
+            self.assertEqual(js_r.get("ast"), py_ast, kod)
+
+    def test_20_kesir_denkligi(self):
+        """Kesin kesir aritmetiği çevrimdışı motorda yorumlayıcıyla birebir (anahtar eşitliği ve sıralama dahil)."""
+        from petek.test_petek import KESIR_KOD, KESIR_HATALARI
+        kodlar = [KESIR_KOD] + [k for k, _ in KESIR_HATALARI]
+        self._denklik_dogrula([(f"kesir_{i}", k) for i, k in enumerate(kodlar)], red_yasak=True)
+
+    def test_21_grafik_denkligi(self):
+        """grafik_çiz düz metin olduğu için çevrimdışı motorda birebir; csv_oku güvenli kipte aynı iletiyle kapalı."""
+        from petek.test_petek import GRAFIK_KOD, GRAFIK_HATALARI
+        kodlar = [GRAFIK_KOD] + [k for k, _ in GRAFIK_HATALARI] + ['csv_oku("veri.csv")\n']
+        self._denklik_dogrula([(f"grafik_{i}", k) for i, k in enumerate(kodlar)], red_yasak=True)
+
+    def test_22_kume_kurucu_denkligi_ve_ast(self):
+        """Küme kurucu {ifade her x için ...} çevrimdışı motorda yorumlayıcıyla birebir; AST (kume bayrağı) de aynı."""
+        kodlar = [
+            'yazdır({x % 3 her x için 1 .. 10 arası}, {x her x için [3, 1, 3] içinde eğer x > 0}, {h her h için "arı" içinde})\n'
+            'yazdır({["a", "b", "a"] içindeki her h için h + "!"}, {[1, 2, 3] içindeki her x için eğer x > 1 ise x % 2})\n'
+            'k = {x * x her x için küme([-2, 2, 3]) içinde}\nyazdır(k, tür(k), uzunluk(k), {x her x için [] içinde}, {}, {1, 2})\n',
+            "yazdır({[x] her x için [1, 2] içinde})\n",
+            "yazdır({x her x için [1] içinde)\n",
+        ]
+        self._denklik_dogrula([(f"kume_kurucu_{i}", k) for i, k in enumerate(kodlar)], red_yasak=True)
+        for kod in kodlar[:2] + ["yazdır([x her x için 1 .. 3 arası], [[1] içindeki her y için y])\n"]:
+            js_r = _node_toplu_calistir(self.motor_js, [kod], islev="ayristirJson")[0]
+            sc = belirtec.SozcukCozumleyici(kod, dosya_adi="<oyun_alanı>")
+            py_ast = _py_ast_json(ayristirici.SozdizimCozumleyici(sc.belirtecleri_al(), dosya_adi="<oyun_alanı>", kaynak_kod=kod).ayristir())
+            self.assertEqual(js_r.get("ast"), py_ast, kod)
+
 if __name__ == "__main__":
     unittest.main()

@@ -34,6 +34,10 @@ işlev sayı_oku(ks: kesit karakter, konum: değişir tam64, satir: tam32, sutun
             parca = parca + metin(ch)
             konum += 1
             sutun += 1
+        değilse eğer ch == "_" ve konum + 1 < n ve rakam_mi(ks[uzaklık: konum + 1]) ise:
+            # Rakam ayracı (1_000_000): iki rakam arasında, değere katılmaz
+            konum += 1
+            sutun += 1
         değilse eğer ch == "." ve değil ondalikli ve konum + 1 < n ve rakam_mi(ks[uzaklık: konum + 1]) ise:
             ondalikli = doğru
             parca = parca + "."
