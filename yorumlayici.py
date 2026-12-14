@@ -253,6 +253,9 @@ class KullaniciIslevi:
         return thunks
 
     def __call__(self, *argumanlar, adli_argumanlar=None, satir=0, sutun=0, geri_yazicilar=None, ornek=None):
+        return self._cagir(argumanlar, adli_argumanlar, satir, sutun, geri_yazicilar, ornek)
+
+    def _cagir(self, argumanlar, adli_argumanlar=None, satir=0, sutun=0, geri_yazicilar=None, ornek=None):
         adli_argumanlar = adli_argumanlar or []
 
         baglanan = _calisma_parametreleri_bagla(
@@ -276,21 +279,21 @@ class KullaniciIslevi:
         for param_adi in self.parametreler:
             yeni_ortam.tanimla(param_adi, baglanan[param_adi])
 
-        eski_ortam = self.yorumlayici.ortam
+        yorumlayici = self.yorumlayici
+        eski_ortam = yorumlayici.ortam
         raii_acik = self._raii_acik
         tuzak_mi = False
-        self.yorumlayici._islev_derinligi += 1
+        yorumlayici._islev_derinligi += 1
         try:
-            self.yorumlayici.ortam = yeni_ortam
+            yorumlayici.ortam = yeni_ortam
             if raii_acik:
-                self.yorumlayici._raii_cerceve_ac(is_islev=True)
-            if not self.yorumlayici.izle and not self.yorumlayici.izle_kaydi:
-                yorumla = self.yorumlayici.yorumla
+                yorumlayici._raii_cerceve_ac(is_islev=True)
+            if not yorumlayici.izle and not yorumlayici.izle_kaydi:
                 for deyim in self.govde:
-                    yorumla(deyim)
+                    yorumlayici.yorumla(deyim)
             else:
                 for deyim in self.govde:
-                    self.yorumlayici.calistir(deyim)
+                    yorumlayici.calistir(deyim)
         except DonusIadesi as donus:
             if self.sonuc_sarmala and not isinstance(donus.deger, SistemSonuc):
                 return SistemSonuc(True, donus.deger, None)
@@ -299,10 +302,10 @@ class KullaniciIslevi:
             tuzak_mi = True
             raise
         finally:
-            self.yorumlayici._islev_derinligi -= 1
+            yorumlayici._islev_derinligi -= 1
             if raii_acik:
-                self.yorumlayici._raii_cerceve_kapat(calistir=not tuzak_mi)
-            self.yorumlayici.ortam = eski_ortam
+                yorumlayici._raii_cerceve_kapat(calistir=not tuzak_mi)
+            yorumlayici.ortam = eski_ortam
             if geri_yazicilar:
                 for p_adi, yaz_fn in geri_yazicilar.items():
                     if yaz_fn is not None and p_adi in yeni_ortam.degerler:
@@ -391,6 +394,9 @@ class KalipNesnesi:
         return None
 
     def __call__(self, *argumanlar, adli_argumanlar=None, satir=0, sutun=0):
+        return self._cagir(argumanlar, adli_argumanlar, satir, sutun)
+
+    def _cagir(self, argumanlar, adli_argumanlar=None, satir=0, sutun=0):
         adli_argumanlar = adli_argumanlar or []
         ornek = _SistemOrnekNesnesi(self) if isinstance(self.yorumlayici, SistemYorumlayici) else OrnekNesnesi(self)
 
@@ -499,14 +505,18 @@ class BagliMetot:
         self.islev = islev
 
     def __call__(self, *argumanlar, adli_argumanlar=None, satir=0, sutun=0, geri_yazicilar=None):
+        return self._cagir(argumanlar, adli_argumanlar, satir, sutun, geri_yazicilar)
+
+    def _cagir(self, argumanlar, adli_argumanlar=None, satir=0, sutun=0, geri_yazicilar=None):
         if not isinstance(self.islev, KullaniciIslevi):
             return self.islev(*argumanlar)
 
         params = self.islev.parametreler
         if params and params[0] in ('bu', 'kendisi'):
-            return self.islev.__call__(self.ornek, *argumanlar, adli_argumanlar=adli_argumanlar, satir=satir, sutun=sutun, geri_yazicilar=geri_yazicilar, ornek=self.ornek)
+            return self.islev._cagir((self.ornek, *argumanlar), adli_argumanlar, satir, sutun, geri_yazicilar, self.ornek)
         else:
             adli_argumanlar = adli_argumanlar or []
+            yorumlayici = self.islev.yorumlayici
             baglanan = _calisma_parametreleri_bagla(
                 islev_adi=self.islev.ad,
                 parametreler=self.islev.parametreler,
@@ -515,8 +525,8 @@ class BagliMetot:
                 adli_argumanlar=adli_argumanlar,
                 satir=satir,
                 sutun=sutun,
-                dosya_adi=self.islev.yorumlayici.dosya_adi,
-                kaynak_kod=self.islev.yorumlayici.kaynak_kod,
+                dosya_adi=yorumlayici.dosya_adi,
+                kaynak_kod=yorumlayici.kaynak_kod,
                 is_kalip=False
             )
 
@@ -526,22 +536,21 @@ class BagliMetot:
             for param_adi in self.islev.parametreler:
                 yeni_ortam.tanimla(param_adi, baglanan[param_adi])
 
-            eski_ortam = self.islev.yorumlayici.ortam
-            self.islev.yorumlayici._islev_derinligi += 1
+            eski_ortam = yorumlayici.ortam
+            yorumlayici._islev_derinligi += 1
             try:
-                self.islev.yorumlayici.ortam = yeni_ortam
-                if not self.islev.yorumlayici.izle and not self.islev.yorumlayici.izle_kaydi:
-                    yorumla = self.islev.yorumlayici.yorumla
+                yorumlayici.ortam = yeni_ortam
+                if not yorumlayici.izle and not yorumlayici.izle_kaydi:
                     for deyim in self.islev.govde:
-                        yorumla(deyim)
+                        yorumlayici.yorumla(deyim)
                 else:
                     for deyim in self.islev.govde:
-                        self.islev.yorumlayici.calistir(deyim)
+                        yorumlayici.calistir(deyim)
             except DonusIadesi as donus:
                 return donus.deger
             finally:
-                self.islev.yorumlayici._islev_derinligi -= 1
-                self.islev.yorumlayici.ortam = eski_ortam
+                yorumlayici._islev_derinligi -= 1
+                yorumlayici.ortam = eski_ortam
                 if geri_yazicilar:
                     for p_adi, yaz_fn in geri_yazicilar.items():
                         if yaz_fn is not None and p_adi in yeni_ortam.degerler:
@@ -676,7 +685,7 @@ class Yorumlayici:
         metot = self._dagitim_onbellegi.get(dugum_turu)
         if metot is None:
             tur_adi = dugum_turu.__name__
-            metot = getattr(self, f"_ziyaret_{tur_adi}", None)
+            metot = getattr(type(self), f"_ziyaret_{tur_adi}", None)
             if metot is None:
                 raise CalismaZamaniHatasi(
                     f"Desteklenmeyen AST düğümü: {tur_adi}",
@@ -686,7 +695,7 @@ class Yorumlayici:
             # Arı iş parçacıkları aynı yorumlayıcıyı paylaştığından CPython'da sözlük get/set işlemleri atomiktir; kilit gerekmez.
             self._dagitim_onbellegi[dugum_turu] = metot
 
-        return metot(dugum)
+        return metot(self, dugum)
 
     def _izle_yazdir(self, metin):
         """İzleme satırını terminal ise soluk renkle, değilse renksiz basar."""
@@ -1376,10 +1385,11 @@ class Yorumlayici:
         if yakalanan_ilk is not None and konumsal_argumanlar:
             yakalanan_ilk.append(konumsal_argumanlar[0])
 
-        # Kullanıcı işlevi / bağlı metotta doğrudan __call__ çağrısı ara çerçeve ve Python 3.10 tp_call katmanını atlar
+        # Kullanıcı işlevi / bağlı metotta *args (CALL_FUNCTION_EX) ve tp_call kullanmadan doğrudan _cagir çağrısı:
+        # CPython 3.12'nin 1500'lük C özyineleme sınırına (Py_C_RECURSION_LIMIT) takılmadan saf Python çerçevesinde ilerler.
         if isinstance(hedef, (KullaniciIslevi, BagliMetot)):
             try:
-                return hedef.__call__(*konumsal_argumanlar, adli_argumanlar=adli_argumanlar, satir=d.satir, sutun=d.sutun, geri_yazicilar=geri_yazicilar)
+                return hedef._cagir(konumsal_argumanlar, adli_argumanlar, d.satir, d.sutun, geri_yazicilar)
             except RecursionError:
                 raise self._ozyineleme_hatasi(d) from None
 
@@ -1389,12 +1399,12 @@ class Yorumlayici:
     def _hedefi_cagir(self, hedef, hedef_adi, konumsal_argumanlar, adli_argumanlar, d, yerlesik_param_ara=True, geri_yazicilar=None):
         if isinstance(hedef, (KullaniciIslevi, BagliMetot)):
             try:
-                return hedef.__call__(*konumsal_argumanlar, adli_argumanlar=adli_argumanlar, satir=d.satir, sutun=d.sutun, geri_yazicilar=geri_yazicilar)
+                return hedef._cagir(konumsal_argumanlar, adli_argumanlar, d.satir, d.sutun, geri_yazicilar)
             except RecursionError:
                 raise self._ozyineleme_hatasi(d) from None
         elif isinstance(hedef, KalipNesnesi):
             try:
-                return hedef(*konumsal_argumanlar, adli_argumanlar=adli_argumanlar, satir=d.satir, sutun=d.sutun)
+                return hedef._cagir(konumsal_argumanlar, adli_argumanlar, d.satir, d.sutun)
             except RecursionError:
                 raise self._ozyineleme_hatasi(d) from None
         else:
