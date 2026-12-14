@@ -1,0 +1,7 @@
+# Petek kaynak dosyaları (.bal) Ballerina olarak sınıflandırılmasın
+*.bal linguist-detectable=false
+*.bal linguist-language=Text
+
+# Otomatik üretilen tek dosya HTML çıktıları dil istatistiklerini ve diff'i şişirmesin
+docs/ogretici.html linguist-generated=true
+petek_oyun_alani.html linguist-generated=true
