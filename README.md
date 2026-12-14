@@ -241,3 +241,7 @@ Hata bildirimleri, belge düzeltmeleri, örnek programlar ve dersler memnuniyetl
 Petek [MIT Lisansı](LICENSE) ile dağıtılır. Telif © 2026 Murat Boy.
 
 Kodu, belgeleri ve örnekleri dilediğin gibi kullanabilir, değiştirebilir ve dağıtabilirsin; tek koşul, kopyalarda telif ve lisans notunu korumaktır. Yazılım "olduğu gibi" sunulur, hiçbir garanti verilmez. *(Bu bir özettir; bağlayıcı olan, [LICENSE](LICENSE) dosyasındaki İngilizce metindir.)*
+
+## Geliştirme notu
+
+Petek, yapay zekâ kodlama araçlarının yardımıyla geliştirildi. Kodun, testlerin, belgelerin ve örneklerin büyük bölümü bu araçlarla yazıldı; tasarım kararları, inceleme ve denemeler bana ait.
