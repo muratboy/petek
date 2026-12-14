@@ -284,8 +284,13 @@ class KullaniciIslevi:
             self.yorumlayici.ortam = yeni_ortam
             if raii_acik:
                 self.yorumlayici._raii_cerceve_ac(is_islev=True)
-            for deyim in self.govde:
-                self.yorumlayici.calistir(deyim)
+            if not self.yorumlayici.izle and not self.yorumlayici.izle_kaydi:
+                yorumla = self.yorumlayici.yorumla
+                for deyim in self.govde:
+                    yorumla(deyim)
+            else:
+                for deyim in self.govde:
+                    self.yorumlayici.calistir(deyim)
         except DonusIadesi as donus:
             if self.sonuc_sarmala and not isinstance(donus.deger, SistemSonuc):
                 return SistemSonuc(True, donus.deger, None)
@@ -499,7 +504,7 @@ class BagliMetot:
 
         params = self.islev.parametreler
         if params and params[0] in ('bu', 'kendisi'):
-            return self.islev(self.ornek, *argumanlar, adli_argumanlar=adli_argumanlar, satir=satir, sutun=sutun, geri_yazicilar=geri_yazicilar, ornek=self.ornek)
+            return self.islev.__call__(self.ornek, *argumanlar, adli_argumanlar=adli_argumanlar, satir=satir, sutun=sutun, geri_yazicilar=geri_yazicilar, ornek=self.ornek)
         else:
             adli_argumanlar = adli_argumanlar or []
             baglanan = _calisma_parametreleri_bagla(
@@ -525,8 +530,13 @@ class BagliMetot:
             self.islev.yorumlayici._islev_derinligi += 1
             try:
                 self.islev.yorumlayici.ortam = yeni_ortam
-                for deyim in self.islev.govde:
-                    self.islev.yorumlayici.calistir(deyim)
+                if not self.islev.yorumlayici.izle and not self.islev.yorumlayici.izle_kaydi:
+                    yorumla = self.islev.yorumlayici.yorumla
+                    for deyim in self.islev.govde:
+                        yorumla(deyim)
+                else:
+                    for deyim in self.islev.govde:
+                        self.islev.yorumlayici.calistir(deyim)
             except DonusIadesi as donus:
                 return donus.deger
             finally:
@@ -1366,13 +1376,20 @@ class Yorumlayici:
         if yakalanan_ilk is not None and konumsal_argumanlar:
             yakalanan_ilk.append(konumsal_argumanlar[0])
 
+        # Kullanıcı işlevi / bağlı metotta doğrudan __call__ çağrısı ara çerçeve ve Python 3.10 tp_call katmanını atlar
+        if isinstance(hedef, (KullaniciIslevi, BagliMetot)):
+            try:
+                return hedef.__call__(*konumsal_argumanlar, adli_argumanlar=adli_argumanlar, satir=d.satir, sutun=d.sutun, geri_yazicilar=geri_yazicilar)
+            except RecursionError:
+                raise self._ozyineleme_hatasi(d) from None
+
         return self._hedefi_cagir(hedef, hedef_adi, konumsal_argumanlar, adli_argumanlar, d,
                                   yerlesik_param_ara=yerlesik_param_ara, geri_yazicilar=geri_yazicilar)
 
     def _hedefi_cagir(self, hedef, hedef_adi, konumsal_argumanlar, adli_argumanlar, d, yerlesik_param_ara=True, geri_yazicilar=None):
         if isinstance(hedef, (KullaniciIslevi, BagliMetot)):
             try:
-                return hedef(*konumsal_argumanlar, adli_argumanlar=adli_argumanlar, satir=d.satir, sutun=d.sutun, geri_yazicilar=geri_yazicilar)
+                return hedef.__call__(*konumsal_argumanlar, adli_argumanlar=adli_argumanlar, satir=d.satir, sutun=d.sutun, geri_yazicilar=geri_yazicilar)
             except RecursionError:
                 raise self._ozyineleme_hatasi(d) from None
         elif isinstance(hedef, KalipNesnesi):

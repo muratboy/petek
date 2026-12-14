@@ -3347,24 +3347,42 @@ class TestOneri74(unittest.TestCase):
 
     def test_7_4_pyproject_toml(self):
         """PEP 621 uyumlu pyproject.toml dosyası doğrulanır."""
-        import tomllib
+        try:
+            import tomllib
+        except ModuleNotFoundError:
+            tomllib = None
 
         pyproject_yolu = os.path.join(self.kok_dizin, "pyproject.toml")
         self.assertTrue(os.path.exists(pyproject_yolu), "pyproject.toml bulunamadı")
 
-        with open(pyproject_yolu, "rb") as f:
-            veri = tomllib.load(f)
+        if tomllib is not None:
+            with open(pyproject_yolu, "rb") as f:
+                veri = tomllib.load(f)
 
-        proje = veri.get("project", {})
-        self.assertEqual(proje.get("name"), "petek")
-        self.assertEqual(proje.get("version"), "0.7.0")
-        self.assertEqual(proje.get("license"), {"text": "MIT"})
-        self.assertEqual(proje.get("requires-python"), ">=3.10")
-        self.assertEqual(proje.get("scripts", {}).get("petek"), "petek.ana:main")
+            proje = veri.get("project", {})
+            self.assertEqual(proje.get("name"), "petek")
+            self.assertEqual(proje.get("version"), "0.7.0")
+            self.assertEqual(proje.get("license"), {"text": "MIT"})
+            self.assertEqual(proje.get("requires-python"), ">=3.10")
+            self.assertEqual(proje.get("scripts", {}).get("petek"), "petek.ana:main")
 
-        setuptools_cfg = veri.get("tool", {}).get("setuptools", {})
-        self.assertEqual(setuptools_cfg.get("package-dir"), {"petek": "."})
-        self.assertEqual(setuptools_cfg.get("packages"), ["petek"])
+            setuptools_cfg = veri.get("tool", {}).get("setuptools", {})
+            self.assertEqual(setuptools_cfg.get("package-dir"), {"petek": "."})
+            self.assertEqual(setuptools_cfg.get("packages"), ["petek"])
+        else:
+            # Python 3.10 standart kütüphanesinde tomllib yoktur; temel PEP 621 alanlarını metinden doğrula
+            with open(pyproject_yolu, "r", encoding="utf-8") as f:
+                metin = f.read()
+            for beklenen in (
+                'name = "petek"',
+                'version = "0.7.0"',
+                'license = { text = "MIT" }',
+                'requires-python = ">=3.10"',
+                'petek = "petek.ana:main"',
+                'package-dir = { "petek" = "." }',
+                'packages = ["petek"]',
+            ):
+                self.assertIn(beklenen, metin)
 
 
 class TestOneri75(unittest.TestCase):
