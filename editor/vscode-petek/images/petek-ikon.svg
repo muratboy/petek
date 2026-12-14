@@ -1,49 +1,186 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   viewBox="0 0 128 128"
+   width="128"
+   height="128"
+   version="1.1"
+   id="svg22"
+   sodipodi:docname="petek-ikon.svg"
+   inkscape:version="1.4 (e7c3feb100, 2024-10-09)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview22"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:zoom="6.25"
+     inkscape:cx="63.92"
+     inkscape:cy="63.84"
+     inkscape:window-width="1920"
+     inkscape:window-height="1008"
+     inkscape:window-x="0"
+     inkscape:window-y="0"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="svg22" />
   <!-- Petek (.bal) dosya simgesi: mühürlü, boş, dolu ve yarı dolu bal peteği gözleri -->
-  <defs>
-    <radialGradient id="pk-mum" cx="42%" cy="36%" r="70%">
-      <stop offset="0%" stop-color="#FDE6B8"/>
-      <stop offset="45%" stop-color="#F4B96E"/>
-      <stop offset="100%" stop-color="#DD8F42"/>
+  <defs
+     id="defs12">
+    <radialGradient
+       id="pk-mum"
+       cx="85.57012"
+       cy="72.927724"
+       r="27.75844"
+       gradientTransform="matrix(0.95624968,0,0,1.045752,-21.84,-34)"
+       fx="85.57012"
+       fy="72.927724"
+       gradientUnits="userSpaceOnUse">
+      <stop
+         offset="0%"
+         stop-color="#FDE6B8"
+         id="stop1" />
+      <stop
+         offset="45%"
+         stop-color="#F4B96E"
+         id="stop2" />
+      <stop
+         offset="100%"
+         stop-color="#DD8F42"
+         id="stop3" />
     </radialGradient>
-    <linearGradient id="pk-bal" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFC53D"/>
-      <stop offset="55%" stop-color="#FF9A05"/>
-      <stop offset="100%" stop-color="#E67A00"/>
+    <linearGradient
+       id="pk-bal"
+       x1="91.519537"
+       y1="24.608306"
+       x2="91.519537"
+       y2="63.076683"
+       gradientTransform="matrix(0.95455029,0,0,1.0476137,-22,38)"
+       gradientUnits="userSpaceOnUse">
+      <stop
+         offset="0%"
+         stop-color="#FFC53D"
+         id="stop4" />
+      <stop
+         offset="55%"
+         stop-color="#FF9A05"
+         id="stop5" />
+      <stop
+         offset="100%"
+         stop-color="#E67A00"
+         id="stop6" />
     </linearGradient>
-    <linearGradient id="pk-bal-ic" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFB21C"/>
-      <stop offset="100%" stop-color="#E67A00"/>
+    <linearGradient
+       id="pk-bal-ic"
+       x1="0"
+       y1="0"
+       x2="0"
+       y2="1">
+      <stop
+         offset="0%"
+         stop-color="#FFB21C"
+         id="stop7" />
+      <stop
+         offset="100%"
+         stop-color="#E67A00"
+         id="stop8" />
     </linearGradient>
-    <linearGradient id="pk-duvar" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#FFB53C"/>
-      <stop offset="100%" stop-color="#F08C12"/>
+    <linearGradient
+       id="pk-duvar"
+       x1="47.813091"
+       y1="24.608306"
+       x2="47.813091"
+       y2="63.076683"
+       gradientTransform="matrix(0.95455029,0,0,1.0476137,-22,38)"
+       gradientUnits="userSpaceOnUse">
+      <stop
+         offset="0%"
+         stop-color="#FFB53C"
+         id="stop9" />
+      <stop
+         offset="100%"
+         stop-color="#F08C12"
+         id="stop10" />
     </linearGradient>
-    <linearGradient id="pk-derin" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#4A2507"/>
-      <stop offset="100%" stop-color="#8A4E14"/>
+    <linearGradient
+       id="pk-derin"
+       x1="52.690416"
+       y1="29.367618"
+       x2="52.690416"
+       y2="58.229884"
+       gradientTransform="matrix(0.95349409,0,0,1.0487742,-22,38)"
+       gradientUnits="userSpaceOnUse">
+      <stop
+         offset="0%"
+         stop-color="#4A2507"
+         id="stop11" />
+      <stop
+         offset="100%"
+         stop-color="#8A4E14"
+         id="stop12" />
     </linearGradient>
   </defs>
   <!-- Mühürlü göz: bal dolmuş, üstü mumla kapanmış (hafif kubbe) -->
-  <path d="M25.92,26.83 L37.00,33.23 Q40.64,35.33 40.64,39.53 L40.64,52.33 Q40.64,56.53 37.00,58.63 L25.92,65.03 Q22.28,67.13 18.64,65.03 L7.56,58.63 Q3.92,56.53 3.92,52.33 L3.92,39.53 Q3.92,35.33 7.56,33.23 L18.64,26.83 Q22.28,24.73 25.92,26.83 Z" fill="url(#pk-mum)" stroke="#C97A30" stroke-width="1.2" stroke-opacity="0.7"/>
-  <path d="M25.05,31.53 L33.37,36.33 Q36.14,37.93 36.14,41.13 L36.14,50.73 Q36.14,53.93 33.37,55.53 L25.05,60.33 Q22.28,61.93 19.51,60.33 L11.20,55.53 Q8.42,53.93 8.42,50.73 L8.42,41.13 Q8.42,37.93 11.20,36.33 L19.51,31.53 Q22.28,29.93 25.05,31.53 Z" fill="none" stroke="#C47A34" stroke-width="1.6" stroke-opacity="0.5"/>
-  <ellipse cx="16.78" cy="38.93" rx="6.2" ry="3" fill="#FFFFFF" fill-opacity="0.55" transform="rotate(-28 16.78 38.93)"/>
   <!-- Boş göz: mum duvarı, derin koyu iç -->
-  <path d="M67.64,26.83 L78.72,33.23 Q82.36,35.33 82.36,39.53 L82.36,52.33 Q82.36,56.53 78.72,58.63 L67.64,65.03 Q64.00,67.13 60.36,65.03 L49.28,58.63 Q45.64,56.53 45.64,52.33 L45.64,39.53 Q45.64,35.33 49.28,33.23 L60.36,26.83 Q64.00,24.73 67.64,26.83 Z" fill="url(#pk-duvar)"/>
-  <path d="M66.60,31.55 L75.16,36.49 Q77.76,37.99 77.76,40.99 L77.76,50.88 Q77.76,53.88 75.16,55.38 L66.60,60.32 Q64.00,61.82 61.40,60.32 L52.84,55.38 Q50.24,53.88 50.24,50.88 L50.24,40.99 Q50.24,37.99 52.84,36.49 L61.40,31.55 Q64.00,30.05 66.60,31.55 Z" fill="url(#pk-derin)"/>
+  <path
+     d="m 45.64,64.83 11.08,6.4 q 3.64,2.1 3.64,6.3 v 12.8 q 0,4.2 -3.64,6.3 l -11.08,6.4 q -3.64,2.1 -7.28,0 l -11.08,-6.4 q -3.64,-2.1 -3.64,-6.3 v -12.8 q 0,-4.2 3.64,-6.3 l 11.08,-6.4 q 3.64,-2.1 7.28,0 z"
+     fill="url(#pk-duvar)"
+     id="path14"
+     style="fill:url(#pk-duvar)" />
+  <path
+     d="m 44.6,69.55 8.56,4.94 q 2.6,1.5 2.6,4.5 v 9.89 q 0,3 -2.6,4.5 l -8.56,4.94 q -2.6,1.5 -5.2,0 l -8.56,-4.94 q -2.6,-1.5 -2.6,-4.5 v -9.89 q 0,-3 2.6,-4.5 l 8.56,-4.94 q 2.6,-1.5 5.2,0 z"
+     fill="url(#pk-derin)"
+     id="path15"
+     style="fill:url(#pk-derin)" />
   <!-- Dolu göz: parlak, açık bal -->
-  <path d="M109.36,26.83 L120.44,33.23 Q124.08,35.33 124.08,39.53 L124.08,52.33 Q124.08,56.53 120.44,58.63 L109.36,65.03 Q105.72,67.13 102.08,65.03 L91.00,58.63 Q87.36,56.53 87.36,52.33 L87.36,39.53 Q87.36,35.33 91.00,33.23 L102.08,26.83 Q105.72,24.73 109.36,26.83 Z" fill="url(#pk-bal)"/>
-  <path d="M94.72,43.93 Q95.72,34.93 104.72,32.43" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-opacity="0.6"/>
+  <path
+     d="m 87.36,64.83 11.08,6.4 q 3.64,2.1 3.64,6.3 v 12.8 q 0,4.2 -3.64,6.3 l -11.08,6.4 q -3.64,2.1 -7.28,0 L 69,96.63 q -3.64,-2.1 -3.64,-6.3 v -12.8 q 0,-4.2 3.64,-6.3 l 11.08,-6.4 q 3.64,-2.1 7.28,0 z"
+     fill="url(#pk-bal)"
+     id="path16"
+     style="fill:url(#pk-bal)" />
+  <path
+     d="m 72.72,81.93 q 1,-9 10,-11.5"
+     fill="none"
+     stroke="#ffffff"
+     stroke-width="3"
+     stroke-linecap="round"
+     stroke-opacity="0.6"
+     id="path17" />
   <!-- Yarı dolu göz: alt yarısında bal, üstü boş -->
-  <clipPath id="pk-yari"><path d="M45.74,67.68 L54.30,72.62 Q56.90,74.12 56.90,77.12 L56.90,87.01 Q56.90,90.01 54.30,91.51 L45.74,96.45 Q43.14,97.95 40.54,96.45 L31.98,91.51 Q29.38,90.01 29.38,87.01 L29.38,77.12 Q29.38,74.12 31.98,72.62 L40.54,67.68 Q43.14,66.18 45.74,67.68 Z"/></clipPath>
-  <path d="M46.78,62.97 L57.86,69.37 Q61.50,71.47 61.50,75.67 L61.50,88.47 Q61.50,92.67 57.86,94.77 L46.78,101.17 Q43.14,103.27 39.50,101.17 L28.42,94.77 Q24.78,92.67 24.78,88.47 L24.78,75.67 Q24.78,71.47 28.42,69.37 L39.50,62.97 Q43.14,60.87 46.78,62.97 Z" fill="url(#pk-duvar)"/>
-  <path d="M45.74,67.68 L54.30,72.62 Q56.90,74.12 56.90,77.12 L56.90,87.01 Q56.90,90.01 54.30,91.51 L45.74,96.45 Q43.14,97.95 40.54,96.45 L31.98,91.51 Q29.38,90.01 29.38,87.01 L29.38,77.12 Q29.38,74.12 31.98,72.62 L40.54,67.68 Q43.14,66.18 45.74,67.68 Z" fill="url(#pk-derin)"/>
-  <g clip-path="url(#pk-yari)">
-    <rect x="21.94" y="83.07" width="42.40" height="21.20" fill="url(#pk-bal-ic)"/>
-    <rect x="21.94" y="82.87" width="42.40" height="2.2" fill="#FFD66B"/>
-  </g>
+  <clipPath
+     id="pk-yari">
+    <path
+       d="M45.74,67.68 L54.30,72.62 Q56.90,74.12 56.90,77.12 L56.90,87.01 Q56.90,90.01 54.30,91.51 L45.74,96.45 Q43.14,97.95 40.54,96.45 L31.98,91.51 Q29.38,90.01 29.38,87.01 L29.38,77.12 Q29.38,74.12 31.98,72.62 L40.54,67.68 Q43.14,66.18 45.74,67.68 Z"
+       id="path18" />
+  </clipPath>
   <!-- Mühürlü göz: bal dolmuş, üstü mumla kapanmış (hafif kubbe) -->
-  <path d="M88.50,62.97 L99.58,69.37 Q103.22,71.47 103.22,75.67 L103.22,88.47 Q103.22,92.67 99.58,94.77 L88.50,101.17 Q84.86,103.27 81.22,101.17 L70.14,94.77 Q66.50,92.67 66.50,88.47 L66.50,75.67 Q66.50,71.47 70.14,69.37 L81.22,62.97 Q84.86,60.87 88.50,62.97 Z" fill="url(#pk-mum)" stroke="#C97A30" stroke-width="1.2" stroke-opacity="0.7"/>
-  <path d="M87.63,67.67 L95.94,72.47 Q98.72,74.07 98.72,77.27 L98.72,86.87 Q98.72,90.07 95.94,91.67 L87.63,96.47 Q84.86,98.07 82.09,96.47 L73.77,91.67 Q71.00,90.07 71.00,86.87 L71.00,77.27 Q71.00,74.07 73.77,72.47 L82.09,67.67 Q84.86,66.07 87.63,67.67 Z" fill="none" stroke="#C47A34" stroke-width="1.6" stroke-opacity="0.5"/>
-  <ellipse cx="79.36" cy="75.07" rx="6.2" ry="3" fill="#FFFFFF" fill-opacity="0.55" transform="rotate(-28 79.36 75.07)"/>
+  <path
+     d="m 66.66,28.97 11.08,6.4 q 3.64,2.1 3.64,6.3 v 12.8 q 0,4.2 -3.64,6.3 l -11.08,6.4 q -3.64,2.1 -7.28,0 L 48.3,60.77 q -3.64,-2.1 -3.64,-6.3 v -12.8 q 0,-4.2 3.64,-6.3 l 11.08,-6.4 q 3.64,-2.1 7.28,0 z"
+     fill="url(#pk-mum)"
+     stroke="#c97a30"
+     stroke-width="1.2"
+     stroke-opacity="0.7"
+     id="path21"
+     style="fill:url(#pk-mum)" />
+  <path
+     d="m 65.63,33.67 8.31,4.8 q 2.78,1.6 2.78,4.8 v 9.6 q 0,3.2 -2.78,4.8 l -8.31,4.8 q -2.77,1.6 -5.54,0 l -8.32,-4.8 Q 49,56.07 49,52.87 v -9.6 q 0,-3.2 2.77,-4.8 l 8.32,-4.8 q 2.77,-1.6 5.54,0 z"
+     fill="none"
+     stroke="#c47a34"
+     stroke-width="1.6"
+     stroke-opacity="0.5"
+     id="path22" />
+  <ellipse
+     cx="31.364683"
+     cy="63.191593"
+     rx="6.1999998"
+     ry="3"
+     fill="#ffffff"
+     fill-opacity="0.55"
+     transform="rotate(-28)"
+     id="ellipse22" />
 </svg>

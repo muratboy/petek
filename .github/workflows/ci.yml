@@ -29,9 +29,9 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: C Derleme Çalışma Zamanı Bağımlılığı (libmpdec-dev)
+      - name: C Derleme Çalışma Zamanı Bağımlılıkları (libmpdec-dev, libgc-dev)
         run: |
-          sudo apt-get update && sudo apt-get install -y libmpdec-dev
+          sudo apt-get update && sudo apt-get install -y libmpdec-dev libgc-dev
 
       - name: Python Sözdizimi Derleme Kontrolü (compileall)
         run: |
@@ -39,7 +39,7 @@ jobs:
 
       - name: Birim ve Entegrasyon Testleri
         run: |
-          python3 -m unittest test_petek.py test_ornekler.py test_editor.py test_cevirici.py test_denetle.py test_sistem.py test_c_arka_uc.py test_asm_arka_uc.py test_oz_derleyici.py test_derleme.py test_ogretici_motor.py
+          python3 -m unittest test_petek.py test_ornekler.py test_belgeler.py test_editor.py test_cevirici.py test_denetle.py test_sistem.py test_c_arka_uc.py test_asm_arka_uc.py test_oz_derleyici.py test_derleme.py test_ogretici_motor.py test_defter.py
 
       - name: Petek Statik Kod ve Tür Denetleyicisi Doğrulaması (petek denetle)
         run: |

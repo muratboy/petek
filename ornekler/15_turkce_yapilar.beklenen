@@ -1,0 +1,34 @@
+--- 1. Metinde Türkçe ekler ---
+3'üncü kovan Rize'den geldi; her kovana 6'şar çerçeve kondu.
+Rizeli arıcının şekersiz balı
+
+--- 2. Çok satırlı metin ---
+Kovan raporu
+  Şehir: Rize
+  Sıra : 3'üncü kovan
+
+--- 3. Bilimsel gösterimle sayılar ---
+45000 0.0025 112.5
+
+--- 4. Sözlük kurucu ve al() ---
+{"Kaçkar": 6, "Uludağ": 6, "Ilgaz": 5}
+{1: 1, 2: 4, 3: 9, 4: 16}
+24 0
+
+--- 5. Tek satırda hata ele alma: olmazsa ---
+42 0
+Hesaplanamadı: Sıfıra bölme hatası.
+24 boş
+
+--- 6. Çağrı sonu ekleri: )yerek ve )unca ---
+[1, 2, 3, 4]
+Merhaba Kaçkar!
+Kovan bulunamadı
+
+--- 7. Ortaklık çağrısı: _daş ---
+doğru yanlış
+doğru
+
+--- 8. Kalıplarda yapısal eşitlik ---
+doğru
+yanlış

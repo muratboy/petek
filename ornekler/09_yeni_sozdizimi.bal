@@ -21,13 +21,13 @@ envanter içinden her bal_türü, kavanoz_sayısı için
 yazdır("\n=== 3. Doğal Türkçe 'içinde' Operatörü ===")
 çiçekler = ["Ihlamur", "Lavanta", "Kekik", "Papatya"]
 
-eğer "Lavanta" çiçekler içinde ise
+"Lavanta" çiçekler içinde ise
     yazdır("🌸 Lavanta nektar sahası mevcut.")
 
-eğer "Gül" çiçekler içinde değilse
+"Gül" çiçekler içinde değilse
     yazdır("🥀 Gül bu bölgede bulunmuyor.")
 
-eğer "propolis" envanter içinde ise
+"propolis" envanter içinde ise
     yazdır("🛡️ Kovan propolis rezervi güvende.")
 
 yazdır("\n=== 4. Seçim ve Eşleme Yapısı (göre ... ise) ===")

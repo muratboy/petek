@@ -11,7 +11,7 @@ selamla("Mehmet")
 
 # Değer döndüren işlev
 işlev mutlak_fark(a, b)
-    eğer a > b ise
+    a > b ise
         döndür a - b
     değilse
         döndür b - a
@@ -21,7 +21,7 @@ yazdır("50 ile 18 arasındaki fark:", mutlak_fark(50, 18))
 
 # Özyineli (Rekürsif) Faktöriyel işlevi
 işlev faktoriyel(n)
-    eğer n <= 1 ise
+    n <= 1 ise
         döndür 1
     döndür n * faktoriyel(n - 1)
 

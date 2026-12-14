@@ -1246,8 +1246,16 @@ class PetekHttpIsleyici(BaseHTTPRequestHandler):
         return
 
 
+def basamak_sinirini_geri_koy():
+    """Oyun alanında Python'un tam sayı ↔ metin basamak sınırını geri koyar: dev bir sayının metne
+    çevrilmesi tek parça sürer ve zaman sınırını aşabilir (Petek paketi bu sınırı kaldırır)."""
+    if hasattr(sys, "set_int_max_str_digits"):
+        sys.set_int_max_str_digits(getattr(sys.int_info, "default_max_str_digits", 4300))
+
+
 def sunucu_baslat(port=8080, tarayici_ac=True, baslangic_yolu="/"):
     """Petek Web HTTP sunucusunu başlatır (yalnızca bu bilgisayardan erişilebilir)."""
+    basamak_sinirini_geri_koy()
     sunucu = None
     son_hata = None
     son_port = min(port + 9, 65535)

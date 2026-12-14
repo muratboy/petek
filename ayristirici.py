@@ -31,6 +31,15 @@ from petek.belirtec import (
 )
 from petek.hata import SozdizimHatasi, SozcukHatasi
 
+# Her iç içe yapı ve her Petek çağrısı birkaç Python çerçevesi harcar; varsayılan 1000 sınırı ~65 iç içe parantezde
+# tükenir. Ayrıştırıcı ve bütün motorlar aynı sınırla çalışır: derinlik davranışı çağrı sırasına bağlı kalmaz.
+PYTHON_OZYINELEME_SINIRI = 20000
+
+
+def ozyineleme_sinirini_yukselt():
+    if sys.getrecursionlimit() < PYTHON_OZYINELEME_SINIRI:
+        sys.setrecursionlimit(PYTHON_OZYINELEME_SINIRI)
+
 _RAKAM_ULESTIRME_RE = re.compile(r"^(\d+)'(?:şer|er|şar|ar|ser|sar)$")
 
 ESKI_DILIM_ILETISI = "Dilim artık Python'daki gibi ':' ile yazılır; bitiş hariçtir."
@@ -192,6 +201,21 @@ class ListeUreticiDugumu(Dugum):
         return f"ListeÜretici({ac}{self.ifade} her {self.degisken_adi} için {self.koleksiyon}{kosul_str}{kapa})"
 
 
+class SozlukUreticiDugumu(Dugum):
+    """Sözlük kurucu: {anahtar: değer her x için koleksiyon (eğer koşul)} veya Türkçe SOV biçimi."""
+    def __init__(self, anahtar, deger, degisken_adi, koleksiyon, kosul=None, satir=0, sutun=0):
+        super().__init__(satir, sutun)
+        self.anahtar = anahtar
+        self.deger = deger
+        self.degisken_adi = degisken_adi
+        self.koleksiyon = koleksiyon
+        self.kosul = kosul
+
+    def __repr__(self):
+        kosul_str = f" eğer {self.kosul}" if self.kosul is not None else ""
+        return f"SözlükÜretici({{{self.anahtar}: {self.deger} her {self.degisken_adi} için {self.koleksiyon}{kosul_str}}})"
+
+
 class YoksaDugumu(Dugum):
     def __init__(self, sol, sag, satir=0, sutun=0, eski_yoksa=False, ornek_kod=""):
         super().__init__(satir, sutun)
@@ -306,6 +330,29 @@ class EngelliCagriDugumu(Dugum):
 
     def __repr__(self):
         return f"EngelliÇağrı({self.cagri}{self.ek}({self.kosul}))"
+
+
+class AkisCagriDugumu(Dugum):
+    """Çağrı sonu yan etki / akış sürdürme eki: çağrı(...)arak / erek / yarak / yerek."""
+    def __init__(self, cagri, ek, satir=0, sutun=0):
+        super().__init__(satir, sutun)
+        self.cagri = cagri
+        self.ek = ek
+
+    def __repr__(self):
+        return f"AkışÇağrı({self.cagri}{self.ek})"
+
+
+class ZincirCagriDugumu(Dugum):
+    """Çağrı sonu boş-olmayan sonuç zincirleme eki: çağrı(...)ince(işleyici)."""
+    def __init__(self, cagri, isleyici, ek, satir=0, sutun=0):
+        super().__init__(satir, sutun)
+        self.cagri = cagri
+        self.isleyici = isleyici
+        self.ek = ek
+
+    def __repr__(self):
+        return f"ZincirÇağrı({self.cagri}{self.ek}({self.isleyici}))"
 
 
 class AdliArgumanDugumu(Dugum):
@@ -1356,6 +1403,7 @@ class SozdizimCozumleyici:
     # Ana Giriş Noktası
     # -------------------------------------------------------------
     def ayristir(self):
+        ozyineleme_sinirini_yukselt()
         try:
             self._son_belirtecini_reddet()
             deyimler = []
@@ -2412,6 +2460,7 @@ class SozdizimCozumleyici:
         varsayilan_basladi = False
         if not self._eslesiyor_mu(BelirtecTuru.SAG_PARANTEZ):
             while True:
+                self._degisken_arguman_reddet()
                 p = self._ad_tuket("Parametre adı bekleniyordu.")
                 p_adi = p.deger
                 if self._eslesiyor_mu(BelirtecTuru.IKI_NOKTA):
@@ -3207,6 +3256,49 @@ class SozdizimCozumleyici:
         self._yeni_satirlari_atla()
         return SuresinceDugumu(kaynak, ad_b.deger, govde, satir=b_sur.satir, sutun=b_sur.sutun)
 
+    def _kalip_parantezi_hatasi(self, b_kalip, ad_b, tur_parametreleri):
+        """Kalıp adından sonra gelen '(': kalıtım denemesi ('kalıp Kedi(Hayvan):') ya da parantez içinde
+        alan listesi ('kalıp Nokta(x, y):'). Girinti hatası yerine kullanıcının yazdığından türetilen yönlendirme."""
+        b_ac = self._mevcut()
+        baslik = f"{b_kalip.deger} {ad_b.deger}"
+        if tur_parametreleri:
+            baslik += "[" + ", ".join(tur_parametreleri) + "]"
+
+        # Parantezin içi noktalı bir ad mı (Hayvan, modul.Hayvan)?
+        parcalar, j = [], 1
+        while self._sonraki(j).tur == BelirtecTuru.TANIMLAYICI:
+            parcalar.append(str(self._sonraki(j).deger))
+            j += 1
+            if self._sonraki(j).tur != BelirtecTuru.NOKTA:
+                break
+            j += 1
+        kalitim = (bool(parcalar) and parcalar[-1][:1].isupper()
+                   and self._sonraki(j).tur in (BelirtecTuru.SAG_PARANTEZ, BelirtecTuru.VIRGUL))
+
+        sistem = self._sistem_kipinde_mi()  # sistem kipinde alanlar türüyle yazılır ('x: tam32')
+        if kalitim:
+            ust = ".".join(parcalar)
+            alan = turkce_kucuk(parcalar[-1])
+            mesaj = "Petek'te kalıtım yok: bir kalıp başka bir kalıptan türetilemez."
+            ipucu = (f"Parantezi kaldır: '{baslik}:'. {ust} gerekiyorsa onu bir alan olarak ekle: "
+                     + (f"{alan}: {ust}" if sistem else f"{alan} = {ust}()"))
+        else:
+            ad = parcalar[0] if parcalar and not parcalar[0][:1].isupper() else None
+            mesaj = "Kalıp adından sonra parantez gelmez; alanlar kalıbın içinde yazılır."
+            ipucu = f"Parantezi kaldır: '{baslik}:'. Alanları kalıbın içinde, her birini ayrı satırda "
+            if sistem:
+                ipucu += f"türüyle yaz (örn. {ad or 'x'}: tam32)."
+            else:
+                ipucu += "varsayılan değeriyle yaz" + (f": {ad} = boş" if ad else ".")
+        return SozdizimHatasi(
+            mesaj=mesaj,
+            satir=b_ac.satir,
+            sutun=b_ac.sutun,
+            dosya_adi=self.dosya_adi,
+            kaynak_kod=self.kaynak_kod,
+            ipucu=ipucu
+        )
+
     def _kalip_tanimi(self, sikisik=False):
         b_kalip = self._ilerle()  # 'kalıp' veya 'hücre'
 
@@ -3218,6 +3310,9 @@ class SozdizimCozumleyici:
         tur_parametreleri = []
         if self._eslesiyor_mu(BelirtecTuru.SOL_KOSELI):
             tur_parametreleri = self._tur_parametreleri_oku()
+
+        if self._eslesiyor_mu(BelirtecTuru.SOL_PARANTEZ):
+            raise self._kalip_parantezi_hatasi(b_kalip, ad_b, tur_parametreleri)
 
         if self._eslesiyor_mu(BelirtecTuru.IKI_NOKTA):
             self._ilerle()
@@ -3333,6 +3428,9 @@ class SozdizimCozumleyici:
             BelirtecTuru.KUCUK, BelirtecTuru.KUCUK_ESIT,
             BelirtecTuru.BUYUK, BelirtecTuru.BUYUK_ESIT,
             BelirtecTuru.HER, BelirtecTuru.ICIN, BelirtecTuru.EGER,
+            # Atama hedefi ('x = "a" s içinde') sağdaki 'içinde'nin öğesi sanılmasın.
+            BelirtecTuru.ATAMA, BelirtecTuru.ARTI_ATAMA, BelirtecTuru.EKSI_ATAMA, BelirtecTuru.CARPI_ATAMA,
+            BelirtecTuru.BOLU_ATAMA, BelirtecTuru.TAM_BOLU_ATAMA, BelirtecTuru.MOD_ATAMA,
         )
         while idx < len(self.belirtecler):
             b = self.belirtecler[idx]
@@ -3403,6 +3501,7 @@ class SozdizimCozumleyici:
         else:
             self._ilerle()  # '('
             while not self._eslesiyor_mu(BelirtecTuru.SAG_PARANTEZ):
+                self._degisken_arguman_reddet()
                 p = self._ad_tuket("Parametre adı bekleniyordu.")
                 p_adi = p.deger
                 if self._eslesiyor_mu(BelirtecTuru.ATAMA):
@@ -3532,6 +3631,35 @@ class SozdizimCozumleyici:
                     satir=sag.satir,
                     sutun=sag.sutun,
                 )
+            elif isinstance(sag, AkisCagriDugumu) and isinstance(sag.cagri, IslevCagrisiDugumu):
+                yeni_cagri = IslevCagrisiDugumu(
+                    hedef=sag.cagri.hedef,
+                    argumanlar=self._boru_argumanlari_yerlestir(dugum, sag.cagri.argumanlar),
+                    satir=islec_b.satir,
+                    sutun=islec_b.sutun,
+                    tur_argumanlari=sag.cagri.tur_argumanlari,
+                )
+                dugum = AkisCagriDugumu(
+                    cagri=yeni_cagri,
+                    ek=sag.ek,
+                    satir=sag.satir,
+                    sutun=sag.sutun,
+                )
+            elif isinstance(sag, ZincirCagriDugumu) and isinstance(sag.cagri, IslevCagrisiDugumu):
+                yeni_cagri = IslevCagrisiDugumu(
+                    hedef=sag.cagri.hedef,
+                    argumanlar=self._boru_argumanlari_yerlestir(dugum, sag.cagri.argumanlar),
+                    satir=islec_b.satir,
+                    sutun=islec_b.sutun,
+                    tur_argumanlari=sag.cagri.tur_argumanlari,
+                )
+                dugum = ZincirCagriDugumu(
+                    cagri=yeni_cagri,
+                    isleyici=sag.isleyici,
+                    ek=sag.ek,
+                    satir=sag.satir,
+                    sutun=sag.sutun,
+                )
             elif isinstance(sag, (DegiskenDugumu, KisaIslevDugumu)):
                 dugum = IslevCagrisiDugumu(
                     hedef=sag,
@@ -3572,6 +3700,10 @@ class SozdizimCozumleyici:
         if tur == "IslevCagrisiDugumu":
             return f"{self._dugum_metni(d.hedef)}()"
         if tur == "EngelliCagriDugumu":
+            return f"{self._dugum_metni(d.cagri)}{d.ek}(...)"
+        if tur == "AkisCagriDugumu":
+            return f"{self._dugum_metni(d.cagri)}{d.ek}"
+        if tur == "ZincirCagriDugumu":
             return f"{self._dugum_metni(d.cagri)}{d.ek}(...)"
         return "değer"
 
@@ -3980,6 +4112,10 @@ class SozdizimCozumleyici:
         )
         return self._engelli_cagri_eki_oku(cagri_dugumu, sag_p)
 
+    _AKIS_EKLER = ("arak", "erek", "yarak", "yerek")
+    _ZINCIR_EKLER = ("ınca", "ince", "unca", "ünce", "yınca", "yince", "yunca", "yünce", "inca", "yinca", "yunca")
+    _TUM_CAGRI_SONU_EKLER = ("ma", "me") + _AKIS_EKLER + _ZINCIR_EKLER
+
     def _bitisik_engelli_ek_mi(self, sag_p):
         b = self._mevcut()
         return (
@@ -3989,9 +4125,126 @@ class SozdizimCozumleyici:
             and b.sutun == sag_p.sutun + 1
         )
 
+    def _bitisik_cagri_sonu_eki(self, sag_p):
+        b = self._mevcut()
+        if (
+            b.tur == BelirtecTuru.TANIMLAYICI
+            and b.deger in self._TUM_CAGRI_SONU_EKLER
+            and b.satir == sag_p.satir
+            and b.sutun == sag_p.sutun + 1
+        ):
+            return b.deger
+        return None
+
     def _engelli_cagri_eki_oku(self, cagri_dugumu, sag_p):
-        if not self._bitisik_engelli_ek_mi(sag_p):
+        ek_aday = self._bitisik_cagri_sonu_eki(sag_p)
+        if ek_aday is None:
             return cagri_dugumu
+
+        # 1) Yan etki / akış sürdürme eki: )arak / )erek / )yarak / )yerek
+        if ek_aday in self._AKIS_EKLER:
+            ek_b = self._ilerle()
+            ek = ek_b.deger
+            sonraki = self._mevcut()
+            if (
+                sonraki.tur == BelirtecTuru.SOL_PARANTEZ
+                and sonraki.satir == ek_b.satir
+                and sonraki.sutun == ek_b.sutun + len(ek)
+            ):
+                raise SozdizimHatasi(
+                    mesaj=f"'){ek}' çağrı sonu eki parantezli argüman almaz; argümanları çağrının kendi parantezi içine yaz.",
+                    satir=sonraki.satir,
+                    sutun=sonraki.sutun,
+                    dosya_adi=self.dosya_adi,
+                    kaynak_kod=self.kaynak_kod,
+                    ipucu=f"Örnek: liste.ekle(x){ek} veya ekle(liste, x){ek}"
+                )
+            return AkisCagriDugumu(
+                cagri=cagri_dugumu,
+                ek=ek,
+                satir=ek_b.satir,
+                sutun=ek_b.sutun,
+            )
+
+        # 2) Boş olmayan sonucu zincirleme eki: )ınca(...) / )ince(...) / ...
+        if ek_aday in self._ZINCIR_EKLER:
+            ek_b = self._ilerle()
+            ek = ek_b.deger
+            sol_p = self._mevcut()
+            if (
+                sol_p.tur != BelirtecTuru.SOL_PARANTEZ
+                or sol_p.satir != ek_b.satir
+                or sol_p.sutun != ek_b.sutun + len(ek)
+            ):
+                raise SozdizimHatasi(
+                    mesaj=f"'){ek}' çağrı sonu ekinden hemen sonra boşluksuz '(' ve işleyici ifadesi gelmelidir.",
+                    satir=ek_b.satir,
+                    sutun=ek_b.sutun,
+                    dosya_adi=self.dosya_adi,
+                    kaynak_kod=self.kaynak_kod,
+                    ipucu=f"Örnek: kullanıcı_bul(id){ek}(selamla)"
+                )
+            self._ilerle()  # '('
+            self._parantez_derinligi += 1
+            eski_engel = self._aralik_ifadesi_engeli
+            eski_kosul_engeli = self._kosul_ifadesi_engeli
+            eski_yoksa_engeli = self._yoksa_engeli
+            self._aralik_ifadesi_engeli = False
+            self._kosul_ifadesi_engeli = False
+            self._yoksa_engeli = False
+            try:
+                if self._eslesiyor_mu(BelirtecTuru.SAG_PARANTEZ):
+                    kapanis = self._mevcut()
+                    raise SozdizimHatasi(
+                        mesaj=f"'){ek}(...)' çağrı sonu ekinde işleyici ifadesi bekleniyordu.",
+                        satir=kapanis.satir,
+                        sutun=kapanis.sutun,
+                        dosya_adi=self.dosya_adi,
+                        kaynak_kod=self.kaynak_kod,
+                        ipucu=f"Örnek: kullanıcı_bul(id){ek}(selamla)"
+                    )
+                isleyici = self._ifade()
+                if self._eslesiyor_mu(BelirtecTuru.VIRGUL):
+                    virgul_b = self._mevcut()
+                    raise SozdizimHatasi(
+                        mesaj=f"'){ek}(...)' çağrı sonu eki tek bir işleyici ifadesi alır.",
+                        satir=virgul_b.satir,
+                        sutun=virgul_b.sutun,
+                        dosya_adi=self.dosya_adi,
+                        kaynak_kod=self.kaynak_kod,
+                        ipucu=f"Örnek: sayı_bul(k){ek}(x => x * 2)"
+                    )
+                kapanis_p = self._tuket(
+                    BelirtecTuru.SAG_PARANTEZ,
+                    f"'){ek}(...)' çağrı sonu ekini kapatmak için ')' bekleniyordu.",
+                    f"Örnek: kullanıcı_bul(id){ek}(selamla)"
+                )
+            finally:
+                self._parantez_derinligi -= 1
+                self._aralik_ifadesi_engeli = eski_engel
+                self._kosul_ifadesi_engeli = eski_kosul_engeli
+                self._yoksa_engeli = eski_yoksa_engeli
+
+            if self._bitisik_cagri_sonu_eki(kapanis_p) is not None:
+                ikinci_ek = self._mevcut()
+                raise SozdizimHatasi(
+                    mesaj="Aynı çağrıya birden fazla çağrı sonu eki bağlanamaz.",
+                    satir=ikinci_ek.satir,
+                    sutun=ikinci_ek.sutun,
+                    dosya_adi=self.dosya_adi,
+                    kaynak_kod=self.kaynak_kod,
+                    ipucu="Zincirleme için '->' boru hattı ya da ayrı bir çağrı kullan."
+                )
+
+            return ZincirCagriDugumu(
+                cagri=cagri_dugumu,
+                isleyici=isleyici,
+                ek=ek,
+                satir=ek_b.satir,
+                sutun=ek_b.sutun,
+            )
+
+        # 3) Çağrı engelleme eki: )ma(...) / )me(...)
         ek_b = self._ilerle()
         ek = ek_b.deger
         sol_p = self._mevcut()
@@ -4049,15 +4302,25 @@ class SozdizimCozumleyici:
             self._kosul_ifadesi_engeli = eski_kosul_engeli
             self._yoksa_engeli = eski_yoksa_engeli
 
-        if self._bitisik_engelli_ek_mi(kapanis_p):
+        ikinci = self._bitisik_cagri_sonu_eki(kapanis_p)
+        if ikinci is not None:
             ikinci_ek = self._mevcut()
+            if ikinci in ("ma", "me"):
+                raise SozdizimHatasi(
+                    mesaj="Bir çağrıya birden fazla ')ma' / ')me' eki bağlanamaz.",
+                    satir=ikinci_ek.satir,
+                    sutun=ikinci_ek.sutun,
+                    dosya_adi=self.dosya_adi,
+                    kaynak_kod=self.kaynak_kod,
+                    ipucu="Birden çok engelleme koşulunu 'veya' ile birleştirin: vur()ma(koşul1 veya koşul2)"
+                )
             raise SozdizimHatasi(
-                mesaj="Bir çağrıya birden fazla ')ma' / ')me' eki bağlanamaz.",
+                mesaj="Aynı çağrıya birden fazla çağrı sonu eki bağlanamaz.",
                 satir=ikinci_ek.satir,
                 sutun=ikinci_ek.sutun,
                 dosya_adi=self.dosya_adi,
                 kaynak_kod=self.kaynak_kod,
-                ipucu="Birden çok engelleme koşulunu 'veya' ile birleştirin: vur()ma(koşul1 veya koşul2)"
+                ipucu="Zincirleme için '->' boru hattı ya da ayrı bir çağrı kullan."
             )
 
         return EngelliCagriDugumu(
@@ -4264,12 +4527,26 @@ class SozdizimCozumleyici:
             self._yeni_satirlari_atla()
             uretici_ifade = self._ifade()
             self._yeni_satirlari_atla()
+            sozluk_deger = None
+            if kume and self._eslesiyor_mu(BelirtecTuru.IKI_NOKTA):
+                self._ilerle()
+                self._yeni_satirlari_atla()
+                sozluk_deger = self._ifade()
+                self._yeni_satirlari_atla()
             if kosul is None and self._eslesiyor_mu(BelirtecTuru.EGER):
                 self._ilerle()
                 kosul = self._ifade_kosulsuz()
                 if self._eslesiyor_mu(BelirtecTuru.ISE):
                     self._ilerle()
             self._yeni_satirlari_atla()
+            if sozluk_deger is not None:
+                self._tuket(
+                    kapanis,
+                    f"Sözlük kurucu ifadeyi kapatmak için '{kapanis_karakteri}' bekleniyordu."
+                )
+                return SozlukUreticiDugumu(
+                    uretici_ifade, sozluk_deger, degisken_b.deger, ilk_ifade, kosul=kosul, satir=b.satir, sutun=b.sutun
+                )
             self._tuket(
                 kapanis,
                 f"Küme kurucu ifadeyi kapatmak için '{kapanis_karakteri}' bekleniyordu."
@@ -4290,7 +4567,7 @@ class SozdizimCozumleyici:
         # Metin (Doğrudan veya Biçimli {ifade})
         if self._eslesiyor_mu(BelirtecTuru.METIN):
             self._ilerle()
-            return self._bicimli_metin_isle(b.deger, b.satir, b.sutun)
+            return self._bicimli_metin_isle(b.deger, b.satir, b.sutun, uclu_tirnak=getattr(b, "uclu_tirnak", False))
 
         # Mantıksal Değerler
         if self._eslesiyor_mu(BelirtecTuru.DOGRU):
@@ -4402,6 +4679,37 @@ class SozdizimCozumleyici:
                                 "Örnek: {\"isim\": \"Ali\", \"yaş\": 15}"
                             )
                             deger = self._ifade()
+                            self._yeni_satirlari_atla()
+                            if not ciftler and (
+                                self._eslesiyor_mu(BelirtecTuru.HER)
+                                or (self._eslesiyor_mu(BelirtecTuru.TANIMLAYICI) and turkce_kucuk(str(self._mevcut().deger)) == "her")
+                            ):
+                                self._ilerle()  # 'her'
+                                degisken_b = self._ad_tuket("'her' kelimesinden sonra bir değişken adı bekleniyordu.")
+                                self._tuket(
+                                    BelirtecTuru.ICIN,
+                                    f"'{degisken_b.deger}' değişkeninden sonra 'için' kelimesi bekleniyordu."
+                                )
+                                self._yeni_satirlari_atla()
+                                koleksiyon = self._aralik_ifadesi()
+                                self._yeni_satirlari_atla()
+                                if self._eslesiyor_mu(BelirtecTuru.ICINDE, BelirtecTuru.ICINDEN, BelirtecTuru.ARASI):
+                                    self._ilerle()
+                                self._yeni_satirlari_atla()
+                                kosul = None
+                                if self._eslesiyor_mu(BelirtecTuru.EGER):
+                                    self._ilerle()
+                                    kosul = self._ifade_kosulsuz()
+                                    if self._eslesiyor_mu(BelirtecTuru.ISE):
+                                        self._ilerle()
+                                self._yeni_satirlari_atla()
+                                self._tuket(
+                                    BelirtecTuru.SAG_SUSLU,
+                                    "Sözlük kurucu ifadeyi kapatmak için '}' bekleniyordu."
+                                )
+                                return SozlukUreticiDugumu(
+                                    anahtar, deger, degisken_b.deger, koleksiyon, kosul=kosul, satir=b.satir, sutun=b.sutun
+                                )
                             ciftler.append((anahtar, deger))
                         self._yeni_satirlari_atla()
                         if self._eslesiyor_mu(BelirtecTuru.VIRGUL):
@@ -4526,7 +4834,77 @@ class SozdizimCozumleyici:
                 return sol, sag
         return None
 
-    def _bicimli_metin_isle(self, metin, satir, sutun):
+    _BICIM_BELIRTECI_DESENI = re.compile(
+        r"^(?:[^a-zA-Z0-9_{}\s]?[<>=^])?[+\- ]?#?0?\d*[,_]?(\.\d+)?[bcdeEfFgGnosxX%]?$"
+    )
+    _BASAMAK_BICIM_DESENI = re.compile(r"^\.(\d+)[fFgGeE]$")
+
+    @classmethod
+    def _en_dis_bicim_belirteci_bul(cls, expr_metin):
+        """Biçimli metin içinde {x:.2f} / {x:04d} / {ad:>10} gibi yabancı biçim belirtecini yakalar."""
+        p_d = k_d = s_d = 0
+        tirnak = None
+        kacis = False
+        son_kolon = -1
+        for idx, ch in enumerate(expr_metin):
+            if tirnak is not None:
+                if kacis:
+                    kacis = False
+                elif ch == '\\':
+                    kacis = True
+                elif ch == tirnak:
+                    tirnak = None
+            else:
+                if ch in ('"', "'"):
+                    tirnak = ch
+                elif ch == '(':
+                    p_d += 1
+                elif ch == ')':
+                    if p_d > 0:
+                        p_d -= 1
+                elif ch == '[':
+                    k_d += 1
+                elif ch == ']':
+                    if k_d > 0:
+                        k_d -= 1
+                elif ch == '{':
+                    s_d += 1
+                elif ch == '}':
+                    if s_d > 0:
+                        s_d -= 1
+                elif ch == ':' and p_d == 0 and k_d == 0 and s_d == 0:
+                    son_kolon = idx
+        if son_kolon == -1:
+            return None
+        sol = expr_metin[:son_kolon].strip()
+        sag_ham = expr_metin[son_kolon + 1:]
+        sag = sag_ham.strip()
+        if not sol or not sag or sol[0] in ('"', "'") or sag.isalpha():
+            return None
+        if not cls._BICIM_BELIRTECI_DESENI.fullmatch(sag):
+            return None
+        if sag_ham.startswith(" ") and not re.search(r"[.<>=^,%bcdeEfFgGnosxX]", sag):
+            return None
+        return sol, sag, son_kolon
+
+    def _degisken_arguman_reddet(self):
+        """Parametre listesinde *args / **kwargs yazımını hedefli Türkçe ipucuyla reddeder."""
+        if self._mevcut().tur in (BelirtecTuru.CARPI, BelirtecTuru.US):
+            y_b = self._mevcut()
+            yildiz = "**" if y_b.tur == BelirtecTuru.US else "*"
+            sonraki = self._sonraki(1)
+            ad = str(sonraki.deger) if self._ad_mi(sonraki) else ""
+            if yildiz == "*":
+                ipucu = "Birden çok değer almak için dizi parametresi kullan: işlev f(değerler) ve çağırırken f([1, 2, 3]) yaz."
+            else:
+                ipucu = "Adlı seçenekler için sözlük parametresi kullan: işlev f(seçenekler)"
+            raise SozdizimHatasi(
+                mesaj=f"Petek'te değişken sayıda argüman ('{yildiz}{ad}') desteklenmiyor.",
+                satir=y_b.satir, sutun=y_b.sutun,
+                dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod, ipucu=ipucu
+            )
+
+    def _bicimli_metin_isle(self, metin, satir, sutun, uclu_tirnak=False):
         """Metin içindeki {ifade} ve {ifade:ek} kalıplarını bulur ve BiçimliMetinDüğümü üretir."""
         if "{" not in metin and "}" not in metin:
             return MetinDugumu(self._kacislari_coz(metin), satir=satir, sutun=sutun)
@@ -4583,14 +4961,34 @@ class SozdizimCozumleyici:
                             mevcut_statik = ""
 
                         ek_bilgi = self._en_dis_ek_ayraci_bul(expr_kod)
+                        ham = metin[i + 1:kapat]
+                        ham_on = ham[:len(ham) - len(ham.lstrip())]
+                        onceki_parca = metin[:i] + "{" + ham_on
+                        if "\n" in onceki_parca:
+                            ic_satir = satir + onceki_parca.count("\n")
+                            bas_sutun = len(onceki_parca.rsplit("\n", 1)[-1]) + 1
+                        else:
+                            ic_satir = satir
+                            bas_sutun = sutun + (3 if uclu_tirnak else 1) + 1 + i + len(ham_on)
                         if ek_bilgi is not None:
                             sol_ifade, ek_adi = ek_bilgi
                             hedef_kod = sol_ifade
                         else:
+                            bicim_bilgi = self._en_dis_bicim_belirteci_bul(expr_kod)
+                            if bicim_bilgi is not None:
+                                b_sol, b_sag, b_kolon = bicim_bilgi
+                                bm = self._BASAMAK_BICIM_DESENI.fullmatch(b_sag)
+                                if bm:
+                                    b_ipucu = f"Biçimlendirmek için biçimle({b_sol}, basamak: {bm.group(1)}) yaz."
+                                else:
+                                    b_ipucu = f"Biçimlendirmek için biçimle({b_sol}, basamak: 2, genişlik: 10) kullan; ':' metin içinde yalnız Türkçe ekler içindir."
+                                raise SozdizimHatasi(
+                                    mesaj=f"Metin içinde biçim belirteci (':{b_sag}') desteklenmiyor; ':' yalnız Türkçe ekler içindir.",
+                                    satir=ic_satir, sutun=bas_sutun + b_kolon,
+                                    dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod,
+                                    ipucu=b_ipucu
+                                )
                             hedef_kod = expr_kod
-
-                        ham = metin[i + 1:kapat]
-                        bas_sutun = sutun + 2 + i + (len(ham) - len(ham.lstrip()))
                         alt_cozumleyici = SozcukCozumleyici(hedef_kod, dosya_adi=self.dosya_adi)
                         try:
                             alt_belirtecler = alt_cozumleyici.belirtecleri_al()
@@ -4598,14 +4996,14 @@ class SozdizimCozumleyici:
                             if sh.satir == 1 and sh.sutun is not None:
                                 sh.sutun = bas_sutun + sh.sutun - 1
                             if sh.satir is not None:
-                                sh.satir = satir + sh.satir - 1
+                                sh.satir = ic_satir + sh.satir - 1
                             sh.kaynak_kod = self.kaynak_kod
                             raise
                         # Alt ifadenin konumlarını metnin kaynaktaki yerine taşı (hatalar doğru satırı göstersin)
                         for b in alt_belirtecler:
                             if b.satir == 1:
                                 b.sutun = bas_sutun + b.sutun - 1
-                            b.satir = satir + b.satir - 1
+                            b.satir = ic_satir + b.satir - 1
                         alt_ayristirici = SozdizimCozumleyici(alt_belirtecler, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod)
                         alt_ayristirici._bicimli_metin_ici = True
                         dugum = alt_ayristirici._ifade()
@@ -4623,9 +5021,9 @@ class SozdizimCozumleyici:
 
                         if ek_bilgi is not None:
                             dugum = IslevCagrisiDugumu(
-                                DegiskenDugumu("ek", satir=satir, sutun=bas_sutun),
-                                [dugum, MetinDugumu(ek_adi, satir=satir, sutun=bas_sutun)],
-                                satir=satir,
+                                DegiskenDugumu("ek", satir=ic_satir, sutun=bas_sutun),
+                                [dugum, MetinDugumu(ek_adi, satir=ic_satir, sutun=bas_sutun)],
+                                satir=ic_satir,
                                 sutun=bas_sutun
                             )
                         parcalar.append(dugum)

@@ -343,6 +343,11 @@ async function testleriCalistir() {
         await kosulBekle(() => istemci.sunucuHazir, 8000);
         console.log("  ✓ Sunucu başarıyla başlatıldı ve initialize tamamlandı.");
 
+        // Sunucu Python kaynak dizinini bildirir; istemci Petek güncellenince yeniden başlatmak için onu izler
+        assert.ok(istemci.kaynakIzleyici, "Sunucunun kaynak dizini izlenmelidir.");
+        assert.strictEqual(require('fs').realpathSync(istemci.izlenenKaynakDizini), require('fs').realpathSync(depoKoku));
+        console.log("  ✓ Sunucunun bildirdiği kaynak dizini (depo kökü) izleniyor.");
+
         // Hatalı belgeyi aç: değişken şeker_sayısı: tam32 = "a"
         const testUriStr = "file:///test_belge.bal";
         const belge = new SahteMetinBelgesi(testUriStr, 'değişken şeker_sayısı: tam32 = "a"');
@@ -675,7 +680,81 @@ async function testleriCalistir() {
         }
     }
 
-    console.log("\n🎉 TÜM TESTLER BAŞARIYLA TAMAMLANDI (5/5)!");
+    // ---------------------------------------------------------
+    // (f) Sunucu kaynağı değişince kendiliğinden yeniden başlatma
+    // ---------------------------------------------------------
+    console.log("\n[6/6] Sunucu Kaynağı Değişince Kendiliğinden Yeniden Başlatma:");
+    {
+        const fs = require('fs');
+        const os = require('os');
+        const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
+        const dizin = fs.mkdtempSync(path.join(os.tmpdir(), 'petek_kaynak_'));
+        const ki = new PetekIstemci({ subscriptions: [] }, sahteVscode);
+        const gunluk = [];
+        ki.gunlukYaz = (satir) => gunluk.push(satir);
+        let yenidenBaslatma = 0;
+        ki.yenidenBaslat = () => { yenidenBaslatma++; };
+        ki.kaynakBeklemeMs = 50;
+        try {
+            ki.kaynakIzle(dizin);
+            const ilkIzleyici = ki.kaynakIzleyici;
+            assert.ok(ilkIzleyici, "dizin izlenmeli");
+            ki.kaynakIzle(dizin);  // her sunucu başlangıcında yeniden kurulur, eskisi kapanır
+            assert.ok(ki.kaynakIzleyici && ki.kaynakIzleyici !== ilkIzleyici, "izleyici yeniden kurulmalı");
+
+            // .py olmayan, gizli ve derlenmiş dosyalar sunucuyu yeniden başlatmaz
+            fs.writeFileSync(path.join(dizin, 'notlar.txt'), 'x');
+            fs.writeFileSync(path.join(dizin, '.gecici.py'), 'x');
+            fs.writeFileSync(path.join(dizin, 'lsp.cpython-313.pyc'), 'x');
+            await bekle(300);
+            assert.strictEqual(yenidenBaslatma, 0, "yalnız .py değişikliği yeniden başlatmalı");
+
+            // Art arda değişen .py dosyaları tek yeniden başlatmaya iner
+            fs.writeFileSync(path.join(dizin, 'lsp.py'), 'x = 1\n');
+            fs.writeFileSync(path.join(dizin, 'ayristirici.py'), 'y = 2\n');
+            await kosulBekle(() => yenidenBaslatma > 0, 3000);
+            await bekle(300);
+            assert.strictEqual(yenidenBaslatma, 1, "toplu değişiklik tek yeniden başlatma olmalı");
+            assert.ok(gunluk.some((s) => s.includes('Petek kaynağı değişti')), gunluk.join('\n'));
+
+            // Beklerken sunucu yeniden başlayıp izleyiciyi yenilese de bekleyen yeniden başlatma kaybolmaz
+            ki.kaynakDegisti('lsp.py');
+            ki.kaynakIzle(dizin);
+            await kosulBekle(() => yenidenBaslatma === 2, 3000);
+
+            // Dizin silinip yeniden oluşturulunca (pip ile yeniden kurulum) yeni izleyici yeni dizini izler
+            fs.rmSync(dizin, { recursive: true, force: true });
+            fs.mkdirSync(dizin);
+            ki.kaynakIzle(dizin);
+            await bekle(300);  // eski dizinin silinme olayları (geldiyse) sönsün
+            const silinmedenSonra = yenidenBaslatma;
+            fs.writeFileSync(path.join(dizin, 'lsp.py'), 'x = 2\n');
+            await kosulBekle(() => yenidenBaslatma === silinmedenSonra + 1, 3000);
+            await bekle(200);
+            const sonSayi = yenidenBaslatma;
+
+            // İzleme bırakılınca değişiklik bir şey başlatmaz
+            ki.kaynakIzlemeyiBirak();
+            assert.strictEqual(ki.kaynakIzleyici, null);
+            fs.writeFileSync(path.join(dizin, 'lsp.py'), 'x = 3\n');
+            await bekle(300);
+            assert.strictEqual(yenidenBaslatma, sonSayi, "izleme bırakıldıktan sonra yeniden başlatma olmamalı");
+
+            // İzlenemeyen dizin çökme değil günlük satırı
+            ki.kaynakIzle(path.join(dizin, 'olmayan'));
+            assert.strictEqual(ki.kaynakIzleyici, null);
+            assert.ok(gunluk.some((s) => s.includes('izlenemiyor')), gunluk.join('\n'));
+            ki.kaynakIzle(null);
+            assert.strictEqual(ki.kaynakIzleyici, null);
+            console.log("  ✓ Yalnız .py değişikliği, toplu değişiklikte tek kez yeniden başlatıyor; izleyici her başlangıçta yenileniyor"
+                + " (bekleyen yeniden başlatma korunuyor, yeniden oluşturulan dizin izleniyor); izleme bırakılınca duruyor.");
+        } finally {
+            ki.kaynakIzlemeyiBirak();
+            fs.rmSync(dizin, { recursive: true, force: true });
+        }
+    }
+
+    console.log("\n🎉 TÜM TESTLER BAŞARIYLA TAMAMLANDI (6/6)!");
 }
 
 testleriCalistir().then(() => {

@@ -66,6 +66,7 @@ _TEMEL_YERLESIK_PARAMETRELERI = {
     "grafik_çiz": [("veri", _VARSAYILAN_YOK), ("genişlik", 40), ("başlık", None)],
     "çıkar": [("koleksiyon", _VARSAYILAN_YOK), ("sıra", -1)],
     "sil": [("koleksiyon", _VARSAYILAN_YOK), ("sıra", -1)],
+    "al": [("sözlük", _VARSAYILAN_YOK), ("anahtar", _VARSAYILAN_YOK), ("varsayılan", None)],
     "rastgele": [("alt", _VARSAYILAN_YOK), ("üst", _VARSAYILAN_YOK)],
     "sayı_oku": [("mesaj", "")],
     "doğrula": [("koşul", _VARSAYILAN_YOK), ("mesaj", None)],
@@ -235,6 +236,7 @@ _TEMEL_YERLESIK_DONUS_TURLERI = {
     "grupla": "sözlük",
     "yazdır": "boş",
     "kopya": "herhangi",
+    "al": "herhangi",
     "hatalı_mı": "mantık",
     "hata_al": "herhangi",
     "değer_al": "herhangi",
@@ -532,6 +534,22 @@ def yerlesik_aralik(baslangic, bitis, adim=1):
         return list(range(baslangic, bitis - 1, adim))
     else:
         return []
+
+
+def yerlesik_al(sozluk, anahtar, varsayilan=None):
+    """Sözlükten anahtarın değerini okur; anahtar yoksa varsayılan değeri (boş) döndürür."""
+    if not isinstance(sozluk, dict):
+        raise CalismaZamaniHatasi(
+            f"İlk argüman sözlük olmalı, ancak {turkce_tur_adi(sozluk)} verildi.",
+            ipucu='Örnek: al(sözlük, "anahtar", 0)'
+        )
+    try:
+        return sozluk[anahtar] if anahtar in sozluk else varsayilan
+    except TypeError:
+        raise CalismaZamaniHatasi(
+            f"Sözlük anahtarı olarak {turkce_tur_adi(anahtar)} türü kullanılamaz.",
+            ipucu="Sözlük anahtarları metin veya sayı gibi değişmez değerler olmalıdır."
+        ) from None
 
 
 def yerlesik_anahtarlar(sozluk):
@@ -1210,6 +1228,12 @@ _EK_GRUPLARI = {
     "nin": "ilgi", "nın": "ilgi", "nun": "ilgi", "nün": "ilgi",
     "le": "vasita", "la": "vasita", "yle": "vasita", "yla": "vasita",
     "ler": "cogul", "lar": "cogul",
+    "inci": "sira", "ıncı": "sira", "uncu": "sira", "üncü": "sira",
+    "nci": "sira", "ncı": "sira", "ncu": "sira", "ncü": "sira",
+    "er": "ulestirme", "ar": "ulestirme", "şer": "ulestirme", "şar": "ulestirme",
+    "ser": "ulestirme", "sar": "ulestirme",
+    "li": "nitelik", "lı": "nitelik", "lu": "nitelik", "lü": "nitelik",
+    "siz": "yokluk", "sız": "yokluk", "suz": "yokluk", "süz": "yokluk",
 }
 
 _KALIN_UNLULER = "aıouâû"
@@ -1245,7 +1269,7 @@ def yerlesik_ek(deger, ek_adi):
     if ek_str not in _EK_GRUPLARI:
         raise CalismaZamaniHatasi(
             f"'{metne(ek_adi)}' tanınan bir ek değil.",
-            ipucu="Kullanılabilecek ekler: den, de, e, i, in, le, ler"
+            ipucu="Kullanılabilecek ekler: den, de, e, i, in, le, ler, inci, şer, li, siz"
         )
 
     grup = _EK_GRUPLARI[ek_str]
@@ -1341,11 +1365,46 @@ def yerlesik_ek(deger, ek_adi):
         uretilen_ek = kaynastirma + unlu
     elif grup == "cogul":
         uretilen_ek = "lar" if son_unlu_kalin_mi else "ler"
+    elif grup == "sira":
+        if son_unlu in "aıâ":
+            dar = "ı"
+        elif son_unlu in "eiî":
+            dar = "i"
+        elif son_unlu in "ouû":
+            dar = "u"
+        else:
+            dar = "ü"
+        uretilen_ek = f"nc{dar}" if son_harf_unlu_mu else f"{dar}nc{dar}"
+    elif grup == "ulestirme":
+        kaynastirma = "ş" if son_harf_unlu_mu else ""
+        unlu = "ar" if son_unlu_kalin_mi else "er"
+        uretilen_ek = kaynastirma + unlu
+    elif grup == "nitelik":
+        if son_unlu in "aıâ":
+            dar = "ı"
+        elif son_unlu in "eiî":
+            dar = "i"
+        elif son_unlu in "ouû":
+            dar = "u"
+        else:
+            dar = "ü"
+        uretilen_ek = f"l{dar}"
+    elif grup == "yokluk":
+        if son_unlu in "aıâ":
+            dar = "ı"
+        elif son_unlu in "eiî":
+            dar = "i"
+        elif son_unlu in "ouû":
+            dar = "u"
+        else:
+            dar = "ü"
+        uretilen_ek = f"s{dar}z"
 
     ozel_ad_mi = bool(metin_deger and metin_deger[0].isalpha() and metin_deger[0] == turkce_buyuk(metin_deger[0]))
-    kesme = "'" if (sayi_mi or ozel_ad_mi) else ""
+    yapim_kesmesiz = grup in ("ulestirme", "nitelik", "yokluk")
+    kesme = "'" if (sayi_mi or (ozel_ad_mi and not yapim_kesmesiz)) else ""
 
-    if not sayi_mi and not ozel_ad_mi and grup in ("yonelme", "belirtme", "ilgi") and not son_harf_unlu_mu:
+    if not sayi_mi and not ozel_ad_mi and grup in ("yonelme", "belirtme", "ilgi", "sira", "ulestirme") and not son_harf_unlu_mu:
         if son_kelime_k not in _YUMUSAMAYAN_KELIMELER and metin_deger and turkce_kucuk(metin_deger[-1]) == son_harf:
             yumusak = None
             if son_kelime_k.endswith("nk"):
@@ -1966,6 +2025,7 @@ def varsayilan_ortami_olustur():
         "dizi": yerlesik_dizi,
         "liste": yerlesik_dizi,
         "sözlük": yerlesik_sozluk,
+        "al": yerlesik_al,
         "anahtarlar": yerlesik_anahtarlar,
         "sırala": yerlesik_sirala,
         "sıralan": yerlesik_siralan,

@@ -84,6 +84,19 @@ def _belirtec_kelimesi(b):
     return turkce_kucuk(str(b.deger))
 
 
+def _acik_metin_veya_yorum_mu(metin):
+    """Kaynakta kapatılmamış metin veya çok satırlı yorum varsa True döner."""
+    try:
+        SozcukCozumleyici(metin).belirtecleri_al()
+        return False
+    except PetekHatasi as e:
+        return str(getattr(e, "mesaj", "")).startswith(
+            ("Kapatılmamış metin", "Kapatılmamış çok satırlı metin", "Kapatılmamış çok satırlı yorum")
+        )
+    except Exception:
+        return False
+
+
 def blok_derinligi(metin):
     """Girdi henüz bitmediyse (açık blok, parantez, metin ya da yorum) 1, tamamsa 0 döndürür."""
     if not any(s.strip() and not s.strip().startswith('#') for s in metin.splitlines()):
@@ -94,7 +107,9 @@ def blok_derinligi(metin):
     try:
         belirtecler = SozcukCozumleyici(metin).belirtecleri_al()
     except PetekHatasi as e:
-        return 1 if str(getattr(e, "mesaj", "")).startswith(("Kapatılmamış metin", "Kapatılmamış çok satırlı yorum")) else 0
+        return 1 if str(getattr(e, "mesaj", "")).startswith(
+            ("Kapatılmamış metin", "Kapatılmamış çok satırlı metin", "Kapatılmamış çok satırlı yorum")
+        ) else 0
     except Exception:
         return 0
     anlamli = [b for b in belirtecler if b.tur not in _GORUNMEZ_BELIRTECLER]
@@ -226,7 +241,7 @@ def kabuk_baslat():
                             print(f"  \033[36m{k}\033[0m = {deger_metinlestir(v)}")
                     continue
 
-            if not satir.strip() and tampon:
+            if not satir.strip() and tampon and not _acik_metin_veya_yorum_mu("\n".join(tampon)):
                 tam_kod = "\n".join(tampon)
                 tampon.clear()
             else:

@@ -4853,5 +4853,75 @@ class TestKumeSistemKipi(unittest.TestCase):
             self.assertIn("küme", ctx.exception.mesaj)
 
 
+class TestOrtaklikCagrisiSistemKipi(unittest.TestCase):
+    def test_sistem_kipinde_dort_katman_reddi(self):
+        from petek.yorumlayici import SistemYorumlayici
+        from petek.c_arka_uc import CUretici
+        from petek.asm_arka_uc import AsmUretici
+        from petek.hata import PetekHatasi
+        vakalar = [
+            "# kip: sistem\nişlev kare(x: tam64) tam64 döndürür:\n    döndür x * x\nyazdır(kare_daş(2, -2))\n",
+            "# kip: sistem\nişlev kare(x: tam64) tam64 döndürür:\n    döndür x * x\nyazdır(2.kare_daş(-2))\n",
+            "# kip: sistem\nkalıp K:\n    x: tam64 = 0\ndeğişken a = K(x: 1)\ndeğişken b = K(x: 1)\nyazdır(a.x_daş(b))\n",
+            "# kip: sistem\ndeğişken a: tam64 dizisi = [1, 2]\ndeğişken b: tam64 dizisi = [3, 4]\nyazdır(uzunluk_daş(a, b))\n",
+        ]
+        for kod in vakalar:
+            with self.subTest(kod=kod):
+                hatalar, _ = denetle_kaynak(kod)
+                self.assertTrue(any("ortaklık çağrısı" in h.mesaj.lower() for h in hatalar), [h.mesaj for h in hatalar])
+                coz = SozcukCozumleyici(kod)
+                ast = SozdizimCozumleyici(coz.belirtecleri_al(), kaynak_kod=coz.kaynak_kod).ayristir()
+                SistemDenetleyici(kaynak_kod=coz.kaynak_kod).denetle(ast)
+                with self.assertRaises(PetekHatasi) as ctx_y:
+                    SistemYorumlayici(kaynak_kod=coz.kaynak_kod).calistir(ast)
+                self.assertIn("ortaklık çağrısı", ctx_y.exception.mesaj.lower())
+                for uretici in (CUretici(), AsmUretici()):
+                    with self.assertRaises(PetekHatasi) as ctx:
+                        uretici._yapilari_denetle(ast)
+                    self.assertIn("ortaklık çağrısı", ctx.exception.mesaj.lower())
+
+    def test_dogrudan_tanimli_das_sistem_kipinde_calisir(self):
+        from petek.c_arka_uc import CUretici
+        from petek.asm_arka_uc import AsmUretici
+        kod = (
+            "# kip: sistem\n"
+            "işlev renk_daş(a: tam64, b: tam64) mantık döndürür:\n"
+            "    döndür a == b\n"
+            "yazdır(renk_daş(3, 3))\n"
+        )
+        hatalar, _ = denetle_kaynak(kod)
+        self.assertEqual(hatalar, [])
+        coz = SozcukCozumleyici(kod)
+        ast = SozdizimCozumleyici(coz.belirtecleri_al(), kaynak_kod=coz.kaynak_kod).ayristir()
+        CUretici()._yapilari_denetle(ast)
+        AsmUretici()._yapilari_denetle(ast)
+
+
+class TestCagriSonuEkleriSistemKipi(unittest.TestCase):
+    def test_sistem_kipinde_dort_katman_reddi(self):
+        from petek.yorumlayici import SistemYorumlayici
+        from petek.c_arka_uc import CUretici
+        from petek.asm_arka_uc import AsmUretici
+        from petek.hata import PetekHatasi
+        vakalar = [
+            ("# kip: sistem\nişlev f(x: tam64) tam64 döndürür:\n    döndür x\nyazdır(f(1)arak)\n", "akış eki"),
+            ("# kip: sistem\nişlev f(x: tam64) tam64 döndürür:\n    döndür x\nişlev g(x: tam64) tam64 döndürür:\n    döndür x + 1\nyazdır(f(1)ince(g))\n", "zincirleme eki"),
+        ]
+        for kod, parca in vakalar:
+            with self.subTest(kod=kod):
+                hatalar, _ = denetle_kaynak(kod)
+                self.assertTrue(any(parca in h.mesaj for h in hatalar), [h.mesaj for h in hatalar])
+                coz = SozcukCozumleyici(kod)
+                ast = SozdizimCozumleyici(coz.belirtecleri_al(), kaynak_kod=coz.kaynak_kod).ayristir()
+                SistemDenetleyici(kaynak_kod=coz.kaynak_kod).denetle(ast)
+                with self.assertRaises(PetekHatasi) as ctx_y:
+                    SistemYorumlayici(kaynak_kod=coz.kaynak_kod).calistir(ast)
+                self.assertIn(parca, ctx_y.exception.mesaj)
+                for uretici in (CUretici(), AsmUretici()):
+                    with self.assertRaises(PetekHatasi) as ctx:
+                        uretici._yapilari_denetle(ast)
+                    self.assertIn(parca, ctx.exception.mesaj)
+
+
 if __name__ == "__main__":
     unittest.main()

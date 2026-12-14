@@ -3,12 +3,12 @@
 # --------------------------------------------------
 
 sabit PI = 3.1415
-değişken yarıçap = 5
+yarıçap = 5
 
 # Daire alanı = PI * r ** 2
-değişken alan = PI * (yarıçap ** 2)
+alan = PI * (yarıçap ** 2)
 # Daire çevresi = 2 * PI * r
-değişken çevre = 2 * PI * yarıçap
+çevre = 2 * PI * yarıçap
 
 yazdır("Yarıçap:", yarıçap)
 yazdır("Dairenin Alanı:", alan)

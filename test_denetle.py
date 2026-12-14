@@ -422,6 +422,29 @@ class TestDenetleYanlisAlarmYok(unittest.TestCase):
         hatalar, notlar = denetle_kaynak(kod)
         self.assertEqual(len(hatalar), 0)
 
+    def test_buyuk_ondalik_sabit_ic_hata_vermez(self):
+        # 28 basamaklı bağlamda Decimal % 1 InvalidOperation fırlatıyordu (1e28, 1e30, 31 basamaklı 1...0.0)
+        for kod in ("x = 1e30\nyazdır(x * 10)\n", "yazdır(1e28, 1e400, 1e-400)\n",
+                    "x = 1000000000000000000000000000000.0\nyazdır(x)\n"):
+            hatalar, _ = denetle_kaynak(kod)
+            self.assertEqual([h.mesaj for h in hatalar], [], kod)
+
+    def test_kurucu_degiskeni_atama_hedefiyle_ayni_adda(self):
+        # Kurucu değişkeni kendi kapsamındadır; sonra atanan aynı adlı üst düzey değişken sayılmaz
+        for kod in ("l = [1, 2]\nk = [k * 2 her k için l]\nyazdır(k)\n",
+                    "l = [1, 2]\nt = [t her t için l eğer t > 1]\nyazdır(t)\n",
+                    "l = [1, 2]\nm = {m: m * 10 her m için l}\nyazdır(m)\n",
+                    "l = [1, 2]\nr = {r * 2 her r için l}\nyazdır(r)\n",
+                    "n = [1 .. 3 arası her n için n * 10]\nyazdır(n)\n",
+                    "p = {1 .. 3 arası her p için p: p * 10}\nyazdır(p)\n"):
+            hatalar, _ = denetle_kaynak(kod)
+            self.assertEqual([h.mesaj for h in hatalar], [], kod)
+        # Gerçek kullanım-tanım öncesi hatası (kurucu içinde de) bildirilmeye devam eder
+        hatalar, _ = denetle_kaynak("l = [1]\nyazdır(k)\nk = [k her k için l]\na = [x + b her x için l]\nb = 5\n")
+        self.assertEqual([(h.satir, h.mesaj) for h in hatalar],
+                         [(2, "'k' değişkenini tanımından önce kullanıyorsun."),
+                          (4, "'b' değişkenini tanımından önce kullanıyorsun.")])
+
     def test_40_ornekler_dizininde_sifir_hata(self):
         """KABUL ÖLÇÜTÜ: ornekler/ dizini içindeki tüm var olan kodlarda SIFIR hata çıkmalı."""
         ornekler_yolu = os.path.join(os.path.dirname(__file__), "ornekler")
@@ -733,6 +756,62 @@ class TestDenetleYeniSozdizimi(unittest.TestCase):
         mesajlar = [h.mesaj for h in hatalar]
         self.assertIn("'sınr' adında bir değişken ya da işlev tanımlanmamış.", mesajlar)
         self.assertIn("'olmayan' adında bir değişken ya da işlev tanımlanmamış.", mesajlar)
+
+    def test_ortaklik_cagrisi_denetimi(self):
+        kod = (
+            'kalıp Kutu:\n'
+            '    renk = ""\n'
+            'k1 = Kutu("mavi")\n'
+            'k2 = Kutu("mavi")\n'
+            'değişken a: mantık = k1.renk_daş(k2)\n'
+            'değişken b: mantık = uzunluk_daş("ab", "cd")\n'
+            'değişken c: mantık = yuvarla_daş(1.234, 1.239, basamak: 2)\n'
+            'değişken d: mantık = "ab".uzunluk_deş("cd")\n'
+            'yazdır(a, b, c, d)\n'
+        )
+        hatalar, _ = denetle_kaynak(kod)
+        self.assertEqual([h.mesaj for h in hatalar], [])
+        hatalar2, _ = denetle_kaynak('uzunluk_daş("tek")\n')
+        self.assertEqual(len(hatalar2), 1)
+        self.assertIn("en az 2", hatalar2[0].mesaj)
+        hatalar3, _ = denetle_kaynak('kalıp K:\n    x = 1\nk = K(1)\nk.x_daş(k, ekstra: 1)\n')
+        self.assertEqual(len(hatalar3), 1)
+        self.assertIn("adlı argüman kullanılamaz", hatalar3[0].mesaj)
+
+    def test_egitim_olmazsa_denetimi(self):
+        kod = (
+            'a = sayı("42") olmazsa 0\n'
+            'b = (10 // 0) olmazsa h => "Hata: {h}"\n'
+            'işlev f(s):\n'
+            '    v = sayı(s) olmazsa döndür\n'
+            '    döndür v\n'
+            'g = s => sayı(s) olmazsa döndür\n'
+            'yazdır(a, b, f("1"), g("2"))\n'
+        )
+        hatalar, _ = denetle_kaynak(kod)
+        self.assertEqual([h.mesaj for h in hatalar], [])
+        hatalar_ust, _ = denetle_kaynak('x = sayı("1") olmazsa döndür\n')
+        self.assertEqual(len(hatalar_ust), 1)
+        self.assertIn("yalnızca işlev içinde", hatalar_ust[0].mesaj)
+
+    def test_cagri_sonu_ekleri_denetimi(self):
+        kod = (
+            'işlev bul(k):\n'
+            '    döndür k\n'
+            'işlev isle(x):\n'
+            '    döndür x * 2\n'
+            'l = [1].ekle(2)arak\n'
+            'r = bul(3)unca(isle)\n'
+            'yazdır(l, r)\n'
+        )
+        hatalar, _ = denetle_kaynak(kod)
+        self.assertEqual([h.mesaj for h in hatalar], [])
+        h_argsiz, _ = denetle_kaynak('işlev f():\n    döndür 1\nf()arak\n')
+        self.assertEqual(len(h_argsiz), 1)
+        self.assertIn("en az bir alıcı veya konumsal argüman", h_argsiz[0].mesaj)
+        h_tanimsiz, _ = denetle_kaynak('işlev f(x):\n    döndür x\nf(1)ince(olmayan_fn)\n')
+        self.assertEqual(len(h_tanimsiz), 1)
+        self.assertIn("olmayan_fn", h_tanimsiz[0].mesaj)
 
 
 if __name__ == "__main__":

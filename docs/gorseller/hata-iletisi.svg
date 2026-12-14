@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="256" viewBox="0 0 960 256" role="img" aria-label="Petek hata iletisi örneği: 🐝 [Petek Çalışma Zamanı Hatası] yaş.bal - Satır 2, Sütun 18 / Metin ile sayı doğrudan toplanamaz. / 2 | yazdır(&quot;Yaşın: &quot; + yaş) / ^ / 🍯 Petek İpucu: Metne çevirmek için metin(...) kullan ya da değeri metnin içine yaz: &quot;Yaş: {yaş}&quot;">
+  <title>Petek hata iletisi örneği: 🐝 [Petek Çalışma Zamanı Hatası] yaş.bal - Satır 2, Sütun 18 / Metin ile sayı doğrudan toplanamaz. / 2 | yazdır(&quot;Yaşın: &quot; + yaş) / ^ / 🍯 Petek İpucu: Metne çevirmek için metin(...) kullan ya da değeri metnin içine yaz: &quot;Yaş: {yaş}&quot;</title>
+  <defs>
+    <filter id="golge" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000000" flood-opacity="0.28"/>
+    </filter>
+    <clipPath id="pencere"><rect x="24" y="24" width="912" height="208" rx="12"/></clipPath>
+  </defs>
+  <rect x="24" y="24" width="912" height="208" rx="12" fill="#1B1917" filter="url(#golge)"/>
+  <g clip-path="url(#pencere)">
+    <rect x="24" y="24" width="912" height="40" fill="#141210"/>
+    <circle cx="46" cy="44" r="6" fill="#FF5F57"/>
+    <circle cx="66" cy="44" r="6" fill="#FEBC2E"/>
+    <circle cx="86" cy="44" r="6" fill="#28C840"/>
+    <text x="480.0" y="49" text-anchor="middle" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#A39886">Terminal</text>
+    <g font-family="ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="14" xml:space="preserve" style="white-space:pre">
+      <text x="46" y="94"><tspan fill="#6E655A">$ </tspan><tspan fill="#EDE8E0">petek yaş.bal</tspan></text>
+      <text x="46" y="116"><tspan fill="#FBBF24" font-weight="700">🐝 [Petek Çalışma Zamanı Hatası] yaş.bal - Satır 2, Sütun 18</tspan></text>
+      <text x="46" y="138"><tspan fill="#EDE8E0">  </tspan><tspan fill="#EDE8E0" font-weight="700">Metin ile sayı doğrudan toplanamaz.</tspan></text>
+      <text x="46" y="160"><tspan fill="#EDE8E0">  </tspan><tspan fill="#67E8F9">2 | </tspan><tspan fill="#EDE8E0">yazdır(&quot;Yaşın: &quot; + yaş)</tspan></text>
+      <text x="46" y="182"><tspan fill="#EDE8E0">                       </tspan><tspan fill="#FBBF24" font-weight="700">^</tspan></text>
+      <text x="46" y="204"><tspan fill="#EDE8E0">  </tspan><tspan fill="#86EFAC" font-weight="700">🍯 Petek İpucu:</tspan><tspan fill="#EDE8E0"> Metne çevirmek için metin(...) kullan ya da değeri metnin içine yaz: &quot;Yaş: {yaş}&quot;</tspan></text>
+    </g>
+  </g>
+  <rect x="24.5" y="24.5" width="911" height="207" rx="12" fill="none" stroke="#3A332B"/>
+</svg>

@@ -1002,6 +1002,33 @@ class TestCeviriciDegerlendirmeSirasiVeHataKonumu(unittest.TestCase):
         self.assertEqual(e_c.mesaj, "'isimsiz' işlevi 1 parametre bekliyor, ancak 2 verildi.")
         self.assertEqual(e_c.ipucu, e_y.ipucu)
 
+    def test_cok_satirli_ifadedeki_hata_kendi_satirinda(self):
+        # Çok satırlı liste, sözlük, çağrı ve üç tırnaklı metindeki hata deyimin ilk satırına değil kendi satırına bağlanır
+        vakalar = (
+            ("x = 5\nl = [\n    1,\n    2,\n    x / 0,\n]\n", 5),
+            ('ad = "Ali"\nm = """Merhaba\n{ad}\n{1 / 0}\nson"""\nyazdır(m)\n', 4),
+            ('s = {\n    "a": 1,\n    "b": tanimsiz_ad,\n}\n', 3),
+            ('yazdır(\n    1 +\n    "a"\n)\n', 2),
+            ("l = [1, 2]\nyazdır(\n    l[0],\n    l[5],\n)\n", 4),
+            ("işlev f(a, b):\n    döndür a / b\ny = f(\n    1,\n    0\n)\n", 2),
+        )
+        for kod, satir in vakalar:
+            with self.subTest(kod=kod):
+                e_y, _ = self._hata_karsilastir(kod)
+                self.assertEqual(e_y.satir, satir)
+
+    def test_sozluk_sabiti_ve_kurucusunda_degisebilir_anahtar(self):
+        # Yerel sözlük sabiti/kurucusu da yorumlayıcının iletisini (hücre<Ad>) ve ipucunu verir
+        kalip = "kalıp A:\n    x = 1\n"
+        for kod, tur in ((kalip + "s = {A(): 1}\n", "hücre<A>"),
+                         (kalip + "l = [A()]\ns = {e: 1 her e için l}\n", "hücre<A>"),
+                         ("s = {[1]: 2}\n", "dizi")):
+            with self.subTest(kod=kod):
+                e_y, e_c = self._hata_karsilastir(kod)
+                self.assertEqual(e_c.mesaj, f"Sözlük anahtarı olarak {tur} türü kullanılamaz.")
+                self.assertEqual(e_c.ipucu, e_y.ipucu)
+                self.assertIsNotNone(e_c.ipucu)
+
 
 class TestCeviriciGolgeKapsam(unittest.TestCase):
     """'değişken x' ile dıştaki x'i gölgeleyen işlevde, yerel bildirilmeden önceki kullanımlar (rastgele_fark2,

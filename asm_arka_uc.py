@@ -45,6 +45,8 @@ from petek.ayristirici import (
     TekTerimliIslemDugumu,
     IslevCagrisiDugumu,
     EngelliCagriDugumu,
+    AkisCagriDugumu,
+    ZincirCagriDugumu,
     CokluAtamaDugumu,
     SecimIfadesiDugumu,
     AdliArgumanDugumu,
@@ -76,6 +78,7 @@ from petek.ayristirici import (
     BicimliMetinDugumu,
     IcindeDugumu,
     ListeUreticiDugumu,
+    SozlukUreticiDugumu,
     YoksaDugumu,
     OlmazsaDugumu,
     KosulIfadesiDugumu,
@@ -93,6 +96,7 @@ from petek.calisma import (
     sozluk_turlerini_ayir,
     kalip_duzeni_hesapla,
     tur_bayt_boyutu_ve_hizalamasi,
+    ortaklik_koku,
 )
 from petek.denetle import (
     denetle_kaynak,
@@ -5190,6 +5194,18 @@ class AsmUretici:
 
         for mod, deyimler in birimler:
             mk = mod.kimlik if mod is not None else None
+            self._tanimli_cagri_adlari = getattr(self, "_tanimli_cagri_adlari", set())
+            for _d in deyimler:
+                if isinstance(_d, IslevTanimDugumu):
+                    self._tanimli_cagri_adlari.add(_d.ad)
+                elif isinstance(_d, KalipTanimDugumu):
+                    self._tanimli_cagri_adlari.add(_d.ad)
+                    for _m in getattr(_d, "metotlar", ()) or ():
+                        self._tanimli_cagri_adlari.add(_m.ad)
+                    for _a in getattr(_d, "alanlar", ()) or ():
+                        if getattr(_a, "ad", None):
+                            self._tanimli_cagri_adlari.add(_a.ad)
+
             for d in deyimler:
                 if isinstance(d, KalipTanimDugumu):
                     if getattr(d, "tur_parametreleri", None):
@@ -5245,6 +5261,18 @@ class AsmUretici:
                             _tur_topla(item)
 
         for _mod, deyimler in birimler:
+            self._tanimli_cagri_adlari = getattr(self, "_tanimli_cagri_adlari", set())
+            for _d in deyimler:
+                if isinstance(_d, IslevTanimDugumu):
+                    self._tanimli_cagri_adlari.add(_d.ad)
+                elif isinstance(_d, KalipTanimDugumu):
+                    self._tanimli_cagri_adlari.add(_d.ad)
+                    for _m in getattr(_d, "metotlar", ()) or ():
+                        self._tanimli_cagri_adlari.add(_m.ad)
+                    for _a in getattr(_d, "alanlar", ()) or ():
+                        if getattr(_a, "ad", None):
+                            self._tanimli_cagri_adlari.add(_a.ad)
+
             for d in deyimler:
                 _tur_topla(d)
         for k_d, _mod in monomorf_kaliplar:
@@ -5369,6 +5397,18 @@ class AsmUretici:
                     for sd in d.govde:
                         _kuresel_tara(sd)
 
+            self._tanimli_cagri_adlari = getattr(self, "_tanimli_cagri_adlari", set())
+            for _d in deyimler:
+                if isinstance(_d, IslevTanimDugumu):
+                    self._tanimli_cagri_adlari.add(_d.ad)
+                elif isinstance(_d, KalipTanimDugumu):
+                    self._tanimli_cagri_adlari.add(_d.ad)
+                    for _m in getattr(_d, "metotlar", ()) or ():
+                        self._tanimli_cagri_adlari.add(_m.ad)
+                    for _a in getattr(_d, "alanlar", ()) or ():
+                        if getattr(_a, "ad", None):
+                            self._tanimli_cagri_adlari.add(_a.ad)
+
             for d in deyimler:
                 if isinstance(d, (IslevTanimDugumu, KalipTanimDugumu)) and getattr(d, "tur_parametreleri", None):
                     continue
@@ -5421,9 +5461,22 @@ class AsmUretici:
             for k_ad, k_sem in gecici_kaliplar.items():
                 self.kalip_degistiren_metotlar[k_ad] = getattr(k_sem, "degistiren_metotlar", set())
 
-    def _yapilari_denetle(self, dugum):
+    def _yapilari_denetle(self, dugum, _tanimli=None):
         if dugum is None:
             return
+        if _tanimli is None:
+            _tanimli = set(getattr(self, "_tanimli_cagri_adlari", ()))
+            if isinstance(dugum, ProgramDugumu):
+                for _d in getattr(dugum, "deyimler", ()) or ():
+                    if isinstance(_d, IslevTanimDugumu):
+                        _tanimli.add(_d.ad)
+                    elif isinstance(_d, KalipTanimDugumu):
+                        _tanimli.add(_d.ad)
+                        for _m in getattr(_d, "metotlar", ()) or ():
+                            _tanimli.add(_m.ad)
+                        for _a in getattr(_d, "alanlar", ()) or ():
+                            if getattr(_a, "ad", None):
+                                _tanimli.add(_a.ad)
         if isinstance(dugum, (KalipTanimDugumu, IslevTanimDugumu)) and getattr(dugum, "tur_parametreleri", None):
             return
         if isinstance(dugum, DeneDugumu):
@@ -5434,10 +5487,22 @@ class AsmUretici:
             raise PetekHatasi("Assembly arka ucunda henüz desteklenmiyor: arı", satir=dugum.satir, sutun=dugum.sutun)
         if isinstance(dugum, ListeUreticiDugumu):
             raise PetekHatasi("Assembly arka ucunda henüz desteklenmiyor: liste üretici", satir=dugum.satir, sutun=dugum.sutun)
+        if isinstance(dugum, SozlukUreticiDugumu):
+            raise PetekHatasi("Assembly arka ucunda desteklenmiyor: sözlük kurucu", satir=dugum.satir, sutun=dugum.sutun)
         if isinstance(dugum, KisaIslevDugumu):
             raise PetekHatasi("Assembly arka ucunda henüz desteklenmiyor: kısa işlev", satir=dugum.satir, sutun=dugum.sutun)
         if isinstance(dugum, EngelliCagriDugumu):
             raise PetekHatasi("Assembly arka ucunda desteklenmiyor: çağrı engelleme eki", satir=dugum.satir, sutun=dugum.sutun)
+        if isinstance(dugum, AkisCagriDugumu):
+            raise PetekHatasi("Assembly arka ucunda desteklenmiyor: çağrı sonu akış eki ()arak/)erek)", satir=dugum.satir, sutun=dugum.sutun)
+        if isinstance(dugum, ZincirCagriDugumu):
+            raise PetekHatasi("Assembly arka ucunda desteklenmiyor: çağrı sonu zincirleme eki ()ince)", satir=dugum.satir, sutun=dugum.sutun)
+        if isinstance(dugum, IslevCagrisiDugumu):
+            h_ad = dugum.hedef.ad if isinstance(dugum.hedef, DegiskenDugumu) else (
+                dugum.hedef.nitelik if isinstance(dugum.hedef, NitelikErisimDugumu) else None
+            )
+            if h_ad and ortaklik_koku(h_ad) is not None and h_ad not in _tanimli:
+                raise PetekHatasi("Assembly arka ucunda desteklenmiyor: ortaklık çağrısı (_daş)", satir=dugum.satir, sutun=dugum.sutun)
         if isinstance(dugum, CokluAtamaDugumu):
             raise PetekHatasi("Assembly arka ucunda desteklenmiyor: çoklu atama", satir=dugum.satir, sutun=dugum.sutun)
         if isinstance(dugum, SecimIfadesiDugumu):
@@ -5460,11 +5525,11 @@ class AsmUretici:
             if k_f in ("modul", "modul_uye", "modul_cagrisi", "yuklenen_moduller", "modul_baglantilari", "tum_kaliplar", "monomorf_kaliplar", "monomorf_islevler"):
                 continue
             if isinstance(v, Dugum):
-                self._yapilari_denetle(v)
+                self._yapilari_denetle(v, _tanimli)
             elif isinstance(v, (list, tuple)):
                 for item in v:
                     if isinstance(item, Dugum):
-                        self._yapilari_denetle(item)
+                        self._yapilari_denetle(item, _tanimli)
 
     # -------------------------------------------------------------------------
     # Bileşik Türlerin (Kalıp, Dizi, Sabit Dizi, Kesit) Assembly Yardımcıları

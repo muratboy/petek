@@ -1,0 +1,90 @@
+# Petek defteri: ilk adımlar
+
+Bu bir **Petek defteri**. Anlatım düz Markdown'dur; kod, `petek` diliyle işaretlenmiş bloklara (*gözlere*) yazılır
+ve her gözün çıktısı hemen altındaki `çıktı` bloğunda durur.
+
+Defteri çalıştırmak için:
+
+- VS Code'da dosyayı aç ve gözün yanındaki ▶ düğmesine bas, ya da
+- komut satırında `petek defter defter_tanitim.defter` yaz: bütün gözler çalışır, çıktılar dosyaya yazılır.
+
+## Değişkenler gözler arasında yaşar
+
+```petek
+ad = "Ayşe"
+yaş = 12
+yazdır(ad, "bu yıl", yaş, "yaşında.")
+```
+
+```çıktı
+Ayşe bu yıl 12 yaşında.
+```
+
+Bir gözde tanımlanan değişken sonraki gözlerde kullanılabilir. Gözler her zaman **yukarıdan sırayla** çalışır:
+bir gözü çalıştırmak, üstündeki bütün gözleri de baştan çalıştırır. Böylece gördüğün çıktı hep yazdığın koda
+karşılık gelir.
+
+```petek
+gelecek_yıl = yaş + 1
+yazdır(ad, "gelecek yıl", gelecek_yıl, "yaşında olacak.")
+```
+
+```çıktı
+Ayşe gelecek yıl 13 yaşında olacak.
+```
+
+## İşlevler
+
+```petek
+işlev kare(x)
+    döndür x * x
+
+1 .. 5 arası her i için
+    yazdır(i, "->", kare(i))
+```
+
+```çıktı
+1 -> 1
+2 -> 4
+3 -> 9
+4 -> 16
+5 -> 25
+```
+
+Önceki gözde tanımlanan işlev burada da çağrılabilir:
+
+```petek
+kareler = [kare(i) her i için 1 .. 10 arası]
+yazdır(kareler)
+yazdır("Toplam:", toplam(kareler))
+```
+
+```çıktı
+[1, 4, 9, 16, 25, 36, 49, 64, 81, 100]
+Toplam: 385
+```
+
+## Hatalar da öğretir
+
+Bir gözdeki hata yalnız o gözü durdurur: ileti çıktıya yazılır, sonraki gözler çalışmaya devam eder.
+
+```petek
+liste = [10, 20, 30]
+yazdır(liste[3])
+```
+
+```çıktı
+🐝 [Petek Çalışma Zamanı Hatası] göz 5 - Satır 2, Sütun 13
+  İndeks sınırların dışında: 3
+  2 | yazdır(liste[3])
+                  ^
+  🍯 Petek İpucu: Uzunluk 3; geçerli indeksler 0 ile 2 arası (sondan: -1 ile -3).
+```
+
+```petek
+yazdır("İlk öğe:", liste[0], "- son öğe:", liste[-1])
+```
+
+```çıktı
+İlk öğe: 10 - son öğe: 30
+```

@@ -14,6 +14,7 @@ Kullanım:
   python3 ana.py test --hızlı [...]  -> Hızlı modda sınavları çalıştırır (veya: --hizli)
   python3 ana.py test d.bal::test_ad -> Dosyada yalnız adı verilen sınav işlevini çalıştırır
   python3 ana.py test --json [...]   -> Sonuçları tek satır JSON yazar (editör Test Gezgini)
+  python3 ana.py defter ders.defter  -> Defterin kod gözlerini çalıştırır, çıktıları dosyaya yazar (--html: HTML sayfası)
   python3 ana.py web [port]          -> Web sunucusu ve oyun alanını başlatır (varsayılan: 8080)
   python3 ana.py html [hedef]        -> Bağımsız tek dosya HTML oyun alanı üretir
   python3 ana.py ogretici [port]     -> Etkileşimli Öğreticiyi web arayüzünde başlatır (veya: tutorial)
@@ -70,6 +71,8 @@ Kullanım:
   petek test --hızlı [hedef ...]    -> Hızlı modda sınavları çalıştırır (veya: --hizli)
   petek test dosya.bal::test_ad     -> Dosyada yalnız adı verilen sınav işlevini çalıştırır
   petek test --json [hedef ...]     -> Sonuçları tek satır JSON yazar (editör Test Gezgini)
+  petek defter <ders.defter>        -> Defterin bütün kod gözlerini çalıştırır, çıktıları dosyaya yazar
+  petek defter <ders.defter> --html [-o sayfa.html] -> Defteri tek dosya, çevrimdışı etkileşimli HTML sayfasına çevirir
   petek web [port]                  -> Web sunucusu ve oyun alanını başlatır (varsayılan: 8080)
   petek html [hedef]                -> Bağımsız tek dosya HTML oyun alanı üretir
   petek ogretici [port]             -> Etkileşimli Öğreticiyi web arayüzünde başlatır (veya: tutorial)
@@ -737,6 +740,18 @@ def _ana(argv=None):
     if args.version:
         print(f"Petek {__version__}")
         return 0
+
+    # 2b. Petek defteri (.defter): 'defter <dosya.defter> [--html [-o sayfa.html]]', 'defter --json' (editör arayüzü).
+    #     'petek ders.defter' ve 'petek html ders.defter' de buraya gelir (oyun alanı HTML'i defterin üzerine yazılmasın).
+    kalan = list(args.kalan)
+    if len(kalan) > 1 and kalan[0] in ("html", "disa_aktar") and kalan[1].endswith(".defter"):
+        kalan.pop(0)
+        args.html = True
+    if kalan and (kalan[0] == "defter" or kalan[0].endswith(".defter")):
+        if kalan[0] == "defter":
+            kalan.pop(0)
+        from petek.defter import defter_cli
+        return defter_cli(kalan, html_kipi=args.html, cikti=args.cikti, json_kipi=args.json)
 
     # 3. Web sunucusu ('web', '--web', 'oyun_alani', 'oyun_alanı' [port])
     if args.web or (args.kalan and args.kalan[0] in ("web", "oyun_alani", "oyun_alanı")):

@@ -44,6 +44,8 @@ from petek.ayristirici import (
     AtamaDugumu,
     IslevCagrisiDugumu,
     EngelliCagriDugumu,
+    AkisCagriDugumu,
+    ZincirCagriDugumu,
     AdliArgumanDugumu,
     NitelikErisimDugumu,
     IndeksErisimDugumu,
@@ -68,6 +70,7 @@ from petek.ayristirici import (
     BicimliMetinDugumu,
     ListeDugumu,
     ListeUreticiDugumu,
+    SozlukUreticiDugumu,
     SozlukDugumu,
     YoksaDugumu,
     OlmazsaDugumu,
@@ -91,7 +94,7 @@ from petek.ayristirici import (
     SecimIfadesiDugumu,
     coklu_atama_acilimi,
 )
-from petek.calisma import _dugum_alanlari
+from petek.calisma import _dugum_alanlari, ortaklik_koku
 from petek.yerlesik import varsayilan_ortami_olustur, YERLESIK_PARAMETRELERI, _VARSAYILAN_YOK
 from petek.hata import PetekHatasi, istisna_turkce, ilk_harf_kucuk
 from petek import cizim
@@ -597,6 +600,11 @@ class PetekDilSunucusu:
                     },
                     "full": True,
                 },
+                # Sunucunun Python kaynak dizini: VS Code istemcisi buradaki .py dosyaları değişince
+                # (Petek güncellendi) sunucuyu kendiliğinden yeniden başlatır; eski süreç yanlış hata çizmesin.
+                "experimental": {
+                    "petekKaynakDizini": os.path.dirname(os.path.abspath(__file__)),
+                },
             },
             "serverInfo": {
                 "name": "petek-lsp",
@@ -713,7 +721,9 @@ class PetekDilSunucusu:
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 c_uret_egitim_ayrintili(kod, dosya_adi=dosya_adi)
         except TurCikarimHatasi as h:
-            return {"durum": "derlenemez", "neden": h.mesaj, "ipucu": h.ipucu, "satir": h.satir, "sutun": h.sutun}
+            # Kesin hata ('[0] * 3' gibi): derleyicinin eksiği değil, program hatası; "yorumlayıcıda çalışır" denmez
+            durum = "hatali" if getattr(h, "kesin", False) else "derlenemez"
+            return {"durum": durum, "neden": h.mesaj, "ipucu": h.ipucu, "satir": h.satir, "sutun": h.sutun}
         except PetekHatasi as h:
             return {"durum": "hatali", "neden": h.mesaj, "ipucu": h.ipucu, "satir": h.satir, "sutun": h.sutun}
         except RecursionError:
@@ -967,8 +977,9 @@ class PetekDilSunucusu:
                         "detail": f"sabit {ad}"
                     })
 
-        # 6. Anahtar kelimeler ('son' ayrılmış ama artık yazılmaz: önerilmez)
-        for kw in ANAHTAR_KELIMELER.keys():
+        # 6. Anahtar kelimeler ('son' ayrılmış ama artık yazılmaz: önerilmez). 'olmazsa' bağlamda tanınan
+        # bir addır (anahtar kelime tablosunda yok); tek satır hata ele alma yazılırken o da önerilir.
+        for kw in [*ANAHTAR_KELIMELER.keys(), "olmazsa"]:
             if kw == "son":
                 continue
             if filtrele(kw) and kw not in gorulen:
@@ -994,12 +1005,29 @@ class PetekDilSunucusu:
         if not kelime:
             return None
 
-        if self._engelli_cagri_ek_konumu_mu(uri, line, character):
+        ek_turu = self._cagri_sonu_ek_turu(uri, line, character)
+        if ek_turu == "engelli":
             md = (
                 f"```petek\nçağrı(){kelime}(koşul)\n```\n\n"
                 "**Çağrı Engelleme Eki (`)ma` / `)me`)**\n\n"
                 "Önce `koşul` değerlendirilir. Koşul doğruysa çağrı (alıcı ve argümanlar dahil) "
                 "kısa devreyle atlanır ve `boş` döner; yanlışsa çağrı olağan biçimde çalışır."
+            )
+            return {"contents": {"kind": "markdown", "value": md}}
+        if ek_turu == "akis":
+            md = (
+                f"```petek\nalıcı.işlev(...){kelime}\nişlev(x, ...){kelime}\n```\n\n"
+                "**Yan Etki / Akış Sürdürme Eki (`)arak` / `)erek`)**\n\n"
+                "Çağrının alıcısı veya ilk konumsal argümanı bir kez hesaplanır, çağrı çalıştırılır, "
+                "dönüş değeri atılır ve o ilk değer geri döndürülür."
+            )
+            return {"contents": {"kind": "markdown", "value": md}}
+        if ek_turu == "zincir":
+            md = (
+                f"```petek\nçağrı(){kelime}(işleyici)\n```\n\n"
+                "**Boş-Olmayan Sonuç Zincirleme Eki (`)ince(...)`)**\n\n"
+                "Önce iç çağrı çalışır. Sonuç `boş` ise `işleyici` hiç değerlendirilmeden `boş` döner; "
+                "`boş` değilse `işleyici(sonuç)` çağrılıp sonucu üretilir."
             )
             return {"contents": {"kind": "markdown", "value": md}}
 
@@ -1110,9 +1138,65 @@ class PetekDilSunucusu:
             return {"contents": {"kind": "markdown", "value": md}}
 
         # 7. Anahtar kelime
+        if ascii_katla(turkce_kucuk(kelime)) == "olmazsa":
+            md = (
+                "```petek\nifade olmazsa varsayılan\nifade olmazsa h => kurtarma\nifade olmazsa döndür\n```\n\n"
+                "**Tek Satır Hata Ele Alma (`olmazsa`)**\n\n"
+                "Sol ifade hata vermeden çalışırsa sonucu döner; çalışma hatası oluşursa (`dene/yakala` ile aynı "
+                "sözleşmeyle) varsayılan değeri üretir, `h` sabitini hata metnine bağlar veya işlevden `boş` döndürür "
+                "(sistem kipinde `Sonuç[T, H]` açma işlecidir)."
+            )
+            return {"contents": {"kind": "markdown", "value": md}}
         if kelime in ANAHTAR_KELIMELER or ascii_katla(kelime) in ANAHTAR_KELIMELER:
             md = f"```petek\n(anahtar kelime) {kelime}\n```\n\n*Petek dili anahtar kelimesi.*"
             return {"contents": {"kind": "markdown", "value": md}}
+
+        # 8. Ortaklık çağrısı (<ad>_daş / _deş / _taş / _teş)
+        kok = ortaklik_koku(kelime)
+        if kok is not None:
+            if alici:
+                hedef_kalip = self._alici_kalibini_bul(uri, alici, line)
+                if hedef_kalip is not None:
+                    for alan in getattr(hedef_kalip, "alanlar", []):
+                        bilgi = self._kalip_alan_bilgisi(alan)
+                        if bilgi and bilgi[0] == kok:
+                            md = (
+                                f"```petek\n{alici}.{kelime}(diğer, ...) mantık döndürür\n```\n\n"
+                                f"**Kalıp Alanı Ortaklık Çağrısı (`{hedef_kalip.ad}.{kok}`)**\n\n"
+                                f"`{alici}.{kok}` alanını diğer nesnelerin `.{kok}` alanıyla "
+                                f"soldan sağa kısa devreyle karşılaştırır (`==`)."
+                            )
+                            return {"contents": {"kind": "markdown", "value": md}}
+            kok_islev = self._belge_islev_bul(uri, kok)
+            if kok_islev is not None:
+                imza = self._islev_imza_metni(kok_islev)
+                md = (
+                    f"```petek\n{kelime}(a, b, ...) mantık döndürür\n```\n\n"
+                    f"**Ölçüt Ortaklık Çağrısı (`{kok_islev.ad}({imza})`)**\n\n"
+                    f"Her aday için `{kok_islev.ad}(aday, ...)` sonucunu soldan sağa kısa devreyle "
+                    f"karşılaştırır; hepsi eşitse `doğru`, aksi hâlde `yanlış` döner."
+                )
+                return {"contents": {"kind": "markdown", "value": md}}
+            kok_deg = self._belge_degisken_bul(uri, kok)
+            if kok_deg is not None:
+                md = (
+                    f"```petek\n{kelime}(a, b, ...) mantık döndürür\n```\n\n"
+                    f"**Ölçüt Ortaklık Çağrısı (`{kok_deg.ad}`)**\n\n"
+                    f"Her aday için `{kok_deg.ad}(aday, ...)` sonucunu soldan sağa kısa devreyle "
+                    f"karşılaştırır; hepsi eşitse `doğru`, aksi hâlde `yanlış` döner."
+                )
+                return {"contents": {"kind": "markdown", "value": md}}
+            kok_val = ortam.get(kok) if kok in ortam else ortam.get(ascii_katla(kok))
+            if kok_val is not None and callable(kok_val):
+                p_bilgi = YERLESIK_PARAMETRELERI.get(kok) or YERLESIK_PARAMETRELERI.get(ascii_katla(kok))
+                imza = self._format_params(p_bilgi) if p_bilgi else "..."
+                md = (
+                    f"```petek\n{kelime}(a, b, ...) mantık döndürür\n```\n\n"
+                    f"**Ölçüt Ortaklık Çağrısı (`{kok}({imza})`)**\n\n"
+                    f"Her aday için yerleşik `{kok}` sonucunu soldan sağa kısa devreyle "
+                    f"karşılaştırır; hepsi eşitse `doğru`, aksi hâlde `yanlış` döner."
+                )
+                return {"contents": {"kind": "markdown", "value": md}}
 
         return None
 
@@ -1294,11 +1378,23 @@ class PetekDilSunucusu:
             bitis += 1
         return satir, satir[baslangic:bitis], baslangic, bitis
 
-    def _engelli_cagri_ek_konumu_mu(self, uri, line, utf16_character):
+    _AKIS_EKLER = ("arak", "erek", "yarak", "yerek")
+    _ZINCIR_EKLER = ("ınca", "ince", "unca", "ünce", "yınca", "yince", "yunca", "yünce", "inca", "yinca", "yunca")
+
+    def _cagri_sonu_ek_turu(self, uri, line, utf16_character):
         satir, kelime, bas, bit = self._kelime_araligi_al(uri, line, utf16_character)
-        if kelime not in ("ma", "me") or bas <= 0 or bit >= len(satir):
-            return False
-        return satir[bas - 1] == ")" and satir[bit] == "("
+        if bas <= 0 or satir[bas - 1] != ")":
+            return None
+        if kelime in ("ma", "me") and bit < len(satir) and satir[bit] == "(":
+            return "engelli"
+        if kelime in self._ZINCIR_EKLER and bit < len(satir) and satir[bit] == "(":
+            return "zincir"
+        if kelime in self._AKIS_EKLER and (bit >= len(satir) or satir[bit] != "("):
+            return "akis"
+        return None
+
+    def _engelli_cagri_ek_konumu_mu(self, uri, line, utf16_character):
+        return self._cagri_sonu_ek_turu(uri, line, utf16_character) is not None
 
     def _kelime_al(self, uri, line, utf16_character):
         _, kelime, _, _ = self._kelime_araligi_al(uri, line, utf16_character)
@@ -1681,7 +1777,7 @@ class PetekDilSunucusu:
         if acik_parantez < 0:
             return None
 
-        if re.search(r'\)(ma|me)$', onceki[:acik_parantez]):
+        if re.search(r'\)(ma|me|ınca|ince|unca|ünce|yınca|yince|yunca|yünce|inca|yinca|yunca)$', onceki[:acik_parantez]):
             return None
 
         sol = onceki[:acik_parantez].rstrip()
@@ -2100,6 +2196,11 @@ class PetekDilSunucusu:
             elif isinstance(e, EngelliCagriDugumu):
                 gez_ifade(e.cagri, mevcut_kalip)
                 gez_ifade(e.kosul, mevcut_kalip)
+            elif isinstance(e, AkisCagriDugumu):
+                gez_ifade(e.cagri, mevcut_kalip)
+            elif isinstance(e, ZincirCagriDugumu):
+                gez_ifade(e.cagri, mevcut_kalip)
+                gez_ifade(e.isleyici, mevcut_kalip)
             elif isinstance(e, NitelikErisimDugumu):
                 gez_ifade(e.hedef, mevcut_kalip)
                 k_alici = alici_kalibi(e.hedef, mevcut_kalip)
@@ -2141,6 +2242,16 @@ class PetekDilSunucusu:
                     ekle(e.satir, e.sutun, e.degisken_adi, T_VAR, M_DECL)
                     gez_ifade(e.kosul, mevcut_kalip)
                     gez_ifade(e.ifade, mevcut_kalip)
+                finally:
+                    kapsamlar.pop()
+            elif isinstance(e, SozlukUreticiDugumu):
+                gez_ifade(e.koleksiyon, mevcut_kalip)
+                kapsamlar.append({e.degisken_adi: (T_VAR, 0)})
+                try:
+                    ekle(e.satir, e.sutun, e.degisken_adi, T_VAR, M_DECL)
+                    gez_ifade(e.kosul, mevcut_kalip)
+                    gez_ifade(e.anahtar, mevcut_kalip)
+                    gez_ifade(e.deger, mevcut_kalip)
                 finally:
                     kapsamlar.pop()
             elif isinstance(e, SozlukDugumu):
@@ -2264,7 +2375,7 @@ class PetekDilSunucusu:
                 if ilk_t and all(self._ifade_tur_tahmini(e, kalip_adlari) == ilk_t for e in dugum.elemanlar[1:]):
                     return f"{ilk_t} dizisi"
             return "dizi"
-        if isinstance(dugum, SozlukDugumu):
+        if isinstance(dugum, (SozlukDugumu, SozlukUreticiDugumu)):
             return "sözlük"
         if isinstance(dugum, KisaIslevDugumu):
             return "işlev"
@@ -2278,6 +2389,12 @@ class PetekDilSunucusu:
                 if ic_tahmin == "boş" or ic_tahmin.startswith("belki "):
                     return ic_tahmin
                 return f"belki {ic_tahmin}"
+        if isinstance(dugum, AkisCagriDugumu):
+            if isinstance(dugum.cagri.hedef, NitelikErisimDugumu):
+                return self._ifade_tur_tahmini(dugum.cagri.hedef.hedef, kalip_adlari)
+            for a in dugum.cagri.argumanlar:
+                if not isinstance(a, AdliArgumanDugumu):
+                    return self._ifade_tur_tahmini(a, kalip_adlari)
         return None
 
     # -------------------------------------------------------------
@@ -2412,6 +2529,11 @@ class PetekDilSunucusu:
                 elif isinstance(d, EngelliCagriDugumu):
                     uye_tara(d.cagri, aktif_k)
                     uye_tara(d.kosul, aktif_k)
+                elif isinstance(d, AkisCagriDugumu):
+                    uye_tara(d.cagri, aktif_k)
+                elif isinstance(d, ZincirCagriDugumu):
+                    uye_tara(d.cagri, aktif_k)
+                    uye_tara(d.isleyici, aktif_k)
                 elif isinstance(d, IkiTerimliIslemDugumu):
                     uye_tara(d.sol, aktif_k)
                     uye_tara(d.sag, aktif_k)
@@ -2480,6 +2602,11 @@ class PetekDilSunucusu:
                     uye_tara(d.koleksiyon, aktif_k)
                     uye_tara(d.kosul, aktif_k)
                     uye_tara(d.ifade, aktif_k)
+                elif isinstance(d, SozlukUreticiDugumu):
+                    uye_tara(d.koleksiyon, aktif_k)
+                    uye_tara(d.kosul, aktif_k)
+                    uye_tara(d.anahtar, aktif_k)
+                    uye_tara(d.deger, aktif_k)
                 elif isinstance(d, (YoksaDugumu, OlmazsaDugumu)):
                     uye_tara(d.sol, aktif_k)
                     uye_tara(d.sag, aktif_k)
@@ -2597,6 +2724,11 @@ class PetekDilSunucusu:
                 elif isinstance(d, EngelliCagriDugumu):
                     ad_tara(d.cagri, bagli_golge)
                     ad_tara(d.kosul, bagli_golge)
+                elif isinstance(d, AkisCagriDugumu):
+                    ad_tara(d.cagri, bagli_golge)
+                elif isinstance(d, ZincirCagriDugumu):
+                    ad_tara(d.cagri, bagli_golge)
+                    ad_tara(d.isleyici, bagli_golge)
                 elif isinstance(d, NitelikErisimDugumu):
                     ad_tara(d.hedef, bagli_golge)
                 elif isinstance(d, IfadeDeyimiDugumu):
@@ -2625,6 +2757,12 @@ class PetekDilSunucusu:
                     ic = bagli_golge | {d.degisken_adi}
                     ad_tara(d.kosul, ic)
                     ad_tara(d.ifade, ic)
+                elif isinstance(d, SozlukUreticiDugumu):
+                    ad_tara(d.koleksiyon, bagli_golge)
+                    ic = bagli_golge | {d.degisken_adi}
+                    ad_tara(d.kosul, ic)
+                    ad_tara(d.anahtar, ic)
+                    ad_tara(d.deger, ic)
                 elif isinstance(d, SozlukDugumu):
                     for dk, dv in d.ciftler:
                         ad_tara(dk, bagli_golge)
@@ -3051,6 +3189,11 @@ class PetekDilSunucusu:
             elif isinstance(d, EngelliCagriDugumu):
                 gez(d.cagri)
                 gez(d.kosul)
+            elif isinstance(d, AkisCagriDugumu):
+                gez(d.cagri)
+            elif isinstance(d, ZincirCagriDugumu):
+                gez(d.cagri)
+                gez(d.isleyici)
             elif isinstance(d, IslevTanimDugumu):
                 for gd in d.govde:
                     gez(gd)
@@ -3093,6 +3236,11 @@ class PetekDilSunucusu:
                 for dk, dv in d.ciftler:
                     gez(dk)
                     gez(dv)
+            elif isinstance(d, SozlukUreticiDugumu):
+                gez(d.koleksiyon)
+                gez(d.kosul)
+                gez(d.anahtar)
+                gez(d.deger)
             elif isinstance(d, BicimliMetinDugumu):
                 for p in d.parcalar:
                     if isinstance(p, Dugum):

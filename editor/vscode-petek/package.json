@@ -1,7 +1,7 @@
 {
   "name": "petek-dili",
   "displayName": "Petek",
-  "description": "Petek eğitim odaklı Türkçe programlama dili (.bal) için VS Code sözdizimi renklendirmesi, anlamsal vurgulama, kod parçacıkları ve dil sunucusu desteği",
+  "description": "Petek eğitim odaklı Türkçe programlama dili (.bal) için VS Code sözdizimi renklendirmesi, anlamsal vurgulama, kod parçacıkları, dil sunucusu ve Petek defteri (.defter) desteği",
   "version": "0.1.0",
   "publisher": "petek",
   "author": {
@@ -9,10 +9,22 @@
     "email": "muratboy@proton.me"
   },
   "license": "MIT",
+  "homepage": "https://github.com/muratboy/petek/tree/main/editor/vscode-petek",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/muratboy/petek.git",
+    "directory": "editor/vscode-petek"
+  },
+  "bugs": {
+    "url": "https://github.com/muratboy/petek/issues"
+  },
+  "icon": "images/eklenti-ikon.png",
   "main": "./extension.js",
   "activationEvents": [
     "onLanguage:petek",
-    "workspaceContains:**/*.bal"
+    "onNotebook:petek-defter",
+    "workspaceContains:**/*.bal",
+    "workspaceContains:**/*.defter"
   ],
   "engines": {
     "vscode": "^1.80.0"
@@ -20,7 +32,8 @@
   "categories": [
     "Programming Languages",
     "Snippets",
-    "Themes"
+    "Themes",
+    "Notebooks"
   ],
   "contributes": {
     "languages": [
@@ -37,6 +50,20 @@
         "icon": {
           "light": "./images/petek-ikon.svg",
           "dark": "./images/petek-ikon.svg"
+        }
+      },
+      {
+        "id": "petek-defter",
+        "aliases": [
+          "Petek Defteri",
+          "petek-defter"
+        ],
+        "extensions": [
+          ".defter"
+        ],
+        "icon": {
+          "light": "./images/defter-ikon.svg",
+          "dark": "./images/defter-ikon.svg"
         }
       }
     ],
@@ -70,11 +97,30 @@
         }
       }
     ],
+    "notebooks": [
+      {
+        "type": "petek-defter",
+        "displayName": "Petek Defteri",
+        "selector": [
+          {
+            "filenamePattern": "*.defter"
+          }
+        ]
+      }
+    ],
     "grammars": [
       {
         "language": "petek",
         "scopeName": "source.petek",
         "path": "./syntaxes/petek.tmLanguage.json"
+      },
+      {
+        "language": "petek-defter",
+        "scopeName": "text.html.markdown.petek-defter",
+        "path": "./syntaxes/petek-defter.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.petek": "petek"
+        }
       }
     ],
     "snippets": [
@@ -123,9 +169,21 @@
         "command": "petek.derlenebilirlikAyrinti",
         "title": "Petek: Derlenebilirlik Ayrıntısı",
         "icon": "$(zap)"
+      },
+      {
+        "command": "petek.defterOlustur",
+        "title": "Petek: Yeni Defter",
+        "shortTitle": "Petek Defteri",
+        "icon": "$(notebook)"
       }
     ],
     "menus": {
+      "file/newFile": [
+        {
+          "command": "petek.defterOlustur",
+          "group": "notebook"
+        }
+      ],
       "editor/title": [
         {
           "command": "petek.dosyaCalistir",

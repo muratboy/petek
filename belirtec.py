@@ -692,6 +692,61 @@ class SozcukCozumleyici:
             else:
                 break
 
+        # Başka dillerden gelen taban sabitleri (0xFF, 0b1010, 0o17) ve bilimsel gösterim (1e3, 2.5e-3)
+        ch = self._mevcut_karakter()
+        if not ondalikli and metin == "0" and ch in ("x", "X", "b", "B", "o", "O"):
+            sonraki = self._sonraki_karakter()
+            if sonraki is not None and (sonraki.isalnum() or sonraki == "_"):
+                taban_harf = self._ilerle()
+                ek = ""
+                while self._mevcut_karakter() is not None and (self._mevcut_karakter().isalnum() or self._mevcut_karakter() == "_"):
+                    ek += self._ilerle()
+                taban, taban_adi = {"x": (16, "onaltılık"), "b": (2, "ikili"), "o": (8, "sekizli")}[taban_harf.lower()]
+                ham = f"0{taban_harf}{ek}"
+                temiz = ek.replace("_", "")
+                try:
+                    if not temiz:
+                        raise ValueError
+                    onluk = int(temiz, taban)
+                    ipucu = f"Onluk tabanda yaz: {onluk}"
+                except ValueError:
+                    ipucu = "Petek'te sayılar onluk tabanda yazılır (ör. 255)."
+                raise SozcukHatasi(
+                    mesaj=f"Petek'te {taban_adi} sayı sabiti ('{ham}') desteklenmiyor.",
+                    satir=s_satir, sutun=s_sutun,
+                    dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod, ipucu=ipucu
+                )
+
+        if ch in ("e", "E"):
+            p = self.imlec + 1
+            if p < self.uzunluk and self.kaynak_kod[p] in ("+", "-"):
+                p += 1
+            if p < self.uzunluk and "0" <= self.kaynak_kod[p] <= "9":
+                ondalikli = True
+                metin += self._ilerle()  # e veya E
+                if self._mevcut_karakter() in ("+", "-"):
+                    metin += self._ilerle()
+                us_rakam = ""
+                while self._mevcut_karakter() is not None:
+                    uch = self._mevcut_karakter()
+                    if "0" <= uch <= "9":
+                        us_rakam += self._ilerle()
+                    elif uch == "_" and us_rakam and "0" <= us_rakam[-1] <= "9":
+                        sonraki = self._sonraki_karakter()
+                        if not (sonraki and "0" <= sonraki <= "9"):
+                            raise SozcukHatasi(
+                                mesaj="Sayıda '_' yalnızca iki rakam arasında kullanılabilir.",
+                                satir=self.satir,
+                                sutun=self.sutun,
+                                dosya_adi=self.dosya_adi,
+                                kaynak_kod=self.kaynak_kod,
+                                ipucu="Basamakları gruplamak için: 1_000_000 ya da 3.141_592"
+                            )
+                        self._ilerle()
+                    else:
+                        break
+                metin += us_rakam
+
         if not ondalikli and self._mevcut_karakter() == "'":
             ek_bas = self.imlec + 1
             ek_bit = ek_bas
@@ -729,6 +784,11 @@ class SozcukCozumleyici:
     def _metin_oku(self):
         s_satir, s_sutun = self.satir, self.sutun
         tirnak = self._ilerle()  # ' veya "
+        uclu_mu = self._mevcut_karakter() == tirnak and self._sonraki_karakter() == tirnak
+        if uclu_mu:
+            self._ilerle()
+            self._ilerle()
+        uclu = tirnak * 3
         metin = ""
 
         kacis = False
@@ -744,6 +804,15 @@ class SozcukCozumleyici:
         while True:
             ch = self._mevcut_karakter()
             if ch is None:
+                if uclu_mu:
+                    raise SozcukHatasi(
+                        mesaj=f"Kapatılmamış çok satırlı metin ifadesi ({uclu} bekleniyordu).",
+                        satir=s_satir,
+                        sutun=s_sutun,
+                        dosya_adi=self.dosya_adi,
+                        kaynak_kod=self.kaynak_kod,
+                        ipucu=f"Çok satırlı metni açtığın {uclu} işareti ile kapatmayı unuttun mu?"
+                    )
                 raise SozcukHatasi(
                     mesaj=f"Kapatılmamış metin ifadesi ({tirnak} bekleniyordu).",
                     satir=s_satir,
@@ -754,45 +823,83 @@ class SozcukCozumleyici:
                 )
 
             if kacis:
-                if ch in KACIS_SUSLU:
+                if uclu_mu and ch == '\n':
+                    self._ilerle()
+                elif uclu_mu and ch == '\r':
+                    self._ilerle()
+                    if self._mevcut_karakter() == '\n':
+                        self._ilerle()
+                elif ch in KACIS_SUSLU:
                     # \{ ve \} işaretlenir: metin içi {ifade} çözümlemesi bunları düz parantez sayar
                     metin += KACIS_SUSLU[ch]
+                    self._ilerle()
                 else:
                     metin += kacis_karakterleri.get(ch, ch)
+                    self._ilerle()
                 kacis = False
-                self._ilerle()
             elif ch == '\\':
                 kacis = True
                 self._ilerle()
-            elif ch == tirnak:
+            elif uclu_mu and ch == tirnak and self._sonraki_karakter(1) == tirnak and self._sonraki_karakter(2) == tirnak:
+                self._ilerle()
+                self._ilerle()
+                self._ilerle()
+                break
+            elif not uclu_mu and ch == tirnak:
                 self._ilerle()  # tırnağı kapat
                 break
+            elif uclu_mu and ch == '\r':
+                self._ilerle()
+                if self._mevcut_karakter() == '\n':
+                    self._ilerle()
+                metin += '\n'
             else:
                 metin += self._ilerle()
 
-        self.belirtecler.append(Belirtec(BelirtecTuru.METIN, metin, s_satir, s_sutun))
+        b = Belirtec(BelirtecTuru.METIN, metin, s_satir, s_sutun)
+        if uclu_mu:
+            b.uclu_tirnak = True
+        self.belirtecler.append(b)
 
 
 def _satir_ici_yorum_baslangici(satir, baslangic_tirnak=None):
     """
-    Metin değişmezleri ('...' veya "...") dışındaki ilk '#' konumunu ve satır sonu
+    Metin değişmezleri ('...', "...", '''...''', \"\"\"...\"\"\") dışındaki ilk '#' konumunu ve satır sonu
     açık tırnak durumunu (yorum_idx, acik_tirnak) olarak döndürür.
     """
     tirnak = baslangic_tirnak
     kacis = False
-    for idx, ch in enumerate(satir):
+    idx = 0
+    n = len(satir)
+    while idx < n:
+        ch = satir[idx]
         if tirnak is not None:
             if kacis:
                 kacis = False
+                idx += 1
             elif ch == "\\":
                 kacis = True
-            elif ch == tirnak:
+                idx += 1
+            elif len(tirnak) == 3 and satir[idx:idx + 3] == tirnak:
                 tirnak = None
+                idx += 3
+            elif len(tirnak) == 1 and ch == tirnak:
+                tirnak = None
+                idx += 1
+            else:
+                idx += 1
         else:
             if ch in ('"', "'"):
-                tirnak = ch
+                if satir[idx:idx + 3] == ch * 3:
+                    tirnak = ch * 3
+                    idx += 3
+                else:
+                    tirnak = ch
+                    idx += 1
             elif ch == "#":
                 return idx, None
+            else:
+                idx += 1
     return -1, tirnak
 
 

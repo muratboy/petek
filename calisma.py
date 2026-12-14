@@ -486,7 +486,7 @@ def turkce_tur_adi(deger):
         return "Bölge"
     tur_adi = type(deger).__name__
     # _p_ önekli adlar: çeviricinin (--hızlı) aynı nesneleri
-    if tur_adi in ("OrnekNesnesi", "_p_OrnekNesnesi"):
+    if tur_adi in ("OrnekNesnesi", "_SistemOrnekNesnesi", "_p_OrnekNesnesi"):
         kalip_ad = getattr(getattr(deger, "kalip", None), "ad", "bilinmeyen")
         return f"hücre<{kalip_ad}>"
     if tur_adi in ("KalipNesnesi", "_p_KalipNesnesi"):
@@ -2013,6 +2013,11 @@ _TEMEL_GUVENLI_MODDA_KAPALI = {
 GUVENLI_MODDA_KAPALI = {es for ad in _TEMEL_GUVENLI_MODDA_KAPALI for es in (ad, ascii_katla(ad))}
 
 
+# Ad önerisinde değer konumunda aday olan dil sabitleri: anahtar kelime olduklarından ortamda ad olarak bulunmazlar
+# ('dogr' -> 'doğru'). Çağrılamadıkları için çağrı hedefinde önerilmezler ('dogr(5)' -> 'doğrula').
+DIL_SABITLERI_ONERI = ("doğru", "yanlış", "boş")
+
+
 def tanimsiz_ad_hatasi(ad, adaylar=None, satir=0, sutun=0, dosya_adi="<kod>", kaynak_kod="", cagri_mi=False):
     """Tanımsız ad için Türkçe ipuçları ve öneriler içeren CalismaZamaniHatasi nesnesi üretir."""
     ad_kucuk = turkce_kucuk(ad)
@@ -2056,6 +2061,8 @@ def tanimsiz_ad_hatasi(ad, adaylar=None, satir=0, sutun=0, dosya_adi="<kod>", ka
         ipucu = f"Petek'te `{ad_kucuk}` yerine `{karsilik}` kullanılır."
     else:
         if adaylar:
+            if not cagri_mi:
+                adaylar = list(adaylar) + [s for s in DIL_SABITLERI_ONERI if s not in adaylar]
             ipucu = en_yakin_oner(ad, adaylar)
         if not ipucu and not cagri_mi:
             ipucu = f'Bunu metin olarak yazmak istediysen tırnak içine al: "{ad}"'
@@ -2067,6 +2074,50 @@ def tanimsiz_ad_hatasi(ad, adaylar=None, satir=0, sutun=0, dosya_adi="<kod>", ka
         dosya_adi=dosya_adi,
         kaynak_kod=kaynak_kod,
         ipucu=ipucu
+    )
+
+
+def derinlik_siniri_iletisi(ad):
+    """Yerleşik işlev çalışırken Python özyineleme sınırı doldu: (ileti, ipucu). Genellikle çok derin iç içe
+    bir yapıdır (yazdırma, karşılaştırma); kullanıcının işlevi kendini çağırmadığı için 'kendini çok fazla
+    çağırdı' denmez. Yerleşik üzerinden dönen özyineleme (ör. işlevi kendini 'eşle' ile çağıran) de buraya düşer."""
+    return (f"'{ad}' çalışırken iç içe yapı ya da çağrı derinliği sınırı aşıldı, program durduruldu.",
+            "Çok derin iç içe bir liste ya da sözlük, ya da kendini durmadan çağıran bir işlev olabilir. "
+            "Yapıyı daha az iç içe kur ya da özyinelemenin durma koşulunu denetle.")
+
+
+ORTAKLIK_SONEKLERI = ("_daş", "_deş", "_taş", "_teş", "_das", "_des", "_tas", "_tes")
+
+SISTEM_ORTAKLIK_HATA_MESAJI = "Ortaklık çağrısı ('_daş' / '_deş' / '_taş' / '_teş') sistem kipinde desteklenmiyor."
+SISTEM_ORTAKLIK_HATA_IPUCU = "Sistem kipinde karşılaştırmayı açıkça yaz: f(a) == f(b) veya a.alan == b.alan."
+
+
+def ortaklik_koku(ad):
+    """'<ad>_daş/_deş/_taş/_teş' (ve ASCII eşleri) biçimindeyse en az 1 karakterlik '<ad>' kökünü döndürür; yoksa None."""
+    if not ad:
+        return None
+    for ek in ORTAKLIK_SONEKLERI:
+        if ad.endswith(ek) and len(ad) > len(ek):
+            return ad[:-len(ek)]
+    return None
+
+
+def ortaklik_hata_bilgisi(tur, hedef_adi, kok, ufcs=False):
+    """Ortaklık çağrısı hata (mesaj, ipucu) çiftini tek kaynaktan döndürür."""
+    if tur == "alan_adli":
+        return (
+            f"'{hedef_adi}' alan ortaklığı çağrısında adlı argüman kullanılamaz.",
+            f"Örnek: nesne.{kok}_daş(diğer)"
+        )
+    if tur == "alan_eksik":
+        return (
+            f"'{hedef_adi}' en az 1 karşılaştırılacak değer bekler.",
+            f"Örnek: nesne.{kok}_daş(diğer)"
+        )
+    ornek = f"a.{kok}_daş(b)" if ufcs else f"{kok}_daş(a, b)"
+    return (
+        f"'{hedef_adi}' en az 2 karşılaştırılacak değer bekler.",
+        f"Örnek: {ornek}"
     )
 
 
@@ -2589,7 +2640,7 @@ def deger_metinlestir_sistem(deger):
         ciftler = [f"{_sistem_temsil(k)}: {_sistem_temsil(v)}" for k, v in deger.items()]
         return "{" + ", ".join(ciftler) + "}"
     tur_adi = type(deger).__name__
-    if tur_adi == "OrnekNesnesi":
+    if tur_adi in ("OrnekNesnesi", "_SistemOrnekNesnesi"):
         alanlar = [f"{k}={deger_metinlestir_sistem(v)}" for k, v in deger.nitelikler.items()]
         kal_ad = getattr(deger.kalip, "gorunen_ad", None) or deger.kalip.ad
         return f"{kal_ad}({', '.join(alanlar)})"

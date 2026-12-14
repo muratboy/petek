@@ -205,7 +205,8 @@ class TestEditorVSCode(unittest.TestCase):
 
         # Temel eklenti giriş noktası ve dille tetiklenme
         self.assertEqual(pkg.get("main"), "./extension.js")
-        self.assertEqual(pkg.get("activationEvents"), ["onLanguage:petek", "workspaceContains:**/*.bal"])
+        self.assertEqual(pkg.get("activationEvents"), ["onLanguage:petek", "onNotebook:petek-defter",
+                                                       "workspaceContains:**/*.bal", "workspaceContains:**/*.defter"])
 
         # Sıfır bağımlılık kuralı: dependencies alanı bulunmamalı
         self.assertNotIn("dependencies", pkg, "Sıfır bağımlılık kuralı: package.json 'dependencies' içeremez.")
@@ -254,6 +255,52 @@ class TestEditorVSCode(unittest.TestCase):
             0,
             f"JS testleri başarısız oldu (çıkış kodu: {sonuc.returncode}):\nSTDOUT:\n{sonuc.stdout}\nSTDERR:\n{sonuc.stderr}"
         )
+
+    def test_defter_js_testleri(self):
+        """Node.js mevcutsa defter görünümü (defter.js) testlerini çalıştırır: biçim, serileştirici, gerçek 'petek defter --json'."""
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("Sistemde Node.js yürütülebilir dosyası bulunamadı, JS testleri atlanıyor.")
+        test_dosyasi = self.editor_dir / "test" / "defter.test.js"
+        ortam = dict(os.environ, PETEK_PYTHON=sys.executable)
+        sonuc = subprocess.run([node_bin, str(test_dosyasi)], capture_output=True, text=True, timeout=180, env=ortam)
+        self.assertEqual(sonuc.returncode, 0, f"Defter JS testleri başarısız:\nSTDOUT:\n{sonuc.stdout}\nSTDERR:\n{sonuc.stderr}")
+
+    def test_package_json_defter_katkilari(self):
+        """.defter defter türü, denetleyici etkinleştirmesi ve 'Petek: Yeni Defter' komutu."""
+        with open(self.package_json_path, "r", encoding="utf-8") as f:
+            pkg = json.load(f)
+        defterler = pkg["contributes"].get("notebooks", [])
+        self.assertEqual(len(defterler), 1)
+        self.assertEqual(defterler[0]["type"], "petek-defter")
+        self.assertEqual(defterler[0]["selector"], [{"filenamePattern": "*.defter"}])
+        komutlar = {k["command"] for k in pkg["contributes"]["commands"]}
+        self.assertIn("petek.defterOlustur", komutlar)
+        self.assertIn({"command": "petek.defterOlustur", "group": "notebook"}, pkg["contributes"]["menus"]["file/newFile"])
+        # .defter dosyası Gezgin'de kendi simgesiyle görünür (simgeyi dil katkısı verir); metin olarak açılınca
+        # anlatım Markdown, ```petek gözleri Petek renklendirmesiyle
+        diller = {d["id"]: d for d in pkg["contributes"]["languages"]}
+        self.assertEqual(diller["petek-defter"]["extensions"], [".defter"])
+        self.assertEqual(diller["petek-defter"]["icon"],
+                         {"light": "./images/defter-ikon.svg", "dark": "./images/defter-ikon.svg"})
+        self.assertIn("<svg", (self.editor_dir / "images" / "defter-ikon.svg").read_text(encoding="utf-8"))
+        gramer = next(g for g in pkg["contributes"]["grammars"] if g["language"] == "petek-defter")
+        self.assertEqual(gramer["embeddedLanguages"], {"meta.embedded.block.petek": "petek"})
+        with open(self.editor_dir / gramer["path"], encoding="utf-8") as f:
+            defter_gramer = json.load(f)
+        self.assertEqual(defter_gramer["scopeName"], gramer["scopeName"])
+        self.assertEqual(defter_gramer["patterns"], [{"include": "#petek-gozu"}, {"include": "text.html.markdown"}])
+        goz = defter_gramer["repository"]["petek-gozu"]
+        self.assertIn("(petek)", goz["begin"])
+        self.assertEqual(goz["patterns"][0]["contentName"], "meta.embedded.block.petek")
+        self.assertEqual(goz["patterns"][0]["patterns"], [{"include": "source.petek"}])
+        # extension.js aynı türü kaydeder ve defter gözlerini dil sunucusuna göndermez
+        js = (self.editor_dir / "defter.js").read_text(encoding="utf-8")
+        self.assertIn("const DEFTER_TURU = 'petek-defter';", js)
+        self.assertNotIn("require('vscode')", js)
+        ext = (self.editor_dir / "extension.js").read_text(encoding="utf-8")
+        self.assertIn("vscode-notebook-cell", ext)
+        self.assertNotIn("languageId !== 'petek'", ext)
 
     def test_sinav_gezgini_js_testleri(self):
         """Node.js mevcutsa Test Gezgini (sinav.js) testlerini çalıştırır: keşif ve gerçek 'petek test --json' koşusu."""
@@ -418,6 +465,10 @@ class TestEditorVSCode(unittest.TestCase):
         self.assertTrue(b["neden"])
         self.assertEqual(c["durum"], "sistem")
         self.assertEqual(d["durum"], "hatali")
+        # Kesin program hatası ('[0] * 3'): derleyicinin eksiği değil, "derlenemez" denmez
+        sunucu.belgeler["file:///tmp/e.bal"] = "yazdır(1)\nyazdır([0] * 3)\n"
+        e = istek("file:///tmp/e.bal")
+        self.assertEqual((e["durum"], e["satir"], e["neden"]), ("hatali", 2, "'dizi' ile 'sayı' çarpılamaz."))
         self.assertEqual(istek("file:///tmp/yok.bal"), {"durum": "bilinmiyor"})
         self.assertIs(istek("file:///tmp/b.bal"), b)  # önbellek
         sunucu.belgeler["file:///tmp/b.bal"] = "yazdır(1)\n"
@@ -523,6 +574,14 @@ class TestEditorVSCode(unittest.TestCase):
         svg_yolu = self.editor_dir / "images" / "petek-ikon.svg"
         self.assertTrue(svg_yolu.is_file())
         self.assertIn("<svg", svg_yolu.read_text(encoding="utf-8"))
+
+        # Eklenti simgesi: PNG (eklenti paketleyicisi SVG kabul etmez), kare, en az 128 piksel
+        self.assertEqual(pkg.get("icon"), "images/eklenti-ikon.png")
+        png = (self.editor_dir / pkg["icon"]).read_bytes()
+        self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+        genislik, yukseklik = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+        self.assertEqual(genislik, yukseklik)
+        self.assertGreaterEqual(genislik, 128)
 
         # Özel Koyu & Açık temalar
         temalar = contributes.get("themes", [])
@@ -954,6 +1013,165 @@ class TestEditorVSCode(unittest.TestCase):
         sunucu.belgeler[uri_f] = "vur( a )ma( yas==18 )\nkaydet(isim,yas)me(isim==boş)\n"
         duz = sunucu.textDocument_formatting({"textDocument": {"uri": uri_f}, "options": {"tabSize": 4, "insertSpaces": True}})
         self.assertEqual(duz[0]["newText"], "vur(a)ma(yas == 18)\nkaydet(isim, yas)me(isim == boş)\n")
+
+    def test_ortaklik_cagrisi_lsp_hover_ve_tanilama(self):
+        from petek.lsp import PetekDilSunucusu
+        sunucu = PetekDilSunucusu()
+        uri = "file:///ortaklik.bal"
+        kod = (
+            'kalıp Kutu:\n'
+            '    renk = ""\n'
+            'işlev kare(x):\n'
+            '    döndür x * x\n'
+            'işlev arkadaş(a, b):\n'
+            '    döndür a + b\n'
+            'k1 = Kutu("mavi")\n'
+            'k2 = Kutu("mavi")\n'
+            'a = k1.renk_daş(k2)\n'
+            'b = kare_deş(2, -2)\n'
+            'c = uzunluk_daş("ab", "cd")\n'
+            'd = arkadaş(1, 2)\n'
+            'yazdır(a, b, c, d)\n'
+        )
+        sunucu.belgeler[uri] = kod
+        yayinlanan = []
+        eski = sunucu.bildirim_gonder
+        sunucu.bildirim_gonder = lambda yontem, parametreler: yayinlanan.append((yontem, parametreler))
+        try:
+            sunucu.tani_yayinla(uri)
+        finally:
+            sunucu.bildirim_gonder = eski
+        tanilar = [t for y, p in yayinlanan if y == "textDocument/publishDiagnostics" for t in p["diagnostics"]]
+        self.assertEqual([t["message"] for t in tanilar], [])
+
+        h_alan = sunucu.textDocument_hover({"textDocument": {"uri": uri}, "position": {"line": 8, "character": 8}})
+        self.assertIsNotNone(h_alan)
+        self.assertIn("Kalıp Alanı Ortaklık Çağrısı", h_alan["contents"]["value"])
+        self.assertIn("Kutu.renk", h_alan["contents"]["value"])
+
+        h_fn = sunucu.textDocument_hover({"textDocument": {"uri": uri}, "position": {"line": 9, "character": 5}})
+        self.assertIsNotNone(h_fn)
+        self.assertIn("Ölçüt Ortaklık Çağrısı", h_fn["contents"]["value"])
+        self.assertIn("kare", h_fn["contents"]["value"])
+
+        h_yer = sunucu.textDocument_hover({"textDocument": {"uri": uri}, "position": {"line": 10, "character": 6}})
+        self.assertIsNotNone(h_yer)
+        self.assertIn("Ölçüt Ortaklık Çağrısı", h_yer["contents"]["value"])
+        self.assertIn("uzunluk", h_yer["contents"]["value"])
+
+        # Doğrudan tanımlı işlev önceliği korunur
+        h_ark = sunucu.textDocument_hover({"textDocument": {"uri": uri}, "position": {"line": 11, "character": 6}})
+        self.assertIsNotNone(h_ark)
+        self.assertIn("işlev arkadaş(a, b)", h_ark["contents"]["value"])
+        self.assertNotIn("Ortaklık Çağrısı", h_ark["contents"]["value"])
+
+    def test_olmazsa_egitim_lsp_hover_ve_tanilama(self):
+        from petek.lsp import PetekDilSunucusu
+        sunucu = PetekDilSunucusu()
+        uri = "file:///olmazsa_eg.bal"
+        kod = (
+            'h = "dis"\n'
+            'a = sayı("42") olmazsa 0\n'
+            'b = (10 // 0) olmazsa h => "hata: {h}"\n'
+            'işlev f(s):\n'
+            '    x = sayı(s) olmazsa döndür\n'
+            '    döndür x\n'
+            'yazdır(h, a, b, f("3"))\n'
+        )
+        sunucu.belgeler[uri] = kod
+        yayinlanan = []
+        eski = sunucu.bildirim_gonder
+        sunucu.bildirim_gonder = lambda yontem, parametreler: yayinlanan.append((yontem, parametreler))
+        try:
+            sunucu.tani_yayinla(uri)
+        finally:
+            sunucu.bildirim_gonder = eski
+        tanilar = [t for y, p in yayinlanan if y == "textDocument/publishDiagnostics" for t in p["diagnostics"]]
+        self.assertEqual([t["message"] for t in tanilar], [])
+
+        hov = sunucu.textDocument_hover({"textDocument": {"uri": uri}, "position": {"line": 1, "character": 17}})
+        self.assertIsNotNone(hov)
+        self.assertIn("Tek Satır Hata Ele Alma", hov["contents"]["value"])
+
+        # Dıştaki 'h' vurgusu 'olmazsa h => ...' içindeki gölge 'h'yi kapsamamalı
+        hl = sunucu.textDocument_documentHighlight({"textDocument": {"uri": uri}, "position": {"line": 0, "character": 0}})
+        satirlar = {x["range"]["start"]["line"] for x in hl}
+        self.assertIn(0, satirlar)
+        self.assertIn(6, satirlar)
+        self.assertNotIn(2, satirlar)
+
+        # 'olmazsa' anahtar kelime tablosunda yok (bağlamda tanınan ad); yine de tamamlamada önerilir
+        tamamlama = sunucu.textDocument_completion({"textDocument": {"uri": uri}, "position": {"line": 1, "character": 0}})
+        self.assertIn("olmazsa", {oge["label"] for oge in tamamlama["items"]})
+
+    def test_lsp_kaynak_dizinini_bildirir(self):
+        """initialize yanıtı sunucunun Python kaynak dizinini bildirir: VS Code istemcisi oradaki .py dosyaları
+        değişince (Petek güncellendi) dil sunucusunu kendiliğinden yeniden başlatır."""
+        from petek.lsp import PetekDilSunucusu
+        sonuc = PetekDilSunucusu().initialize({})
+        dizin = Path(sonuc["capabilities"]["experimental"]["petekKaynakDizini"])
+        self.assertTrue((dizin / "lsp.py").is_file())
+        self.assertEqual(dizin.resolve(), MEVCUT_DIZIN)
+        self.assertIn("petekKaynakDizini", (self.editor_dir / "extension.js").read_text(encoding="utf-8"))
+
+    def test_cagri_sonu_ekleri_textmate_ve_lsp(self):
+        import re
+        from petek.lsp import PetekDilSunucusu
+        dilbilgisi_yolu = self.editor_dir / "syntaxes" / "petek.tmLanguage.json"
+        with open(dilbilgisi_yolu, encoding="utf-8") as f:
+            gramer = json.load(f)
+        inc_list = [p.get("include") for p in gramer["patterns"]]
+        self.assertIn("#call-suffix", inc_list)
+        self.assertLess(inc_list.index("#call-suffix"), inc_list.index("#function-call"))
+        pats = gramer["repository"]["call-suffix"]["patterns"]
+        rgx_zincir = re.compile(pats[0]["match"])
+        rgx_akis = re.compile(pats[1]["match"].replace(r"\p{L}\p{N}", r"\w"))
+        self.assertIsNotNone(rgx_zincir.search("bul(id)unca(selamla)"))
+        self.assertIsNotNone(rgx_zincir.search("bul(id)yince(f)"))
+        self.assertIsNone(rgx_zincir.search("unca(selamla)"))
+        self.assertIsNotNone(rgx_akis.search("liste.ekle(1)arak"))
+        self.assertIsNotNone(rgx_akis.search("ekle(l, 1)yerek"))
+        self.assertIsNone(rgx_akis.search("arak = 5"))
+
+        sunucu = PetekDilSunucusu()
+        uri = "file:///cagri_sonu.bal"
+        kod = (
+            'arak = 5\n'
+            'işlev ince(x):\n'
+            '    döndür x\n'
+            'işlev bul(k):\n'
+            '    döndür k\n'
+            'l = [1].ekle(arak)arak\n'
+            'r = bul(2)ince(ince)\n'
+            'yazdır(l, r)\n'
+        )
+        sunucu.belgeler[uri] = kod
+        yayinlanan = []
+        eski = sunucu.bildirim_gonder
+        sunucu.bildirim_gonder = lambda yontem, parametreler: yayinlanan.append((yontem, parametreler))
+        try:
+            sunucu.tani_yayinla(uri)
+        finally:
+            sunucu.bildirim_gonder = eski
+        tanilar = [t for y, p in yayinlanan if y == "textDocument/publishDiagnostics" for t in p["diagnostics"]]
+        self.assertEqual([t["message"] for t in tanilar], [])
+
+        # Hover: )arak ve )ince( kendi açıklamalarını döndürür
+        h_arak = sunucu.textDocument_hover({"textDocument": {"uri": uri}, "position": {"line": 5, "character": 19}})
+        self.assertIsNotNone(h_arak)
+        self.assertIn("Akış Sürdürme Eki", h_arak["contents"]["value"])
+        h_ince = sunucu.textDocument_hover({"textDocument": {"uri": uri}, "position": {"line": 6, "character": 11}})
+        self.assertIsNotNone(h_ince)
+        self.assertIn("Zincirleme Eki", h_ince["contents"]["value"])
+
+        # Definition / PrepareRename: ek konumunda None, gerçek 'arak' değişkeninde tanım
+        self.assertIsNone(sunucu.textDocument_definition({"textDocument": {"uri": uri}, "position": {"line": 5, "character": 19}}))
+        self.assertIsNone(sunucu.textDocument_prepareRename({"textDocument": {"uri": uri}, "position": {"line": 6, "character": 11}}))
+        def_arak = sunucu.textDocument_definition({"textDocument": {"uri": uri}, "position": {"line": 5, "character": 14}})
+        self.assertIsNotNone(def_arak)
+        self.assertEqual(def_arak["range"]["start"]["line"], 0)
+        # SignatureHelp: bul(2)ince( içinde işlev 'ince' imzası gelmemeli
+        self.assertIsNone(sunucu.textDocument_signatureHelp({"textDocument": {"uri": uri}, "position": {"line": 6, "character": 15}}))
 
 
 if __name__ == "__main__":

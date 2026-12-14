@@ -2,7 +2,7 @@
 # Örnek 5: Listeler (Diziler) ve Koleksiyon İşlemleri
 # --------------------------------------------------
 
-değişken meyveler = ["Elma", "Armut", "Muz", "Çilek"]
+meyveler = ["Elma", "Armut", "Muz", "Çilek"]
 
 yazdır("Tüm meyveler:", meyveler)
 yazdır("Meyve sayısı:", uzunluk(meyveler))
@@ -14,8 +14,8 @@ ekle(meyveler, "Karpuz")
 yazdır("Karpuz eklendikten sonra:", meyveler)
 
 # Eleman çıkarma
-değişken cikarilan = çıkar(meyveler, sıra: 1) # Armut'u çıkar (indeks 1)
-yazdır("Çıkarılan meyve:", cikarilan)
+çıkarılan = çıkar(meyveler, sıra: 1) # Armut'u çıkar (indeks 1)
+yazdır("Çıkarılan meyve:", çıkarılan)
 yazdır("Kalan liste:", meyveler)
 
 # Dizi üzerinde gezinme (dizi içinden her ... için)
@@ -24,5 +24,5 @@ meyveler içinden her meyve için yap
     yazdır("🍎", meyve)
 
 # Sayı listesi oluşturma
-değişken sayılar = aralık(10, 50, adım: 10)
+sayılar = aralık(10, 50, adım: 10)
 yazdır("\nOluşturulan sayı aralığı:", sayılar)

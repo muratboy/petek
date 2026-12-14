@@ -103,10 +103,12 @@ Tam liste (ve ASCII alternatifleri):
 - **Sayı Değişmezleri:**
   - Tam sayılar: `42`, `0`, `1000` (`int`)
   - Ondalıklı sayılar: `3.14`, `0.5` (`Decimal`)
+  - Bilimsel gösterim: `1e3`, `2.5e-3`, `1E+5`, `1_000e-2` (`Decimal`; `e`/`E` ardından isteğe bağlı `+`/`-` ve ASCII rakamlar; üs içinde de `_` iki rakam arasında kullanılabilir)
   - Sayılarda ondalık ayracı olarak nokta (`.`) zorunludur. Virgül kullanıldığında (örn. `3,14`) sözdizim hatasında açıklayıcı nokta ipucu verilir.
   - **Rakam ayracı (karar: 2026-12-05):** Uzun sayılar alt çizgiyle gruplanabilir: `1_000_000`, `85_000_000`, `3.141_592`. `_` yalnız iki rakam arasında geçerlidir ve değere katılmaz; `1__000`, `1_000_` ya da `5_kat` sözcük hatasıdır. `sayı("1_000")` gibi metinden dönüşümde ayraç kabul edilmez (yalnız ASCII rakamlar).
 - **Metin Değişmezleri:**
-  - Çift tırnak (`"..."`) veya tek tırnak (`'...'`) içine yazılır.
+  - Çift tırnak (`"..."`), tek tırnak (`'...'`) veya çok satırlı üç tırnak (`"""..."""`, `'''...'''`) içine yazılır.
+  - Çok satırlı üç tırnaklı metinlerde satır sonları olduğu gibi metne dahil edilir; satır sonundaki `\` karakteri satır devamı olarak satır sonunu birleştirir.
   - Kaçış karakterleri: `\n` (yeni satır), `\t` (sekme), `\r` (satır başı), `\\` (ters bölü), `\"` (çift tırnak), `\'` (tek tırnak).
   - Süslü parantez kaçışları: `\{` ve `\}` ile süslü parantezler metin içi ifadeye girmeden yazılabilir. Metin içinde çift süslü parantez `{{` ve `}}` de tek süslü paranteze dönüştürülür.
 - **Metin İçi İfade (Metin Enterpolasyonu / f-string):**
@@ -267,7 +269,7 @@ ari_deyimi          ::= ( "arı" | "ari" ) [ "başlat" | "baslat" ] cagri_ifades
 | :---: | :--- | :--- | :---: |
 | 1 | `=>` | İsimsiz / Kısa İşlev | Sağdan |
 | 2 | `->`, `\|>` | Boru Hattı Akışı (Pipeline) | Soldan |
-| 2.5 | `boşsa`, `olmazsa` | Yokluk (`belki T`) / Hata Kanalı (`Sonuç[T, H]`) Açma | Soldan |
+| 2.5 | `boşsa`, `olmazsa` | Yokluk (`belki T`) / Hata Ele Alma (`olmazsa`) ve Sistem Kipi Hata Kanalı (`Sonuç[T, H]`) | Soldan |
 | 3 | `veya` | Mantıksal VEYA | Soldan |
 | 4 | `ve` | Mantıksal VE | Soldan |
 | 5 | `değil`, `!` | Mantıksal DEĞİL (tekli) | Sağdan |
@@ -352,15 +354,16 @@ Petek dinamik tipli bir dildir. `tür(değer)` yerleşik işlevi şu metin dizgi
 - `"metin"`: Karakter dizgileri (`str`).
 - `"mantık"`: Mantıksal doğruluk değerleri (`True`, `False`).
 - `"boş"`: Değer yokluğu (`None`).
-- `"liste"`: Sıralı ve dinamik eleman koleksiyonları (`list`).
+- `"dizi"`: Sıralı ve dinamik eleman koleksiyonları, yani listeler (`list`); `dizi(...)` ve `dizi_mi(x)` ile aynı ad.
 - `"sözlük"`: Anahtar-değer haritaları (`dict`).
 - `"küme"`: Matematikteki küme (karar: 2026-12-05): aynı eleman bir kez bulunur, ekleme sırası korunur (bkz. §4.17).
 - `"kesir"`: Kesin kesir (karar: 2026-12-05): `kesir(1, 3)`; bkz. §4.4.
 - `"işlev"`: Kullanıcı tanımlı veya yerleşik fonksiyonlar ile kapanışlar (`KullaniciIslevi`).
 - `"kalıp"`: Tanımlanmış sınıf şablonu (`KalipNesnesi`).
-- `"örnek"`: Kalıptan üretilmiş somut nesne (`OrnekNesnesi`).
-- `"arı"`: Eşzamanlı çalışan arka plan iş parçacığı (`AriGorevi`).
-- `"kuyruk"`: Güvenli mesajlaşma kuyruğu (`PetekKuyrugu`).
+- `"hücre<Ad>"`: Kalıptan üretilmiş somut nesne, kalıbın adıyla (`OrnekNesnesi`): `tür(Nokta(1, 2))` → `"hücre<Nokta>"`.
+- `"modül"`: `kullan` ile yüklenen modül (`ModulNesnesi`).
+- `"arı_görevi"`: Eşzamanlı çalışan arka plan iş parçacığı (`AriGorevi`), `arı başlat` sonucu.
+- `"petek_kuyruğu"`: Güvenli mesajlaşma kuyruğu (`PetekKuyrugu`), `petek_kuyruğu()` sonucu.
 
 > **Testler:** `test_petek.py — test_gorev_5_7_tur_fonksiyonu, test_kalip_ve_hucre_nesnesi, test_ari_eszamanliligi, test_ari_kuyruk_coklu_iletisim`
 
@@ -384,7 +387,8 @@ Koşul ifadelerinde (`eğer`, `iken`, `olana kadar`, `ve`, `veya`, `değil`) bir
 ### 4.4 Sayılar ve Aritmetik
 - **Kesirler (karar: 2026-12-05):** `kesir(pay, payda)` kesin bir kesir kurar ve kendiliğinden sadeleşir (`kesir(2, 4)` → `1/2`); `kesir(0.25)` → `1/4` (ondalığın kesin değeri), `kesir("3/4")` metinden kurar. Kesirle kesir ya da tam sayı işlemleri (`+ - * / // % **`, tam sayı üs) kesin sonuç verir ve kesir kalır: `kesir(1, 3) + kesir(1, 6)` → `1/2`. Kesirle gerçek sayı işlemi gerçek sayı verir (`kesir(1, 3) + 0.5` → `0.833333333333333`). Karşılaştırma ve eşitlik kesindir (`kesir(1, 2) == 0.5` doğru; eşit sayılar aynı sözlük anahtarı/küme elemanıdır). Yazdırma `1/2` (payda 1 ise yalnız pay); `tür(k)` → `"kesir"`. `pay(k)`, `payda(k)`, `kesir_mi(x)`, `sayı(k)` (ondalığa çevirir), `yuvarla`, `mutlak`, `taban`, `tavan`, `karekök`, `toplam`, `ortalama`, `biçimle`, `sinüs`, `yakın_mı` ve öteki sayı yerleşikleri kesirle çalışır (`sayı_mı(k)` doğru); tam sayı bekleyenler (`çift_mi`, `asal_mı`, `kes_böl`, indeks, döngü sınırı) paydası 1 olan kesri tam sayı gibi kabul eder. `sayı_yaz` kesri paydasıyla okur (`kesir(3, 4)` → `"dörtte üç"`); `ek` de okunuşa uyar, yani son okunan paya: `ek(kesir(3, 4), "i")` → `3/4'ü` ("dörtte üçü"). Değeri tam olan kesir de kesir kalır (karar: 2026-12-09): `kesir(4, 2)` ekrana `2` yazar ve `kesir(4, 2) == 2` doğrudur, ama `tür` sonucu `"kesir"`dir ve sonraki bölmeler kesin kalır (`(kesir(1, 2) + kesir(1, 2)) / 3` → `1/3`); kesirden çıkıp sayıyla sürdürmek için `sayı(k)`. Derlenmiş programda (`petek derle`) kesrin payı ve paydası 64 bittir; aşan sonuç açık bir taşma hatasıyla durur.
 - **İki Sayı Türü:** Tam sayılar (`int`) ve ondalıklı sayılar (`Decimal`). Petek'te okul matematiği kuralları geçerlidir; Python'un kayan noktalı `float` türünün ikili taban yuvarlama kusurları dile sızdırılmaz.
-- **Bölme (`/`):** Her zaman duyarlıklı bölme yapar ve `Decimal` döner (örn. `4 / 2` sonucu `2` veya `2.0` kesinlikli Decimal'dir; `1 / 3` sonucu `0.333333333333333` şeklindedir). Sıfıra bölme `CalismaZamaniHatasi` verir.
+- **Tam sayılar sınırsızdır (karar: 2026-12-12):** `2 ** 20000` hesaplanır ve 6021 basamağıyla yazdırılır; `sayı(...)`, `json_çöz` ve kaynaktaki uzun sayılar için de basamak sınırı yoktur (Python'un 4300 basamaklık tam sayı ↔ metin sınırı Petek'e geçmez). Yalnız web oyun alanı bu sınırı korur (bkz. §4.13). Derlenmiş programda tam sayılar 64 bittir (`docs/DERLEME.md`).
+- **Bölme (`/`):** Her zaman duyarlıklı bölme yapar; sonuç tamsa tam sayıdır (`4 / 2` → `2`), değilse 28 basamaklı ondalık (`1 / 3` ekrana `0.333333333333333` yazılır). `%` ve `**` da tam çıkan sonucu tam sayı yapar; `+`, `-`, `*` ise ondalık işlenenle ondalık kalır (`1.5 + 0.5` ondalık `2.0`'dır, ekrana `2` yazılır). Ayrım kesirle işlemde görünür: tam sayı ile kesir kesir verir (`(4 / 2) + kesir(1, 3)` → `7/3`), ondalık ile kesir ondalık (`2.0 + kesir(1, 3)` → `2.33333333333333`). Sıfıra bölme `CalismaZamaniHatasi` verir.
 - **Tam Bölme (`//`) ve Kalan (`%`):** Tam sayılı bölme ve kalan işlemlerini yapar. Tam sayılarda `int`, ondalıklarda `Decimal` üretir.
 - **Üs Alma (`**`):** Sağdan birleşimlidir (`2 ** 3 ** 2` -> `2 ** 9 = 512`); tekli eksiden önce bağlanır (`-2 ** 2` -> `-4`).
 - **Normalize Gösterim:** Sayılar metne çevrilirken ve ekrana yazdırılırken en çok 15 anlamlı basamakla yuvarlanır ve `1e+20` gibi bilimsel üslü gösterim yerine açık basamaklar yazılır (`sayi_metinlestir`).
@@ -426,6 +430,11 @@ Koşul ifadelerinde (`eğer`, `iken`, `olana kadar`, `ve`, `veya`, `değil`) bir
 - **Varsayılan Argümanların Taze Hesaplanması:** Fonksiyona parametre varsayılanı tanımlandığında (`işlev f(x, l=[])`), varsayılan değer tanım anında değil, çağrı sırasında parametre eksik kaldığında sıfırdan yeniden hesaplanır (Python'ın değişebilir varsayılan argüman hatası Petek'te yaşanmaz).
 - **ASCII Katlama:** Argüman adları çağrılırken Türkçe-ASCII farkları tolere edilir (örn. `baslangic` adı `başlangıç` parametresine bağlanır).
 - **Çağrı Engelleme Eki (`)ma(koşul)` / `)me(koşul)`):** Herhangi bir işlev, metot veya UFCS çağrısının kapanış parantezine boşluksuz bitişik küçük harf `ma(...)` veya `me(...)` eklenebilir (`vur()ma(yaş < 18)`, `kaydet(isim, yaş)me(isim == boş)`, `oyuncu.vur(hedef)ma(mermi == 0)`). Önce `koşul` doğruluk kuralıyla (`dogru_mu`) değerlendirilir; koşul doğruysa çağrı **kısa devreyle** atlanır (ne alıcı, ne işlev hedefi, ne de argümanlar çalışır) ve `boş` döner. Koşul yanlışsa çağrı olağan biçimde çalışır ve kendi değerini döndürür. Boru hattında (`isim |> kaydet(yaş)me(isim == boş)`) sol ifade iç çağrının ilk argümanı olur; `arı başlat vur()ma(koşul)` biçiminde koşul çağıran iş parçacığında değerlendirilir ve doğruysa iş parçacığı başlatılmadan `boş` döner. `ma` ve `me` anahtar kelime değildir; değişken/işlev adı olarak kullanılabilir. Sistem kipinde (`# kip: sistem`) desteklenmez.
+- **Yan Etki / Akış Sürdürme Eki (`)arak` / `)erek` / `)yarak` / `)yerek`):** Çağrının kapanış parantezine aynı satırda boşluksuz eklenir; parantezli argüman almaz (`f(x)arak(y)` sözdizimi hatasıdır). Çağrının alıcısı (`liste.ekle(x)arak`) veya ilk konumsal argümanı (`ekle(liste, x)erek`; boru hattında sol değer ilk argümandır) **bir kez** hesaplanır (`v`), çağrı çalıştırılır, dönüş değeri atılır ve `v` geri döndürülür. Alıcısı ve konumsal argümanı olmayan çağrıda (`f()arak`) hata verir. Ek adları anahtar kelime değildir. Sistem kipinde desteklenmez.
+- **Boş-Olmayan Sonucu Zincirleme Eki (`)ince(...)`):** Çağrının kapanış parantezine aynı satırda boşluksuz `ınca`/`ince`/`unca`/`ünce`/`yınca`/`yince`/`yunca`/`yünce` (ve ASCII `inca`/`yinca`/`yunca`) ve hemen ardından boşluksuz `(işleyici)` gelir (`kullanıcı_bul(id)unca(selamla)`, `sayı_bul(k)unca(x => x * 2) boşsa 0`). Önce iç çağrı çalışır; sonuç `boş` ise işleyici ifade hiç değerlendirilmeden `boş` döner; `boş` değilse `işleyici(sonuç)` çağrılıp sonucu üretilir. Boru hattında sol ifade iç çağrının ilk argümanı olur. Aynı tek çağrıya birden fazla çağrı sonu eki (`)ma`, `)arak`, `)ince`) zincirlenemez. Ek adları anahtar kelime değildir. Sistem kipinde desteklenmez.
+- **Ölçüt ve Alan Ortaklığı Çağrısı (`<ad>_daş(...)` / `_deş` / `_taş` / `_teş`):** Kapsamda veya alıcı kalıbın metotlarında doğrudan `<ad>_daş` (veya ASCII eşdeğeri `_das`/`_des`/`_tas`/`_tes`) tanımlıysa her zaman doğrudan tanım çalışır (`arkadaş`, `yoldaş` gibi kullanıcı tanımları gölgelenmez). Doğrudan tanım yoksa en az 1 karakterlik `<ad>` kökü çözümlenir:
+  - **Kalıp alanı ortaklığı (`a.<alan>_daş(b, ...)`):** `a` bir kalıp örneği ve `<alan>` o kalıbın alanıysa en az 1 konumsal argüman zorunludur (adlı argüman kullanılamaz). `a.<alan>` bir kez okunur ve soldan sağa her `bi` için `v0 == bi.<alan>` kısa devreyle sınanır (sözlüklerde nokta erişimi açılmaz).
+  - **İşlev / UFCS ortaklığı (`<işlev>_daş(a, b, ..., **adlı)` veya `a.<işlev>_daş(b, ..., **adlı)`):** Görünür `<işlev>` için toplam en az 2 aday zorunludur. Adlı argüman ifadeleri soldan sağa bir kez hesaplanıp her çağrıya verilir (`yuvarla_daş(x, y, basamak: 2)`). İlk adayın sonucu bir kez hesaplanır, diğer adaylarla soldan sağa kısa devreyle `==` karşılaştırılır. Sistem kipinde desteklenmez.
 
 > **Testler:** `test_petek.py — test_cagrida_adli_arguman_temel_ve_farkli_islev_kelimeleri, test_varsayilan_deger_her_cagrida_yeniden_hesaplanir, test_ascii_katlama, test_yerlesikler_adli_argumanlar, test_04_deney4_parcali_ve_ifade_odakli_islevler, test_01_dogrula_yerlesik_basarili, test_02_dogrula_yerlesik_basarisiz, TestOneri91`
 
@@ -435,11 +444,17 @@ Koşul ifadelerinde (`eğer`, `iken`, `olana kadar`, `ve`, `veya`, `değil`) bir
 - **Kurucu Metot (`kur` veya `başlat`):** Varsa nesne örneği çağrılırken ilk olarak çalıştırılır.
 - **Kendiliğinden Kurucu (Synthesized Constructor):** Kalıpta açıkça `kur` veya `başlat` yazılmamışsa, kalıbın alanları sırasıyla veya adlı argümanlarla nesne başlatılırken otomatik doldurulabilir (`Kovan(isim: "Kafkas", bal: 10)`).
 - **`bu` ve `kendisi`:** Nesne metotlarında geçerli nesne örneğine erişmek için `bu.alan` veya `kendisi.alan` sözdizimi kullanılır. Alıcı parametre listesinde açıkça yazılsa da (`işlev f(bu)` ya da `işlev f(kendisi)`) iki ad da nesneyi gösterir; bu adlardan biri ayrıca sıradan bir parametre olarak yazılmışsa (`işlev f(bu, kendisi)`) o ad parametrenin değerini alır.
+- **Kalıtım yok:** Bir kalıp başka bir kalıptan türetilemez. Kalıp adından (ve varsa tür parametrelerinden) sonra parantez gelirse sözdizimi hatası verilir: içi büyük harfle başlayan bir ad ya da ad listesiyse (`kalıp Kedi(Hayvan):`) `Petek'te kalıtım yok: bir kalıp başka bir kalıptan türetilemez.`, değilse (`kalıp Nokta(x, y):`) `Kalıp adından sonra parantez gelmez; alanlar kalıbın içinde yazılır.` İpucu parantezsiz başlığı ve ortak parçanın alan olarak eklenmesini önerir (`hayvan = Hayvan()`; sistem kipinde `hayvan: Hayvan`).
+- **Yapısal eşitlik:** Eğitim kipinde aynı kalıptan iki örnek alan adları ve alan değerleri özyinelemeli olarak eşitse `==` ile eşit sayılır (`Nokta(1, 2) == Nokta(1, 2)` → `doğru`); farklı kalıpların örnekleri eşit değildir (`A(1) == B(1)` → `yanlış`). Kalıp örnekleri değiştirilebilir olduğundan diziler ve sözlükler gibi sözlük anahtarı ya da küme elemanı olamaz.
 
-> **Testler:** `test_petek.py — test_kalip_ve_hucre_nesnesi, test_kendiliginden_kurucu_uc_kullanim, test_tanimli_kurucu_ve_adli_arguman, test_kalip_nitelik_atama_ve_coklu_ornekler`
+> **Testler:** `test_petek.py — test_kalip_ve_hucre_nesnesi, test_kendiliginden_kurucu_uc_kullanim, test_tanimli_kurucu_ve_adli_arguman, test_kalip_nitelik_atama_ve_coklu_ornekler, TestAdOnerisiVeKalitim, TestKalipYapisalEsitlik`
 
 ### 4.10 Hatalar ve İstisna Modeli
 - Çalışma zamanında oluşan hatalar `dene ... yakala [hata]:` veya `dene ... aksilik olursa [hata]:` bloklarıyla yakalanabilir.
+- **Tek Satır Hata Ele Alma (`ifade olmazsa ...`):** Eğitim kipinde `boşsa` ile aynı öncelik ve soldan birleşimle çalışır; yakalama sözleşmesi `dene/yakala` ile birebir aynıdır (`döndür`/`kır`/`devam`, zaman aşımı, `BrokenPipeError` ve derlenmiş programın bilinen fark tuzakları yakalanmaz). Sol ifade hata vermeden çalışırsa değeri döner ve sağ taraf değerlendirilmez. Hata oluşursa:
+  - `ifade olmazsa varsayılan`: sağ ifade değerlendirilip döner (`sayı(girdi) olmazsa 0`).
+  - `ifade olmazsa h => ifade`: yeni çocuk kapsamda `h` sabiti hata metnine bağlanır (dış kapsamı kirletmez) ve sağ ifade değerlendirilir (`dosya_oku(yol) olmazsa h => "Hata: {h}"`).
+  - `ifade olmazsa döndür`: yalnızca işlev içinde geçerlidir (üst düzeyde açık hata verir); işlevden `boş` döndürür (`veri = json_çöz(m) olmazsa döndür`). Sistem kipindeki `Sonuç[T, H]` anlamı ayrı olarak korunur.
 - Kullanıcı `hata_fırlat("Hata mesajı")` ile özel çalışma zamanı hatası tetikleyebilir.
 - **Özyineleme Sınırı:** Sonsuz özyinelemeleri yakalamak için çağrı derinliği sınırlıdır (başvuru yorumlayıcısında yaklaşık 2.000 iç içe çağrı). Aşılınca eğitici bir hata iletisi basılır (`'f' işlevi kendini çok fazla çağırdı`); bu hata `dene` ile yakalanabilir. Derlenmiş programda (`petek derle`) sınır yığın boyutuna bağlıdır ve aşılması `dene` ile yakalanmayan, açık iletili bir bilinen farktır (`docs/DERLEME.md`).
 - Temel Hata Sınıfları: `SozcukHatasi`, `SozdizimHatasi`, `CalismaZamaniHatasi`, `DogrulamaHatasi` (`CalismaZamaniHatasi` alt sınıfı).
@@ -466,6 +481,7 @@ Koşul ifadelerinde (`eğer`, `iken`, `olana kadar`, `ve`, `veya`, `değil`) bir
 - **Kapatılan İşlevler:** `dosya_oku`, `dosya_yaz`, `dosya_ekle`, `dosya_var_mı`, `dosya_sil`, `petek_oku`, `petek_yaz`, `çizim_kaydet`, `temizle`, `oku`, `girdi`, `sayı_oku`.
 - **Modül Kısıtı:** Güvenli modda harici `.bal` dosyaları `kullan` ile yüklenemez; yalnızca dahili `"cizim"` kovanı kullanılabilir.
 - **Zaman Sınırı:** Sonsuz döngüleri durdurmak için 5 saniyelik çalıştırma süresi sınırı uygulanır.
+- **Basamak Sınırı:** Dev bir sayının metne çevrilmesi tek parça sürdüğü ve zaman sınırını aşabileceği için oyun alanında 4300 basamaktan uzun tam sayı metne (ya da metinden sayıya) çevrilemez; bilgisayardaki `petek` komutunda bu sınır yoktur (§4.4).
 
 > **Testler:** `test_petek.py — test_web_guvenli_mod_ve_zaman_siniri`
 
@@ -558,7 +574,8 @@ yazdır(2 içinde A, alt_küme_mi({1, 2}, A))          # doğru doğru
 - **Küme Kurucu (List & Set Comprehension):**
   - Matematiksel gösterim: `[x ** 2 her x için 1 .. 10 içinde eğer x.çift_mi()]`
   - Türkçe SOV gösterimi: `[sayılar içindeki her x için eğer x > 0 ise x * 10]`
-  - Küme kurucu (karar: 2026-12-06): aynı iki gösterim süslü parantezle küme üretir: `{x % 3 her x için 1 .. 10 arası}` → `{1, 2, 0}`, `{sayılar içindeki her x için eğer x > 0 ise x * 10}`. Öğeler sırayla eklenir, aynı öğe bir kez bulunur; değişmez olmayan öğe (dizi, sözlük, küme) "Kümeye dizi türünde eleman eklenemez." hatası verir. Sözlük kurucu yoktur.
+  - Küme kurucu: aynı iki gösterim süslü parantezle küme üretir: `{x % 3 her x için 1 .. 10 arası}` → `{1, 2, 0}`, `{sayılar içindeki her x için eğer x > 0 ise x * 10}`. Öğeler sırayla eklenir, aynı öğe bir kez bulunur; değişmez olmayan öğe (dizi, sözlük, küme, kalıp örneği) hata verir.
+  - **Sözlük kurucu:** süslü parantezde `anahtar: değer` çiftiyle tek ifadede sözlük kurulur: `{k: k * k her k için 1 .. 4 arası}` → `{1: 1, 2: 4, 3: 9, 4: 16}`, isteğe bağlı `eğer` koşuluyla `{k: k * 10 her k için 1 .. 5 arası eğer k % 2 == 1}`, Türkçe SOV biçimiyle `{1 .. 3 arası her x için x: x + 100}`. Döngü değişkeni yerel kapsamda kalır; değişmez olmayan anahtar hata verir. Sistem kipinde desteklenmez.
   > **Testler:** `test_petek.py — test_01_liste_uretici_temel, test_02_liste_uretici_filtreli, test_04_turkce_kume_kurucu_soz_dizimi, TestKume.test_kume_kurucu`
 - **Eğer'siz `koşul ise:` ve Tek Satır Koruyucular:**
   - `eğer` anahtar kelimesi olmadan doğrudan `koşul ise:` blokları yazılabilir.
@@ -586,6 +603,7 @@ yazdır(2 içinde A, alt_küme_mi({1, 2}, A))          # doğru doğru
 - `aralık(başlangıç, bitiş, adım=1)`: İki uç da dahil olmak üzere sayı dizisi listesi üretir.
 - `dizi(*elemanlar)`: Verilen argümanlardan yeni bir liste oluşturur.
 - `sözlük()`: Yeni ve boş bir sözlük oluşturur.
+- `al(sözlük, anahtar, varsayılan=boş)`: Sözlükten anahtarın değerini döndürür; anahtar yoksa `varsayılan` (`boş`) döner (anahtar sözlükte olup değeri `boş` ise `boş` döner). UFCS ile `s.al("k", 0)` biçiminde de çağrılabilir.
 - `anahtarlar(sözlük)`: Sözlüğün tüm anahtarlarını liste olarak döndürür.
 - `değerler(sözlük)`: Sözlüğün tüm değerlerini liste olarak döndürür.
 - `sırala(dizi, anahtar=None, ters=False)`: Diziyi Türkçe alfabe sırasına veya özel anahtar işleve göre sıralar.
@@ -593,7 +611,7 @@ yazdır(2 içinde A, alt_küme_mi({1, 2}, A))          # doğru doğru
 - `eşle(koleksiyon, işlev)`: Koleksiyondaki her elemana işlevi uygulayarak yeni liste döndürür (`map`).
 - `süz(koleksiyon, işlev)`: Koşul işlevinin doğru döndürdüğü elemanları filtreler (`filter`).
 - `toplam(dizi, başlangıç=0)`, `çarpım(dizi, başlangıç=1)`, `ortalama(dizi)`: Sayı dizisi indirgeme işlevleri.
-- `en_büyük(dizi, anahtar=None)`, `en_küçük(dizi, anahtar=None)`: Türkçe sıralama ve sayı kurallarına göre uç değerler.
+- `en_büyük(dizi, anahtar=None)`, `en_küçük(dizi, anahtar=None)`: Türkçe sıralama ve sayı kurallarına göre uç değerler. Üç biçimi var: iki değer (`en_büyük(3, 5)` → `5`), dizi (`en_küçük(["b", "a"])` → `"a"`; boş dizi hata) ve anahtar işleviyle dizi (`en_büyük(öğrenciler, anahtar: ö => ö["not"])`, anahtarı en büyük olan elemanı döndürür). Sistem kipindeki iki argümanlı biçim için bkz. §10.9.
 - `tekil(dizi)`: Sırayı koruyarak tekrarlanan elemanları eler.
 - `say(dizi, ölçüt=None)`: Eleman sayısını, koşul işlevini sağlayanların sayısını veya değerin frekansını döndürür.
 - `grupla(dizi, anahtar)`: Elemanları `anahtar(öge)` değerine göre sözlükte gruplar.
@@ -623,7 +641,7 @@ yazdır(2 içinde A, alt_küme_mi({1, 2}, A))          # doğru doğru
 - `başlar_mı(metin, önek)`: Metnin belirtilen önekle başlayıp başlamadığını denetler.
 - `biter_mi(metin, sonek)`: Metnin belirtilen sonekle bitip bitmediğini denetler.
 - `içerir_mi(hedef, aranan)`: Metin veya koleksiyonun aranan ögeyi içerip içermediğini denetler.
-- `ek(değer, ek_adı)`: Değere Türkçe ünlü/ünsüz uyumu ve küçük harfli cins isimlerde ünsüz yumuşaması (`p->b`, `ç->c`, `t->d`, `k->ğ`, `nk->ng`; özel adlarda kesme işaretiyle koruma) kurallarına göre belirtilen eki ekler (`-e`, `-de`, `-den`, `-in`, `-i`, `-le`, `-ler`).
+- `ek(değer, ek_adı)`: Değere Türkçe ünlü/ünsüz uyumu ve küçük harfli cins isimlerde ünsüz yumuşaması (`p->b`, `ç->c`, `t->d`, `k->ğ`, `nk->ng`; özel adlarda çekim eklerinde kesme işaretiyle koruma) kurallarına göre belirtilen eki ekler: `den`, `de`, `e`, `i`, `in`, `le`, `ler`, `inci` (sıra: `2'nci`, `dördüncü`), `şer` (üleştirme: `2'şer`, `3'er`, `dörder`), `li` (nitelik: `Ankaralı`, `2'li`), `siz` (yokluk: `İzmirsiz`, `3'süz`). Yapım ekleri olan `li` ve `siz` (ve üleştirme `şer`) TDK kuralına göre özel adlarda kesme işareti almaz, yalnızca sayılarda kesme alır.
 
 ### 5.6 Dosya ve JSON
 - `dosya_oku(dosya_yolu)`: Metin dosyasının tüm içeriğini UTF-8 olarak okur.
@@ -798,7 +816,7 @@ Tür adları **bağlamsaldır** (contextual); yalnızca tür konumu beklendiğin
 2. **Çok Parametreli ve İç İçe Türler:** Köşeli biçimde yazılır: `sözlük[metin, tam32]`, `dizi[dizi[gerçek64]]`, `Kutu[tam32]`. İç içe yapılarda kanonik notu üretilmez.
 
 ### 9.5 Denetim Kuralları (`petek denetle`)
-1. **Tanımsız Ad:** Görünür kapsamlarda veya yerleşiklerde bulunmayan adlar tespit edilir. `en_yakin_oner` ve Türkçe sözlük yardımıyla kullanıcıya yazım hatası ipuçları sunulur.
+1. **Tanımsız Ad:** Görünür kapsamlarda veya yerleşiklerde bulunmayan adlar tespit edilir. İngilizce adlar için Türkçe sözlük, öteki adlar için yorumlayıcının ipucuyla aynı ölçütle en yakın ad önerilir (`hata.en_yakin_aday`: Türkçe çekim ekleri ve ünsüz yumuşaması, benzerlik yazıldığı gibi ve Türkçe harfler katlanarak; öneri her zaman asıl yazımla verilir: `yass` → `yaş`, `cikr` → `çıkar`). Adaylar adın yazıldığı yerden görünen adlardır: yereller ve parametreler, dıştaki işlevin yerelleri (kapanış), kalıp gövdesinde ve metotlarda `bu`/`kendisi`, küreseller ve yerleşikler. Değer yerinde dil sabitleri `doğru`, `yanlış`, `boş` da adaydır (`dogr` → `doğru`); çağrı hedefinde değildir, çünkü çağrılamazlar (`dogr(5)` → `doğrula`). `yok` (`boş`'un eşi) ve ASCII yazımlar önerilmez.
 2. **Tür Uyumu ve Parametreli Türler:** Bildirimli değişkene, alana veya parametreye uyumsuz türde değer verilmesi engellenir. Dizi ve sözlük değişmezleri parametreli türlerle (`T dizisi`, `dizi[T]`, `sözlük[K, V]`, `belki T`, `N T`) uyumlu kabul edilir; eleman, anahtar ve değer türleri çıkarılabiliyorsa alt tür düzeyinde denetlenir (örn. `tam32 dizisi = [1, "x"]` eleman uyuşmazlığı hatası üretir). Sabit boyutlu dizilerde uzunluk uyuşmazlığı (`4 bayt = [1, 2]`) denetlenir.
 3. **Sabit Genişlik ve Aralık Aşımı:** Sabit genişlikli tam/doğal türlerde sınır dışı değişmezler (`doğal8 = 300`, `doğal32 = -1`, `tam32 = 3.5`) hata üretir.
 4. **Çağrı Denetimi ve Hal Ekli Adlı Argümanlar:** Kullanıcı işlevleri ve standart yerleşikler için parametre sayısı, adlı argüman adları ve bildirimli parametrelere verilen argüman türleri statik olarak denetlenir. Tek anlam kaynağı ilkesi gereği ad çözümleme mantığı (`arguman_adini_coz`), çalışma zamanı bağlama motoru (`calisma.py`) ile tamamen ortaktır; ASCII ikizleri ve Türkçe hal ekleri (`-e`, `-i`, `-den`, `-le`: örn. `başlangıçtan: 1, bitişe: 5`) denetleyici tarafından da geçerli kabul edilir.

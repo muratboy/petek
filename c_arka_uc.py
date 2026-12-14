@@ -14,6 +14,7 @@ import sys
 import os
 import shutil
 import subprocess
+import io
 
 if "petek" not in sys.modules:
     import importlib.util
@@ -41,6 +42,8 @@ from petek.ayristirici import (
     TekTerimliIslemDugumu,
     IslevCagrisiDugumu,
     EngelliCagriDugumu,
+    AkisCagriDugumu,
+    ZincirCagriDugumu,
     CokluAtamaDugumu,
     SecimIfadesiDugumu,
     AdliArgumanDugumu,
@@ -72,6 +75,7 @@ from petek.ayristirici import (
     BicimliMetinDugumu,
     IcindeDugumu,
     ListeUreticiDugumu,
+    SozlukUreticiDugumu,
     YoksaDugumu,
     OlmazsaDugumu,
     KosulIfadesiDugumu,
@@ -91,6 +95,7 @@ from petek.calisma import (
     arguman_adini_coz,
     sonuc_turlerini_ayir,
     sozluk_turlerini_ayir,
+    ortaklik_koku,
 )
 from petek.denetle import (
     denetle_kaynak, tur_adi_norm, kanonik_tur_adi,
@@ -2767,6 +2772,18 @@ class CUretici:
         self.tipler = sirali
 
         # 3. Küreseller ve işlevler (her modül ve ana program için)
+        self._tanimli_cagri_adlari = set()
+        for _mod, _deyimler in birimler:
+            for _d in _deyimler:
+                if isinstance(_d, IslevTanimDugumu):
+                    self._tanimli_cagri_adlari.add(_d.ad)
+                elif isinstance(_d, KalipTanimDugumu):
+                    self._tanimli_cagri_adlari.add(_d.ad)
+                    for _m in getattr(_d, "metotlar", ()) or ():
+                        self._tanimli_cagri_adlari.add(_m.ad)
+                    for _a in getattr(_d, "alanlar", ()) or ():
+                        if getattr(_a, "ad", None):
+                            self._tanimli_cagri_adlari.add(_a.ad)
         for mod, deyimler in birimler:
             mk = mod.kimlik if mod is not None else None
             gorulen_kureseller = set()
@@ -2868,10 +2885,23 @@ class CUretici:
             for k_ad, k_sem in gecici_kaliplar.items():
                 self.kalip_degistiren_metotlar[k_ad] = getattr(k_sem, "degistiren_metotlar", set())
 
-    def _yapilari_denetle(self, dugum):
+    def _yapilari_denetle(self, dugum, _tanimli=None):
         """Desteklenmeyen AST düğümlerini tespit edip açık hata fırlatır."""
         if dugum is None:
             return
+        if _tanimli is None:
+            _tanimli = set(getattr(self, "_tanimli_cagri_adlari", ()))
+            if isinstance(dugum, ProgramDugumu):
+                for _d in getattr(dugum, "deyimler", ()) or ():
+                    if isinstance(_d, IslevTanimDugumu):
+                        _tanimli.add(_d.ad)
+                    elif isinstance(_d, KalipTanimDugumu):
+                        _tanimli.add(_d.ad)
+                        for _m in getattr(_d, "metotlar", ()) or ():
+                            _tanimli.add(_m.ad)
+                        for _a in getattr(_d, "alanlar", ()) or ():
+                            if getattr(_a, "ad", None):
+                                _tanimli.add(_a.ad)
         if isinstance(dugum, (KalipTanimDugumu, IslevTanimDugumu)) and getattr(dugum, "tur_parametreleri", None):
             return
 
@@ -2883,10 +2913,22 @@ class CUretici:
             raise PetekHatasi("C arka ucunda henüz desteklenmiyor: arı", satir=dugum.satir, sutun=dugum.sutun)
         if isinstance(dugum, ListeUreticiDugumu):
             raise PetekHatasi("C arka ucunda henüz desteklenmiyor: liste üretici", satir=dugum.satir, sutun=dugum.sutun)
+        if isinstance(dugum, SozlukUreticiDugumu):
+            raise PetekHatasi("C arka ucunda (sistem kipi) desteklenmiyor: sözlük kurucu", satir=dugum.satir, sutun=dugum.sutun)
         if isinstance(dugum, KisaIslevDugumu):
             raise PetekHatasi("C arka ucunda henüz desteklenmiyor: kısa işlev", satir=dugum.satir, sutun=dugum.sutun)
         if isinstance(dugum, EngelliCagriDugumu):
             raise PetekHatasi("C arka ucunda (sistem kipi) desteklenmiyor: çağrı engelleme eki", satir=dugum.satir, sutun=dugum.sutun)
+        if isinstance(dugum, AkisCagriDugumu):
+            raise PetekHatasi("C arka ucunda (sistem kipi) desteklenmiyor: çağrı sonu akış eki ()arak/)erek)", satir=dugum.satir, sutun=dugum.sutun)
+        if isinstance(dugum, ZincirCagriDugumu):
+            raise PetekHatasi("C arka ucunda (sistem kipi) desteklenmiyor: çağrı sonu zincirleme eki ()ince)", satir=dugum.satir, sutun=dugum.sutun)
+        if isinstance(dugum, IslevCagrisiDugumu):
+            h_ad = dugum.hedef.ad if isinstance(dugum.hedef, DegiskenDugumu) else (
+                dugum.hedef.nitelik if isinstance(dugum.hedef, NitelikErisimDugumu) else None
+            )
+            if h_ad and ortaklik_koku(h_ad) is not None and h_ad not in _tanimli:
+                raise PetekHatasi("C arka ucunda (sistem kipi) desteklenmiyor: ortaklık çağrısı (_daş)", satir=dugum.satir, sutun=dugum.sutun)
         if isinstance(dugum, CokluAtamaDugumu):
             raise PetekHatasi("C arka ucunda (sistem kipi) desteklenmiyor: çoklu atama", satir=dugum.satir, sutun=dugum.sutun)
         if isinstance(dugum, SecimIfadesiDugumu):
@@ -2908,11 +2950,11 @@ class CUretici:
             if k in ("modul", "modul_uye", "modul_cagrisi", "yuklenen_moduller", "modul_baglantilari", "tum_kaliplar", "monomorf_kaliplar", "monomorf_islevler"):
                 continue
             if isinstance(v, Dugum):
-                self._yapilari_denetle(v)
+                self._yapilari_denetle(v, _tanimli)
             elif isinstance(v, (list, tuple)):
                 for item in v:
                     if isinstance(item, Dugum):
-                        self._yapilari_denetle(item)
+                        self._yapilari_denetle(item, _tanimli)
 
     def uret(self, ast):
         """AST'yi C kaynak metnine dönüştürür."""
@@ -5768,6 +5810,31 @@ def c_derleyici_bul():
     return None
 
 
+_GC_DURUMU = {}  # derleyici -> libgc kullanılabilir mi (süreç başına bir kez denenir)
+
+
+def gc_kullanilabilir_mi(derleyici):
+    """Eğitim programı Boehm çöp toplayıcısıyla (libgc) derlenebilir mi? Başlık ve kitaplık küçük bir deneme
+    derlemesiyle sınanır. PETEK_GC=0 çöp toplayıcıyı kapatır (bellek o zaman arenadan, program sonunda geri verilir)."""
+    if os.environ.get("PETEK_GC", "").strip() == "0":
+        return False
+    if derleyici not in _GC_DURUMU:
+        import tempfile
+        sonuc = False
+        try:
+            with tempfile.TemporaryDirectory(prefix="petek_gc_") as dizin:
+                c_yolu = os.path.join(dizin, "gc_dene.c")
+                with open(c_yolu, "w", encoding="utf-8") as f:
+                    f.write("#include <gc.h>\nint main(void) { GC_INIT(); return GC_MALLOC(8) == 0; }\n")
+                p = subprocess.run([derleyici, "-std=c11", c_yolu, "-o", os.path.join(dizin, "gc_dene"), "-lgc"],
+                                   capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+                sonuc = p.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            sonuc = False
+        _GC_DURUMU[derleyici] = sonuc
+    return _GC_DURUMU[derleyici]
+
+
 def derle_cli(dosya_yolu, cikti=None, yalnizca_c=False, sozlesmesiz=False):
     """
     'petek derle' alt komutunu yürütür.
@@ -5859,6 +5926,7 @@ from petek.tur_cikarimi import (
     IslevTur,
     KisaIslevOrnegi,
     TuzakDugumu,
+    OrtaklikGeciciDugumu,
     ModulBlokDugumu,
     belkisiz,
     yan_etkili_mi,
@@ -5901,6 +5969,39 @@ C_EGITIM_ON = r"""/* Petek Eğitim Kipi C Çalışma Zamanı Yardımcıları */
 #define P_NORETURN
 #endif
 
+/* Bellek: libgc (Boehm-Demers-Weiser çöp toplayıcısı) bulunursa 'petek derle' -DP_GC -lgc ile derler; erişilemez
+   olan bellek program çalışırken geri kazanılır (döngüde geçici liste ya da metin kuran program büyümez). libgc
+   yoksa arena: ayrılan bellek program bitene kadar geri verilmez. Çöp toplayıcı yığını, statik değişkenleri ve
+   kendi ayırdığı belleği tarar; malloc belleğine ya da gizlenmiş göstericiye (XOR, kaydırma) program verisi
+   konmamalıdır. Gösterici içermeyen bellek (metin baytları, sayı dizileri) _atomik ile ayrılır, taranmaz. */
+#ifdef P_GC
+#define GC_IGNORE_WARN  /* libgc'nin İngilizce uyarıları ("Repeated allocation of very large block") çıktıya karışmasın */
+#include <gc.h>
+
+static void p_bellek_baslat(void) { GC_INIT(); }
+
+static void* p_egitim_arena_alloc(size_t size) {
+    void *ptr = GC_MALLOC(size ? size : 1);
+    if (!ptr) {
+        fprintf(stderr, "Bellek yetersiz!\n");
+        exit(1);
+    }
+    return ptr;
+}
+
+static void* p_egitim_arena_alloc_atomik(size_t size) {
+    void *ptr = GC_MALLOC_ATOMIC(size ? size : 1);
+    if (!ptr) {
+        fprintf(stderr, "Bellek yetersiz!\n");
+        exit(1);
+    }
+    return ptr;
+}
+
+static void p_egitim_arena_free_all(void) {}
+#else
+static void p_bellek_baslat(void) {}
+
 /* Arena Bellek Ayırıcı */
 typedef struct p_egitim_arena_chunk {
     struct p_egitim_arena_chunk *next;
@@ -5931,6 +6032,8 @@ static void* p_egitim_arena_alloc(size_t size) {
     return ptr;
 }
 
+static void* p_egitim_arena_alloc_atomik(size_t size) { return p_egitim_arena_alloc(size); }
+
 static void p_egitim_arena_free_all(void) {
     p_egitim_arena_chunk *c = p_egitim_arena_head;
     while (c) {
@@ -5940,6 +6043,7 @@ static void p_egitim_arena_free_all(void) {
     }
     p_egitim_arena_head = NULL;
 }
+#endif
 
 /* Hata ve Tuzak Raporlama */
 extern const char *p_egitim_dosya_adi;
@@ -5986,7 +6090,7 @@ static P_NORETURN void p_egitim_tuzak(const char *tur_adi, const char *mesaj, in
     if (p_dene_ust != NULL && strcmp(tur_adi, "Taşma Hatası") != 0 && strstr(mesaj, "erlenmiş program") == NULL) {
         p_dene_cerceve *c = p_dene_ust;
         size_t n = strlen(mesaj);
-        char *kopya = (char*)p_egitim_arena_alloc(n + 1);  /* ileti yığın tamponunda olabilir */
+        char *kopya = (char*)p_egitim_arena_alloc_atomik(n + 1);  /* ileti yığın tamponunda olabilir */
         memcpy(kopya, mesaj, n + 1);
         p_dene_ileti = kopya;
         p_egitim_dosya_adi = c->dosya_adi;
@@ -6066,7 +6170,7 @@ static void p_yigin_baslat(uintptr_t taban) {
 
 static P_NORETURN void p_yigin_tasti(const char *islev_adi, int satir, int sutun) {
     size_t n = strlen(islev_adi) + 128;
-    char *ileti = (char*)p_egitim_arena_alloc(n);
+    char *ileti = (char*)p_egitim_arena_alloc_atomik(n);
     snprintf(ileti, n, "'%s' işlevi kendini çok fazla çağırdı; derlenmiş programın yığın sınırı aşıldı.", islev_adi);
     p_egitim_tuzak("Çalışma Zamanı Hatası", ileti, satir, sutun,
                    "Durma koşulu eksik olabilir mi? Özyinelemeli işlev, kendini yeniden çağırmadan önce "
@@ -6148,25 +6252,27 @@ static inline int64_t p_egitim_mod_tam(int64_t a, int64_t b, int satir, int sutu
 }
 
 
+static P_NORETURN __attribute__((unused)) void p_egitim_us_tasti(int64_t taban, int64_t us, int satir, int sutun) {
+    char msg[128];
+    snprintf(msg, sizeof(msg), "Tam sayı 64 bit sınırını aştı: %" PRId64 " ** %" PRId64, taban, us);
+    p_egitim_tuzak("Taşma Hatası", msg, satir, sutun, "Bu programı yorumlayıcıda çalıştırabilirsin: petek program.bal (orada tam sayılar sınırsızdır)");
+}
+
 static inline int64_t p_egitim_us_tam(int64_t taban, int64_t us, int satir, int sutun) {
     if (us < 0) {
-        /* Eğitim kipinde 2 ^ -1 = 0.5 olur; tam sayı sonucunda sessizce 0 vermek yerine tuzak */
-        p_egitim_tuzak("Çalışma Zamanı Hatası", "Negatif üs derlenmiş programda tam sayı sonucu veremez.", satir, sutun, "Üssü gerçek sayı yap (ör. 2 ^ -1.0) ya da yorumlayıcıda çalıştır: petek program.bal");
+        /* Eğitim kipinde 2 ** -1 = 0.5 olur; tam sayı sonucunda sessizce 0 vermek yerine tuzak */
+        p_egitim_tuzak("Çalışma Zamanı Hatası", "Negatif üs derlenmiş programda tam sayı sonucu veremez.", satir, sutun, "Üssü gerçek sayı yap (ör. 2 ** -1.0) ya da yorumlayıcıda çalıştır: petek program.bal");
     }
     int64_t r = 1;
     int64_t b = taban;
     int64_t e = us;
     while (e > 0) {
         if (e & 1) {
-            if (__builtin_mul_overflow(r, b, &r)) {
-                p_egitim_tuzak("Taşma Hatası", "Tam sayı 64 bit sınırını aştı: ^", satir, sutun, "Bu programı yorumlayıcıda çalıştırabilirsin: petek program.bal (orada tam sayılar sınırsızdır)");
-            }
+            if (__builtin_mul_overflow(r, b, &r)) p_egitim_us_tasti(taban, us, satir, sutun);
         }
         e >>= 1;
         if (e > 0) {
-            if (__builtin_mul_overflow(b, b, &b)) {
-                p_egitim_tuzak("Taşma Hatası", "Tam sayı 64 bit sınırını aştı: ^", satir, sutun, "Bu programı yorumlayıcıda çalıştırabilirsin: petek program.bal (orada tam sayılar sınırsızdır)");
-            }
+            if (__builtin_mul_overflow(b, b, &b)) p_egitim_us_tasti(taban, us, satir, sutun);
         }
     }
     return r;
@@ -6185,7 +6291,7 @@ static char* p_sayi_metni_hazirla(const char *ham, bool *noktali) {
     const char *son = bas + strlen(bas);
     while (son > bas && strchr(" \t\n\r\v\f", son[-1])) son--;
     size_t n = (size_t)(son - bas);
-    char *t = (char*)p_egitim_arena_alloc(n + 1);
+    char *t = (char*)p_egitim_arena_alloc_atomik(n + 1);
     memcpy(t, bas, n);
     t[n] = '\0';
     size_t virgul = 0, nokta = 0;
@@ -6198,7 +6304,7 @@ static char* p_sayi_metni_hazirla(const char *ham, bool *noktali) {
 static P_NORETURN void p_sayi_metni_gecersiz(const char *ham, int satir, int sutun) {
     const char *s = ham ? ham : "";
     size_t ml = strlen(s) + 64;
-    char *msg = (char*)p_egitim_arena_alloc(ml);
+    char *msg = (char*)p_egitim_arena_alloc_atomik(ml);
     snprintf(msg, ml, "'%s' bir sayıya dönüştürülemedi.", s);
     p_egitim_tuzak("Çalışma Zamanı Hatası", msg, satir, sutun, "Metnin yalnızca rakamlardan oluştuğundan emin ol.");
 }
@@ -6206,7 +6312,7 @@ static P_NORETURN void p_sayi_metni_gecersiz(const char *ham, int satir, int sut
 static inline P_NORETURN void p_yazidan_sayi_gecersiz(const char *ham, int satir, int sutun) {
     const char *s = ham ? ham : "";
     size_t ml = strlen(s) + 80;
-    char *msg = (char*)p_egitim_arena_alloc(ml);
+    char *msg = (char*)p_egitim_arena_alloc_atomik(ml);
     snprintf(msg, ml, "'%s' geçerli bir Türkçe sayı okunuşu değil.", s);
     p_egitim_tuzak("Çalışma Zamanı Hatası", msg, satir, sutun, NULL);
 }
@@ -6365,7 +6471,7 @@ static bool p_yazidan_sayi(const char *ham, p_yazi_sayisi *y) {
     /* ascii_katla(metin.strip()): Türkçe küçük harf + ç ğ ı ö ş ü katlaması; boşlukla kelimelere ayır */
     const char *s = ham ? ham : "";
     size_t n = strlen(s);
-    char *t = (char*)p_egitim_arena_alloc(n + 1);
+    char *t = (char*)p_egitim_arena_alloc_atomik(n + 1);
     size_t o = 0;
     for (size_t i = 0; i < n; ) {
         unsigned char c = (unsigned char)s[i];
@@ -6435,12 +6541,12 @@ static bool p_yazidan_sayi(const char *ham, p_yazi_sayisi *y) {
         while (sifir < nkes && strcmp(kesir[sifir], "sifir") == 0) sifir++;
         char tb[48];
         p_u128_metin(y->tam, tb);
-        y->ondalik = (char*)p_egitim_arena_alloc(strlen(tb) + (size_t)nkes + 64);
+        y->ondalik = (char*)p_egitim_arena_alloc_atomik(strlen(tb) + (size_t)nkes + 64);
         if (sifir == nkes) {
             strcpy(y->ondalik, tb);
         } else {
             unsigned __int128 pay;
-            char *kb = (char*)p_egitim_arena_alloc((size_t)nkes + 64);
+            char *kb = (char*)p_egitim_arena_alloc_atomik((size_t)nkes + 64);
             if (p_yazi_pozitif(kesir + sifir, nkes - sifir, &pay)) {
                 char pb[48];
                 p_u128_metin(pay, pb);
@@ -6565,7 +6671,7 @@ static const char* p_g_sabit_metin(p_gercek a, int64_t basamak, int satir, int s
         if (sifir) bas = buf + 1;
     }
     size_t n = strlen(bas) + 1;
-    char *r = (char*)p_egitim_arena_alloc(n);
+    char *r = (char*)p_egitim_arena_alloc_atomik(n);
     memcpy(r, bas, n);
     return r;
 }
@@ -6618,7 +6724,7 @@ static const char* p_g_metinlestir(p_gercek val, char *buf, size_t cap) {
     while (nd > 1 && rakam[nd - 1] == '0') nd--;     /* normalize */
     int nokta = 1 + us;                               /* rakam[0..nokta) tam kısım */
     size_t gerek = (size_t)nd + (size_t)(nokta > 0 ? nokta : -nokta) + 4;
-    char *out = gerek <= cap ? buf : (char*)p_egitim_arena_alloc(gerek);
+    char *out = gerek <= cap ? buf : (char*)p_egitim_arena_alloc_atomik(gerek);
     int o = 0;
     if (neg) out[o++] = '-';
     if (nokta >= nd) {
@@ -7143,7 +7249,7 @@ static const char* p_g_sabit_metin(p_sayi a, int64_t basamak, int satir, int sut
     if (!s) p_egitim_tuzak("Çalışma Zamanı Hatası", "Bellek yetersiz: program kullanılabilir belleği tüketti.", satir, sutun, NULL);
     const char *bas = (sifir && s[0] == '-') ? s + 1 : s;
     size_t n = strlen(bas) + 1;
-    char *sonuc = (char*)p_egitim_arena_alloc(n);
+    char *sonuc = (char*)p_egitim_arena_alloc_atomik(n);
     memcpy(sonuc, bas, n);
     mpd_free(s);
     return sonuc;
@@ -7294,7 +7400,7 @@ static const char* p_g_metinlestir(p_sayi a, char *buf, size_t cap) {
     bool neg = mpd_isnegative(&n);
     p_mpd_birak(&n);
     size_t gerek = (size_t)nd + (size_t)(us < 0 ? -us : us) + 4;
-    char *out = gerek <= cap ? buf : (char*)p_egitim_arena_alloc(gerek);
+    char *out = gerek <= cap ? buf : (char*)p_egitim_arena_alloc_atomik(gerek);
     int o = 0;
     if (neg) out[o++] = '-';
     if (us >= 0) {
@@ -7395,8 +7501,92 @@ static inline p_sayi p_g_yazidan_sayi_coz(const char *ham, int satir, int sutun)
 """
 
 C_EGITIM_SON = r"""/* UTF-8 Metin İşlemleri */
+/* Metin konum önbelleği: uzun metinde s[i], dilim ve harf harf gezme her erişimde metni baştan saymasın.
+   Eğitim kipinde metinler değişmez; arena belleği program bitene kadar geri verilmez, çöp toplayıcılı derlemede de
+   statik p_mko'daki gösterici girdinin metnini canlı tutar: aynı adres hep aynı metni gösterir (metni yerinde
+   değiştiren bir işlem eklenirse girdisi buradan silinmeli). Yalnız ASCII metinde
+   karakter = bayt; ötekilerde her 32 karakterde bir bayt konumu (durak) tutulur, erişim en çok 31 adım yürür.
+   Kısa metinler önbelleğe girmez; girdiler en son kullanılan önde sıralanır. */
+#define P_MKO_GIRDI 8
+#define P_MKO_ARALIK 32
+#define P_MKO_KISA 64
+typedef struct {
+    const char *metin;      /* NULL: boş girdi */
+    int64_t uzunluk;        /* karakter sayısı (devam baytı olmayan baytlar) */
+    size_t bayt;            /* bayt uzunluğu */
+    const char **durak;     /* ASCII değilse durak[k] = (k * 32). karakterin adresi; ASCII ise NULL */
+} p_mko_girdi;
+static p_mko_girdi p_mko[P_MKO_GIRDI];
+
+static p_mko_girdi p_mko_say(const char *s, bool duraklar) {
+    p_mko_girdi g = { s, 0, 0, NULL };
+    const char *p = s;
+    for (; *p; p++) if ((*p & 0xC0) != 0x80) g.uzunluk++;
+    g.bayt = (size_t)(p - s);
+    if (duraklar && (size_t)g.uzunluk != g.bayt) {
+        g.durak = (const char**)malloc((size_t)(g.uzunluk / P_MKO_ARALIK + 1) * sizeof(const char*));
+        if (!g.durak) {
+            fprintf(stderr, "Bellek yetersiz!\n");
+            exit(1);
+        }
+        int64_t k = 0;
+        for (p = s; *p; p++) {
+            if ((*p & 0xC0) != 0x80) {
+                if (k % P_MKO_ARALIK == 0) g.durak[k / P_MKO_ARALIK] = p;
+                k++;
+            }
+        }
+    }
+    return g;
+}
+
+static p_mko_girdi* p_mko_ara(const char *s) {
+    for (int j = 0; j < P_MKO_GIRDI; j++) {
+        if (p_mko[j].metin == s) {
+            if (j > 0) {
+                p_mko_girdi g = p_mko[j];
+                memmove(&p_mko[1], &p_mko[0], (size_t)j * sizeof(p_mko_girdi));
+                p_mko[0] = g;
+            }
+            return &p_mko[0];
+        }
+    }
+    return NULL;
+}
+
+/* s'nin girdisi; kısa metin önbelleğe girmez (*gecici doldurulur, duraksız) */
+static const p_mko_girdi* p_mko_bul(const char *s, p_mko_girdi *gecici) {
+    if (!s) s = "";
+    p_mko_girdi *g = p_mko_ara(s);
+    if (g) return g;
+    if (strnlen(s, P_MKO_KISA) < P_MKO_KISA) {
+        *gecici = p_mko_say(s, false);
+        return gecici;
+    }
+    free((void*)p_mko[P_MKO_GIRDI - 1].durak);
+    memmove(&p_mko[1], &p_mko[0], (P_MKO_GIRDI - 1) * sizeof(p_mko_girdi));
+    p_mko[0] = p_mko_say(s, true);
+    return &p_mko[0];
+}
+
+/* idx. karakterin adresi (0 <= idx <= uzunluk; idx == uzunluk metnin sonudur) */
+static const char* p_mko_adres(const p_mko_girdi *g, int64_t idx) {
+    if ((size_t)g->uzunluk == g->bayt) return g->metin + idx;
+    if (idx >= g->uzunluk) return g->metin + g->bayt;
+    const char *p;
+    int64_t k;
+    if (g->durak) { p = g->durak[idx / P_MKO_ARALIK]; k = idx % P_MKO_ARALIK; }
+    else { p = g->metin; while ((*p & 0xC0) == 0x80) p++; k = idx; }
+    for (; k > 0; k--) {
+        p++;
+        while ((*p & 0xC0) == 0x80) p++;
+    }
+    return p;
+}
+
 static int64_t p_egitim_metin_uzunluk(const char *s) {
     if (!s) return 0;
+    for (int j = 0; j < P_MKO_GIRDI; j++) if (p_mko[j].metin == s) return p_mko[j].uzunluk;
     int64_t len = 0;
     while (*s) {
         if ((*s & 0xC0) != 0x80) len++;
@@ -7405,11 +7595,21 @@ static int64_t p_egitim_metin_uzunluk(const char *s) {
     return len;
 }
 
+/* Tek harflik ASCII metinler: harf harf gezerken her harf için yeni bellek ayrılmasın */
+#define P_AH1(c) {(char)(c), 0}
+#define P_AH4(c) P_AH1(c), P_AH1((c) + 1), P_AH1((c) + 2), P_AH1((c) + 3)
+#define P_AH16(c) P_AH4(c), P_AH4((c) + 4), P_AH4((c) + 8), P_AH4((c) + 12)
+#define P_AH64(c) P_AH16(c), P_AH16((c) + 16), P_AH16((c) + 32), P_AH16((c) + 48)
+static const char P_ASCII_HARFLER[128][2] = { P_AH64(0), P_AH64(64) };
+
 static const char* p_egitim_metin_indeks(const char *s, int64_t idx, int satir, int sutun) {
-    int64_t toplam = p_egitim_metin_uzunluk(s);
-    /* idx 0 tabanlı (negatifse sondan); pos 1 tabanlı karakter konumudur (0 = sınır dışı) */
-    int64_t pos = idx >= 0 ? (idx < toplam ? idx + 1 : 0) : (toplam + idx + 1);
-    if (pos < 1 || pos > toplam) {
+    if (!s) s = "";
+    p_mko_girdi gecici;
+    const p_mko_girdi *g = p_mko_bul(s, &gecici);
+    int64_t toplam = g->uzunluk;
+    /* idx 0 tabanlı (negatifse sondan) */
+    int64_t konum = idx >= 0 ? idx : toplam + idx;
+    if (konum < 0 || konum >= toplam) {
         char msg[256], ipucu[256];
         snprintf(msg, sizeof(msg), "İndeks sınırların dışında: %" PRId64, idx);
         if (toplam == 0) {
@@ -7419,22 +7619,12 @@ static const char* p_egitim_metin_indeks(const char *s, int64_t idx, int satir, 
         }
         p_egitim_tuzak("Çalışma Zamanı Hatası", msg, satir, sutun, ipucu);
     }
-    int64_t c = 0;
-    const char *start = s;
-    while (*start) {
-        if ((*start & 0xC0) != 0x80) {
-            c++;
-            if (c == pos) break;
-        }
-        start++;
-    }
-    int char_bytes = 1;
+    const char *start = p_mko_adres(g, konum);
     unsigned char b0 = (unsigned char)*start;
-    if ((b0 & 0xE0) == 0xC0) char_bytes = 2;
-    else if ((b0 & 0xF0) == 0xE0) char_bytes = 3;
-    else if ((b0 & 0xF8) == 0xF0) char_bytes = 4;
-
-    char *buf = (char*)p_egitim_arena_alloc(char_bytes + 1);
+    if (b0 < 0x80) return P_ASCII_HARFLER[b0];
+    size_t char_bytes = 1;
+    while ((start[char_bytes] & 0xC0) == 0x80) char_bytes++;
+    char *buf = (char*)p_egitim_arena_alloc_atomik(char_bytes + 1);
     memcpy(buf, start, char_bytes);
     buf[char_bytes] = '\0';
     return buf;
@@ -7445,7 +7635,7 @@ static const char* p_egitim_metin_birlestir(const char *a, const char *b) {
     if (!b) b = "";
     size_t la = strlen(a);
     size_t lb = strlen(b);
-    char *res = (char*)p_egitim_arena_alloc(la + lb + 1);
+    char *res = (char*)p_egitim_arena_alloc_atomik(la + lb + 1);
     memcpy(res, a, la);
     memcpy(res + la, b, lb);
     res[la + lb] = '\0';
@@ -7460,7 +7650,7 @@ static const char* p_egitim_metin_tekrarla(const char *s, int64_t n, int satir, 
     if (__builtin_mul_overflow((size_t)n, ls, &top) || top > (size_t)(256 * 1024 * 1024)) {
         p_egitim_tuzak("Çalışma Zamanı Hatası", "Metin tekrarı derlenmiş programın sınırını aştı (en çok 256 MB).", satir, sutun, NULL);
     }
-    char *res = (char*)p_egitim_arena_alloc(top + 1);
+    char *res = (char*)p_egitim_arena_alloc_atomik(top + 1);
     for (int64_t i = 0; i < n; i++) {
         memcpy(res + (size_t)i * ls, s, ls);
     }
@@ -7591,7 +7781,7 @@ static inline p_liste_tam* p_liste_tam_yeni(int64_t ilk_kapasite) {
     p_liste_tam *l = (p_liste_tam*)p_egitim_arena_alloc(sizeof(p_liste_tam));
     l->kapasite = ilk_kapasite > 0 ? ilk_kapasite : 8;
     l->uzunluk = 0;
-    l->elemanlar = (int64_t*)p_egitim_arena_alloc((size_t)l->kapasite * sizeof(int64_t));
+    l->elemanlar = (int64_t*)p_egitim_arena_alloc_atomik((size_t)l->kapasite * sizeof(int64_t));
     return l;
 }
 
@@ -7599,7 +7789,7 @@ static inline p_liste_tam* p_liste_tam_ekle(p_liste_tam *l, int64_t val) {
     if (!l) l = p_liste_tam_yeni(8);
     if (l->uzunluk >= l->kapasite) {
         int64_t yeni_kap = l->kapasite == 0 ? 8 : l->kapasite * 2;
-        int64_t *yeni_elemanlar = (int64_t*)p_egitim_arena_alloc((size_t)yeni_kap * sizeof(int64_t));
+        int64_t *yeni_elemanlar = (int64_t*)p_egitim_arena_alloc_atomik((size_t)yeni_kap * sizeof(int64_t));
         if (l->uzunluk > 0) memcpy(yeni_elemanlar, l->elemanlar, (size_t)l->uzunluk * sizeof(int64_t));
         l->elemanlar = yeni_elemanlar;
         l->kapasite = yeni_kap;
@@ -7685,7 +7875,7 @@ static inline p_liste_gercek* p_liste_gercek_yeni(int64_t ilk_kapasite) {
     p_liste_gercek *l = (p_liste_gercek*)p_egitim_arena_alloc(sizeof(p_liste_gercek));
     l->kapasite = ilk_kapasite > 0 ? ilk_kapasite : 8;
     l->uzunluk = 0;
-    l->elemanlar = (p_gercek*)p_egitim_arena_alloc((size_t)l->kapasite * sizeof(p_gercek));
+    l->elemanlar = (p_gercek*)p_egitim_arena_alloc_atomik((size_t)l->kapasite * sizeof(p_gercek));
     return l;
 }
 
@@ -7693,7 +7883,7 @@ static inline p_liste_gercek* p_liste_gercek_ekle(p_liste_gercek *l, p_gercek va
     if (!l) l = p_liste_gercek_yeni(8);
     if (l->uzunluk >= l->kapasite) {
         int64_t yeni_kap = l->kapasite == 0 ? 8 : l->kapasite * 2;
-        p_gercek *yeni_elemanlar = (p_gercek*)p_egitim_arena_alloc((size_t)yeni_kap * sizeof(p_gercek));
+        p_gercek *yeni_elemanlar = (p_gercek*)p_egitim_arena_alloc_atomik((size_t)yeni_kap * sizeof(p_gercek));
         if (l->uzunluk > 0) memcpy(yeni_elemanlar, l->elemanlar, (size_t)l->uzunluk * sizeof(p_gercek));
         l->elemanlar = yeni_elemanlar;
         l->kapasite = yeni_kap;
@@ -7828,7 +8018,7 @@ static inline p_liste_mantik* p_liste_mantik_yeni(int64_t ilk_kapasite) {
     p_liste_mantik *l = (p_liste_mantik*)p_egitim_arena_alloc(sizeof(p_liste_mantik));
     l->kapasite = ilk_kapasite > 0 ? ilk_kapasite : 8;
     l->uzunluk = 0;
-    l->elemanlar = (bool*)p_egitim_arena_alloc((size_t)l->kapasite * sizeof(bool));
+    l->elemanlar = (bool*)p_egitim_arena_alloc_atomik((size_t)l->kapasite * sizeof(bool));
     return l;
 }
 
@@ -7836,7 +8026,7 @@ static inline p_liste_mantik* p_liste_mantik_ekle(p_liste_mantik *l, bool val) {
     if (!l) l = p_liste_mantik_yeni(8);
     if (l->uzunluk >= l->kapasite) {
         int64_t yeni_kap = l->kapasite == 0 ? 8 : l->kapasite * 2;
-        bool *yeni_elemanlar = (bool*)p_egitim_arena_alloc((size_t)yeni_kap * sizeof(bool));
+        bool *yeni_elemanlar = (bool*)p_egitim_arena_alloc_atomik((size_t)yeni_kap * sizeof(bool));
         if (l->uzunluk > 0) memcpy(yeni_elemanlar, l->elemanlar, (size_t)l->uzunluk * sizeof(bool));
         l->elemanlar = yeni_elemanlar;
         l->kapasite = yeni_kap;
@@ -7998,7 +8188,7 @@ static inline bool p_egitim_tek_mi(int64_t v) {
 static inline const char* p_egitim_metin_donustur_tam(int64_t v) {
     char buf[64];
     snprintf(buf, sizeof(buf), "%" PRId64, v);
-    char *res = (char*)p_egitim_arena_alloc(strlen(buf) + 1);
+    char *res = (char*)p_egitim_arena_alloc_atomik(strlen(buf) + 1);
     strcpy(res, buf);
     return res;
 }
@@ -8070,7 +8260,7 @@ static void p_my_ekle(p_metin_yapici *m, const char *s) {
     if (m->uzunluk + ls + 1 > m->kapasite) {
         size_t yeni = m->kapasite ? m->kapasite * 2 : 64;
         while (yeni < m->uzunluk + ls + 1) yeni *= 2;
-        char *v = (char*)p_egitim_arena_alloc(yeni);
+        char *v = (char*)p_egitim_arena_alloc_atomik(yeni);
         if (m->uzunluk) memcpy(v, m->veri, m->uzunluk);
         m->veri = v;
         m->kapasite = yeni;
@@ -8156,7 +8346,7 @@ static const char* p_egitim_metin_donustur_gercek(p_gercek v) {
     const char *s = p_g_metinlestir(v, buf, sizeof(buf));
     if (s != buf) return s;
     size_t n = strlen(buf) + 1;
-    char *r = (char*)p_egitim_arena_alloc(n);
+    char *r = (char*)p_egitim_arena_alloc_atomik(n);
     memcpy(r, buf, n);
     return r;
 }
@@ -8185,14 +8375,14 @@ static p_liste_gercek* p_egitim_aralik_gercek(int64_t bas, int64_t bit, int64_t 
    Python stdin'i newline="\n" ile açar: yalnız \n satırı bitirir, \r metinde kalır. Hiç okunamadan dosya sonu: NULL. */
 static const char* p_egitim_satir_oku(void) {
     size_t kap = 128, n = 0;
-    char *b = (char*)p_egitim_arena_alloc(kap);
+    char *b = (char*)p_egitim_arena_alloc_atomik(kap);
     int c;
     bool okundu = false;
     while ((c = getchar()) != EOF) {
         okundu = true;
         if (c == '\n') break;
         if (n + 1 >= kap) {
-            char *yeni = (char*)p_egitim_arena_alloc(kap * 2);
+            char *yeni = (char*)p_egitim_arena_alloc_atomik(kap * 2);
             memcpy(yeni, b, n);
             b = yeni;
             kap *= 2;
@@ -8270,7 +8460,7 @@ static bool p_py_bosluk_mu(uint32_t c) {
 }
 
 static char* p_egitim_metin_kopya(const char *bas, size_t n) {
-    char *r = (char*)p_egitim_arena_alloc(n + 1);
+    char *r = (char*)p_egitim_arena_alloc_atomik(n + 1);
     if (n) memcpy(r, bas, n);
     r[n] = '\0';
     return r;
@@ -8279,7 +8469,7 @@ static char* p_egitim_metin_kopya(const char *bas, size_t n) {
 /* ters(metin): kod noktası sırası tersine */
 static const char* p_egitim_metin_ters(const char *s) {
     size_t n = strlen(s);
-    char *r = (char*)p_egitim_arena_alloc(n + 1);
+    char *r = (char*)p_egitim_arena_alloc_atomik(n + 1);
     const char *p = s;
     size_t yaz = n;
     while (*p) {
@@ -8420,7 +8610,7 @@ C_SIRALA_GENEL = r"""/* Kararlı dizin sıralaması (birleştirmeli): Python sor
 typedef struct { const void *anahtar; bool ters; int satir; int sutun; } p_sirala_baglam;
 typedef int (*p_sirala_kars_fn)(const p_sirala_baglam *b, int64_t x, int64_t y);
 static void p_dizin_sirala(int64_t *dizin, int64_t n, p_sirala_kars_fn kars, const p_sirala_baglam *b) {
-    int64_t *gecici = (int64_t*)p_egitim_arena_alloc((size_t)(n > 0 ? n : 1) * sizeof(int64_t));
+    int64_t *gecici = (int64_t*)p_egitim_arena_alloc_atomik((size_t)(n > 0 ? n : 1) * sizeof(int64_t));
     int64_t *kaynak = dizin, *hedef = gecici;
     for (int64_t gen = 1; gen < n; gen *= 2) {
         for (int64_t i = 0; i < n; i += 2 * gen) {
@@ -8501,7 +8691,7 @@ static const char* p_bicimle(const char *metin, int sayi_mi, int64_t genislik, c
     int64_t eksik = genislik - p_egitim_metin_uzunluk(metin);
     if (eksik <= 0) return metin;
     size_t ml = strlen(metin);
-    char *r = (char*)p_egitim_arena_alloc(ml + (size_t)eksik + 1);
+    char *r = (char*)p_egitim_arena_alloc_atomik(ml + (size_t)eksik + 1);
     int64_t sol = yon == 0 ? 0 : (yon == 1 ? eksik : eksik / 2);
     memset(r, ' ', (size_t)sol);
     memcpy(r + sol, metin, ml);
@@ -8525,7 +8715,7 @@ static void p_my_ekle_n(p_metin_yapici *m, const char *s, size_t ls) {
     if (m->uzunluk + ls + 1 > m->kapasite) {
         size_t yeni = m->kapasite ? m->kapasite * 2 : 64;
         while (yeni < m->uzunluk + ls + 1) yeni *= 2;
-        char *v = (char*)p_egitim_arena_alloc(yeni);
+        char *v = (char*)p_egitim_arena_alloc_atomik(yeni);
         if (m->uzunluk) memcpy(v, m->veri, m->uzunluk);
         m->veri = v;
         m->kapasite = yeni;
@@ -8653,7 +8843,7 @@ static bool p_ek_metin_sayi_mi(const char *m) {  /* yerlesik._metin_sayi_mi */
 static int64_t p_ek_int_rakamlari(const char *b, const char *e, uint8_t **rakam, int satir, int sutun) {
     const char *t = b;
     if (b < e && (*b == '+' || *b == '-')) b++;
-    uint8_t *r = (uint8_t*)p_egitim_arena_alloc((size_t)(e - b) + 1);
+    uint8_t *r = (uint8_t*)p_egitim_arena_alloc_atomik((size_t)(e - b) + 1);
     int64_t k = 0;
     const char *p = b;
     bool gecerli = b < e;
@@ -8708,7 +8898,7 @@ static const char *const P_EK_YUMUSAMAYAN[] = {
 static const char *const P_EK_INCE_ALAN[] = {
     "kalp", "saat", "harf", "dikkat", "şefkat", "hakikat", "alkol", "rol", "gol", "sembol", "kontrol", "petrol",
     "normal", "kabul", "meşgul", "hayal", "ideal", "hal", "meal", "ihtimal", "istiklal"};
-enum { P_EK_AYRILMA, P_EK_BULUNMA, P_EK_YONELME, P_EK_BELIRTME, P_EK_ILGI, P_EK_VASITA, P_EK_COGUL };
+enum { P_EK_AYRILMA, P_EK_BULUNMA, P_EK_YONELME, P_EK_BELIRTME, P_EK_ILGI, P_EK_VASITA, P_EK_COGUL, P_EK_SIRA, P_EK_ULESTIRME, P_EK_NITELIK, P_EK_YOKLUK };
 static const struct { const char *ad; int grup; } P_EK_ADLARI[] = {
     {"den", P_EK_AYRILMA}, {"dan", P_EK_AYRILMA}, {"ten", P_EK_AYRILMA}, {"tan", P_EK_AYRILMA},
     {"de", P_EK_BULUNMA}, {"da", P_EK_BULUNMA}, {"te", P_EK_BULUNMA}, {"ta", P_EK_BULUNMA},
@@ -8718,7 +8908,13 @@ static const struct { const char *ad; int grup; } P_EK_ADLARI[] = {
     {"in", P_EK_ILGI}, {"ın", P_EK_ILGI}, {"un", P_EK_ILGI}, {"ün", P_EK_ILGI},
     {"nin", P_EK_ILGI}, {"nın", P_EK_ILGI}, {"nun", P_EK_ILGI}, {"nün", P_EK_ILGI},
     {"le", P_EK_VASITA}, {"la", P_EK_VASITA}, {"yle", P_EK_VASITA}, {"yla", P_EK_VASITA},
-    {"ler", P_EK_COGUL}, {"lar", P_EK_COGUL}};
+    {"ler", P_EK_COGUL}, {"lar", P_EK_COGUL},
+    {"inci", P_EK_SIRA}, {"ıncı", P_EK_SIRA}, {"uncu", P_EK_SIRA}, {"üncü", P_EK_SIRA},
+    {"nci", P_EK_SIRA}, {"ncı", P_EK_SIRA}, {"ncu", P_EK_SIRA}, {"ncü", P_EK_SIRA},
+    {"er", P_EK_ULESTIRME}, {"ar", P_EK_ULESTIRME}, {"şer", P_EK_ULESTIRME}, {"şar", P_EK_ULESTIRME},
+    {"ser", P_EK_ULESTIRME}, {"sar", P_EK_ULESTIRME},
+    {"li", P_EK_NITELIK}, {"lı", P_EK_NITELIK}, {"lu", P_EK_NITELIK}, {"lü", P_EK_NITELIK},
+    {"siz", P_EK_YOKLUK}, {"sız", P_EK_YOKLUK}, {"suz", P_EK_YOKLUK}, {"süz", P_EK_YOKLUK}};
 #define P_EK_N(t) (sizeof(t) / sizeof((t)[0]))
 /* deger: sayı/mantık için deger_metinlestir, öteki değerler için str(değer); sayi_kipi: 1 ise sayı (isinstance) */
 static const char* p_egitim_ek_kaynakli(const char *deger, int sayi_kipi, const char *kelime_kaynagi, const char *ek_adi, int satir, int sutun) {
@@ -8733,7 +8929,7 @@ static const char* p_egitim_ek_kaynakli(const char *deger, int sayi_kipi, const 
         p_my_ekle(&m, "'");
         p_my_ekle(&m, ek_adi);
         p_my_ekle(&m, "' tanınan bir ek değil.");
-        p_egitim_tuzak("Çalışma Zamanı Hatası", m.veri, satir, sutun, "Kullanılabilecek ekler: den, de, e, i, in, le, ler");
+        p_egitim_tuzak("Çalışma Zamanı Hatası", m.veri, satir, sutun, "Kullanılabilecek ekler: den, de, e, i, in, le, ler, inci, şer, li, siz");
     }
     bool sayi_mi = sayi_kipi ? true : p_ek_metin_sayi_mi(deger);
     const char *kelime;  /* turkce_kucuk(son kelime) */
@@ -8797,7 +8993,23 @@ static const char* p_egitim_ek_kaynakli(const char *deger, int sayi_kipi, const 
             ek = dar[0] == 'i' ? "in" : dar[0] == 'u' ? "un" : strcmp(dar, "ı") == 0 ? "ın" : "ün";
             break;
         case P_EK_VASITA: on = unlu_mu ? "y" : ""; ek = kalin ? "la" : "le"; break;
-        default: ek = kalin ? "lar" : "ler"; break;
+        case P_EK_COGUL: ek = kalin ? "lar" : "ler"; break;
+        case P_EK_SIRA:
+            on = unlu_mu ? "nc" : (dar[0] == 'i' ? "inc" : dar[0] == 'u' ? "unc" : strcmp(dar, "ı") == 0 ? "ınc" : "ünc");
+            ek = dar;
+            break;
+        case P_EK_ULESTIRME:
+            on = unlu_mu ? "ş" : "";
+            ek = kalin ? "ar" : "er";
+            break;
+        case P_EK_NITELIK:
+            on = "l";
+            ek = dar;
+            break;
+        default: /* P_EK_YOKLUK */
+            on = "s";
+            ek = dar[0] == 'i' ? "iz" : dar[0] == 'u' ? "uz" : strcmp(dar, "ı") == 0 ? "ız" : "üz";
+            break;
     }
     bool ozel = false;
     if (deger[0]) {
@@ -8806,7 +9018,7 @@ static const char* p_egitim_ek_kaynakli(const char *deger, int sayi_kipi, const 
     }
     size_t govde_n = strlen(deger);
     const char *yumusak = NULL;
-    if (!sayi_mi && !ozel && (grup == P_EK_YONELME || grup == P_EK_BELIRTME || grup == P_EK_ILGI) && !unlu_mu
+    if (!sayi_mi && !ozel && (grup == P_EK_YONELME || grup == P_EK_BELIRTME || grup == P_EK_ILGI || grup == P_EK_SIRA || grup == P_EK_ULESTIRME) && !unlu_mu
             && !p_ek_listede(kelime, P_EK_YUMUSAMAYAN, P_EK_N(P_EK_YUMUSAMAYAN)) && deger[0]) {
         const char *son_p = p_utf8_onceki(deger, deger + govde_n);
         uint32_t son_c = p_utf8_cp_oku(son_p);
@@ -8824,10 +9036,11 @@ static const char* p_egitim_ek_kaynakli(const char *deger, int sayi_kipi, const 
             if (yumusak) govde_n = (size_t)(son_p - deger);
         }
     }
+    bool yapim_kesmesiz = (grup == P_EK_ULESTIRME || grup == P_EK_NITELIK || grup == P_EK_YOKLUK);
     p_metin_yapici m = {0};
     p_my_ekle_n(&m, deger, govde_n);
     if (yumusak) p_my_ekle(&m, yumusak);
-    if (sayi_mi || ozel) p_my_ekle(&m, "'");
+    if (sayi_mi || (ozel && !yapim_kesmesiz)) p_my_ekle(&m, "'");
     p_my_ekle(&m, on);
     p_my_ekle(&m, ek);
     return m.veri;
@@ -8856,18 +9069,23 @@ static p_dilim_plani p_dilim_plani_kur(bool bv, int64_t bas, bool tv, int64_t bi
     return p;
 }
 static const char* p_egitim_metin_dilim(const char *s, bool bv, int64_t b, bool tv, int64_t t, bool av, int64_t a) {
-    int64_t n = 0;
-    for (const char *p = s; *p; n++) p_utf8_sonraki_cp_on(&p);
-    const char **ofs = (const char**)p_egitim_arena_alloc((size_t)(n + 1) * sizeof(char*));
-    int64_t i = 0;
-    for (const char *p = s; *p;) { ofs[i++] = p; p_utf8_sonraki_cp_on(&p); }
-    ofs[n] = s + strlen(s);
-    p_dilim_plani pl = p_dilim_plani_kur(bv, b, tv, t, av, a, n);
+    p_mko_girdi gecici;
+    const p_mko_girdi *g = p_mko_bul(s, &gecici);   /* uzun metinde dilim her seferinde baştan saymasın */
+    p_dilim_plani pl = p_dilim_plani_kur(bv, b, tv, t, av, a, g->uzunluk);
     p_metin_yapici m = {0};
     p_my_ekle_n(&m, "", 0);
+    if (pl.adim == 1) {
+        if (pl.sayi > 0) {
+            const char *ilk = p_mko_adres(g, pl.bas);
+            p_my_ekle_n(&m, ilk, (size_t)(p_mko_adres(g, pl.bas + pl.sayi) - ilk));
+        }
+        return m.veri;
+    }
     for (int64_t j = 0; j < pl.sayi; j++) {
-        int64_t x = pl.bas + j * pl.adim;
-        p_my_ekle_n(&m, ofs[x], (size_t)(ofs[x + 1] - ofs[x]));
+        const char *h = p_mko_adres(g, pl.bas + j * pl.adim);
+        size_t n = 1;
+        while ((h[n] & 0xC0) == 0x80) n++;
+        p_my_ekle_n(&m, h, n);
     }
     return m.veri;
 }"""
@@ -9076,7 +9294,7 @@ static inline P_NORETURN void p_dosya_hata(const char *eylem, int err, const cha
     }
     const char *y = yol ? yol : "";
     size_t ml = strlen(eylem) + strlen(ac) + strlen(y) + 16;
-    char *msg = (char*)p_egitim_arena_alloc(ml);
+    char *msg = (char*)p_egitim_arena_alloc_atomik(ml);
     snprintf(msg, ml, "'%s' %s: %s.", y, eylem, ac);
     p_egitim_tuzak("Çalışma Zamanı Hatası", msg, satir, sutun, ipucu);
 }
@@ -9120,7 +9338,7 @@ static const char* p_dosya_oku_ic(const char *yol, size_t *uz_cik, bool cevir, c
         int err = errno;
         if (err == ENOENT) {
             size_t ml = strlen(y) + 64;
-            char *msg = (char*)p_egitim_arena_alloc(ml);
+            char *msg = (char*)p_egitim_arena_alloc_atomik(ml);
             snprintf(msg, ml, "'%s' dosyası bulunamadı.", y);
             p_egitim_tuzak("Çalışma Zamanı Hatası", msg, satir, sutun, "Dosya yolunun ve adının doğruluğunu kontrol et.");
         }
@@ -9130,12 +9348,12 @@ static const char* p_dosya_oku_ic(const char *yol, size_t *uz_cik, bool cevir, c
     if (st_ok && st.st_size > 0 && (uint64_t)st.st_size < (uint64_t)(64 * 1024 * 1024)) {
         kap = (size_t)st.st_size + 2;
     }
-    char *buf = (char*)p_egitim_arena_alloc(kap);
+    char *buf = (char*)p_egitim_arena_alloc_atomik(kap);
     size_t uz = 0;
     for (;;) {
         if (uz + 1 >= kap) {
             size_t yeni_kap = kap * 2;
-            char *yeni = (char*)p_egitim_arena_alloc(yeni_kap);
+            char *yeni = (char*)p_egitim_arena_alloc_atomik(yeni_kap);
             if (uz > 0) memcpy(yeni, buf, uz);
             buf = yeni;
             kap = yeni_kap;
@@ -9152,7 +9370,7 @@ static const char* p_dosya_oku_ic(const char *yol, size_t *uz_cik, bool cevir, c
     fclose(f);
     if (!p_utf8_gecerli_mi((const unsigned char*)buf, uz)) {
         size_t ml = strlen(y) + 96;
-        char *msg = (char*)p_egitim_arena_alloc(ml);
+        char *msg = (char*)p_egitim_arena_alloc_atomik(ml);
         snprintf(msg, ml, "'%s' dosyası okunamadı: " P_UTF8_DEGIL_ACIKLAMASI ".", y);
         p_egitim_tuzak("Çalışma Zamanı Hatası", msg, satir, sutun, utf8_ipucu ? utf8_ipucu : P_UTF8_DEGIL_IPUCU);
     }
@@ -9223,7 +9441,7 @@ static inline bool p_egitim_dosya_sil(const char *yol, int satir, int sutun) {
 def uretim_hatasi_iletisi(e):
     """Kod üretimi sırasında beklenmeyen Python istisnası için Türkçe ileti."""
     if isinstance(e, RecursionError):
-        return "Program derlenemedi: kod derleyici için çok derin iç içe. Yorumlayıcıyla çalıştırabilirsin: petek program.bal"
+        return "Program derlenemedi: ifade çok uzun ya da kod derleyici için çok derin iç içe. Yorumlayıcıyla çalıştırabilirsin: petek program.bal"
     return istisna_turkce(e)
 
 
@@ -9323,7 +9541,7 @@ C_ZAMAN_BASLIK = r"""/* Aşama 4.1: Zaman ve bekleme başlıkları */
 C_ZAMAN = r"""static const char* p_egitim_zaman(void) {
     time_t simdi = time(NULL);
     struct tm *tm_p = localtime(&simdi);
-    char *buf = (char*)p_egitim_arena_alloc(32);
+    char *buf = (char*)p_egitim_arena_alloc_atomik(32);
     if (tm_p && strftime(buf, 32, "%Y-%m-%d %H:%M:%S", tm_p) > 0) return buf;
     buf[0] = '\0';
     return buf;
@@ -9613,7 +9831,7 @@ static const char* p_egitim_metin_donustur_kesir(p_kesir a) {
     if (a.q > 1) snprintf(buf, sizeof(buf), "%" PRId64 "/%" PRId64, a.p, a.q);
     else snprintf(buf, sizeof(buf), "%" PRId64, a.p);
     size_t n = strlen(buf) + 1;
-    char *r = (char*)p_egitim_arena_alloc(n);
+    char *r = (char*)p_egitim_arena_alloc_atomik(n);
     memcpy(r, buf, n);
     return r;
 }
@@ -9628,7 +9846,7 @@ static const char* p_kesir_pay_metni(p_kesir a) {
     uint64_t m = a.p < 0 ? (uint64_t)(-(a.p + 1)) + 1u : (uint64_t)a.p;
     snprintf(buf, sizeof(buf), "%" PRIu64, m);
     size_t n = strlen(buf) + 1;
-    char *r = (char*)p_egitim_arena_alloc(n);
+    char *r = (char*)p_egitim_arena_alloc_atomik(n);
     memcpy(r, buf, n);
     return r;
 }
@@ -9637,6 +9855,17 @@ static const char* p_kesir_pay_metni(p_kesir a) {
 # Kesir <-> gerçek sayı (calisma._kesir_ondalik ve Python'un kesin Fraction/Decimal karşılaştırması). Adları p_g_ ile
 # başlar: kullanan program gerçek sayı arka ucuna bağlanır.
 C_KESIR_GERCEK_ORTAK = r"""
+/* calisma._kesir_islem: yorumlayıcıda tam sayı olan terim gerçek bir kesirle (q >= 1) kesin kesir aritmetiği yapar,
+   sonuç kesir olur; derlenmiş programda bu ifadenin türü gerçek sayıdır. Sessiz yanlış yerine açık hata (bilinen fark,
+   dene yakalamaz). Çağıran önce sonucu hesaplar: yorumlayıcının hataları (sıfıra bölme...) önce gelir. us_kesirde:
+   '**' tabanı gerçek, üssü kesir; yorumlayıcı yalnız tam değerli üste (q == 1) kesin kalır. */
+static inline void p_g_kesir_farki_denetle(p_gercek g, p_kesir k, bool us_kesirde, int satir, int sutun) {
+    if (p_g_tam_olabilir(g) && (us_kesirde ? k.q == 1 : k.q >= 1))
+        p_egitim_tuzak("Çalışma Zamanı Hatası", P_G_KESIR_FARKI, satir, sutun,
+                       "Türü açıkça seç: kesir için sayıyı çevir (kesir(x)), ondalık için kesri çevir (sayı(k)). "
+                       "Ya da yorumlayıcıda çalıştır: petek program.bal");
+}
+
 /* _kesir_ondalik: kesir -> '/' ile aynı gerçek sayı (kalansızsa tam, değilse 28 basamaklı ondalık) */
 static inline p_gercek p_g_kesirden(p_kesir a, int satir, int sutun) {
     if (!a.q) return p_g_tamdan(a.p);
@@ -9686,6 +9915,12 @@ static p_kesir p_g_kesir_metinden(const char *ham, int satir, int sutun) {
 """
 
 C_KESIR_GERCEK_ONDALIK = r"""
+/* Yorumlayıcıda tam sayı olan gerçek: tur 0/2 ('/', '%', '**' tam sonucu, gerçek türlü yerde duran tam değer) */
+static inline bool p_g_tam_olabilir(p_sayi a) { return a.tur != 1; }
+#define P_G_KESIR_FARKI "Tam sayı ile kesir işleminin sonucu yorumlayıcıda kesirdir; derlenmiş programda gerçek sayı olurdu."
+/* kesir // tam sayı: yorumlayıcı kesin kesir tabanını alır (28 basamaklı bölme tam sonuçta bir eksik verebilir) */
+static inline bool p_g_kesin_tam_bol_mu(p_sayi g, p_kesir k) { return g.tur != 1 && k.q >= 1; }
+
 /* Fraction(Decimal): kesin (ondalığın yazıldığı değer) */
 static p_kesir p_g_kesire(p_sayi a, int satir, int sutun) {
     if (a.tur == 0) { p_kesir k = {a.t, 1}; return k; }
@@ -9711,6 +9946,10 @@ static int p_g_kesir_karsilastir(p_kesir a, p_sayi b) {
 """
 
 C_KESIR_GERCEK_DOUBLE = r"""
+/* --hızlı-gerçek: tam değerli double yorumlayıcıda tam sayı da ondalık da olabilir (ayırt edilemez, temkinli) */
+static inline bool p_g_tam_olabilir(double a) { return isfinite(a) && a == trunc(a); }
+#define P_G_KESIR_FARKI "Tam değerli sayı ile kesir işleminin sonucu yorumlayıcıda kesir olabilir; --hızlı-gerçek ile derlenmiş program bunu ayırt edemez."
+static inline bool p_g_kesin_tam_bol_mu(double g, p_kesir k) { (void)g; (void)k; return false; }  /* double yaklaşık kalır */
 /* Fraction(Decimal): --hızlı-gerçek'te gerçek sayı double'dır; yorumlayıcıdaki Decimal'in yerine double'ın en kısa geri
    dönüşlü yazımı (Python repr) kullanılır (kesir(0.1) -> 1/10) */
 static p_kesir p_g_kesire(double a, int satir, int sutun) {
@@ -9952,7 +10191,7 @@ static void p_csv_ekle(p_metin_yapici *m, const char *s, size_t ls) {
     if (m->uzunluk + ls + 1 > m->kapasite) {
         size_t yeni = m->kapasite ? m->kapasite * 2 : 64;
         while (yeni < m->uzunluk + ls + 1) yeni *= 2;
-        char *v = (char*)p_egitim_arena_alloc(yeni);
+        char *v = (char*)p_egitim_arena_alloc_atomik(yeni);
         if (m->uzunluk) memcpy(v, m->veri, m->uzunluk);
         m->veri = v;
         m->kapasite = yeni;
@@ -10052,7 +10291,7 @@ static p_deger p_csv_alan_degeri(const char *ham, char ondalik, int satir, int s
     while (g[tb + 1 + kb] >= '0' && g[tb + 1 + kb] <= '9') kb++;
     if (kb == 0 || g[tb + 1 + kb] != '\0') return p_deger_metin(a);
     size_t n = strlen(a);
-    char *d = (char*)p_egitim_arena_alloc(n + 1);
+    char *d = (char*)p_egitim_arena_alloc_atomik(n + 1);
     memcpy(d, a, n + 1);
     d[(size_t)(g - a) + tb] = '.';
     if (!p_g_sayi_dene(d, &v, satir, sutun)) return p_deger_metin(a);
@@ -10120,7 +10359,7 @@ static @L@* p_csv_coz(const char *metin, size_t uz, const char *ayrac_m, const c
     /* kayıtlar: tümüyle boş olanlar atlanır */
     int64_t satir_sayaci = 0, kayit_sayisi = 0, kayit_kap = 16;
     p_csv_kayit *kayitlar = (p_csv_kayit*)p_egitim_arena_alloc((size_t)kayit_kap * sizeof(p_csv_kayit));
-    int64_t *satir_nolari = (int64_t*)p_egitim_arena_alloc((size_t)kayit_kap * sizeof(int64_t));
+    int64_t *satir_nolari = (int64_t*)p_egitim_arena_alloc_atomik((size_t)kayit_kap * sizeof(int64_t));
     size_t konum = 0;
     for (;;) {
         p_csv_kayit k = {0};
@@ -10138,7 +10377,7 @@ static @L@* p_csv_coz(const char *metin, size_t uz, const char *ayrac_m, const c
         if (kayit_sayisi >= kayit_kap) {
             int64_t yk = kayit_kap * 2;
             p_csv_kayit *yk_ = (p_csv_kayit*)p_egitim_arena_alloc((size_t)yk * sizeof(p_csv_kayit));
-            int64_t *yn = (int64_t*)p_egitim_arena_alloc((size_t)yk * sizeof(int64_t));
+            int64_t *yn = (int64_t*)p_egitim_arena_alloc_atomik((size_t)yk * sizeof(int64_t));
             memcpy(yk_, kayitlar, (size_t)kayit_sayisi * sizeof(p_csv_kayit));
             memcpy(yn, satir_nolari, (size_t)kayit_sayisi * sizeof(int64_t));
             kayitlar = yk_;
@@ -10280,9 +10519,12 @@ class CEgitimUretici:
         self.gecici_sayac = 0
         self.aktif_islev = None
         self.aktif_kisa = None
+        # Yorumlayıcının kapsam uyarıları {(dosya, satır, ad): None} (ekleme sıralı); derleme sırasında bir kez yazılır
+        self.kapsam_uyarilari = {}
         self.ic_adlar = []  # küme kurucu değişkenleri (C'de iç blokta bildirilir)
         self.kutulu_ic_adlar = set()  # yakalanan (arena kutulu) küme kurucu değişken adları
         self.liste_esit_fonklar = {}  # (s_etiket, g_etiket) -> C fonksiyon kodu
+        self.esit_prototipleri = []   # öz-yinelemeli/karşılıklı eşitlik ön bildirimleri
         self.ek_yardimcilar = {}  # ad -> C kodu (yalnız kullanılan Aşama 3.1b+ yardımcıları)
         self.kopya_prototipleri = []  # öz-yinelemeli/karşılıklı kalıp kopyalama ön bildirimleri
         # Aşama 3.3: dene/yakala — açık dene çerçeveleri [(C adı, açıldığı döngü derinliği)], döngü derinliği, yakala iletisi
@@ -10292,6 +10534,7 @@ class CEgitimUretici:
         # Aşama 3.2b: varsayılan parametre ifadeleri tanım ortamında (küresel) hesaplanan C işlevleri
         self.varsayilan_thunklari = {}   # id(düğüm) -> C işlev adı
         self.varsayilan_bekleyen = []    # [(ad, düğüm)] gövdesi henüz üretilmemiş thunk'lar
+        self._ortaklik_gecici_adlari = {}  # id(OrtaklikGeciciDugumu) -> C geçici değişken adı
 
     # ------------------------------------------------------------------
     # Yardımcılar
@@ -10311,7 +10554,7 @@ class CEgitimUretici:
 
     @staticmethod
     def _sabit_mi(e):
-        return isinstance(e, (SayiDugumu, MetinDugumu, MantikDugumu, BosDugumu))
+        return isinstance(e, (SayiDugumu, MetinDugumu, MantikDugumu, BosDugumu, OrtaklikGeciciDugumu))
 
     @staticmethod
     def _ilk_deger(tur):
@@ -10418,11 +10661,17 @@ class CEgitimUretici:
         """Gerçek sayı sabiti. Ondalık arka uçta Decimal'in kesin katsayısı ve üssü (yorumlayıcıdaki gibi
         yazıldığı haliyle: 3.0 -> katsayı 30, üs -1); double arka uçta en yakın double."""
         if not self.ondalik:
-            return repr(float(deger))
+            import math
+            f = float(deger)
+            if not math.isfinite(f):
+                raise TurCikarimHatasi("gerçek sayı sabiti double aralığına sığmıyor", satir=getattr(dugum, "satir", None))
+            return repr(f)
         d = deger if isinstance(deger, Decimal) else Decimal(str(deger))
         isaret, rakamlar, us = d.as_tuple()
         if not isinstance(us, int):
             raise TurCikarimHatasi("özel ondalık sabit (sonsuz/NaN) derlemede desteklenmiyor", satir=getattr(dugum, "satir", None))
+        if us > 999999 or us < -999999:
+            raise TurCikarimHatasi("ondalık sabit üssü derleme sınırını aşıyor", satir=getattr(dugum, "satir", None))
         katsayi = int("".join(str(r) for r in rakamlar) or "0")
         if katsayi >= 10 ** 38:
             raise TurCikarimHatasi("38 basamaktan uzun ondalık sabit derlemede desteklenmiyor", satir=getattr(dugum, "satir", None))
@@ -10614,6 +10863,7 @@ class CEgitimUretici:
         golge = getattr(dugum, "golge_yazma", None) if dugum is not None else None
         if golge and ad in golge and self._yerel_mi(ad) and ad not in self.ic_adlar:
             return self._golge_yazma_kodu(ad, deger_kodu, deger_turu, dugum, golge[ad])
+        self._kapsam_uyarisi_kaydet(ad, dugum)
         kutulu = self._kutulu_yerel_mi(ad)
         c = f"(*{self._c_ad(ad)})" if kutulu else self._c_ad(ad)
         bayrak = self._bayrak_adi(ad)
@@ -10639,6 +10889,22 @@ class CEgitimUretici:
             v = self._yeni_gecici("v")
             return f"{{ {self._degisken_turu(ad).c_tur()} {v} = {deger_kodu}; {sabit_denetim}{c} = {v};{kur}{sabit_kur} }}"
         return f"{c} = {deger_kodu};{kur}{sabit_kur}"
+
+    def _kapsam_uyarisi_kaydet(self, ad, dugum):
+        """Yorumlayıcının kapsam uyarısı (calisma.kapsam_uyarisi_yaz): işlevde düz atama ('=', çoklu atama hedefi) ya da
+        döngü değişkeni dıştaki küresel değişkeni değiştiriyor. Bileşik atama ve yakala değişkeni yorumlayıcıda da
+        uyarmaz. Derleme sırasında bir kez yazılır (derle_egitim_cli); derlenmiş program çalışırken uyarı yazmaz."""
+        if self.aktif_islev is None or dugum is None or self._yerel_mi(ad) or ad in self.ic_adlar or ad.startswith("$"):
+            return
+        if isinstance(dugum, AtamaDugumu):
+            if dugum.islec != "=" or getattr(dugum.deger, "yakala_iletisi", False):
+                return
+        elif not isinstance(dugum, (IcinDugumu, HerDugumu)):
+            return
+        kid = getattr(getattr(self.aktif_islev, "orijinal_dugum", None), "kaynak_id", 0) or 0
+        dosya = self.kaynak_dosyalari[kid][0] if kid < len(self.kaynak_dosyalari) else self.dosya_adi
+        gorunen = self.tc.degisken_gorunen_adlari.get(ad, ad)
+        self.kapsam_uyarilari.setdefault((dosya, dugum.satir, gorunen), None)
 
     def _degisken_turu(self, ad):
         """Etkin işlevin yereli varsa onun türü, yoksa küresel tür (eğitim kapsam kuralı)."""
@@ -10965,7 +11231,7 @@ static inline {ad}* {ad}_yeni(int64_t ilk_kap) {{
     s->girdi_kap = ilk_kap > 8 ? ilk_kap : 8;
     s->girdiler = ({girdi}*)p_egitim_arena_alloc((size_t)s->girdi_kap * sizeof({girdi}));
     s->tablo_kap = tkap;
-    s->tablo = (int64_t*)p_egitim_arena_alloc((size_t)tkap * sizeof(int64_t));
+    s->tablo = (int64_t*)p_egitim_arena_alloc_atomik((size_t)tkap * sizeof(int64_t));
     for (int64_t i = 0; i < tkap; i++) s->tablo[i] = -1;
     s->surum = 0;
     return s;
@@ -10980,7 +11246,7 @@ static void {ad}_rehash({ad} *s, int64_t yeni_kap) {{
         }}
     }}
     s->girdi_sayisi = w;
-    int64_t *yeni = (int64_t*)p_egitim_arena_alloc((size_t)yeni_kap * sizeof(int64_t));
+    int64_t *yeni = (int64_t*)p_egitim_arena_alloc_atomik((size_t)yeni_kap * sizeof(int64_t));
     for (int64_t i = 0; i < yeni_kap; i++) yeni[i] = -1;
     uint64_t maske = (uint64_t)(yeni_kap - 1);
     for (int64_t i = 0; i < s->girdi_sayisi; i++) {{
@@ -11158,7 +11424,7 @@ static {ad}* {ad}_yeni(int64_t ilk_kap) {{
     s->girdi_kap = ilk_kap > 8 ? ilk_kap : 8;
     s->girdiler = ({girdi}*)p_egitim_arena_alloc((size_t)s->girdi_kap * sizeof({girdi}));
     s->tablo_kap = tkap;
-    s->tablo = (int64_t*)p_egitim_arena_alloc((size_t)tkap * sizeof(int64_t));
+    s->tablo = (int64_t*)p_egitim_arena_alloc_atomik((size_t)tkap * sizeof(int64_t));
     for (int64_t i = 0; i < tkap; i++) s->tablo[i] = -1;
     return s;
 }}
@@ -11172,7 +11438,7 @@ static void {ad}_rehash({ad} *s, int64_t yeni_kap) {{
         }}
     }}
     s->girdi_sayisi = w;
-    int64_t *yeni = (int64_t*)p_egitim_arena_alloc((size_t)yeni_kap * sizeof(int64_t));
+    int64_t *yeni = (int64_t*)p_egitim_arena_alloc_atomik((size_t)yeni_kap * sizeof(int64_t));
     for (int64_t i = 0; i < yeni_kap; i++) yeni[i] = -1;
     uint64_t maske = (uint64_t)(yeni_kap - 1);
     for (int64_t i = 0; i < s->girdi_sayisi; i++) {{
@@ -11439,6 +11705,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             or (isinstance(ge, BosTur) and not isinstance(se, (BosTur, TamTur, GercekTur, KesirTur)))
         )
         if bos_farkli:
+            self.esit_prototipleri.append(f"static bool {fn_adi}({st.c_tur()} a, {gt.c_tur()} b);")
             kod = (
                 f"static bool {fn_adi}({st.c_tur()} a, {gt.c_tur()} b) {{\n"
                 f"    int64_t na = a ? a->uzunluk : 0;\n"
@@ -11451,7 +11718,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
 
         se_eff = TamTur() if isinstance(se, BosTur) else se
         ge_eff = TamTur() if isinstance(ge, BosTur) else ge
-        # İç eşitlik fonksiyonu önce üretilip sözlüğe girsin (C bildirim sırası)
+        self.liste_esit_fonklar[anahtar] = ""
+        self.esit_prototipleri.append(f"static bool {fn_adi}({st.c_tur()} a, {gt.c_tur()} b);")
         elem_esit = self._ikili_kod("==", "a->elemanlar[i]", se_eff, "b->elemanlar[i]", ge_eff, satir, sutun)
         satirlar = [f"static bool {fn_adi}({st.c_tur()} a, {gt.c_tur()} b) {{"]
         if ayni_c:
@@ -11484,6 +11752,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             or (isinstance(gd, BosTur) and not isinstance(sd, (BosTur, TamTur, GercekTur, KesirTur)))
         )
         if bos_farkli:
+            self.esit_prototipleri.append(f"static bool {fn_adi}({st.c_tur()} a, {gt.c_tur()} b);")
             self.liste_esit_fonklar[anahtar] = (
                 f"static bool {fn_adi}({st.c_tur()} a, {gt.c_tur()} b) {{\n"
                 f"    int64_t na = a ? a->uzunluk : 0;\n"
@@ -11496,6 +11765,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
         sd_eff = TamTur() if isinstance(sd, BosTur) else sd
         ga_eff = TamTur() if isinstance(ga, BosTur) else ga
         gd_eff = TamTur() if isinstance(gd, BosTur) else gd
+        self.liste_esit_fonklar[anahtar] = ""
+        self.esit_prototipleri.append(f"static bool {fn_adi}({st.c_tur()} a, {gt.c_tur()} b);")
         # Anahtar türlerini kayıpsız dönüşüm yönünde O(n) ara (tam->gerçek, T->belki[T], belki[tam]->gerçek)
         if self._donusturulebilir_mi(sa_eff, ga_eff):
             k_ara = self._donustur("a->girdiler[i].anahtar", sa_eff, ga_eff)
@@ -11554,6 +11825,37 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             "    if (na != nb) return false;",
             "    if (na == 0) return true;",
         ] + dongu + ["    return true;", "}"]
+        self.liste_esit_fonklar[anahtar] = "\n".join(satirlar)
+        return fn_adi
+
+    def _kalip_esit_fonk_iste(self, kt, satir=0, sutun=0):
+        """Aynı kalıptan iki örnek arasında yapısal değer eşitliği yapan C fonksiyonunu kaydedip adını döndürür."""
+        tag = kt.etiket()
+        anahtar = ("kalip", tag)
+        fn_adi = f"p_kalip_esit_{tag}"
+        if anahtar in self.liste_esit_fonklar:
+            return fn_adi
+        kb = kt.bilgi or self.tc.kalip_bilgileri[kt.ad]
+        c_tur = kt.c_tur()
+        self.liste_esit_fonklar[anahtar] = ""
+        self.esit_prototipleri.append(f"static bool {fn_adi}({c_tur} a, {c_tur} b);")
+        ops = set(kb.kurucu_alan_adlari)
+        satirlar = [
+            f"static bool {fn_adi}({c_tur} a, {c_tur} b) {{",
+            "    if (a == b) return true;",
+            "    if (!a || !b) return false;",
+            f'    P_YIGIN_DENETLE("==", {satir}, {sutun});',
+        ]
+        for alan in kb.tum_alan_adlari:
+            c_a = c_ad_parcasi(alan)
+            ft = kb.alan_turleri[alan]
+            esit_c = self._ikili_kod("==", f"a->a_{c_a}", ft, f"b->a_{c_a}", ft, satir, sutun)
+            if alan in ops:
+                satirlar.append(f"    if (a->var_{c_a} != b->var_{c_a}) return false;")
+                satirlar.append(f"    if (a->var_{c_a} && !({esit_c})) return false;")
+            else:
+                satirlar.append(f"    if (!({esit_c})) return false;")
+        satirlar += ["    return true;", "}"]
         self.liste_esit_fonklar[anahtar] = "\n".join(satirlar)
         return fn_adi
 
@@ -11732,7 +12034,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             kisa_govdeleri.append(self._kisa_islev_govdesi_uret(ko))
             kisa_govdeleri.append("")
 
-        main_satirlar = ["int main(int argc, char **argv) {", "    p_yigin_baslat(P_YIGIN_ADRESI());"]
+        main_satirlar = ["int main(int argc, char **argv) {", "    p_bellek_baslat();",
+                         "    p_yigin_baslat(P_YIGIN_ADRESI());"]
         self.girinti = 1
         self.aktif_islev = None
         self.aktif_kisa = None
@@ -11812,12 +12115,16 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 c_cikti.append(o_kod)
                 c_cikti.append("")
 
-        # Liste eşitlik yardımcıları
+        # Eşitlik yardımcıları (liste, sözlük, kalıp; döngüsel türler için ön bildirimler önce)
         if self.liste_esit_fonklar:
-            c_cikti.append("/* Liste Eşitlik Yardımcıları */")
-            for fn_kod in self.liste_esit_fonklar.values():
-                c_cikti.append(fn_kod)
+            c_cikti.append("/* Eşitlik Yardımcıları */")
+            if self.esit_prototipleri:
+                c_cikti.extend(self.esit_prototipleri)
                 c_cikti.append("")
+            for fn_kod in self.liste_esit_fonklar.values():
+                if fn_kod:
+                    c_cikti.append(fn_kod)
+                    c_cikti.append("")
 
         # Aşama 3.1b+ yardımcıları (sıralama, harf tabloları, dosya, zaman, derin kopya): yalnız kullanılanlar
         if self.ek_yardimcilar or self.kopya_prototipleri:
@@ -11920,8 +12227,10 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 setattr(dugum, alan, deger)
         eski_islev = self.aktif_islev
         eski_kisa = self.aktif_kisa
+        eski_dene = self.dene_yigini
         self.aktif_islev = self.tc._dis_islev_ornegi(ko)
         self.aktif_kisa = ko
+        self.dene_yigini = []
         self.girinti = 1
         imza, kopyalar = self._kisa_imza(ko)
         satirlar = [imza + " {"]
@@ -11936,7 +12245,10 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             k_id = getattr(ko.dugum, "kaynak_id", 0)
             satirlar.append(f"    const p_kaynak_baglam _p_eski_kyn = p_kaynak_degistir(&p_egitim_kaynaklar[{k_id}]);")
         satirlar.append(f'    P_YIGIN_DENETLE("isimsiz", {ko.dugum.satir or 0}, {ko.dugum.sutun or 0});')
-        donus_kod = self._ifade_uret(ko.dugum.govde, ko.imza.donus_turu)
+        try:
+            donus_kod = self._ifade_uret(ko.dugum.govde, ko.imza.donus_turu)
+        finally:
+            self.dene_yigini = eski_dene
         if self.cok_dosyali:
             satirlar.append(f"    {ko.imza.donus_turu.c_tur()} _kr = {donus_kod};")
             satirlar.append("    p_kaynak_geri_yukle(_p_eski_kyn);")
@@ -11970,6 +12282,12 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             f"static p_{tag} {nesne_adi} = {{ .fn = {tramp_adi}, .ortam = NULL, .temsil = \"{temsil}\", .kimlik = &p_kimlik_{fn_parca} }};"
         )
 
+    @staticmethod
+    def _volatile_tur(c_tur, volatile_mi):
+        if not volatile_mi:
+            return c_tur
+        return f"{c_tur} volatile" if c_tur.rstrip().endswith("*") else f"volatile {c_tur}"
+
     def _imza_ve_kopyalar(self, ornek, volatile_adlar=()):
         """C imzası örneğin anahtar türleriyle kurulur; gövdede genişleyen ya da kapanış tarafından yakalanan
         parametreler ayrı adla alınıp yerel kopyaya / arena kutusuna alınır. volatile_adlar: dene gövdesinde atanan
@@ -11989,9 +12307,9 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             elif p_tur.c_tur() == yerel.c_tur() and p_ad not in volatile_adlar:
                 param_list.append(f"{p_tur.c_tur()} {c_ad}")
             else:
-                vol = "volatile " if p_ad in volatile_adlar else ""
+                v_tur = self._volatile_tur(yerel.c_tur(), p_ad in volatile_adlar)
                 param_list.append(f"{p_tur.c_tur()} {c_ad}__p")
-                kopyalar.append(f"{vol}{yerel.c_tur()} {c_ad} = {self._donustur(c_ad + '__p', p_tur, yerel)};")
+                kopyalar.append(f"{v_tur} {c_ad} = {self._donustur(c_ad + '__p', p_tur, yerel)}; (void){c_ad};")
         params_str = ", ".join(param_list) if param_list else "void"
         return f"static {donus_c} {ornek.c_fonk_adi}({params_str})", kopyalar
 
@@ -12040,11 +12358,12 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                     )
                     if ad in bayrakli:
                         satirlar.append(
-                            f"{self._bosluk()}bool *{c_ad}__a = (bool*)p_egitim_arena_alloc(sizeof(bool)); *{c_ad}__a = false;"
+                            f"{self._bosluk()}bool *{c_ad}__a = (bool*)p_egitim_arena_alloc_atomik(sizeof(bool)); *{c_ad}__a = false;"
                         )
                 else:
+                    v_tur = self._volatile_tur(tur.c_tur(), ad in dene_degisenler)
                     vol = "volatile " if ad in dene_degisenler else ""
-                    satirlar.append(f"{self._bosluk()}{vol}{tur.c_tur()} {c_ad} = {self._ilk_deger(tur)};")
+                    satirlar.append(f"{self._bosluk()}{v_tur} {c_ad} = {self._ilk_deger(tur)}; (void){c_ad};")
                     if ad in bayrakli:
                         satirlar.append(f"{self._bosluk()}{vol}bool {c_ad}__a = false;")
                 if ad in sabitler:
@@ -12080,12 +12399,38 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
 
     @staticmethod
     def _dene_icinde_atananlar(govde):
-        """setjmp/longjmp kuralı: dene gövdesinde değişip yakala'da ya da sonrasında okunabilen otomatik yereller volatile
-        olmalı. Bir işlevdeki bütün dene gövdelerinde (iç bloklar ve iç dene'lerin yakala değişkenleri dahil) atanan adlar."""
+        """setjmp/longjmp kuralı: dene gövdesinde veya 'olmazsa' içeren işlevde değişip longjmp sonrası okunabilen
+        otomatik yereller volatile olmalı."""
         adlar = set()
+        olmazsa_var = [False]
+
+        def ifade_olmazsa_tara(dugum):
+            if dugum is None or olmazsa_var[0]:
+                return
+            if isinstance(dugum, OlmazsaDugumu):
+                olmazsa_var[0] = True
+                return
+            if isinstance(dugum, KisaIslevDugumu):
+                return
+            for attr in dir(dugum):
+                if attr.startswith("_"):
+                    continue
+                val = getattr(dugum, attr, None)
+                if isinstance(val, Dugum):
+                    ifade_olmazsa_tara(val)
+                elif isinstance(val, (list, tuple)):
+                    for item in val:
+                        if isinstance(item, Dugum):
+                            ifade_olmazsa_tara(item)
+                        elif isinstance(item, (list, tuple)):
+                            for sub in item:
+                                if isinstance(sub, Dugum):
+                                    ifade_olmazsa_tara(sub)
 
         def gez(deyimler):
             for d in deyimler or ():
+                if not olmazsa_var[0]:
+                    ifade_olmazsa_tara(d)
                 if isinstance(d, DeneDugumu):
                     adlar.update(TurCikarici._atanan_adlari_topla(d.dene_govde))
                     gez(d.dene_govde)
@@ -12105,6 +12450,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                     gez(d.govde)
 
         gez(govde)
+        if olmazsa_var[0]:
+            adlar.update(TurCikarici._atanan_adlari_topla(govde))
         return adlar
 
     def _deyim_uret(self, d):
@@ -12671,6 +13018,9 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
         if isinstance(st, DegerTur) or isinstance(gt, DegerTur):
             return self._deger_ikili_kod(islec, sk, st, gk, gt, satir, sutun, sonuc_tur)
         if islec in ("==", "!="):
+            if self.tc._kesin_ayrik_mi(st, gt):
+                # Türleri kesin ayrık ('1 == "a"'): yorumlayıcıdaki gibi hata değil, her zaman yanlış; işlenenler hesaplanır
+                return f"({{ (void)({sk}); (void)({gk}); {'false' if islec == '==' else 'true'}; }})"
             if (isinstance(st, BosTur) and not isinstance(gt, (BosTur, TamTur, GercekTur, KesirTur))) or (
                 isinstance(gt, BosTur) and not isinstance(st, (BosTur, TamTur, GercekTur, KesirTur))
             ):
@@ -12730,8 +13080,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 return esit if islec == "==" else f"(!({esit}))"
             if isinstance(st, KalipTur) and isinstance(gt, KalipTur):
                 if st.ad == gt.ad:
-                    va, vb = self._yeni_gecici("ka"), self._yeni_gecici("kb")
-                    return f"({{ {st.c_tur()} {va} = ({sk}); {gt.c_tur()} {vb} = ({gk}); {va} {islec} {vb}; }})"
+                    fn = self._kalip_esit_fonk_iste(st, satir, sutun)
+                    return f"{fn}({sk}, {gk})" if islec == "==" else f"(!{fn}({sk}, {gk}))"
                 return f"({{ (void)({sk}); (void)({gk}); {'false' if islec == '==' else 'true'}; }})"
             if isinstance(st, MetinTur) and isinstance(gt, MetinTur):
                 if islec in ("==", "!="):
@@ -12821,7 +13171,20 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 return f"({c} {islec} 0)"
             a = f"p_g_kesirden({sk}, {satir}, {sutun})" if isinstance(st, KesirTur) else self._donustur(sk, st, g)
             b = f"p_g_kesirden({gk}, {satir}, {sutun})" if isinstance(gt, KesirTur) else self._donustur(gk, gt, g)
-            return self._ikili_kod(islec, a, g, b, g, satir, sutun, g)
+            kod = self._ikili_kod(islec, a, g, b, g, satir, sutun, g)
+            g_kod, k_kod = (gk, sk) if isinstance(st, KesirTur) else (sk, gk)
+            if islec == "//":
+                # Sonuç iki yolda da tam sayı; gerçek terim yorumlayıcıda tam sayıysa orada kesin kesir tabanı alınır
+                # ((-6 / 3) // kesir(1, 3) → -6; 28 basamaklı ondalık bölme -7 verirdi)
+                gk_kesir = f"p_g_kesire({g_kod}, {satir}, {sutun})"
+                kesin = (f"p_kesir_tam_bol({k_kod}, {gk_kesir}, {satir}, {sutun})" if isinstance(st, KesirTur)
+                         else f"p_kesir_tam_bol({gk_kesir}, {k_kod}, {satir}, {sutun})")
+                return f"(p_g_kesin_tam_bol_mu({g_kod}, {k_kod}) ? {kesin} : {kod})"  # '//' derlemede de tam (int64)
+            # Gerçek terim yorumlayıcıda tam sayıysa sonuç orada kesir olurdu: önce sonuç (yorumlayıcının hataları), sonra denetim
+            us_kesirde = "true" if islec == "**" and isinstance(gt, KesirTur) else "false"
+            v = self._yeni_gecici("kf")
+            return (f"({{ {g.c_tur()} {v} = {kod}; p_g_kesir_farki_denetle({g_kod}, {k_kod}, {us_kesirde}, {satir}, {sutun}); "
+                    f"{v}; }})")
         if islec == "**":
             # taban kesir, üs tam (tam/kesir tabana kesir üs tür çıkarımında reddedilir)
             return f"p_kesir_us({sk}, {gk}, {satir}, {sutun})"
@@ -12915,6 +13278,9 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 f'({{ {hz}p_egitim_tuzak("{c_egitim_metin_kacir(e.tur_adi)}", '
                 f'"{c_egitim_metin_kacir(e.mesaj)}", {e.satir or 0}, {e.sutun or 0}, {ip}); 0LL; }})'
             )
+
+        if isinstance(e, OrtaklikGeciciDugumu):
+            return self._ortaklik_gecici_adlari[id(e)]
 
         if isinstance(e, YoksaDugumu):
             st, gt, sonuc = self._tur(e.sol), self._tur(e.sag), self._tur(e)
@@ -13066,6 +13432,87 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 self.kutulu_ic_adlar.add(e.degisken_adi)
             try:
                 ekle = f"{kap}_ekle({var_res}, {self._ifade_uret(e.ifade, sonuc_elem_tur)});"
+                if e.kosul is not None:
+                    parcalar.append(f"if ({self._kosul_kodu(e.kosul)}) {{ {ekle} }}")
+                else:
+                    parcalar.append(ekle)
+            finally:
+                self.ic_adlar.pop()
+                if kutulu_kume and not eski_kutulu:
+                    self.kutulu_ic_adlar.discard(e.degisken_adi)
+            parcalar.append("}")
+            parcalar.append(f"{var_res}; }})")
+            return " ".join(parcalar)
+
+        if isinstance(e, SozlukUreticiDugumu):
+            kol_tur = self._tur(e.koleksiyon)
+            kol_ic = belkisiz(kol_tur)
+            soz_tur = self._tur(e)
+            a_tur, d_tur = soz_tur.anahtar_turu, soz_tur.deger_turu
+            tag = soz_tur.etiket()
+            if isinstance(kol_ic, BosTur):
+                return f"({{ (void)({self._ifade_uret(e.koleksiyon)}); p_{tag}_yeni(0); }})"
+            kol_kodu = self._ifade_uret(e.koleksiyon)
+            if isinstance(kol_tur, BelkiTur):
+                kol_kodu = self._belki_ac(kol_kodu, kol_tur, "'boş' üzerinde döngü kurulamaz.", "'her' döngüsü yalnızca liste, sözlük, küme veya metinler üzerinde çalışır.", e.satir, e.sutun)
+            if isinstance(kol_ic, KumeTur):
+                kol_kodu = f"p_{kol_ic.etiket()}_listeye({kol_kodu})"
+                kol_ic = ListeTur(kol_ic.hucre)
+            var_res, var_k, var_i, var_n = (self._yeni_gecici(x) for x in ("soz", "k", "i", "n"))
+            c_x = c_ad_donustur(e.degisken_adi)
+            kutulu_kume = e in self.tc.kutulu_kumeler
+            parcalar = [f"({{ p_{tag} *{var_res} = p_{tag}_yeni(16);"]
+            if isinstance(kol_ic, SozlukTur):
+                elem_c = kol_ic.anahtar_turu.c_tur()
+                if kutulu_kume:
+                    parcalar.append(
+                        f"{elem_c} *{c_x} = ({elem_c}*)p_egitim_arena_alloc(sizeof({elem_c})); "
+                        f"*{c_x} = {self._ilk_deger(kol_ic.anahtar_turu)};"
+                    )
+                var_ver = self._yeni_gecici("ver")
+                soz_tuzak = f'p_egitim_tuzak("Çalışma Zamanı Hatası", "Döngü sırasında sözlük boyutu değiştirilemez.", {e.satir}, {e.sutun}, NULL)'
+                parcalar += [
+                    f"{kol_ic.c_tur()} {var_k} = {kol_kodu};",
+                    f"uint64_t {var_ver} = {var_k} ? {var_k}->surum : 0;",
+                    f"for (int64_t {var_i} = 0; {var_k} != NULL && ({var_k}->surum != {var_ver} ? ({soz_tuzak}, false) : {var_i} < {var_k}->girdi_sayisi); {var_i}++) {{",
+                    f"if (!{var_k}->girdiler[{var_i}].dolu) continue;",
+                    f"*{c_x} = {var_k}->girdiler[{var_i}].anahtar;" if kutulu_kume
+                    else f"{elem_c} {c_x} = {var_k}->girdiler[{var_i}].anahtar;",
+                ]
+            elif isinstance(kol_ic, MetinTur):
+                if kutulu_kume:
+                    parcalar.append(f'const char **{c_x} = (const char**)p_egitim_arena_alloc(sizeof(const char*)); *{c_x} = "";')
+                parcalar += [
+                    f"const char *{var_k} = {kol_kodu};",
+                    f"int64_t {var_n} = p_egitim_metin_uzunluk({var_k});",
+                    f"for (int64_t {var_i} = 0; {var_i} < {var_n}; {var_i}++) {{",
+                    f"*{c_x} = p_egitim_metin_indeks({var_k}, {var_i}, {e.satir}, {e.sutun});" if kutulu_kume
+                    else f"const char *{c_x} = p_egitim_metin_indeks({var_k}, {var_i}, {e.satir}, {e.sutun});",
+                ]
+            else:
+                elem_c = kol_ic.eleman_turu.c_tur()
+                if kutulu_kume:
+                    parcalar.append(
+                        f"{elem_c} *{c_x} = ({elem_c}*)p_egitim_arena_alloc(sizeof({elem_c})); "
+                        f"*{c_x} = {self._ilk_deger(kol_ic.eleman_turu)};"
+                    )
+                parcalar += [
+                    f"{kol_ic.c_tur()} {var_k} = {kol_kodu};",
+                    f"for (int64_t {var_i} = 0; {var_k} != NULL && {var_i} < {var_k}->uzunluk; {var_i}++) {{",
+                    f"*{c_x} = {var_k}->elemanlar[{var_i}];" if kutulu_kume
+                    else f"{elem_c} {c_x} = {var_k}->elemanlar[{var_i}];",
+                ]
+            self.ic_adlar.append(e.degisken_adi)
+            eski_kutulu = e.degisken_adi in self.kutulu_ic_adlar
+            if kutulu_kume:
+                self.kutulu_ic_adlar.add(e.degisken_adi)
+            try:
+                vk, vv = self._yeni_gecici("sk"), self._yeni_gecici("sv")
+                ekle = (
+                    f"{a_tur.c_tur()} {vk} = {self._ifade_uret(e.anahtar, a_tur)}; "
+                    f"{d_tur.c_tur()} {vv} = {self._ifade_uret(e.deger, d_tur)}; "
+                    f"p_{tag}_yaz({var_res}, {vk}, {vv});"
+                )
                 if e.kosul is not None:
                     parcalar.append(f"if ({self._kosul_kodu(e.kosul)}) {{ {ekle} }}")
                 else:
@@ -13262,6 +13709,142 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 bos_kod = self._donustur("((uint8_t)0)", BosDegerTur(), sonuc_tur)
             cagri_kod = self._ifade_uret(e.cagri, sonuc_tur)
             return f"({kosul_kod} ? ({bos_kod}) : ({cagri_kod}))"
+
+        if isinstance(e, AkisCagriDugumu):
+            S, C = e.satir or 0, e.sutun or 0
+            if getattr(e, "akis_tuzak", False):
+                parcalar = []
+                for a in e.cagri.argumanlar:
+                    ifade = a.deger if isinstance(a, AdliArgumanDugumu) else a
+                    parcalar.append(f"(void)({self._ifade_uret(ifade)});")
+                m_k = c_egitim_metin_kacir(f"'){e.ek}' eki için çağrıda en az bir alıcı veya konumsal argüman bulunmalıdır.")
+                ip_k = c_egitim_metin_kacir(f"Örnek: liste.ekle(x){e.ek} veya ekle(liste, x){e.ek}")
+                parcalar.append(f'p_egitim_tuzak("Çalışma Zamanı Hatası", "{m_k}", {S}, {C}, "{ip_k}");')
+                return f"({{ {' '.join(parcalar)} {self._ilk_deger(self._tur(e))}; }})"
+            parcalar = []
+            eski_harita = dict(self._ortaklik_gecici_adlari)
+            try:
+                h_if = getattr(e, "akis_h_ifade", None)
+                gecici_h = getattr(e, "akis_gecici_h", None)
+                if h_if is not None and gecici_h is not None:
+                    ht = self._tur(h_if)
+                    vh = self._yeni_gecici("ah")
+                    parcalar.append(f"{ht.c_tur()} {vh} = ({self._ifade_uret(h_if)}); (void){vh};")
+                    self._ortaklik_gecici_adlari[id(gecici_h)] = vh
+                v_if = e.akis_v_ifade
+                vt = self._tur(v_if)
+                vv = self._yeni_gecici("av")
+                parcalar.append(f"{vt.c_tur()} {vv} = ({self._ifade_uret(v_if)});")
+                self._ortaklik_gecici_adlari[id(e.akis_gecici_v)] = vv
+                parcalar.append(f"(void)({self._ifade_uret(e.akis_sentetik_cagri)});")
+                parcalar.append(f"{vv};")
+            finally:
+                self._ortaklik_gecici_adlari = eski_harita
+            return f"({{ {' '.join(parcalar)} }})"
+
+        if isinstance(e, ZincirCagriDugumu):
+            sonuc_tur = self._tur(e)
+            kip = getattr(e, "zincir_kip", "dolu")
+            cagri_kod = self._ifade_uret(e.cagri)
+            if kip == "daima_bos":
+                bos_kod = self._ilk_deger(sonuc_tur) if isinstance(sonuc_tur, (BelkiTur, BosDegerTur, BosTur)) else self._donustur("((uint8_t)0)", BosDegerTur(), sonuc_tur)
+                return f"({{ (void)({cagri_kod}); {bos_kod}; }})"
+            cagri_t = self._tur(e.cagri)
+            gecici_s = e.zincir_gecici
+            sc = e.zincir_cagri
+            eski_harita = dict(self._ortaklik_gecici_adlari)
+            try:
+                if kip == "belki":
+                    vb = self._yeni_gecici("zb")
+                    vv = self._yeni_gecici("zv")
+                    vr = self._yeni_gecici("zr")
+                    self._ortaklik_gecici_adlari[id(gecici_s)] = vv
+                    sc_kod = self._ifade_uret(sc, sonuc_tur)
+                    bos_kod = self._ilk_deger(sonuc_tur) if isinstance(sonuc_tur, (BelkiTur, BosDegerTur, BosTur)) else self._donustur("((uint8_t)0)", BosDegerTur(), sonuc_tur)
+                    return (
+                        f"({{ {cagri_t.c_tur()} {vb} = ({cagri_kod}); {sonuc_tur.c_tur()} {vr}; "
+                        f"if (!{vb}.var_mi) {{ {vr} = ({bos_kod}); }} "
+                        f"else {{ {cagri_t.ic_tur.c_tur()} {vv} = {vb}.deger; (void){vv}; {vr} = ({sc_kod}); }} "
+                        f"{vr}; }})"
+                    )
+                if kip == "deger":
+                    vb = self._yeni_gecici("zb")
+                    vr = self._yeni_gecici("zr")
+                    self._ortaklik_gecici_adlari[id(gecici_s)] = vb
+                    sc_kod = self._ifade_uret(sc, sonuc_tur)
+                    bos_kod = self._ilk_deger(sonuc_tur) if isinstance(sonuc_tur, (BelkiTur, BosDegerTur, BosTur)) else self._donustur("((uint8_t)0)", BosDegerTur(), sonuc_tur)
+                    return (
+                        f"({{ {cagri_t.c_tur()} {vb} = ({cagri_kod}); {sonuc_tur.c_tur()} {vr}; "
+                        f"if ({vb}.tur == P_D_BOS) {{ {vr} = ({bos_kod}); }} "
+                        f"else {{ {vr} = ({sc_kod}); }} "
+                        f"{vr}; }})"
+                    )
+                vv = self._yeni_gecici("zv")
+                self._ortaklik_gecici_adlari[id(gecici_s)] = vv
+                sc_kod = self._ifade_uret(sc, sonuc_tur)
+                return f"({{ {cagri_t.c_tur()} {vv} = ({cagri_kod}); (void){vv}; {sc_kod}; }})"
+            finally:
+                self._ortaklik_gecici_adlari = eski_harita
+
+        if isinstance(e, OlmazsaDugumu):
+            sonuc_tur = self._tur(e)
+            S, C = e.satir or 0, e.sutun or 0
+            if e.kip == "dondur" and getattr(e, "olmazsa_ust_duzey_tuzak", False):
+                m_k = c_egitim_metin_kacir("'olmazsa döndür' yalnızca işlev içinde kullanılabilir.")
+                ip_k = c_egitim_metin_kacir("Üst düzeyde varsayılan değer ('olmazsa değer') veya hata yakalama ('olmazsa h => ...') kullan.")
+                return f'({{ p_egitim_tuzak("Çalışma Zamanı Hatası", "{m_k}", {S}, {C}, "{ip_k}"); {self._ilk_deger(sonuc_tur)}; }})'
+            vc = self._yeni_gecici("oc")
+            vr = self._yeni_gecici("or")
+            self.dene_yigini.append((vc, self.dongu_derinligi))
+            try:
+                sol_k = self._ifade_uret(e.sol, sonuc_tur)
+            finally:
+                self.dene_yigini.pop()
+            if e.kip == "dondur":
+                kyn_cik = "p_kaynak_geri_yukle(_p_eski_kyn); " if self.cok_dosyali else ""
+                cik = (f"p_dene_ust = {self.dene_yigini[0][0]}.onceki; " if self.dene_yigini else "") + kyn_cik
+                if self.aktif_kisa is not None:
+                    ret_val = self._ilk_deger(self.aktif_kisa.imza.donus_turu)
+                elif self.aktif_islev is not None and self.aktif_islev.kurucu_mu:
+                    ret_val = "((uint8_t)0)"
+                else:
+                    ret_val = self._ilk_deger(self.aktif_islev.donus_turu)
+                else_k = f"{cik}return {ret_val};"
+            elif e.kip == "varsayilan":
+                sag_k = self._ifade_uret(e.sag, sonuc_tur)
+                else_k = f"{vr} = ({sag_k});"
+            elif e.kip == "yakala":
+                kutulu_h = e in self.tc.kutulu_kumeler
+                c_h = c_ad_donustur(e.hata_adi)
+                self.ic_adlar.append(e.hata_adi)
+                eski_kutulu = e.hata_adi in self.kutulu_ic_adlar
+                if kutulu_h:
+                    self.kutulu_ic_adlar.add(e.hata_adi)
+                else:
+                    self.kutulu_ic_adlar.discard(e.hata_adi)
+                try:
+                    sag_k = self._ifade_uret(e.sag, sonuc_tur)
+                finally:
+                    self.ic_adlar.pop()
+                    if eski_kutulu:
+                        self.kutulu_ic_adlar.add(e.hata_adi)
+                    else:
+                        self.kutulu_ic_adlar.discard(e.hata_adi)
+                if kutulu_h:
+                    h_decl = f"const char **{c_h} = (const char**)p_egitim_arena_alloc(sizeof(const char*)); *{c_h} = p_dene_ileti; (void){c_h};"
+                else:
+                    h_decl = f"const char *{c_h} = p_dene_ileti; (void){c_h};"
+                else_k = f"{h_decl} {vr} = ({sag_k});"
+            else:
+                raise TurCikarimHatasi(f"desteklenmeyen 'olmazsa' kipi: {e.kip}", satir=S)
+            return (
+                f"({{ {sonuc_tur.c_tur()} {vr}; p_dene_cerceve {vc}; "
+                f"{vc}.onceki = p_dene_ust; {vc}.dosya_adi = p_egitim_dosya_adi; "
+                f"{vc}.kaynak_satirlari = p_egitim_kaynak_satirlari; {vc}.kaynak_satir_sayisi = p_egitim_kaynak_satir_sayisi; "
+                f"p_dene_ust = &{vc}; "
+                f"if (setjmp({vc}.nokta) == 0) {{ {vr} = ({sol_k}); p_dene_ust = {vc}.onceki; }} "
+                f"else {{ {else_k} }} {vr}; }})"
+            )
 
         raise TurCikarimHatasi(f"bu ifade için C üretilemedi ({type(e).__name__})", satir=getattr(e, "satir", None))
 
@@ -13460,7 +14043,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
     memcpy(kopya, l->elemanlar, (size_t)n * sizeof({kaynak_t.c_tur()}));
     {k_c} *anahtar = ({k_c}*)p_egitim_arena_alloc((size_t)n * sizeof({k_c}));
     for (int64_t i = 0; i < n; i++) anahtar[i] = {anahtar_ifade};
-    int64_t *dizin = (int64_t*)p_egitim_arena_alloc((size_t)n * sizeof(int64_t));
+    int64_t *dizin = (int64_t*)p_egitim_arena_alloc_atomik((size_t)n * sizeof(int64_t));
     for (int64_t i = 0; i < n; i++) dizin[i] = i;
     p_sirala_baglam b = {{anahtar, ters, satir, sutun}};
     p_dizin_sirala(dizin, n, p_sirala_kars_{k_tag}, &b);
@@ -13728,7 +14311,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
     }}
     int64_t tkap = 64;
     while (tkap < n * 2) tkap *= 2;
-    int64_t *tablo = (int64_t*)p_egitim_arena_alloc((size_t)tkap * sizeof(int64_t));
+    int64_t *tablo = (int64_t*)p_egitim_arena_alloc_atomik((size_t)tkap * sizeof(int64_t));
     for (int64_t i = 0; i < tkap; i++) tablo[i] = -1;
     {s_c} *gor = ({s_c}*)p_egitim_arena_alloc((size_t)n * sizeof({s_c}));
     int64_t ng = 0;
@@ -15234,6 +15817,145 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             on = f"(void)({self._ifade_uret(e.hedef.hedef)}); " if isinstance(e.hedef, NitelikErisimDugumu) else ""
             return f"({{ {on}{self._tanimsiz_tuzak(e, konum.satir, konum.sutun)}; ({self._tur(e).c_tur()})0; }})"
 
+        if cagri == "ortaklik_tuzak":
+            S, C = e.satir, e.sutun
+            mesaj, ipucu = e.ortaklik_tuzak
+            parcalar = []
+            if isinstance(e.hedef, NitelikErisimDugumu):
+                alici_t = self._tur(e.hedef.hedef)
+                alici_k = self._ifade_uret(e.hedef.hedef)
+                if getattr(e, "ortaklik_alici_belki", False) and isinstance(alici_t, BelkiTur):
+                    alici_k = self._belki_ac(alici_k, alici_t, "'boş' nesnesinde nitelik erişimi yapılamaz.", None, e.hedef.satir, e.hedef.sutun)
+                parcalar.append(f"(void)({alici_k});")
+            for a in e.argumanlar:
+                ifade = a.deger if isinstance(a, AdliArgumanDugumu) else a
+                parcalar.append(f"(void)({self._ifade_uret(ifade)});")
+            m_k = c_egitim_metin_kacir(mesaj)
+            ip_k = f'"{c_egitim_metin_kacir(ipucu)}"' if ipucu else "NULL"
+            parcalar.append(f'p_egitim_tuzak("Çalışma Zamanı Hatası", "{m_k}", {S}, {C}, {ip_k});')
+            sonuc_tur = self._tur(e)
+            return f"({{ {' '.join(parcalar)} {self._ilk_deger(sonuc_tur)}; }})"
+
+        if cagri == "ortaklik_alan":
+            S, C = e.satir, e.sutun
+            kok = e.ortaklik_kok
+            kb = e.hedef_kalip
+            c_alan = c_ad_parcasi(kok)
+            alici_t = self._tur(e.hedef.hedef)
+            alici_ic = belkisiz(alici_t)
+            parcalar = []
+            va0 = self._yeni_gecici("oa")
+            parcalar.append(f"{alici_t.c_tur()} {va0} = ({self._ifade_uret(e.hedef.hedef)});")
+            b_bilgiler = []
+            for a in e.argumanlar:
+                bt = self._tur(a)
+                vb = self._yeni_gecici("oa")
+                parcalar.append(f"{bt.c_tur()} {vb} = ({self._ifade_uret(a)}); (void){vb};")
+                b_bilgiler.append((vb, bt))
+            k0_kod = va0
+            if isinstance(alici_t, BelkiTur):
+                k0_kod = self._belki_ac(va0, alici_t, "'boş' nesnesinde nitelik erişimi yapılamaz.", None, e.hedef.satir, e.hedef.sutun)
+            vk0 = self._yeni_gecici("ok")
+            parcalar.append(f"{alici_ic.c_tur()} {vk0} = {k0_kod};")
+            if kok in kb.kurucu_alan_adlari:
+                a_kac = c_egitim_metin_kacir(kok)
+                parcalar.append(f'if (!{vk0}->var_{c_alan}) p_{alici_ic.etiket()}_eksik_alan({vk0}, "{a_kac}", {S}, {C});')
+            v0_t = kb.alan_turleri[kok]
+            vv0 = self._yeni_gecici("ov")
+            parcalar.append(f"{v0_t.c_tur()} {vv0} = {vk0}->a_{c_alan}; (void){vv0};")
+            vs = self._yeni_gecici("os")
+            parcalar.append(f"bool {vs} = true;")
+            for vb, bt in b_bilgiler:
+                bt_ic = belkisiz(bt)
+                adim = []
+                if isinstance(bt_ic, KalipTur):
+                    kb_i = self.tc.kalip_bilgileri[bt_ic.ad]
+                    bk_kod = self._belki_ac(vb, bt, "'boş' nesnesinde nitelik erişimi yapılamaz.", None, S, C) if isinstance(bt, BelkiTur) else vb
+                    if kok in kb_i.alan_turleri:
+                        vki = self._yeni_gecici("ok")
+                        adim.append(f"{bt_ic.c_tur()} {vki} = {bk_kod};")
+                        if kok in kb_i.kurucu_alan_adlari:
+                            a_kac = c_egitim_metin_kacir(kok)
+                            adim.append(f'if (!{vki}->var_{c_alan}) p_{bt_ic.etiket()}_eksik_alan({vki}, "{a_kac}", {S}, {C});')
+                        vi_t = kb_i.alan_turleri[kok]
+                        vvi = self._yeni_gecici("ov")
+                        adim.append(f"{vi_t.c_tur()} {vvi} = {vki}->a_{c_alan};")
+                        esit_k = self._ikili_kod("==", vv0, v0_t, vvi, vi_t, S, C)
+                        adim.append(f"{vs} = ({esit_k});")
+                    elif kok in kb_i.metotlar:
+                        adim.append(f"(void)({bk_kod}); {vs} = false;")
+                    else:
+                        adim.append(f"(void)({bk_kod});")
+                        m_k = c_egitim_metin_kacir(f"'{kb_i.gorunen_ad}' nesnesinde '{kok}' adında bir özellik veya metot bulunamadı.")
+                        adim.append(f'p_egitim_tuzak("Çalışma Zamanı Hatası", "{m_k}", {S}, {C}, NULL);')
+                elif isinstance(bt_ic, SozlukTur):
+                    if isinstance(bt, BelkiTur):
+                        adim.append(f"(void)({self._belki_ac(vb, bt, chr(39) + 'boş' + chr(39) + ' nesnesinde nitelik erişimi yapılamaz.', None, S, C)});")
+                    m_k = c_egitim_metin_kacir(f'Sözlükte nokta erişimi desteklenmiyor; sözlük["{kok}"] yaz.')
+                    ip_k = c_egitim_metin_kacir("Nokta erişimi yalnızca kalıp alanları, metotlar ve modüller içindir.")
+                    adim.append(f'p_egitim_tuzak("Çalışma Zamanı Hatası", "{m_k}", {S}, {C}, "{ip_k}");')
+                elif isinstance(bt_ic, BosDegerTur):
+                    m_k = c_egitim_metin_kacir("'boş' nesnesinde nitelik erişimi yapılamaz.")
+                    adim.append(f'p_egitim_tuzak("Çalışma Zamanı Hatası", "{m_k}", {S}, {C}, NULL);')
+                else:
+                    if isinstance(bt, BelkiTur):
+                        adim.append(f"(void)({self._belki_ac(vb, bt, chr(39) + 'boş' + chr(39) + ' nesnesinde nitelik erişimi yapılamaz.', None, S, C)});")
+                    t_ad = self._tur_adi_sabiti(bt_ic) or "değer"
+                    m_k = c_egitim_metin_kacir(f"'{t_ad}' nesnesinde nitelik erişimi yapılamaz.")
+                    adim.append(f'p_egitim_tuzak("Çalışma Zamanı Hatası", "{m_k}", {S}, {C}, NULL);')
+                parcalar.append(f"if ({vs}) {{ {' '.join(adim)} }}")
+            parcalar.append(f"{vs};")
+            return f"({{ {' '.join(parcalar)} }})"
+
+        if cagri == "ortaklik_islev":
+            S, C = e.satir, e.sutun
+            ufcs = getattr(e, "ortaklik_ufcs", False)
+            aday_yer = e.ortaklik_aday_yer
+            adli_yer = e.ortaklik_adli_yer
+            cagrilar = e.ortaklik_cagrilar
+            parcalar = []
+            yer_esleme = {}
+            aday_idx = 0
+            adli_idx = 0
+            if ufcs:
+                at0 = self._tur(e.hedef.hedef)
+                va0 = self._yeni_gecici("oa")
+                parcalar.append(f"{at0.c_tur()} {va0} = ({self._ifade_uret(e.hedef.hedef)}); (void){va0};")
+                yer_esleme[id(aday_yer[0])] = va0
+                aday_idx = 1
+            for a in e.argumanlar:
+                if isinstance(a, AdliArgumanDugumu):
+                    if adli_yer[adli_idx] is not None:
+                        at = self._tur(a.deger)
+                        va = self._yeni_gecici("oa")
+                        parcalar.append(f"{at.c_tur()} {va} = ({self._ifade_uret(a.deger)}); (void){va};")
+                        yer_esleme[id(adli_yer[adli_idx])] = va
+                    adli_idx += 1
+                else:
+                    at = self._tur(a)
+                    va = self._yeni_gecici("oa")
+                    parcalar.append(f"{at.c_tur()} {va} = ({self._ifade_uret(a)}); (void){va};")
+                    yer_esleme[id(aday_yer[aday_idx])] = va
+                    aday_idx += 1
+            eski_harita = dict(self._ortaklik_gecici_adlari)
+            self._ortaklik_gecici_adlari.update(yer_esleme)
+            try:
+                r0_t = self._tur(cagrilar[0])
+                vr0 = self._yeni_gecici("or")
+                parcalar.append(f"{r0_t.c_tur()} {vr0} = ({self._ifade_uret(cagrilar[0])}); (void){vr0};")
+                vs = self._yeni_gecici("os")
+                parcalar.append(f"bool {vs} = true;")
+                for ci in cagrilar[1:]:
+                    ri_t = self._tur(ci)
+                    vri = self._yeni_gecici("or")
+                    ci_kod = self._ifade_uret(ci)
+                    esit_k = self._ikili_kod("==", vr0, r0_t, vri, ri_t, S, C)
+                    parcalar.append(f"if ({vs}) {{ {ri_t.c_tur()} {vri} = ({ci_kod}); (void){vri}; {vs} = ({esit_k}); }}")
+                parcalar.append(f"{vs};")
+            finally:
+                self._ortaklik_gecici_adlari = eski_harita
+            return f"({{ {' '.join(parcalar)} }})"
+
         if cagri == "baglama_hatasi":
             kod_bh = self._baglama_hatasi_kodu(e)
             return f"({{ {hz_cagri}{kod_bh}; }})" if hz_cagri else kod_bh
@@ -15565,6 +16287,55 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             idx = kodlar[1] if len(kodlar) > 1 else "-1"
             return self._sarmala(on, f"p_liste_{elem.etiket()}_cikar({lk}, {idx}, {e.satir}, {e.sutun})")
 
+        if cagri == "yerlesik_al":
+            st = turler[0]
+            st_ic = belkisiz(st)
+            kt = turler[1]
+            vt = turler[2] if len(args) == 3 else BosDegerTur()
+            sonuc_tur = self._tur(e)
+            sk = self._ifade_uret(args[0])
+            kk = self._ifade_uret(args[1])
+            sirali_girdi = [(args[0], sk, st), (args[1], kk, kt)]
+            if len(args) == 3:
+                vk_raw = self._ifade_uret(args[2])
+                sirali_girdi.append((args[2], vk_raw, vt))
+            on, sirali = self._sirala(sirali_girdi)
+            sk, kk = sirali[0], sirali[1]
+            vk_raw = sirali[2] if len(args) == 3 else "((uint8_t)0)"
+            vs_ham = self._yeni_gecici("sh")
+            vk = self._yeni_gecici("k")
+            hazir = f"{st.c_tur()} {vs_ham} = ({sk}); {kt.c_tur()} {vk} = ({kk}); "
+            if len(args) == 3:
+                vv = self._yeni_gecici("dv")
+                hazir += f"{vt.c_tur()} {vv} = ({vk_raw}); "
+                vv_sonuc = self._donustur(vv, vt, sonuc_tur)
+            else:
+                vv_sonuc = self._donustur("((uint8_t)0)", vt, sonuc_tur)
+            sk_ac = self._belki_ac(vs_ham, st, "İlk argüman sözlük olmalı, ancak boş verildi.", 'Örnek: al(sözlük, "anahtar", 0)', e.satir, e.sutun) if isinstance(st, BelkiTur) else vs_ham
+            if getattr(e, "al_kesin_yok", False) or isinstance(st_ic, BosTur) or isinstance(st_ic.anahtar_turu, BosTur):
+                return self._sarmala(on, f"({{ {hazir}(void)({sk_ac}); (void)({vk}); {vv_sonuc}; }})")
+            vs = self._yeni_gecici("soz")
+            vgi = self._yeni_gecici("gi")
+            ka_tur = st_ic.anahtar_turu
+            vd_sonuc = self._donustur(f"{vs}->girdiler[{vgi}].deger", st_ic.deger_turu, sonuc_tur)
+            if self._donusturulebilir_mi(kt, ka_tur):
+                k_conv = self._donustur(vk, kt, ka_tur)
+                govde = (
+                    f"{hazir}{st_ic.c_tur()} {vs} = ({sk_ac}); "
+                    f"int64_t {vgi} = p_{st_ic.etiket()}_bul_slot({vs}, {k_conv}); "
+                    f"{vgi} >= 0 ? ({vd_sonuc}) : ({vv_sonuc});"
+                )
+            else:
+                vi = self._yeni_gecici("i")
+                esit = self._ikili_kod("==", f"{vs}->girdiler[{vi}].anahtar", ka_tur, vk, kt, e.satir, e.sutun)
+                govde = (
+                    f"{hazir}{st_ic.c_tur()} {vs} = ({sk_ac}); int64_t {vgi} = -1; "
+                    f"for (int64_t {vi} = 0; {vs} != NULL && {vi} < {vs}->girdi_sayisi; {vi}++) {{ "
+                    f"if ({vs}->girdiler[{vi}].dolu && ({esit})) {{ {vgi} = {vi}; break; }} }} "
+                    f"{vgi} >= 0 ? ({vd_sonuc}) : ({vv_sonuc});"
+                )
+            return self._sarmala(on, f"({{ {govde} }})")
+
         if cagri in ("yerlesik_anahtarlar", "yerlesik_degerler"):
             st = turler[0]
             st_ic = belkisiz(st)
@@ -15827,16 +16598,28 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
         raise TurCikarimHatasi(f"bu çağrı için C üretilemedi ({cagri})", satir=getattr(e, "satir", None))
 
 
-def c_uret_egitim_ayrintili(kaynak_kod, dosya_adi="<kod>", hizli_gercek=False):
-    """Eğitim kipi kaynağından (C kaynak kodu, libmpdec'e bağlanmalı mı) üretir."""
+def c_uret_egitim_ayrintili(kaynak_kod, dosya_adi="<kod>", hizli_gercek=False, uyarilar=None):
+    """Eğitim kipi kaynağından (C kaynak kodu, libmpdec'e bağlanmalı mı) üretir. uyarilar bir liste ise yorumlayıcının
+    uyarıları (boş aralık, işlevde küresel değiştirme) onun biçimiyle metin olarak eklenir."""
     from petek.belirtec import SozcukCozumleyici
     from petek.ayristirici import SozdizimCozumleyici
 
     b_list = SozcukCozumleyici(kaynak_kod, dosya_adi=dosya_adi).belirtecleri_al()
     ast = SozdizimCozumleyici(b_list, kaynak_kod=kaynak_kod, dosya_adi=dosya_adi).ayristir()
+    akis = io.StringIO()
+    if uyarilar is not None:
+        # Yorumlayıcı da programı çalıştırmadan önce aynı taramayı yapar (modüller genişletilmeden: ana dosya)
+        from petek.calisma import bos_aralik_taramasi
+        bos_aralik_taramasi(ast, dosya_adi=dosya_adi, uyari_akisi=akis)
     tc = TurCikarici(ast, kaynak_kod=kaynak_kod, dosya_adi=dosya_adi).cikar()
     ureteci = CEgitimUretici(ast, tc, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod, hizli_gercek=hizli_gercek)
     c_kod = ureteci.uret()
+    if uyarilar is not None:
+        from petek.calisma import kapsam_uyarisi_yaz
+        for dosya, satir, ad in ureteci.kapsam_uyarilari:
+            kapsam_uyarisi_yaz(ad, dosya_adi=dosya, satir=satir, uyari_akisi=akis)
+        if akis.getvalue():
+            uyarilar.append(akis.getvalue())
     return c_kod, ureteci.mpdec_gerekir
 
 
@@ -15874,8 +16657,9 @@ def derle_egitim_cli(dosya_yolu, cikti=None, c_birak=False, hizli_gercek=False):
         print(f"\033[1;31m[Dosya Okuma Hatası]\033[0m {dosya_hatasi_satiri('dosyası okunamadı', dosya_yolu, e)}", file=sys.stderr)
         return 1
 
+    uyarilar = []
     try:
-        c_kod, mpdec = c_uret_egitim_ayrintili(kaynak_kod, dosya_adi=dosya_yolu, hizli_gercek=hizli_gercek)
+        c_kod, mpdec = c_uret_egitim_ayrintili(kaynak_kod, dosya_adi=dosya_yolu, hizli_gercek=hizli_gercek, uyarilar=uyarilar)
     except TurCikarimHatasi as tch:
         print(tch.bicimlendir())
         return 1
@@ -15885,6 +16669,9 @@ def derle_egitim_cli(dosya_yolu, cikti=None, c_birak=False, hizli_gercek=False):
     except Exception as e:
         print(f"\033[1;31m[Üretim Hatası]\033[0m {uretim_hatasi_iletisi(e)}", file=sys.stderr)
         return 1
+    # Yorumlayıcının uyarıları derleme sırasında bir kez (derlenmiş program çalışırken uyarı yazmaz)
+    for metin in uyarilar:
+        print(metin, end="", file=sys.stderr)
 
     kok = dosya_yolu[:-4] if dosya_yolu.endswith(".bal") else dosya_yolu
 
@@ -15916,8 +16703,13 @@ def derle_egitim_cli(dosya_yolu, cikti=None, c_birak=False, hizli_gercek=False):
            c_yolu, "-o", ikili_yolu, "-lm"]
     if mpdec:
         cmd.append("-lmpdec")
+    # libgc varsa çöp toplayıcı: döngüde geçici liste/metin kuran program belleği tüketmez (yoksa arena)
+    gc = gc_kullanilabilir_mi(derleyici)
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+        p = subprocess.run(cmd[:1] + ["-DP_GC"] + cmd[1:] + ["-lgc"] if gc else cmd,
+                           capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+        if p.returncode != 0 and gc and re.search(r"gc\.h|-lgc\b", p.stderr):
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
         if p.returncode != 0 and mpdec and ("mpdecimal.h" in p.stderr or "lmpdec" in p.stderr):
             print("\033[1;31m[Derleme]\033[0m Gerçek sayıları yorumlayıcıyla birebir hesaplamak için libmpdec gerekiyor "
                   "ama bulunamadı. 'mpdecimal' paketini kur (Debian/Ubuntu: libmpdec-dev) ya da "

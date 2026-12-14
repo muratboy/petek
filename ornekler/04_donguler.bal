@@ -11,7 +11,7 @@ yazdır("\n--- 2'şer 2'şer 10'a kadar sayma ---")
     yazdır("Çift sayı:", çift)
 
 yazdır("\n--- Geriye doğru sayım (iken döngüsü) ---")
-değişken geri = 5
+geri = 5
 iken geri > 0 yap
     yazdır("Geri sayım:", geri)
     geri -= 1

@@ -128,6 +128,12 @@ class RpcFraming {
 }
 
 // kullan "modül" / kullan 'modül' olarak m: modül adı tırnak içinde
+// Defter gözleri (vscode-notebook-cell) dil sunucusuna gönderilmez: her göz tek başına denetlenseydi önceki gözlerde
+// tanımlanan adlar "tanımsız" görünürdü. Gözlerde TextMate renklendirmesi çalışır.
+function lspBelgesiMi(belge) {
+    return !!belge && belge.languageId === 'petek' && !(belge.uri && belge.uri.scheme === 'vscode-notebook-cell');
+}
+
 const KULLAN_DESENI = /^([ \t]*kullan[ \t]+)(["'])([^"'\r\n]+)\2/u;
 
 /**
@@ -173,6 +179,10 @@ class PetekIstemci {
         this.derlemeOgesi = null;              // derlenebilirlik göstergesi (petek/derlenebilirlik)
         this.derlenebilirlikSonuclari = new Map(); // uri -> son sonuç
         this.derlenebilirlikZamanlayici = null;
+        this.kaynakIzleyici = null;            // sunucunun Python kaynak dizini (Petek güncellenince yeniden başlat)
+        this.izlenenKaynakDizini = null;
+        this.kaynakZamanlayici = null;
+        this.kaynakBeklemeMs = 1000;           // son değişiklikten sonra bekleme: toplu değişiklik tek yeniden başlatma
         if (this.vscode.window && typeof this.vscode.window.createStatusBarItem === 'function') {
             const hiza = (this.vscode.StatusBarAlignment && this.vscode.StatusBarAlignment.Right) || 2;
             this.durumOgeli = this.vscode.window.createStatusBarItem(hiza, 100);
@@ -263,7 +273,7 @@ class PetekIstemci {
             rootUri: kokUri,
             capabilities: {},
             initializationOptions: { denetim: denetim }
-        }).then(() => {
+        }).then((sonuc) => {
             this.sunucuHazir = true;
             this.cokmeSayisi = 0;
             this.bildirimGonder('initialized', {});
@@ -271,9 +281,71 @@ class PetekIstemci {
             this.derlenebilirlikGuncelle();
             this.durumGuncelle('Hazır', 'Petek dil sunucusu etkin (yeniden başlatmak için tıkla)');
             this.gunlukYaz('[Petek LSP] Hazır.');
+            const deneysel = sonuc && sonuc.capabilities && sonuc.capabilities.experimental;
+            this.kaynakIzle(deneysel ? deneysel.petekKaynakDizini : null);
         }).catch((hata) => {
             this.gunlukYaz(`[Petek LSP] El sıkışma hatası: ${hata && hata.message ? hata.message : hata}`);
         });
+    }
+
+    /**
+     * Sunucunun initialize yanıtında bildirdiği Python kaynak dizinini izler. Oradaki bir .py dosyası
+     * değişince (depoda geliştirme, git pull, pipx upgrade) dil sunucusu kendiliğinden yeniden başlar:
+     * eski süreç eski ayrıştırıcıyla çalışıp geçerli koda yanlış hata çizmesin. İzleyici yeniden başlatmalar
+     * boyunca açık kalır; kaynak bozukken çöken sunucu, kaynak düzeltilince yeniden ayağa kalkar.
+     * Her sunucu başlangıcında yeniden kurulur: dizin silinip yeniden oluşturulduysa (ör. pip ile yeniden
+     * kurulum) eski izleyici artık olay almaz. Bekleyen yeniden başlatma korunur.
+     */
+    kaynakIzle(dizin) {
+        if (typeof dizin !== 'string' || !dizin) return;
+        this.izleyiciyiKapat();
+        let izleyici;
+        try {
+            izleyici = fs.watch(dizin, (olay, dosyaAdi) => this.kaynakDegisti(dosyaAdi));
+        } catch (hata) {
+            this.gunlukYaz(`[Petek LSP] Sunucu kaynağı izlenemiyor (${dizin}): ${hata && hata.message ? hata.message : hata}`);
+            return;
+        }
+        izleyici.on('error', () => {
+            if (this.kaynakIzleyici === izleyici) this.izleyiciyiKapat();
+        });
+        if (typeof izleyici.unref === 'function') izleyici.unref();
+        this.kaynakIzleyici = izleyici;
+        this.izlenenKaynakDizini = dizin;
+    }
+
+    /**
+     * İzlenen dizinde bir dosya değişti. Yalnız .py dosyaları sayılır (__pycache__ alt dizindir, editörlerin
+     * geçici dosyaları başka uzantılıdır). Son değişiklikten kaynakBeklemeMs sonra bir kez yeniden başlatır.
+     */
+    kaynakDegisti(dosyaAdi) {
+        const ad = dosyaAdi ? String(dosyaAdi) : '';
+        if (!ad.endsWith('.py') || ad.startsWith('.')) return;
+        if (this.kaynakZamanlayici) clearTimeout(this.kaynakZamanlayici);
+        this.kaynakZamanlayici = setTimeout(() => {
+            this.kaynakZamanlayici = null;
+            this.gunlukYaz(`[Petek LSP] Petek kaynağı değişti (${ad}); dil sunucusu yeniden başlatılıyor.`);
+            this.yenidenBaslat();
+        }, this.kaynakBeklemeMs);
+    }
+
+    izleyiciyiKapat() {
+        if (this.kaynakIzleyici) {
+            try {
+                this.kaynakIzleyici.close();
+            } catch (e) {}
+            this.kaynakIzleyici = null;
+        }
+        this.izlenenKaynakDizini = null;
+    }
+
+    /** İzlemeyi tümüyle bırakır (eklenti kapanırken): izleyici ve bekleyen yeniden başlatma. */
+    kaynakIzlemeyiBirak() {
+        if (this.kaynakZamanlayici) {
+            clearTimeout(this.kaynakZamanlayici);
+            this.kaynakZamanlayici = null;
+        }
+        this.izleyiciyiKapat();
     }
 
     /**
@@ -446,7 +518,7 @@ class PetekIstemci {
         this.bekleyenBelgeler.clear();
         const belgeler = this.vscode.workspace.textDocuments || [];
         for (const belge of belgeler) {
-            if (belge && belge.languageId === 'petek') {
+            if (lspBelgesiMi(belge)) {
                 gonderilecekler.set(belge.uri.toString(), belge);
             }
         }
@@ -456,7 +528,7 @@ class PetekIstemci {
     }
 
     belgeAcildi(belge) {
-        if (!belge || belge.languageId !== 'petek') return;
+        if (!lspBelgesiMi(belge)) return;
         if (!this.sunucuHazir) {
             this.bekleyenBelgeler.set(belge.uri.toString(), belge);
             return;
@@ -493,7 +565,7 @@ class PetekIstemci {
     }
 
     belgeDegisti(belge) {
-        if (!belge || belge.languageId !== 'petek') return;
+        if (!lspBelgesiMi(belge)) return;
         const uriStr = belge.uri.toString();
         if (!this.sunucuHazir) {
             if (this.bekleyenBelgeler.has(uriStr)) {
@@ -544,7 +616,7 @@ class PetekIstemci {
         if (!this.derlemeOgesi) return;
         const etkin = this.etkinBelge();
         const ayar = this.vscode.workspace.getConfiguration('petek').get('derlenebilirlikGostergesi', true);
-        if (!ayar || !etkin || etkin.languageId !== 'petek' || !this.sunucuHazir) {
+        if (!ayar || !lspBelgesiMi(etkin) || !this.sunucuHazir) {
             this.derlemeOgesi.hide();
             return;
         }
@@ -610,7 +682,7 @@ class PetekIstemci {
     }
 
     belgeKapandi(belge) {
-        if (!belge || belge.languageId !== 'petek') return;
+        if (!lspBelgesiMi(belge)) return;
         const uriStr = belge.uri.toString();
         if (!this.sunucuHazir) {
             this.bekleyenBelgeler.delete(uriStr);
@@ -653,7 +725,7 @@ class PetekIstemci {
      * VS Code CompletionItemProvider uygulaması.
      */
     provideCompletionItems(belge, konum) {
-        if (!this.altSurec || !this.sunucuHazir) return null;
+        if (!this.altSurec || !this.sunucuHazir || !lspBelgesiMi(belge)) return null;
         this.bekleyenDegisikligiGonder(belge);
 
         const parametreler = {
@@ -688,7 +760,7 @@ class PetekIstemci {
      * VS Code HoverProvider uygulaması.
      */
     provideHover(belge, konum) {
-        if (!this.altSurec || !this.sunucuHazir) return null;
+        if (!this.altSurec || !this.sunucuHazir || !lspBelgesiMi(belge)) return null;
         this.bekleyenDegisikligiGonder(belge);
 
         const parametreler = {
@@ -729,7 +801,7 @@ class PetekIstemci {
      * VS Code DefinitionProvider (Tanıma Git) uygulaması.
      */
     provideDefinition(belge, konum) {
-        if (!this.altSurec || !this.sunucuHazir) return null;
+        if (!this.altSurec || !this.sunucuHazir || !lspBelgesiMi(belge)) return null;
         this.bekleyenDegisikligiGonder(belge);
 
         const parametreler = {
@@ -766,7 +838,7 @@ class PetekIstemci {
      * VS Code SignatureHelpProvider (İmza Yardımı) uygulaması.
      */
     provideSignatureHelp(belge, konum) {
-        if (!this.altSurec || !this.sunucuHazir) return null;
+        if (!this.altSurec || !this.sunucuHazir || !lspBelgesiMi(belge)) return null;
         this.bekleyenDegisikligiGonder(belge);
 
         const parametreler = {
@@ -810,7 +882,7 @@ class PetekIstemci {
      * VS Code DocumentSemanticTokensProvider (Anlamsal Renklendirme) uygulaması.
      */
     provideDocumentSemanticTokens(belge) {
-        if (!this.altSurec || !this.sunucuHazir) return null;
+        if (!this.altSurec || !this.sunucuHazir || !lspBelgesiMi(belge)) return null;
         const yapilandirma = this.vscode.workspace.getConfiguration('petek');
         if (!yapilandirma.get('anlamsalRenklendirme', true)) {
             return null;
@@ -871,7 +943,7 @@ class PetekIstemci {
      * VS Code DocumentHighlightProvider (Belge İçi Sembol Vurgulama) uygulaması.
      */
     provideDocumentHighlights(belge, konum) {
-        if (!this.altSurec || !this.sunucuHazir) return null;
+        if (!this.altSurec || !this.sunucuHazir || !lspBelgesiMi(belge)) return null;
         this.bekleyenDegisikligiGonder(belge);
 
         const parametreler = {
@@ -904,7 +976,7 @@ class PetekIstemci {
      * VS Code ReferenceProvider (Tüm Başvuruları Bul) uygulaması.
      */
     provideReferences(belge, konum, baglam) {
-        if (!this.altSurec || !this.sunucuHazir) return null;
+        if (!this.altSurec || !this.sunucuHazir || !lspBelgesiMi(belge)) return null;
         this.bekleyenDegisikligiGonder(belge);
 
         const parametreler = {
@@ -934,7 +1006,7 @@ class PetekIstemci {
      * VS Code RenameProvider.prepareRename uygulaması.
      */
     prepareRename(belge, konum) {
-        if (!this.altSurec || !this.sunucuHazir) return null;
+        if (!this.altSurec || !this.sunucuHazir || !lspBelgesiMi(belge)) return null;
         this.bekleyenDegisikligiGonder(belge);
 
         const parametreler = {
@@ -957,7 +1029,7 @@ class PetekIstemci {
      * VS Code RenameProvider.provideRenameEdits uygulaması.
      */
     provideRenameEdits(belge, konum, yeniAd) {
-        if (!this.altSurec || !this.sunucuHazir) return null;
+        if (!this.altSurec || !this.sunucuHazir || !lspBelgesiMi(belge)) return null;
         this.bekleyenDegisikligiGonder(belge);
 
         const parametreler = {
@@ -975,7 +1047,7 @@ class PetekIstemci {
      * VS Code CodeActionProvider (Tek Tıkla Hızlı Düzeltmeler) uygulaması.
      */
     provideCodeActions(belge, aralik, baglam) {
-        if (!this.altSurec || !this.sunucuHazir) return null;
+        if (!this.altSurec || !this.sunucuHazir || !lspBelgesiMi(belge)) return null;
         this.bekleyenDegisikligiGonder(belge);
 
         const tanilar = ((baglam && baglam.diagnostics) || []).map((t) => ({
@@ -1021,7 +1093,7 @@ class PetekIstemci {
      * VS Code InlayHintsProvider (Satır İçi Tür & Parametre İpuçları) uygulaması.
      */
     provideInlayHints(belge, aralik) {
-        if (!this.altSurec || !this.sunucuHazir) return [];
+        if (!this.altSurec || !this.sunucuHazir || !lspBelgesiMi(belge)) return [];
         const yapilandirma = this.vscode.workspace.getConfiguration('petek');
         if (!yapilandirma.get('satirIciIpuclari', true)) {
             return [];
@@ -1062,7 +1134,7 @@ class PetekIstemci {
      * VS Code DocumentFormattingEditProvider (Belge Biçimlendirme) uygulaması.
      */
     provideDocumentFormattingEdits(belge, secenekler) {
-        if (!this.altSurec || !this.sunucuHazir) return [];
+        if (!this.altSurec || !this.sunucuHazir || !lspBelgesiMi(belge)) return [];
         this.bekleyenDegisikligiGonder(belge);
 
         const parametreler = {
@@ -1091,7 +1163,7 @@ class PetekIstemci {
      * VS Code DocumentSymbolProvider uygulaması.
      */
     provideDocumentSymbols(belge) {
-        if (!this.altSurec || !this.sunucuHazir) return null;
+        if (!this.altSurec || !this.sunucuHazir || !lspBelgesiMi(belge)) return null;
         this.bekleyenDegisikligiGonder(belge);
 
         const parametreler = {
@@ -1408,12 +1480,26 @@ class PetekIstemci {
             }
         }
 
+        // Petek defteri (.defter): Markdown anlatım + yukarıdan sırayla çalışan Petek gözleri (petek defter --json)
+        if (this.vscode.notebooks && typeof this.vscode.notebooks.createNotebookController === 'function' &&
+            this.vscode.workspace && typeof this.vscode.workspace.registerNotebookSerializer === 'function') {
+            try {
+                const { defterBilesenleriniKur } = require('./defter');
+                this.abonelikler.push(...defterBilesenleriniKur(
+                    this.vscode, () => this.cliKomutuCoz(), (satir) => this.gunlukYaz(satir)));
+            } catch (hata) {
+                this.gunlukYaz(`[Petek Defter] Defter görünümü kurulamadı: ${hata && hata.message ? hata.message : hata}`);
+            }
+        }
+
         if (this.vscode.window && typeof this.vscode.window.onDidChangeActiveTextEditor === 'function') {
             this.abonelikler.push(
                 this.vscode.window.onDidChangeActiveTextEditor((editor) =>
                     this.derlenebilirlikGuncelle(editor && editor.document ? editor.document : undefined))
             );
         }
+
+        this.abonelikler.push({ dispose: () => this.kaynakIzlemeyiBirak() });
 
         if (this.durumOgeli) {
             this.abonelikler.push(this.durumOgeli);
@@ -1493,6 +1579,7 @@ function deactivate() {
     if (aktifIstemci) {
         const istemci = aktifIstemci;
         aktifIstemci = null;
+        istemci.kaynakIzlemeyiBirak();  // kapanırken bekleyen yeniden başlatma yeni süreç doğurmasın
         return istemci.durdur();
     }
 }
@@ -1506,5 +1593,6 @@ module.exports = {
     SEMANTIK_NITELEYICILER,
     kabukKacir,
     modulDosyasiBul,
+    lspBelgesiMi,
     KULLAN_DESENI
 };

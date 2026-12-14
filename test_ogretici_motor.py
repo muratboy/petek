@@ -266,7 +266,7 @@ class TestOgreticiMotor(unittest.TestCase):
             ("sistem_kipi", "# kip: sistem\ndeğişken x: tam32 = 1\nyazdır(x)\n"),
             ("kesirli_us", "yazdır(2 ** 0.5)\n"),
             ("desteklenmeyen_yerlesik", "yazdır(sinüs(1))\n"),
-            ("anahtarli_siralama", "yazdır(sırala([1, 2, 3], x => -x))\n"),
+            ("desteklenmeyen_yerlesik_geri_cagir", "yazdır(eşle([1, 2], sinüs))\n"),
             ("bos_kuyruk_bekle", "k = petek_kuyruğu()\nyazdır(k.al())\n"),
             ("dolu_kuyruk_bekle", "k = petek_kuyruğu(1)\nk.koy(1)\nk.koy(2)\n"),
             ("gecersiz_json", 'json_çöz("{bozuk")\n'),
@@ -588,6 +588,441 @@ process.stdout.write(JSON.stringify(veri.kodlar.map(k => fn(k))));
         ]
         self._denklik_dogrula([(f"kume_kurucu_{i}", k) for i, k in enumerate(kodlar)], red_yasak=True)
         for kod in kodlar[:2] + ["yazdır([x her x için 1 .. 3 arası], [[1] içindeki her y için y])\n"]:
+            js_r = _node_toplu_calistir(self.motor_js, [kod], islev="ayristirJson")[0]
+            sc = belirtec.SozcukCozumleyici(kod, dosya_adi="<oyun_alanı>")
+            py_ast = _py_ast_json(ayristirici.SozdizimCozumleyici(sc.belirtecleri_al(), dosya_adi="<oyun_alanı>", kaynak_kod=kod).ayristir())
+            self.assertEqual(js_r.get("ast"), py_ast, kod)
+
+    def test_23_atamada_son_takili_icinde_denkligi_ve_ast(self):
+        """Var olan hedefe atamada son takılı 'içinde' çevrimdışı motorda yorumlayıcıyla birebir; AST de aynı."""
+        from petek.test_petek import ICINDE_ATAMA_KOD, ICINDE_ATAMA_HATALARI
+        kodlar = [ICINDE_ATAMA_KOD] + [k for k, _ in ICINDE_ATAMA_HATALARI]
+        self._denklik_dogrula([(f"icinde_atama_{i}", k) for i, k in enumerate(kodlar)], red_yasak=True)
+        for kod in kodlar:
+            js_r = _node_toplu_calistir(self.motor_js, [kod], islev="ayristirJson")[0]
+            sc = belirtec.SozcukCozumleyici(kod, dosya_adi="<oyun_alanı>")
+            try:
+                py_ast = _py_ast_json(ayristirici.SozdizimCozumleyici(sc.belirtecleri_al(), dosya_adi="<oyun_alanı>", kaynak_kod=kod).ayristir())
+            except hata.PetekHatasi:
+                py_ast = None
+            self.assertEqual(js_r.get("ast"), py_ast, kod)
+
+    def test_24_kiyas_bulgulari_denkligi(self):
+        """Kıyas bulguları: sıfırın üssü ondalık toplamada (bulgu 9; Mandelbrot eskiden hiç çalışmıyordu) ve uzun metinde
+        indeks/dilim (bulgu 2) çevrimdışı motorda yorumlayıcıyla birebir; 80 bin harflik metinde döngü doğrusal."""
+        import time
+        from petek.test_derleme import KIYAS_METIN_KODU
+        sifir = """z = 0.0
+1 .. 12 arası her i için
+    z = z * z
+yazdır(z, z + 1.5, z == 0)
+w = 0.0
+1 .. 25 arası her i için
+    w = w * w
+yazdır(w, w + 1.5, 1.5 + w, w - 2.25, w == 0, w < 1, -w)
+"""
+        mandelbrot = """# Mandelbrot: sıkı döngüde gerçek sayı aritmetiği ve karşılaştırma (ondalık ile double farkını da gösterir).
+sabit N = 20
+
+içeride = 0
+sağlama = 0
+0 .. N - 1 arası her y için
+    ci = 2.0 * y / N - 1.0
+    0 .. N - 1 arası her x için
+        cr = 2.0 * x / N - 1.5
+        zr = 0.0
+        zi = 0.0
+        i = 0
+        kaçtı = yanlış
+        iken i < 50
+            tr = zr * zr - zi * zi + cr
+            zi = 2.0 * zr * zi + ci
+            zr = tr
+            eğer zr * zr + zi * zi > 4.0 ise
+                kaçtı = doğru
+                kır
+            i += 1
+        eğer değil kaçtı ise
+            içeride += 1
+            sağlama = (sağlama * 31 + x * 7 + y) % 1000000007
+yazdır("{N}x{N}: {içeride} nokta içeride, sağlama {sağlama}")
+"""
+        emoji = """d = "a🐝b🍯ş" * 2000
+değişken say = 0
+0 .. uzunluk(d) - 1 arası her i için
+    eğer d[i] == "🐝" ise
+        say += 1
+yazdır(uzunluk(d), say, d[1], d[-2], d[3:7], d[::-997])
+"""
+        self._denklik_dogrula([("sifir_us", sifir), ("mandelbrot", mandelbrot), ("uzun_metin", KIYAS_METIN_KODU),
+                               ("vekil_cift", emoji)], red_yasak=True)
+        hiz = """d = "çalışkan arı " * 6154
+değişken say = 0
+0 .. uzunluk(d) - 1 arası her i için
+    eğer d[i] == "ş" ise
+        say += 1
+değişken k = 0
+0 .. 20000 arası her i için
+    eğer d[i:i + 5] == "arı ç" ise
+        k += 1
+yazdır(uzunluk(d), say, k)
+"""
+        t0 = time.monotonic()
+        js_r = _node_toplu_calistir(self.motor_js, [hiz])[0]
+        self.assertTrue(js_r["basarili"], js_r)
+        self.assertEqual(js_r["cikti"], "80002 6154 1538")
+        self.assertLess(time.monotonic() - t0, 15)  # eskiden her s[i] metni baştan diziye çeviriyordu (yarım dakikayı aşıyordu)
+
+    def test_25_buyuk_tam_sayi_denkligi(self):
+        """Bulgu 6 (karar 2026-12-12): 4300 basamaktan uzun tam sayılar (yazdırma, sayı(), json_çöz, kaynakta
+        sayı, json_metin) yorumlayıcıyla birebir; motor Python'un sınırını artık taklit edip reddetmiyor."""
+        from petek.test_petek import TestKiyasBulgulari
+        self._denklik_dogrula([("buyuk_tam", TestKiyasBulgulari.BUYUK_TAM_SAYI_KODU)], red_yasak=True)
+
+    def test_26_eksik_yerlesikler_ve_adim_siniri(self):
+        """Bulgu 8 (karar 2026-12-12): eşle, süz, asal_mı, sayı_yaz ile anahtarlı sırala/en_büyük/en_küçük çevrimdışı
+        motorda yorumlayıcıyla birebir (geri çağrılan kullanıcı işlevi ve bağlı metot; hata, argüman eksikliği, yan etki,
+        doğruluk, Türkçe okunuş). Yerleşik ya da kalıp değeri işlev olarak verilirse açık ret. Adım sınırı çağırana açık."""
+        metot = ('kalıp Sayaç:\n    işlev kur(bu, n):\n        bu.n = n\n    işlev ekle(bu, x):\n        döndür bu.n + x\n'
+                 's = Sayaç(100)\nyazdır(eşle([1, 2], s.ekle))\n')
+        ogrenciler = ('ö = [{"ad": "Şule", "not": 70}, {"ad": "Ali", "not": 90}, {"ad": "Çağrı", "not": 70}, {"ad": "Zeki", "not": 85}]\n'
+                      'yazdır(eşle(sırala(ö, x => x["not"]), x => x["ad"]), eşle(sırala(ö, x => x["not"], doğru), x => x["ad"]))\n'
+                      'yazdır(eşle(sırala(ö, anahtar: x => x["ad"]), x => x["ad"]), sırala(["ccc", "a", "bb", "dd"], m => uzunluk(m)))\n'
+                      'yazdır(en_büyük(ö, x => x["not"])["ad"], en_küçük(ö, anahtar: x => x["not"])["ad"], en_büyük(3, 5))\n')
+        vakalar = [
+            ("esle", 'k = 5\nişlev ekle_k(n)\n    döndür n + k\n'
+                     'yazdır(eşle([1, 2, 3], n => n * 10), eşle("çay", h => h + h), eşle(küme([3, 1]), x => x + 1), eşle([1, 2], ekle_k))\n'
+                     'yazdır(eşle([1, 2], (a, b = 10) => a + b), eşle([1, 2], a => eşle([10, 20], b => a * b)), [5, 6].süz(x => x > 5))\n'
+                     'l = [1, 2, 3]\nyazdır(eşle(l, x => ekle(l, x)), l)\n'),
+            ("esle_metot", metot),
+            ("esle_hata", 'yazdır(eşle([1, 2], n => n + "a"))\n'),
+            ("esle_eksik_arguman", 'yazdır(eşle([1, 2], (a, b) => a + b))\n'),
+            ("esle_sozluk", 'yazdır(eşle({"a": 1}, x => x))\n'),
+            ("esle_islev_degil", 'yazdır(süz([1], 5))\n'),
+            ("suz", 'yazdır(süz([0, 1, "", "a", [], [0], boş, 0.0, 2.5, kesir(0, 1), {}, {"a": 1}], x => x))\n'
+                    'yazdır(süz("merhaba dünya", h => h içinde "aeıioöuü"))\n'),
+            ("asal", 'yazdır(eşle([-7, 0, 1, 2, 3, 4, 9, 25, 97, 100, 7919, 1000000007], n => asal_mı(n)))\n'
+                     'yazdır(asal_mı(97.0), asal_mı(97.5), asal_mı(kesir(194, 2)), asal_mı(999999999989), asal_mı(9007199254740881))\n'
+                     'yazdır(asal_mı(9007199254740993 * 3), asal_mı(2 ** 64 + 1))\n'),
+            ("asal_hata", 'yazdır(asal_mı(doğru))\n'),
+            ("sayi_yaz", '[0, -15, 1001, 1100000, 123456789, 10 ** 18, 999999999999999999999, 3.5, -0.25, 1.000001, 0.5 * 2, '
+                         '1 / 3, 1234.5678, kesir(3, 4), kesir(-7, 4), kesir(1, 1000), kesir(5, 6), kesir(4, 2), kesir(1, 30), '
+                         'kesir(1, 40), kesir(1, 60), kesir(1, 90), kesir(3, 1000000)] içinden her n için\n    yazdır(sayı_yaz(n))\n'),
+            ("sayi_yaz_sinir", 'yazdır(sayı_yaz(10 ** 21))\n'),
+            ("sayi_yaz_kucuk", 'yazdır(sayı_yaz(0.0000000000000001))\n'),
+            ("anahtarli", ogrenciler),
+            ("anahtar_karisik", 'yazdır(sırala([1, 2, 3], x => x == 2 ise "a" yoksa x))\n'),
+            ("anahtar_hata", 'yazdır(sırala([1, 2], x => x + "a"))\n'),
+            ("en_uc_bos", 'yazdır(en_büyük([], x => x))\n'),
+        ]
+        self._denklik_dogrula(vakalar, red_yasak=True)
+        # Desteklenmeyen yerleşik başka bir yerleşiğe işlev olarak verildiğinde açık ret (sessiz fark yok)
+        js_r = _node_toplu_calistir(self.motor_js, ['yazdır(eşle([1, 2], sinüs))\n'])[0]
+        self.assertFalse(js_r["destek"], js_r)
+        self.assertIn("desteklenmiyor", js_r["neden"])
+        # Adım sınırı: varsayılan 4 milyon; çağıran küçültebilir ya da kaldırabilir
+        betik = self.motor_js + """
+const k = "t = 0\\n1 .. 3000 arası her i için\\n    t += i\\nyazdır(t)\\n";
+const M = globalThis.PetekMotoru;
+const s = [M.calistir(k), M.calistir(k, { adimSiniri: 500 }), M.calistir(k, { adimSiniri: Infinity }),
+           M.gozleriCalistir([k], { adimSiniri: 500 })[0], M.calistir(k, { adimSiniri: -1 })];
+process.stdout.write(JSON.stringify(s.map(r => [r.cikti, !!r.zaman_asimi])));
+"""
+        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as tf:
+            tf.write(betik)
+            yol = tf.name
+        try:
+            proc = subprocess.run([NODE, yol], capture_output=True, text=True, timeout=60)
+        finally:
+            os.unlink(yol)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(json.loads(proc.stdout), [["4501500", False], ["", True], ["4501500", False], ["", True],
+                                                   ["4501500", False]])
+
+    def test_27_ad_onerisi_ve_kalitim_denkligi(self):
+        """Ad önerisi asıl yazımla ve Türkçe harfler katlanarak ('yass' -> 'yaş', 'cikr' -> 'çıkar'); kalıp adından
+        sonra parantez (kalıtım denemesi ya da parantezde alan) girinti hatası yerine yönlendiren iletiyle. İki motor birebir."""
+        vakalar = [
+            ("oneri_yas", "yaş = 12\nyazdır(yass)\n"),
+            ("oneri_cikar", "l = [3, 1]\ncikr(l, 0)\n"),
+            ("oneri_sayilar", "sayılar = [1]\nyazdır(sayilr)\n"),
+            ("oneri_meyve", 'meyve = "Elma"\nyazdır(meyvve)\n'),
+            ("oneri_yok", "yazdır(Merhaba)\n"),
+            ("kalitim", 'kalıp Hayvan:\n    ad = ""\n\nkalıp Kedi(Hayvan):\n    ses = "miyav"\n'),
+            ("kalitim_noktali", "hücre Kedi(modul.Hayvan, Evcil)\n    x = 1\n"),
+            ("parantezde_alan", "kalıp Nokta(x, y):\n    boş\n"),
+            ("bos_parantez", "kalıp Nokta():\n    x = 0\n"),
+        ]
+        self._denklik_dogrula(vakalar, red_yasak=True)
+
+    def test_28_kapsamdaki_adlar_ve_dil_sabitleri_onerisi_denkligi(self):
+        """Değer konumunda dil sabitleri de aday ('dogr' -> 'doğru'), çağrı hedefinde değil ('dogr(5)' -> 'doğrula');
+        işlev içinde yereller, parametreler, kapanış, metotta 'bu'/'kendisi' de aday. İki motor birebir."""
+        from petek.test_petek import TestAdOnerisiVeKalitim
+        vakalar = [(f"kapsam_{i}", kod) for i, (kod, _a, _o) in enumerate(TestAdOnerisiVeKalitim.KAPSAM_VAKALARI)]
+        self._denklik_dogrula(vakalar, red_yasak=True)
+
+    def test_29_yeni_ekler_denkligi(self):
+        """Sıra (:inci), üleştirme (:şer), nitelik (:li) ve yokluk (:siz) ekleri ve hata ipucu: iki motor birebir."""
+        from petek.test_petek import TestYeniTurkceEkler
+        self._denklik_dogrula([
+            ("yeni_ekler", TestYeniTurkceEkler.ORNEK_KOD),
+            ("yeni_ek_hata", 'yazdır(ek(5, "xyz"))\n'),
+        ], red_yasak=True)
+
+    def test_30_ortaklik_cagrisi_denkligi(self):
+        """Ölçüt ve alan ortaklığı çağrısı (<ad>_daş/_deş/_taş/_teş): iki motor birebir."""
+        from petek.test_petek import TestOrtaklikCagrisi
+        self._denklik_dogrula([
+            ("ortaklik_ana", TestOrtaklikCagrisi.ORNEK_KOD),
+            ("ortaklik_eksik_islev", 'uzunluk_daş("tek")\n'),
+            ("ortaklik_eksik_ufcs", '"tek".uzunluk_daş()\n'),
+            ("ortaklik_eksik_alan", 'kalıp K:\n    x = 1\nk = K(1)\nk.x_daş()\n'),
+            ("ortaklik_adli_alan", 'kalıp K:\n    x = 1\nk = K(1)\nk.x_daş(k, ekstra: 1)\n'),
+            ("ortaklik_kapanis", 'işlev uret(k):\n    f = x => x % k\n    döndür (a, b) => f_daş(a, b)\ng = uret(4)\nyazdır(g(5, 9), g(5, 6))\n'),
+        ], red_yasak=True)
+
+    def test_31_olmazsa_denkligi_ve_ast(self):
+        """Eğitim kipinde 'olmazsa' (varsayılan, h => ..., döndür): AST ve çalışma iki motorda birebir."""
+        from petek.test_petek import TestEgitimOlmazsa
+        ast_kod = (
+            'a = sayı(x) olmazsa 0\n'
+            'b = dosya_oku(y) olmazsa h => "Hata: {h}"\n'
+            'işlev f(s):\n'
+            '    v = sayı(s) olmazsa döndür\n'
+            '    döndür v olmazsa 1 boşsa 2\n'
+        )
+        js_r = _node_toplu_calistir(self.motor_js, [ast_kod], islev="ayristirJson")[0]
+        sc = belirtec.SozcukCozumleyici(ast_kod, dosya_adi="<oyun_alanı>")
+        py_ast = _py_ast_json(ayristirici.SozdizimCozumleyici(sc.belirtecleri_al(), dosya_adi="<oyun_alanı>", kaynak_kod=ast_kod).ayristir())
+        self.assertEqual(js_r.get("ast"), py_ast, ast_kod)
+        self._denklik_dogrula([
+            ("olmazsa_ana", TestEgitimOlmazsa.ORNEK_KOD),
+            ("olmazsa_ust_duzey_hata", 'x = sayı("abc") olmazsa döndür\n'),
+            ("olmazsa_ust_duzey_basarili", 'x = 1 olmazsa döndür\n'),
+        ], red_yasak=True)
+
+    def test_32_cagri_sonu_ekleri_denkligi_ve_ast(self):
+        """Çağrı sonu ekleri ()arak/)erek ve )ince(...)): AST, çalışma ve hatalar iki motorda birebir."""
+        from petek.test_petek import TestCagriSonuEkleri
+        ast_kod = (
+            'a = liste.ekle(1)arak.ekle(2)erek\n'
+            'b = [1] -> ekle(2)yarak\n'
+            'c = bul(id)unca(selamla)\n'
+            'd = (id -> bul()yince(x => x * 2)) boşsa 0\n'
+        )
+        js_r = _node_toplu_calistir(self.motor_js, [ast_kod], islev="ayristirJson")[0]
+        sc = belirtec.SozcukCozumleyici(ast_kod, dosya_adi="<oyun_alanı>")
+        py_ast = _py_ast_json(ayristirici.SozdizimCozumleyici(sc.belirtecleri_al(), dosya_adi="<oyun_alanı>", kaynak_kod=ast_kod).ayristir())
+        self.assertEqual(js_r.get("ast"), py_ast, ast_kod)
+        self._denklik_dogrula([
+            ("cagri_sonu_ana", TestCagriSonuEkleri.ORNEK_KOD),
+            ("cagri_sonu_arak_parantez", "f(1)arak(2)\n"),
+            ("cagri_sonu_zincir_bosluk", "f(1)ince (g)\n"),
+            ("cagri_sonu_zincir_cift", "f(1)ince(g)arak\n"),
+            ("cagri_sonu_ma_arak", "f(1)ma(doğru)arak\n"),
+            ("cagri_sonu_arak_argsiz", "işlev f():\n    döndür 1\nf()arak\n"),
+        ], red_yasak=True)
+
+    def test_33_yerlesik_ve_kalip_geri_cagirma(self):
+        """Yerleşik ve kalıp değerlerinin başka yerleşiklere işlev olarak verilmesi iki motorda birebir."""
+        kalip_kod = (
+            'kalıp Nokta:\n    x = 0\n'
+            'kalıp Cift:\n    x = 0\n    y = 0\n'
+            'kalıp Kur:\n    işlev kur(bu, x, y = 10):\n        bu.x = x\n        bu.y = y\n'
+            'yazdır(eşle([1, 2], Nokta))\n'
+            'yazdır(eşle([3, 4], Cift))\n'
+            'yazdır(eşle([5, 6], Kur))\n'
+        )
+        vakalar = [
+            ("yerlesik_esle",
+             'yazdır(eşle(["ab", "c", "şeker"], uzunluk))\n'
+             'yazdır(eşle(["a", "i", "ı"], büyük_harf))\n'
+             'yazdır(eşle([1.23, 4.56], yuvarla))\n'
+             'yazdır(eşle(["1/2", "3/4"], kesir))\n'
+             'yazdır(eşle(["10", "20,5"], sayı))\n'
+             'yazdır(eşle(["a b", "c  d"], böl))\n'
+             'yazdır(eşle([1, 2], yazdır))\n'
+             'yazdır(eşle([1, 2], dizi))\n'
+             'yazdır(eşle(["a", "b"], biçimle))\n'
+             'yazdır(eşle([[1, 2], [3]], toplam))\n'
+             'yazdır(eşle([[3, 1], [2]], sırala))\n'
+             'yazdır(eşle([10, 20], ileri))\n'
+             'yazdır(eşle([], sinüs))\n'),
+            ("yerlesik_suz_sirala_en_uc",
+             'yazdır(süz([1, 2, 3, 4, 5], çift_mi))\n'
+             'yazdır(sırala(["bbb", "a", "cc"], anahtar: uzunluk))\n'
+             'yazdır(sırala(["bbb", "a", "cc"], uzunluk, doğru))\n'
+             'yazdır(en_büyük(["a", "bbb", "cc"], anahtar: uzunluk))\n'
+             'yazdır(en_küçük(["a", "bbb", "cc"], anahtar: uzunluk))\n'
+             'yazdır(grupla(["aa", "b", "cc", "d"], uzunluk))\n'
+             'yazdır(hepsi_mi([2, 4, 6], çift_mi), herhangi_mi([2, 4, 5], tek_mi))\n'
+             'yazdır(say([1, 2, 3, 4], çift_mi))\n'),
+            ("kalip_esle", kalip_kod),
+            ("hata_fazla_sozluk", 'yazdır(eşle([1, 2], sözlük))\n'),
+            ("hata_fazla_konum", 'yazdır(eşle([1, 2], konum))\n'),
+            ("hata_eksik_ek", 'yazdır(eşle([1, 2], ek))\n'),
+            ("hata_eksik_kes_bol", 'yazdır(eşle([1, 2], kes_böl))\n'),
+            ("hata_eksik_iki_degistir", 'yazdır(eşle(["a"], değiştir))\n'),
+            ("hata_eksik_rastgele", 'yazdır(eşle([1], rastgele))\n'),
+            ("hata_ic_uzunluk", 'yazdır(eşle([1, 2], uzunluk))\n'),
+            ("hata_ic_dogrula", 'yazdır(eşle([doğru, yanlış], doğrula))\n'),
+            ("hata_ic_firlat", 'yazdır(eşle([1], hata_fırlat))\n'),
+            ("hata_kapali_dosya", 'yazdır(eşle([1], dosya_oku))\n'),
+            ("hata_kalip_kur_eksik",
+             'kalıp K:\n    işlev kur(bu, a, b):\n        bu.a = a\n        bu.b = b\n'
+             'yazdır(eşle([1, 2], K))\n'),
+            ("hata_kalip_sifir_alan",
+             'kalıp Sifir:\n    boş\n'
+             'yazdır(eşle([1], Sifir))\n'),
+        ]
+        self._denklik_dogrula(vakalar, red_yasak=True)
+
+    def test_34_saf_yerlesikler_denkligi(self):
+        """15 saf yerleşik (liste/koleksiyon, UTF-8/karakter, kes_böl/kes_kalan/yakın_mı) iki motorda birebir."""
+        vakalar = [
+            ("grupla",
+             'yazdır(grupla([1, 2, 3, 4, 5], x => x % 2))\n'
+             'yazdır(grupla("ababa", h => h))\n'
+             'yazdır(grupla(küme([1, 2, 3]), x => x % 2))\n'
+             'yazdır([1, 2, 3, 4].grupla(çift_mi))\n'
+             'yazdır(grupla([1, doğru, 0, yanlış], x => x))\n'),
+            ("grupla_hata_anahtar", 'yazdır(grupla([1, 2], x => [x]))\n'),
+            ("grupla_hata_islev", 'yazdır(grupla([1, 2], 5))\n'),
+            ("grupla_hata_sozluk", 'yazdır(grupla({"a": 1}, x => x))\n'),
+            ("hepsi_herhangi",
+             'yazdır(hepsi_mi([]), herhangi_mi([]))\n'
+             'yazdır(hepsi_mi([1, 2, "a"]), hepsi_mi([1, 0, 2]))\n'
+             'yazdır(herhangi_mi([0, "", boş]), herhangi_mi([0, "", 1]))\n'
+             'yazdır(hepsi_mi([2, 4, 6], x => x % 2 == 0), hepsi_mi([2, 3, 6], x => x % 2 == 0))\n'
+             'yazdır(herhangi_mi([1, 3, 5], x => x % 2 == 0), herhangi_mi([1, 4, 5], x => x % 2 == 0))\n'
+             'yazdır(hepsi_mi("abc", h => h != "x"), herhangi_mi(küme([0, 1])))\n'
+             'iz = []\n'
+             'işlev bak(x):\n    ekle(iz, x)\n    döndür x > 0\n'
+             'yazdır(hepsi_mi([1, 0, 2], bak), iz)\n'
+             'iz2 = []\n'
+             'işlev bak2(x):\n    ekle(iz2, x)\n    döndür x > 0\n'
+             'yazdır(herhangi_mi([0, 1, 2], bak2), iz2)\n'),
+            ("hepsi_hata_islev", 'yazdır(hepsi_mi([], 5))\n'),
+            ("herhangi_hata_sozluk", 'yazdır(herhangi_mi({"a": 1}))\n'),
+            ("say",
+             'yazdır(say([1, 2, 3]), say("şeker"), say({"a": 1, "b": 2}))\n'
+             'kullan çizim\n'
+             'yazdır(say(çizim))\n'
+             'yazdır(say([1, 2, 1, 1.0, kesir(2, 2), doğru, yanlış, 0], 1))\n'
+             'yazdır(say([1, doğru, 0, yanlış], doğru))\n'
+             'yazdır(say([[1, 2], [3], [1, 2]], [1, 2]))\n'
+             'yazdır(say([1, 2, 3, 4], x => x > 2), say([1, 2, 3, 4], çift_mi))\n'
+             'yazdır(say("aaaa", "aa"), say("😀a", ""), say("", ""), say("merhaba", 5))\n'
+             'yazdır(say("merhaba", h => h == "a"), say(küme([1, 2, 3]), 2))\n'
+             'yazdır(say([1, boş, 2], boş))\n'),
+            ("say_hata_kume", 'yazdır(say(küme([1, 2])))\n'),
+            ("say_hata_sayi", 'yazdır(say(42))\n'),
+            ("tekil_tekilles",
+             'yazdır(tekil([1, 2, 1, 1.0, kesir(2, 2), doğru, 0, 0.0, yanlış, boş, boş, "a", "a"]))\n'
+             'yazdır(tekil([[1, 2], [1, 2], {"a": 1}, {"a": 1}, küme([1, 2]), küme([2, 1])]))\n'
+             'kalıp K:\n    x = 1\n    işlev m(bu):\n        döndür bu.x\n'
+             'k1 = K()\nk2 = K()\nk3 = K()\nk3.x = 2\n'
+             'yazdır(uzunluk(tekil([k1, k1, k2, k3])), uzunluk(tekil([k1.m, k1.m])))\n'
+             'l = [3, 1, 3, 2, 1]\n'
+             'r = tekilleş(l)\n'
+             'ekle(r, 9)\n'
+             'yazdır(l, r)\n'
+             'l2 = [2, 2, 1]\n'
+             'yazdır(l2.tekilles(), l2)\n'),
+            ("tekil_hata", 'yazdır(tekil("abc"))\n'),
+            ("tekilles_hata", 'yazdır(tekilleş("abc"))\n'),
+            ("siralan_suzul",
+             'a = ["çilek", "armut", "ceviz", "ıspanak", "incir"]\n'
+             'r = sıralan(a)\n'
+             'ekle(r, "muz")\n'
+             'yazdır(a, r)\n'
+             'b = ["bbb", "a", "cc"]\n'
+             'yazdır(b.siralan(anahtar: uzunluk, ters: doğru), b)\n'
+             'c = [1, 2, 3, 4, 5, 6]\n'
+             'rs = süzül(c, çift_mi)\n'
+             'ekle(rs, 8)\n'
+             'yazdır(c, rs)\n'
+             'd = [1, 2, 3]\n'
+             'yazdır(d.suzul(x => x > 1), d)\n'),
+            ("siralan_hata_metin", 'yazdır(sıralan("abc"))\n'),
+            ("suzul_hata_metin", 'yazdır(süzül("abc", x => doğru))\n'),
+            ("suzul_hata_islev", 'yazdır(süzül([1, 2], 5))\n'),
+            ("bayt_karakter",
+             '["", "abc", "şeker", "çiçek", "İ₺", "🐝😀"] içinden her m için\n'
+             '    yazdır(bayt_sayısı(m), bayt_sayisi(m), baytlar(m), karakter_sayısı(m), karakter_sayisi(m), karakterler(m))\n'
+             's = "şeker"\n'
+             'k = karakterler(s)\n'
+             'ekle(k, "!")\n'
+             'yazdır(karakterler(s), k)\n'),
+            ("bayt_sayisi_hata", 'yazdır(bayt_sayısı(123))\n'),
+            ("baytlar_hata", 'yazdır(baytlar([1]))\n'),
+            ("karakter_sayisi_hata", 'yazdır(karakter_sayısı(boş))\n'),
+            ("karakterler_hata", 'yazdır(karakterler(doğru))\n'),
+            ("kes_bol_kalan",
+             '[[7, 2], [-7, 2], [7, -2], [-7, -2], [0, 5], [6.0, 2.0], [kesir(6, 2), kesir(4, 2)], [10 ** 30 + 7, -3]] içinden her c için\n'
+             '    yazdır(kes_böl(c[0], c[1]), kes_bol(c[0], c[1]), kes_kalan(c[0], c[1]))\n'),
+            ("kes_bol_hata_kesirli", 'yazdır(kes_böl(6.5, 2))\n'),
+            ("kes_bol_hata_kesir", 'yazdır(kes_böl(kesir(1, 2), 1))\n'),
+            ("kes_bol_hata_mantik", 'yazdır(kes_böl(doğru, 2))\n'),
+            ("kes_bol_hata_sifir", 'yazdır(kes_böl(5, 0))\n'),
+            ("kes_kalan_hata_tur", 'yazdır(kes_kalan("a", 2))\n'),
+            ("kes_kalan_hata_kume", 'yazdır(kes_kalan(küme([1]), küme([2])))\n'),
+            ("yakin_mi",
+             'yazdır(yakın_mı(0.1 + 0.2, 0.3), yakin_mi(1.0, 1.0000000005), yakın_mı(1.0, 1.00000001))\n'
+             'yazdır(yakın_mı(1.0, 1.05, 0.1), yakın_mı(1.0, 1.05, tolerans: 0.01))\n'
+             'yazdır(yakın_mı(1 / 3, kesir(1, 3)), yakın_mı(1 / 3, kesir(1, 3), 0))\n'
+             'yazdır(yakın_mı(-1000000000, -1000000000.5), yakın_mı(10 ** 40, 10 ** 40 + 1, 0))\n'
+             'yazdır(yakın_mı(1, 1, -0.1), yakın_mı(doğru, 1), yakın_mı(0, yanlış))\n'),
+            ("yakin_mi_hata_a", 'yazdır(yakın_mı("a", 1))\n'),
+            ("yakin_mi_hata_tol", 'yazdır(yakın_mı(1, 1, "0.1"))\n'),
+        ]
+        self._denklik_dogrula(vakalar, red_yasak=True)
+
+    def test_35_yabanci_sozdizimi_ve_kalip_esitligi(self):
+        """Bulgu 12 (yabancı yazım ipuçları) ve Bulgu 16 (kalıp yapısal eşitliği) iki motorda birebir."""
+        from petek.test_petek import TestKalipYapisalEsitlik
+        vakalar = [
+            ("taban_hex", "yazdır(0xFF)\n"),
+            ("taban_bin", "yazdır(0b1010)\n"),
+            ("taban_oct", "yazdır(0o17)\n"),
+            ("taban_bozuk", "yazdır(0xGG)\n"),
+            ("bicim_belirteci_f", 'x = 3.14\nyazdır("{x:.2f}")\n'),
+            ("bicim_belirteci_hiza", 'ad = "Ali"\nyazdır("{ad:>10}")\n'),
+            ("json_suslu_korunur", 'v = json_çöz("{\\"x\\": 1}")\n'),
+            ("degisken_arg_tek", "işlev topla(*sayılar):\n    döndür sayılar\n"),
+            ("degisken_arg_cift", "işlev ayar(**sec):\n    döndür sec\n"),
+            ("degisken_arg_kisa", "f = (*a) => a\n"),
+            ("kalip_esitlik_ana", TestKalipYapisalEsitlik.ORNEK_KOD),
+            ("kalip_sozluk_anahtari", 'kalıp N:\n    x = 1\ns = {N(1): 10}\n'),
+            ("kalip_kume_elemani", 'kalıp N:\n    x = 1\nk = {N(1)}\n'),
+        ]
+        self._denklik_dogrula(vakalar, red_yasak=True)
+
+    def test_36_al_uclu_sozluk_kurucu_bilimsel_ve_ast(self):
+        """al(), üç tırnaklı çok satırlı metin, sözlük kurucu ve bilimsel gösterim Python ≡ JS (çıktı, hata ve AST)."""
+        from petek.test_petek import TestAlUcluSozlukKurucuBilimsel
+        vakalar = [
+            ("ana_paket", TestAlUcluSozlukKurucuBilimsel.ORNEK_KOD),
+            ("al_hata_tur", 'al([1, 2], 0)\n'),
+            ("al_hata_anahtar", 'al({"a": 1}, [1])\n'),
+            ("al_geri_cagir", 's = {"a": 1, "b": 2}\nyazdır(eşle(["a", "c"], k => al(s, k, 0)))\n'),
+            ("kuyruk_al", 'k = petek_kuyruğu()\nk.koy(7)\nyazdır(k.al())\n'),
+            ("sozluk_kurucu_hata_anahtar", 's = {[x]: x her x için [1] içinde}\n'),
+            ("sozluk_kurucu_hata_kapanis", 's = {k: k her k için 1 .. 3 arası\n'),
+            ("uclu_kapanmamis", 'm = """merhaba\ndünya\n'),
+            ("uclu_ic_hata", 'm = """ilk\n  {1 + @}\n"""\n'),
+            ("uclu_bicim_hatasi", 'x = 3.14\nm = """ilk\n  {x:.2f}\n"""\n'),
+            ("bilimsel_bozuk_altcizgi", 'x = 1e2_\n'),
+        ]
+        self._denklik_dogrula(vakalar, red_yasak=True)
+        ast_kodlari = [
+            'yazdır(1e3, 2.5e-3, 1E+5, 1_000e-2)\n',
+            'x = 5\nyazdır("""iki\n{x} satır""", \'\'\'tek\n{x:de}\'\'\')\n',
+            'yazdır({k: k * k her k için 1 .. 3 arası}, {k: k her k için [1, 2] içinde eğer k > 1})\n',
+            'yazdır({1 .. 3 arası her x için x: x + 1}, {[1, 2] içindeki her x için eğer x > 1 ise x: x * 2})\n',
+        ]
+        for kod in ast_kodlari:
             js_r = _node_toplu_calistir(self.motor_js, [kod], islev="ayristirJson")[0]
             sc = belirtec.SozcukCozumleyici(kod, dosya_adi="<oyun_alanı>")
             py_ast = _py_ast_json(ayristirici.SozdizimCozumleyici(sc.belirtecleri_al(), dosya_adi="<oyun_alanı>", kaynak_kod=kod).ayristir())

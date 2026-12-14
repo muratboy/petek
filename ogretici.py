@@ -502,6 +502,7 @@ def _yerlesikler_sozlugu_html_uret():
             ("çıkar", "çıkar(dizi, sıra=-1)", "Belirtilen indeksteki (0-tabanlı; varsayılan -1: son) elemanı diziden çıkarır ve döner.", "son = çıkar(liste)"),
             ("sırala", "sırala(dizi, anahtar=boş, ters=yanlış)", "Türkçe harf sırasına uygun yeni sıralı dizi döner.", "s = sırala([\"üzüm\", \"elma\"])"),
             ("aralık", "aralık(başlangıç, bitiş, adım=1)", "Belirtilen aralıkta dizi üretir (iki uç dahil).", "d = aralık(1, 5)"),
+            ("al", "al(sözlük, anahtar, varsayılan=boş)", "Sözlükten anahtarı okur; anahtar yoksa varsayılan değeri (boş) döner.", 'p = al(notlar, "Ali", 0)'),
             ("anahtarlar", "anahtarlar(sözlük)", "Sözlüğün tüm anahtarlarını liste olarak döner.", "a = anahtarlar(kovan)"),
             ("değerler", "değerler(sözlük)", "Sözlüğün tüm değerlerini liste olarak döner.", "d = değerler(kovan)")
         ],

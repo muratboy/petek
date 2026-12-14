@@ -52,6 +52,9 @@
       "include": "#call-guard"
     },
     {
+      "include": "#call-suffix"
+    },
+    {
       "include": "#keywords-declaration"
     },
     {
@@ -302,6 +305,46 @@
     },
     "strings": {
       "patterns": [
+        {
+          "name": "string.quoted.double.block.petek",
+          "begin": "\"\"\"",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.petek"
+            }
+          },
+          "end": "\"\"\"",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.petek"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#string-interpolation"
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.block.petek",
+          "begin": "'''",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.begin.petek"
+            }
+          },
+          "end": "'''",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end.petek"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#string-interpolation"
+            }
+          ]
+        },
         {
           "name": "string.quoted.double.petek",
           "begin": "\"",
@@ -805,6 +848,10 @@
       "patterns": [
         {
           "name": "constant.numeric.float.petek",
+          "match": "(?<![\\p{L}\\p{N}_])\\d+(?:_\\d+)*(?:\\.(?!\\.)\\d+(?:_\\d+)*)?[eE][+-]?\\d+(?:_\\d+)*(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "constant.numeric.float.petek",
           "match": "(?<![\\p{L}\\p{N}_])\\d+(?:_\\d+)*\\.(?!\\.)\\d+(?:_\\d+)*(?![\\p{L}\\p{N}_])"
         },
         {
@@ -820,6 +867,26 @@
           "name": "keyword.control.conditional.petek"
         }
       }
+    },
+    "call-suffix": {
+      "patterns": [
+        {
+          "match": "(?<=\\))(ınca|ince|unca|ünce|yınca|yince|yunca|yünce|inca|yinca|yunca)(?=\\()",
+          "captures": {
+            "1": {
+              "name": "keyword.control.conditional.petek"
+            }
+          }
+        },
+        {
+          "match": "(?<=\\))(arak|erek|yarak|yerek)(?![\\p{L}\\p{N}_])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.flow.petek"
+            }
+          }
+        }
+      ]
     },
     "function-call": {
       "match": "(?<![\\p{L}\\p{N}_])([\\p{L}_][\\p{L}\\p{N}_]*)\\s*(?=\\()",

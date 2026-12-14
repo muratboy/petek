@@ -5,7 +5,7 @@
 yazdır("🐝 Petek Diline Hoş Geldiniz!")
 
 # 1. Sözlük (Dictionary) Tanımlama
-değişken kovan_bilgisi = {
+kovan_bilgisi = {
     "isim": "Altın Petek",
     "arı_sayısı": 1500,
     "bal_miktarı_kg": 42.5,

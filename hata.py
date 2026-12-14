@@ -232,12 +232,31 @@ def turkce_kok_adaylari(kelime):
     return adaylar
 
 
-def en_yakin_oner(aranan, adaylar):
-    """Yazım hatalarında ve çekim eki almış sözcüklerde en yakın değişken/işlev adını bulur."""
+_TURKCE_HARFLER = frozenset("çğıöşüÇĞİÖŞÜ")
+
+
+def _turkce_harfli_mi(ad):
+    return any(c in _TURKCE_HARFLER for c in ad)
+
+
+def _asil_yazimlar(adaylar):
+    """Bir adın Türkçe harfli yazımı da adaylar arasındaysa Türkçe harfsiz eş yazımını ('cikar', 'yanlis') atar:
+    öneri her zaman asıl yazımla verilir. Kalanların sırası korunur."""
+    from petek.belirtec import ascii_katla
+
+    adaylar = list(adaylar)  # iki kez dolaşılır; üreteç de gelebilir
+    turkce_katlilar = {ascii_katla(a) for a in adaylar if isinstance(a, str) and _turkce_harfli_mi(a)}
+    return [a for a in adaylar
+            if not (isinstance(a, str) and not _turkce_harfli_mi(a) and ascii_katla(a) in turkce_katlilar)]
+
+
+def en_yakin_aday(aranan, adaylar):
+    """Yazım hatalarında ve çekim eki almış sözcüklerde en yakın değişken/işlev adını bulur (yoksa None)."""
     from petek.belirtec import turkce_kucuk, ascii_katla
 
     if not aranan or not adaylar:
         return None
+    adaylar = _asil_yazimlar(adaylar)
 
     aranan_k = turkce_kucuk(aranan)
     aranan_ascii = ascii_katla(aranan)
@@ -278,12 +297,27 @@ def en_yakin_oner(aranan, adaylar):
                 en_iyi_aday = aday
 
     if en_iyi_aday is not None:
-        return f"'{aranan}' tanımlı değil. Acaba '{en_iyi_aday}' mı demek istedin?"
+        return en_iyi_aday
 
-    eslesmeler = difflib.get_close_matches(aranan, adaylar, n=1, cutoff=0.6)
-    if eslesmeler:
-        return f"'{aranan}' tanımlı değil. Acaba '{eslesmeler[0]}' mı demek istedin?"
-    return None
+    # Yazım hatası: benzerlik hem yazıldığı gibi hem de Türkçe harfler katlanarak ölçülür ('yass' -> 'yaş').
+    # Yön ve eşitlik kuralı difflib.get_close_matches'inki: eşit puanda büyük ad kazanır.
+    en_iyi = None
+    for aday in adaylar:
+        if not isinstance(aday, str) or not aday:
+            continue
+        oran = max(difflib.SequenceMatcher(None, aday, aranan).ratio(),
+                   difflib.SequenceMatcher(None, ascii_katla(aday), aranan_ascii).ratio())
+        if oran >= 0.6 and (en_iyi is None or (oran, aday) > en_iyi):
+            en_iyi = (oran, aday)
+    return en_iyi[1] if en_iyi else None
+
+
+def en_yakin_oner(aranan, adaylar):
+    """En yakın adı Türkçe öneri cümlesi olarak döndürür (yoksa None)."""
+    aday = en_yakin_aday(aranan, adaylar)
+    if aday is None:
+        return None
+    return f"'{aranan}' tanımlı değil. Acaba '{aday}' mı demek istedin?"
 
 
 # -------------------------------------------------------------
@@ -371,7 +405,7 @@ _PY_TUR_ADLARI = {
     "str": "metin", "list": "dizi", "dict": "sözlük", "bool": "mantık", "NoneType": "boş", "None": "boş",
     "tuple": "demet", "set": "küme", "frozenset": "küme", "bytes": "bayt dizisi", "bytearray": "bayt dizisi",
     "function": "işlev", "builtin_function_or_method": "işlev", "method": "işlev", "KullaniciIslevi": "işlev",
-    "BagliMetot": "işlev", "OrnekNesnesi": "hücre", "_p_OrnekNesnesi": "hücre", "KalipNesnesi": "kalıp",
+    "BagliMetot": "işlev", "OrnekNesnesi": "hücre", "_SistemOrnekNesnesi": "hücre", "_p_OrnekNesnesi": "hücre", "KalipNesnesi": "kalıp",
     "_p_KalipNesnesi": "kalıp", "ModulNesnesi": "modül", "AriGorevi": "arı_görevi", "PetekKuyrugu": "petek_kuyruğu",
     "range": "aralık", "generator": "üreteç",
 }
@@ -387,7 +421,7 @@ _TUR_HATASI_KALIPLARI = (
     (r"'([\w.]+)' object is not subscriptable", lambda m: f"'{_py_tur(m[1])}' türündeki değere sıra (indeks) ile erişilemez."),
     (r"'([\w.]+)' object is not callable", lambda m: f"'{_py_tur(m[1])}' türündeki değer işlev gibi çağrılamaz."),
     (r"object of type '([\w.]+)' has no len\(\)", lambda m: f"'{_py_tur(m[1])}' türündeki değerin uzunluğu yoktur."),
-    (r"unhashable type: '([\w.]+)'", lambda m: f"Sözlük anahtarı olarak {_py_tur(m[1])} türü kullanılamaz."),
+    (r"unhashable type: '([\w.<>]+)'", lambda m: f"Sözlük anahtarı olarak {_py_tur(m[1])} türü kullanılamaz."),
     (r"unsupported operand type\(s\) for ([^:]+): '([\w.]+)' and '([\w.]+)'",
      lambda m: f"'{m[1].strip()}' işlemi '{_py_tur(m[2])}' ile '{_py_tur(m[3])}' arasında yapılamaz."),
     (r"bad operand type for unary (\S+): '([\w.]+)'", lambda m: f"'{m[1]}' işlemi '{_py_tur(m[2])}' türüne uygulanamaz."),
@@ -416,7 +450,8 @@ _DEGER_HATASI_KALIPLARI = (
     (r"math domain error", lambda m: "Matematik tanım hatası: işlem bu değer için tanımlı değil."),
     (r"could not convert string to float: (.+)", lambda m: f"{m[1]} sayıya çevrilemez."),
     (r"invalid literal for int\(\) with base \d+: (.+)", lambda m: f"{m[1]} tam sayıya çevrilemez."),
-    (r"Exceeds the limit \((\d+) digits\)", lambda m: f"Sayı çok fazla basamak içeriyor (en çok {m[1]} basamak)."),
+    (r"Exceeds the limit \((\d+)(?: digits)?\)",
+     lambda m: f"Sayı çok fazla basamak içeriyor (oyun alanında en çok {m[1]} basamak; bilgisayarındaki petek komutunda bu sınır yok)."),
     (r"empty separator", lambda m: "Ayraç boş olamaz."),
     (r"substring not found", lambda m: "Aranan metin bulunamadı."),
     (r"embedded null (?:byte|character)", lambda m: "Metin boş karakter (NUL) içeremez."),
@@ -458,7 +493,9 @@ _JSON_ILETILERI = (
 
 _PYTHON_SOZDIZIM_SINIRLARI = (
     ("too many statically nested blocks", "çok fazla iç içe blok var"),
-    ("too many nested parentheses", "çok fazla iç içe parantez var"),
+    ("too many levels of indentation", "çok fazla iç içe blok var"),
+    # Çevrilen kodda her işlem ayrı parantez açar: '1 + 1 + ... + 1' gibi uzun bir ifade de bu sınıra takılır
+    ("too many nested parentheses", "ifade çok uzun ya da çok iç içe"),
     ("too many nested f-strings", "çok fazla iç içe biçimli metin var"),
 )
 

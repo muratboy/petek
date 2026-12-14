@@ -37,16 +37,16 @@ hücre PetekGozesi:
         ver "Göze ({bu.satir}, {bu.sutun}) balla dolduruldu."
 
 # Kovan nesnesi oluşturalım
-değişken ana_kovan = Kovan("Altın Petek", 150, 4)
+ana_kovan = Kovan("Altın Petek", 150, 4)
 yazdır(ana_kovan.durum_raporu())
 
-değişken goze = PetekGozesi(1, 3)
+goze = PetekGozesi(1, 3)
 yazdır(goze.doldur())
 
 # 3. İşçi Arılar ile Eşzamanlı Çalışma ve Petek Kuyruğu
 yazdır("\n--- 🌸 İŞÇİ ARILAR NEKTAR TOPLAMAYA ÇIKIYOR ---")
 
-değişken nektar_peteği = petek_kuyruğu()
+nektar_peteği = petek_kuyruğu()
 
 görev nektar_topla(ari_adi, cicek_turu, miktar):
     yazdır("🐝 {ari_adi} {cicek_turu} çiçeğine uçtu...")
@@ -55,12 +55,12 @@ görev nektar_topla(ari_adi, cicek_turu, miktar):
     ver miktar
 
 # İki ayrı işçi arıyı arka planda eşzamanlı başlatalım
-değişken ari1 = arı başlat nektar_topla("Maya", "Lavanta", 40)
-değişken ari2 = arı_başlat(nektar_topla, "Vızvız", "Ihlamur", 60)
+ari1 = arı başlat nektar_topla("Maya", "Lavanta", 40)
+ari2 = arı_başlat(nektar_topla, "Vızvız", "Ihlamur", 60)
 
 # Arıların kovana dönmesini bekleyelim
-değişken toplanan1 = ari1.bekle()
-değişken toplanan2 = ari2.bekle()
+toplanan1 = ari1.bekle()
+toplanan2 = ari2.bekle()
 
 yazdır("✅ Maya döndü, getirilen: {toplanan1} gr")
 yazdır("✅ Vızvız döndü, getirilen: {toplanan2} gr")
@@ -69,7 +69,7 @@ yazdır("✅ Vızvız döndü, getirilen: {toplanan2} gr")
 ana_kovan.bal_ekle(toplanan1 + toplanan2)
 
 yazdır("\n--- 🍯 PETEK KUYRUĞUNDAKİ TESLİMATLAR ({nektar_peteği.boyut()} adet) ---")
-iken değil nektar_peteği.bos_mu() yap:
+nektar_peteği.bos_mu() değil iken
     yazdır("📦 " + nektar_peteği.al())
 
 yazdır("\n" + ana_kovan.durum_raporu())

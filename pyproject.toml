@@ -26,6 +26,11 @@ classifiers = [
     "Topic :: Software Development :: Interpreters",
 ]
 
+[project.urls]
+Homepage = "https://github.com/muratboy/petek"
+Repository = "https://github.com/muratboy/petek"
+Issues = "https://github.com/muratboy/petek/issues"
+
 [project.scripts]
 petek = "petek.ana:main"
 
