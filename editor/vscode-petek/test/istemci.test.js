@@ -343,6 +343,36 @@ async function testleriCalistir() {
         await kosulBekle(() => istemci.sunucuHazir, 8000);
         console.log("  ✓ Sunucu başarıyla başlatıldı ve initialize tamamlandı.");
 
+        // Yeniden başlatma tek bir sunucu başlatır ve eskisini kapatır: durdurulan eski sürecin gecikmeli 'exit'
+        // olayı çökme sayılıp bir sunucu daha başlatmamalı (önceden her yeniden başlatma bir sunucuyu sahipsiz bırakıyordu)
+        {
+            const cp = require('child_process');
+            const asilSpawn = cp.spawn;
+            const baslatilanlar = [];
+            cp.spawn = function (...argumanlar) {
+                const s = asilSpawn.apply(this, argumanlar);
+                baslatilanlar.push(s);
+                return s;
+            };
+            const eskiSurec = istemci.altSurec;
+            try {
+                await istemci.yenidenBaslat();
+                await kosulBekle(() => istemci.sunucuHazir, 8000);
+                await new Promise((r) => setTimeout(r, 1500));  // eski 'exit' olayı + çökme yolundaki 500 ms gecikme
+            } finally {
+                cp.spawn = asilSpawn;
+                for (const s of baslatilanlar) {
+                    if (s !== istemci.altSurec && s.exitCode === null && s.signalCode === null) s.kill();
+                }
+            }
+            assert.strictEqual(baslatilanlar.length, 1, "Yeniden başlatma tek bir sunucu başlatmalı.");
+            assert.strictEqual(istemci.altSurec, baslatilanlar[0], "Güncel sunucu yeni başlatılan olmalı.");
+            assert.ok(eskiSurec.exitCode !== null || eskiSurec.signalCode !== null, "Eski sunucu kapanmalı.");
+            assert.strictEqual(istemci.cokmeSayisi, 0, "Durdurulan eski sunucu çökme sayılmamalı.");
+            assert.ok(istemci.sunucuHazir, "Yeni sunucu hazır kalmalı.");
+            console.log("  ✓ Yeniden başlatma tek sunucu başlatır, eskisi kapanır (sahipsiz sunucu kalmaz).");
+        }
+
         // Sunucu Python kaynak dizinini bildirir; istemci Petek güncellenince yeniden başlatmak için onu izler
         assert.ok(istemci.kaynakIzleyici, "Sunucunun kaynak dizini izlenmelidir.");
         assert.strictEqual(require('fs').realpathSync(istemci.izlenenKaynakDizini), require('fs').realpathSync(depoKoku));

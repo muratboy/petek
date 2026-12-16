@@ -17,7 +17,7 @@ Petek'in ayrıntılı belgeleri bu klasördedir. Kısa bir tanıtım için [ana 
 
 | Belge | İçerik |
 |---|---|
-| [Öğretici](OGRETICI.md) | 12 derslik müfredat: ilk programdan kalıplara, hata yönetimine ve araçlara; her derste örnek, beklenen çıktı ve alıştırma. Tarayıcıda etkileşimli olarak: `petek ogretici` ya da çevrimdışı [ogretici.html](ogretici.html). |
+| [Öğretici](OGRETICI.md) | 12 derslik müfredat: ilk programdan kalıplara, hata yönetimine ve araçlara; her derste örnek, beklenen çıktı ve alıştırma. Tarayıcıda etkileşimli olarak: `petek ogretici`, çevrimdışı [ogretici.html](ogretici.html) ya da [çevrimiçi](https://muratboy.github.io/petek/docs/ogretici.html). |
 | [Dil Rehberi](DIL_REHBERI.md) | Dilin bütün yapıları tek sayfada, çalıştırılıp sınanmış örneklerle; Python karşılaştırma tablosu. |
 | [Petek Defteri](DEFTER.md) | Anlatımı, kodu ve çıktısını tek dosyada tutan `.defter` biçimi; komut satırı ve VS Code defter görünümü. |
 | [Örnek programlar](../ornekler/) | Merhaba dünyadan kalıplara, Arı Çizim'den sistem kipine ve Türkçeye özgü yapılara 15 örnek program ve bir örnek defter. |
@@ -58,4 +58,4 @@ Mevcut öneriler:
 
 - Komutlar `petek ...` biçiminde yazılır. Petek'i kurmadan depodan çalıştırıyorsan `petek` yerine `python3 ana.py` yaz.
 - Kod örneklerinin altındaki **çıktı** blokları programın gerçek çıktısıdır. Ana sayfadaki, rehberdeki ve başvurudaki örnekler testlerle her değişiklikte yeniden çalıştırılır.
-- Belgeler Petek 0.7.0'ı anlatır. 1.0 sürümünden önce dil değişebilir; değişiklikler [Dil Tanımı](DIL_TANIMI.md)'na işlenir.
+- Belgeler Petek 0.8.0'ı anlatır. 1.0 sürümünden önce dil değişebilir; değişiklikler [Dil Tanımı](DIL_TANIMI.md)'na işlenir, sürümler arasındaki farklar [Değişiklik Günlüğü](../CHANGELOG.md)'ndedir.

@@ -733,6 +733,60 @@ class TestEditorVSCode(unittest.TestCase):
             "newName": "yenisi",
         }))
 
+    def test_lsp_yakala_degiskeni_bloga_yerel(self):
+        """'yakala h' hata değişkeni bloğa yereldir: dıştaki 'h'nin kullanımları yakala gövdesine girmez; hata
+        değişkeninin bildirimi ('yakala h' satırı) ve bloktaki kullanımları ayrı bir değişkendir; iç içe aynı adlı
+        yakala kendi değişkenidir. Anlamsal vurgulama bildirimi 'yakala' satırında işaretler."""
+        from petek.lsp import PetekDilSunucusu
+
+        sunucu = PetekDilSunucusu()
+        uri = "file:///yakala_kapsam.bal"
+        kod = (
+            'h = "dış"\n'           # 0
+            "dene\n"                # 1
+            '    x = sayı("a")\n'   # 2
+            "yakala h\n"            # 3
+            "    yazdır(h)\n"       # 4
+            '    h = h + "!"\n'     # 5
+            "    dene\n"            # 6
+            "        x = 1\n"       # 7
+            "    yakala h\n"        # 8
+            "        yazdır(h)\n"   # 9
+            "yazdır(h)\n"           # 10
+        )
+        sunucu.belgeler[uri] = kod
+        sunucu.ast_onbellegi[uri] = sunucu._belge_ast_al(uri)
+
+        def vurgu(satir, sutun):
+            return [(v["range"]["start"]["line"], v["range"]["start"]["character"], v["kind"])
+                    for v in sunucu.textDocument_documentHighlight({
+                        "textDocument": {"uri": uri}, "position": {"line": satir, "character": sutun}})]
+
+        dis = [(0, 0, 3), (10, 7, 2)]
+        self.assertEqual(vurgu(0, 0), dis)
+        self.assertEqual(vurgu(10, 7), dis)
+        blok = [(3, 7, 3), (4, 11, 2), (5, 4, 3), (5, 8, 2)]
+        self.assertEqual(vurgu(3, 7), blok)
+        self.assertEqual(vurgu(5, 8), blok)
+        self.assertEqual(vurgu(9, 15), [(8, 11, 3), (9, 15, 2)])
+
+        degisim = sunucu.textDocument_rename({
+            "textDocument": {"uri": uri}, "position": {"line": 4, "character": 11}, "newName": "ileti"})
+        self.assertEqual(sorted((e["range"]["start"]["line"], e["range"]["start"]["character"])
+                                for e in degisim["changes"][uri]), [(3, 7), (4, 11), (5, 4), (5, 8)])
+
+        # Anlamsal vurgulama: 'yakala h' (satır 3, sütun 7) bildirim olarak işaretlenir
+        veri = sunucu.textDocument_semanticTokens_full({"textDocument": {"uri": uri}})["data"]
+        satir = sutun = 0
+        bildirimler = []
+        for i in range(0, len(veri), 5):
+            satir += veri[i]
+            sutun = veri[i + 1] if veri[i] else sutun + veri[i + 1]
+            if veri[i + 4] & 1:
+                bildirimler.append((satir, sutun))
+        self.assertIn((3, 7), bildirimler)
+        self.assertIn((8, 11), bildirimler)
+
     def test_lsp_hizli_duzeltme_satir_ici_ipucu_bicimlendirme_ve_yorum_hover(self):
         """CodeAction (quick fix), InlayHint, DocumentFormatting, belge yorumu Hover ve type semantik belirteci."""
         from petek.lsp import PetekDilSunucusu, SEMANTIK_TURLER
@@ -1129,19 +1183,21 @@ class TestEditorVSCode(unittest.TestCase):
         self.assertIsNotNone(rgx_zincir.search("bul(id)unca(selamla)"))
         self.assertIsNotNone(rgx_zincir.search("bul(id)yince(f)"))
         self.assertIsNone(rgx_zincir.search("unca(selamla)"))
-        self.assertIsNotNone(rgx_akis.search("liste.ekle(1)arak"))
-        self.assertIsNotNone(rgx_akis.search("ekle(l, 1)yerek"))
-        self.assertIsNone(rgx_akis.search("arak = 5"))
+        for ek in ("ıp", "ip", "up", "üp", "yıp", "yip", "yup", "yüp"):
+            self.assertIsNotNone(rgx_akis.search(f"liste.ekle(1){ek}.ekle(2)"), ek)
+        self.assertIsNone(rgx_akis.search("ıp = 5"))
+        self.assertIsNone(rgx_akis.search("f(1)ipek"))
+        self.assertIsNone(rgx_akis.search("liste.ekle(1)arak"))  # eski ek artık yok
 
         sunucu = PetekDilSunucusu()
         uri = "file:///cagri_sonu.bal"
         kod = (
-            'arak = 5\n'
+            'yip = 5\n'
             'işlev ince(x):\n'
             '    döndür x\n'
             'işlev bul(k):\n'
             '    döndür k\n'
-            'l = [1].ekle(arak)arak\n'
+            'l = [1].ekle(yip)yip\n'
             'r = bul(2)ince(ince)\n'
             'yazdır(l, r)\n'
         )
@@ -1156,20 +1212,20 @@ class TestEditorVSCode(unittest.TestCase):
         tanilar = [t for y, p in yayinlanan if y == "textDocument/publishDiagnostics" for t in p["diagnostics"]]
         self.assertEqual([t["message"] for t in tanilar], [])
 
-        # Hover: )arak ve )ince( kendi açıklamalarını döndürür
-        h_arak = sunucu.textDocument_hover({"textDocument": {"uri": uri}, "position": {"line": 5, "character": 19}})
-        self.assertIsNotNone(h_arak)
-        self.assertIn("Akış Sürdürme Eki", h_arak["contents"]["value"])
+        # Hover: )yip ve )ince( kendi açıklamalarını döndürür
+        h_akis = sunucu.textDocument_hover({"textDocument": {"uri": uri}, "position": {"line": 5, "character": 18}})
+        self.assertIsNotNone(h_akis)
+        self.assertIn("Akış Sürdürme Eki", h_akis["contents"]["value"])
         h_ince = sunucu.textDocument_hover({"textDocument": {"uri": uri}, "position": {"line": 6, "character": 11}})
         self.assertIsNotNone(h_ince)
         self.assertIn("Zincirleme Eki", h_ince["contents"]["value"])
 
-        # Definition / PrepareRename: ek konumunda None, gerçek 'arak' değişkeninde tanım
-        self.assertIsNone(sunucu.textDocument_definition({"textDocument": {"uri": uri}, "position": {"line": 5, "character": 19}}))
+        # Definition / PrepareRename: ek konumunda None, gerçek 'yip' değişkeninde tanım
+        self.assertIsNone(sunucu.textDocument_definition({"textDocument": {"uri": uri}, "position": {"line": 5, "character": 18}}))
         self.assertIsNone(sunucu.textDocument_prepareRename({"textDocument": {"uri": uri}, "position": {"line": 6, "character": 11}}))
-        def_arak = sunucu.textDocument_definition({"textDocument": {"uri": uri}, "position": {"line": 5, "character": 14}})
-        self.assertIsNotNone(def_arak)
-        self.assertEqual(def_arak["range"]["start"]["line"], 0)
+        def_yip = sunucu.textDocument_definition({"textDocument": {"uri": uri}, "position": {"line": 5, "character": 14}})
+        self.assertIsNotNone(def_yip)
+        self.assertEqual(def_yip["range"]["start"]["line"], 0)
         # SignatureHelp: bul(2)ince( içinde işlev 'ince' imzası gelmemeli
         self.assertIsNone(sunucu.textDocument_signatureHelp({"textDocument": {"uri": uri}, "position": {"line": 6, "character": 15}}))
 

@@ -42,6 +42,10 @@ def ozyineleme_sinirini_yukselt():
 
 _RAKAM_ULESTIRME_RE = re.compile(r"^(\d+)'(?:şer|er|şar|ar|ser|sar)$")
 
+# Eğitim kipinde kalıp kurucusu olarak aranan metot adları (sırayla; bütün motorlar bu tabloyu kullanır).
+# Bir kalıpta bunlardan yalnız biri tanımlanabilir. Sistem kipinde kurucu yalnız 'kur'dur.
+KURUCU_ADLARI = ("kur", "başlat", "baslat")
+
 ESKI_DILIM_ILETISI = "Dilim artık Python'daki gibi ':' ile yazılır; bitiş hariçtir."
 ESKI_DILIM_GENEL_IPUCU = "Eski '[a .. b]' yerine '[a:b + 1]' yaz (bitiş hariç); adım için '[a:b:k]', ters çevirmek için '[::-1]'."
 COK_BOYUT_IPUCU = "Çok boyutlu (iç içe) listede her boyut ayrı köşeli parantezle yazılır: m[1][2] (önce satır, sonra sütun)."
@@ -110,6 +114,21 @@ def eski_dilim_onerisi(bas, bit, adim):
     if adim is not None:
         yeni += f":{adim}"
     return yeni + "]"
+
+
+_IP_EKI_UNLULERI = {"a": "ı", "ı": "ı", "o": "u", "u": "u", "e": "i", "i": "i", "ö": "ü", "ü": "ü",
+                    "A": "ı", "I": "ı", "O": "u", "U": "u", "E": "i", "İ": "i", "Ö": "ü", "Ü": "ü"}
+
+
+def ip_eki_onerisi(ad):
+    """Çağrı sonu '-ıp' ekinin adın son ünlüsüne uyan biçimi: sırala -> yıp, ekle -> yip, kur -> up, böl -> üp.
+
+    Ad ünlüyle bitiyorsa 'y' kaynaştırma ünsüzü gelir. Adda ünlü yoksa None. ogretici_motor.js: ipEkiOnerisi ile birebir.
+    """
+    son_unlu = next((h for h in reversed(ad) if h in _IP_EKI_UNLULERI), None)
+    if son_unlu is None:
+        return None
+    return ("y" if ad[-1] in _IP_EKI_UNLULERI else "") + _IP_EKI_UNLULERI[son_unlu] + "p"
 
 
 INGILIZCE_ANAHTAR_KELIMELER = {
@@ -333,7 +352,7 @@ class EngelliCagriDugumu(Dugum):
 
 
 class AkisCagriDugumu(Dugum):
-    """Çağrı sonu yan etki / akış sürdürme eki: çağrı(...)arak / erek / yarak / yerek."""
+    """Çağrı sonu yan etki / akış sürdürme eki: çağrı(...)ıp / ip / up / üp / yıp / yip / yup / yüp."""
     def __init__(self, cagri, ek, satir=0, sutun=0):
         super().__init__(satir, sutun)
         self.cagri = cagri
@@ -732,11 +751,14 @@ class KullanDugumu(Dugum):
 
 
 class DeneDugumu(Dugum):
-    def __init__(self, dene_govde, hata_degiskeni, yakala_govde, satir=0, sutun=0):
+    def __init__(self, dene_govde, hata_degiskeni, yakala_govde, satir=0, sutun=0, hata_satir=None, hata_sutun=None):
         super().__init__(satir, sutun)
         self.dene_govde = dene_govde
         self.hata_degiskeni = hata_degiskeni
         self.yakala_govde = yakala_govde
+        # 'yakala h' satırındaki hata değişkeninin konumu (ad yazılmadıysa None; örtük ad 'hata')
+        self.hata_satir = hata_satir
+        self.hata_sutun = hata_sutun
 
     def __repr__(self):
         return f"Dene(hata={self.hata_degiskeni})"
@@ -2408,6 +2430,42 @@ class SozdizimCozumleyici:
             sutun=b_her.sutun
         )
 
+    def _egitimde_genel_tanim_hatasi(self, b_anahtar, ad_b, tanim):
+        """Eğitim kipinde 'kalıp Kutu[T]:' / 'işlev kimlik[T](x):' hatası: tür parametreleri yalnız sistem kipindedir.
+        (Eğitim kipinde 'ad[i](...)' her zaman indeks + çağrıdır; genel tanım kabul edilseydi çağrısı yazılamazdı.)"""
+        b_ac = self._mevcut()
+        if tanim == "kalıp":
+            ornek = f"{b_anahtar.deger} {ad_b.deger}:"
+            ek = "alanlar her türden değeri tutabilir."
+        else:
+            ornek = f"{b_anahtar.deger} {ad_b.deger}(...)"
+            ek = "parametreler her türden değeri alabilir."
+        return SozdizimHatasi(
+            mesaj=f"Tür parametreli (genel) {tanim} yalnız sistem kipinde yazılır.",
+            satir=b_ac.satir,
+            sutun=b_ac.sutun,
+            dosya_adi=self.dosya_adi,
+            kaynak_kod=self.kaynak_kod,
+            ipucu=f"Köşeli ayraçları kaldır: '{ornek}'. Eğitim kipinde tür yazılmaz; {ek}"
+        )
+
+    def _ikinci_kurucu_denetle(self, metotlar, metot):
+        """Eğitim kipinde bir kalıbın tek kurucusu olur: 'kur', 'başlat', 'baslat' adlarından yalnız biri tanımlanır.
+        (Sistem kipinde kurucu yalnız 'kur'dur; orada 'başlat' sıradan bir metottur.)"""
+        if metot.ad not in KURUCU_ADLARI or self._sistem_kipinde_mi():
+            return
+        for onceki in metotlar:
+            if onceki.ad in KURUCU_ADLARI and onceki.ad != metot.ad:
+                raise SozdizimHatasi(
+                    mesaj=f"Bir kalıbın tek kurucusu olur: '{onceki.ad}' ve '{metot.ad}' birlikte tanımlanamaz.",
+                    satir=metot.satir,
+                    sutun=metot.sutun,
+                    dosya_adi=self.dosya_adi,
+                    kaynak_kod=self.kaynak_kod,
+                    ipucu=f"Kurucuyu tek metotta topla: '{metot.ad}' metodunun işini '{onceki.ad}' içine taşı "
+                          f"ya da ona başka bir ad ver."
+                )
+
     def _tur_parametreleri_oku(self):
         """'[T]' veya '[A, B]' genel tür parametre listesini ayrıştırır."""
         b_ac = self._tuket(BelirtecTuru.SOL_KOSELI, "Tür parametre listesi için '[' bekleniyordu.")
@@ -2446,6 +2504,8 @@ class SozdizimCozumleyici:
 
         tur_parametreleri = []
         if self._eslesiyor_mu(BelirtecTuru.SOL_KOSELI):
+            if not self._sistem_kipinde_mi():
+                raise self._egitimde_genel_tanim_hatasi(b_islev, ad_b, "işlev")
             tur_parametreleri = self._tur_parametreleri_oku()
 
         self._tuket(
@@ -3171,6 +3231,7 @@ class SozdizimCozumleyici:
         self._yeni_satirlari_atla()
 
         hata_degiskeni = "hata"
+        hata_satir = hata_sutun = None
         if self._eslesiyor_mu(BelirtecTuru.AKSILIK):
             self._ilerle()
             if self._eslesiyor_mu(BelirtecTuru.OLURSA):
@@ -3182,7 +3243,8 @@ class SozdizimCozumleyici:
             if self._sert_kelime_mi():
                 self._sert_kelime_hatasi(self._mevcut())
             elif self._ad_mi():
-                hata_degiskeni = self._ilerle().deger
+                b_hata = self._ilerle()
+                hata_degiskeni, hata_satir, hata_sutun = b_hata.deger, b_hata.satir, b_hata.sutun
 
         if self._eslesiyor_mu(BelirtecTuru.IKI_NOKTA):
             self._ilerle()
@@ -3191,7 +3253,8 @@ class SozdizimCozumleyici:
         yakala_govde = self._blok(bitiriciler=[])
         self._yeni_satirlari_atla()
 
-        return DeneDugumu(dene_govde, hata_degiskeni, yakala_govde, satir=b_dene.satir, sutun=b_dene.sutun)
+        return DeneDugumu(dene_govde, hata_degiskeni, yakala_govde, satir=b_dene.satir, sutun=b_dene.sutun,
+                          hata_satir=hata_satir, hata_sutun=hata_sutun)
 
     def _kullan_deyimi(self):
         b_kullan = self._ilerle()  # 'kullan'
@@ -3309,6 +3372,8 @@ class SozdizimCozumleyici:
 
         tur_parametreleri = []
         if self._eslesiyor_mu(BelirtecTuru.SOL_KOSELI):
+            if not self._sistem_kipinde_mi():
+                raise self._egitimde_genel_tanim_hatasi(b_kalip, ad_b, "kalıp")
             tur_parametreleri = self._tur_parametreleri_oku()
 
         if self._eslesiyor_mu(BelirtecTuru.SOL_PARANTEZ):
@@ -3362,7 +3427,9 @@ class SozdizimCozumleyici:
                         self._sert_kelime_hatasi(b_alan)
                     alanlar.append(self._atama_veya_ifade())
                 elif self._islev_tanimi_mi():
-                    metotlar.append(self._islev_tanimi())
+                    metot = self._islev_tanimi()
+                    self._ikinci_kurucu_denetle(metotlar, metot)
+                    metotlar.append(metot)
                 elif self._eslesiyor_mu(BelirtecTuru.DEGISKEN, BelirtecTuru.SABIT):
                     alanlar.append(self._degisken_tanimi())
                 elif self._eslesiyor_mu(BelirtecTuru.KIR):
@@ -4112,7 +4179,8 @@ class SozdizimCozumleyici:
         )
         return self._engelli_cagri_eki_oku(cagri_dugumu, sag_p)
 
-    _AKIS_EKLER = ("arak", "erek", "yarak", "yerek")
+    _AKIS_EKLER = ("ıp", "ip", "up", "üp", "yıp", "yip", "yup", "yüp")
+    _ESKI_AKIS_EKLER = ("arak", "erek", "yarak", "yerek")  # yerine '-ıp' geldi; hedefli hata verilir
     _ZINCIR_EKLER = ("ınca", "ince", "unca", "ünce", "yınca", "yince", "yunca", "yünce", "inca", "yinca", "yunca")
     _TUM_CAGRI_SONU_EKLER = ("ma", "me") + _AKIS_EKLER + _ZINCIR_EKLER
 
@@ -4136,12 +4204,39 @@ class SozdizimCozumleyici:
             return b.deger
         return None
 
+    def _eski_akis_eki_engeli(self, cagri_dugumu, sag_p):
+        """Eski ')arak' / ')erek' / ')yarak' / ')yerek' ekine hedefli hata: çağrının adından ünlü uyumlu '-ıp' önerisi."""
+        b = self._mevcut()
+        if not (
+            b.tur == BelirtecTuru.TANIMLAYICI
+            and b.deger in self._ESKI_AKIS_EKLER
+            and b.satir == sag_p.satir
+            and b.sutun == sag_p.sutun + 1
+        ):
+            return
+        hedef = cagri_dugumu.hedef
+        ad = hedef.ad if isinstance(hedef, DegiskenDugumu) else hedef.nitelik if isinstance(hedef, NitelikErisimDugumu) else None
+        yeni = ip_eki_onerisi(ad) if ad else None
+        if yeni:
+            ipucu = f"'{ad}(...){b.deger}' yerine '{ad}(...){yeni}' yaz."
+        else:
+            ipucu = "Çağrının adının son ünlüsüne göre ')ıp', ')ip', ')up' ya da ')üp' yaz; ad ünlüyle bitiyorsa başına 'y' gelir: 'ekle(x)yip', 'kur()up'."
+        raise SozdizimHatasi(
+            mesaj=f"'){b.deger}' çağrı sonu eki artık yok; yerine '-ıp' eki kullanılır (ıp/ip/up/üp, ünlüden sonra yıp/yip/yup/yüp).",
+            satir=b.satir,
+            sutun=b.sutun,
+            dosya_adi=self.dosya_adi,
+            kaynak_kod=self.kaynak_kod,
+            ipucu=ipucu
+        )
+
     def _engelli_cagri_eki_oku(self, cagri_dugumu, sag_p):
         ek_aday = self._bitisik_cagri_sonu_eki(sag_p)
         if ek_aday is None:
+            self._eski_akis_eki_engeli(cagri_dugumu, sag_p)
             return cagri_dugumu
 
-        # 1) Yan etki / akış sürdürme eki: )arak / )erek / )yarak / )yerek
+        # 1) Yan etki / akış sürdürme eki: )ıp / )ip / )up / )üp / )yıp / )yip / )yup / )yüp
         if ek_aday in self._AKIS_EKLER:
             ek_b = self._ilerle()
             ek = ek_b.deger
@@ -4340,8 +4435,10 @@ class SozdizimCozumleyici:
                 dugum = self._cagri_argumanlari_oku(dugum)
 
             # Açık Tür Argümanlı Genel Çağrı: hedef[T1, T2](...) veya İndeks Erişimi / Dilimleme: hedef[...]
+            # Genel türler yalnız sistem kipindedir; eğitim kipinde 'islevler[i](5)' her zaman indeks + çağrıdır
+            # ('f[i](5)' de indekslemeyi sessizce atlamaz).
             elif self._eslesiyor_mu(BelirtecTuru.SOL_KOSELI):
-                if isinstance(dugum, (DegiskenDugumu, NitelikErisimDugumu)):
+                if isinstance(dugum, (DegiskenDugumu, NitelikErisimDugumu)) and self._sistem_kipinde_mi():
                     tur_arglar = self._genel_tur_argumanlari_dene()
                     if tur_arglar is not None:
                         dugum = self._cagri_argumanlari_oku(dugum, tur_argumanlari=tur_arglar)

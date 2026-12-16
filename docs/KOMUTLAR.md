@@ -192,7 +192,7 @@ petek ogretici 9000         # başka bir bağlantı noktası
 petek ogretici --html       # tek dosya, çevrimdışı öğretici üretir (docs/ogretici.html)
 ```
 
-12 derslik öğretici, kod düzenleyicisi, anlık çıktı ve çizim tuvaliyle tarayıcıda açılır. Sunucu gerektirmeyen hâli depoda hazırdır: [docs/ogretici.html](ogretici.html) dosyasını tarayıcıda açman yeter. Derslerin metni: [Öğretici](OGRETICI.md).
+12 derslik öğretici, kod düzenleyicisi, anlık çıktı ve çizim tuvaliyle tarayıcıda açılır. Sunucu gerektirmeyen hâli depoda hazırdır: [docs/ogretici.html](ogretici.html) dosyasını tarayıcıda açman yeter; [çevrimiçi](https://muratboy.github.io/petek/docs/ogretici.html) de açılabilir. Derslerin metni: [Öğretici](OGRETICI.md).
 
 ## `petek web` ve `petek html`: oyun alanı
 
@@ -203,7 +203,7 @@ petek html           # tek dosya oyun alanı üretir (petek_oyun_alani.html)
 petek html oyun.html
 ```
 
-Oyun alanında kod yazıp çalıştırabilir, Arı Çizim'in çizdiklerini canlı görebilirsin. Bağlantı noktası doluysa sonraki dokuz bağlantı noktası denenir; tarayıcı kendiliğinden açılır.
+Oyun alanında kod yazıp çalıştırabilir, Arı Çizim'in çizdiklerini canlı görebilirsin. Tek dosya hâli sunucusuz, sayfanın içindeki Petek motoruyla çalışır; [çevrimiçi](https://muratboy.github.io/petek/) de açılabilir. Bağlantı noktası doluysa sonraki dokuz bağlantı noktası denenir; tarayıcı kendiliğinden açılır.
 
 Oyun alanı güvenli kipte çalışır:
 
@@ -227,7 +227,7 @@ VS Code eklentisi bu sunucuyu kendiliğinden kullanır. Başka editörlerde kuru
 
 | Değişken | Etkisi |
 |---|---|
-| `PETEK_HATA_AYIKLA=1` | Petek'in kendi iç hatalarında Türkçe özet yerine Python'un ayrıntılı hata dökümünü gösterir. Hata bildirirken işe yarar. |
+| `PETEK_HATA_AYIKLA=1` | Petek'in kendi iç hatalarında Python'un ayrıntılı hata dökümünü (traceback) gösterir; Türkçe iletiye çevrilmiş bir hatanın altında Python istisnası varsa onun dökümü de iletinin ardından yazılır. Hata bildirirken işe yarar. |
 | `PETEK_GC=0` | `petek derle` çöp toplayıcıyı (libgc) kurulu olsa da kullanmaz. |
 
 ## Çıkış kodları

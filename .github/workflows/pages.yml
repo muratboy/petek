@@ -1,0 +1,51 @@
+name: Petek Pages
+
+# "Tarayıcıda dene": oyun alanı (index.html) ve öğretici (docs/ogretici.html) GitHub Pages'te yayımlanır.
+# Sayfalar gömülü tarayıcı motoruyla çalışır, sunucu gerekmez. Depo ayarlarında
+# Settings → Pages → Source: "GitHub Actions" seçili olmalıdır.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  yayinla:
+    name: Sayfaları Yayımla
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.dagitim.outputs.page_url }}
+
+    steps:
+      - name: Depoyu Getir (Checkout)
+        uses: actions/checkout@v4
+
+      - name: Site Klasörünü Hazırla
+        run: |
+          mkdir -p _site/docs
+          cp petek_oyun_alani.html _site/index.html
+          cp petek_oyun_alani.html _site/petek_oyun_alani.html
+          cp docs/ogretici.html _site/docs/ogretici.html
+
+      - name: Pages Yapılandırması
+        uses: actions/configure-pages@v5
+
+      - name: Site Paketini Yükle
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: GitHub Pages'e Dağıt
+        id: dagitim
+        uses: actions/deploy-pages@v4

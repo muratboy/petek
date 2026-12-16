@@ -7,13 +7,13 @@
 **Türkçe düşün, Türkçe yaz.**<br>
 Programlamayı ana dilinde öğrenmek için tasarlanmış, Python'a benzeyen Türkçe programlama dili.
 
-[![Sürüm 0.7.0](https://img.shields.io/badge/s%C3%BCr%C3%BCm-0.7.0-F59E0B)](docs/DIL_TANIMI.md#6-sürüm-politikası)
+[![Sürüm 0.8.0](https://img.shields.io/badge/s%C3%BCr%C3%BCm-0.8.0-F59E0B)](CHANGELOG.md)
 [![Petek CI](https://github.com/muratboy/petek/actions/workflows/ci.yml/badge.svg)](https://github.com/muratboy/petek/actions/workflows/ci.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)](docs/KURULUM.md)
 [![Bağımlılık yok](https://img.shields.io/badge/ba%C4%9F%C4%B1ml%C4%B1l%C4%B1k-yok-2EA44F)](docs/KURULUM.md#gereksinimler)
 [![Lisans: MIT](https://img.shields.io/badge/lisans-MIT-blue)](LICENSE)
 
-[Kurulum](docs/KURULUM.md) · [Öğretici](docs/OGRETICI.md) · [Dil Rehberi](docs/DIL_REHBERI.md) · [Yerleşik İşlevler](docs/YERLESIKLER.md) · [Bütün belgeler](docs/README.md)
+[Tarayıcıda dene](https://muratboy.github.io/petek/) · [Kurulum](docs/KURULUM.md) · [Öğretici](docs/OGRETICI.md) · [Dil Rehberi](docs/DIL_REHBERI.md) · [Yerleşik İşlevler](docs/YERLESIKLER.md) · [Bütün belgeler](docs/README.md)
 
 </div>
 
@@ -76,7 +76,9 @@ Sınama aracı, statik denetleyici, dil sunucusu ve bağımlılıksız bir VS Co
 
 ## Başlarken
 
-Python 3.10 ya da üstü yeterli. Depoyu indir ve ilk örneği çalıştır:
+Kurmadan denemek için tarayıcıda [oyun alanını](https://muratboy.github.io/petek/) ya da [12 derslik öğreticiyi](https://muratboy.github.io/petek/docs/ogretici.html) aç; kod sayfanın içindeki Petek motoruyla çalışır.
+
+Bilgisayarında çalıştırmak için Python 3.10 ya da üstü yeterli. Depoyu indir ve ilk örneği çalıştır:
 
 ```bash
 git clone https://github.com/muratboy/petek.git
@@ -194,6 +196,7 @@ Bütün komutlar ve seçenekler: [Komut Satırı](docs/KOMUTLAR.md). VS Code ve 
 | [Petek Defteri](docs/DEFTER.md) | Anlatımlı, çalıştırılabilir ders defterleri hazırlamak |
 | [Dil Tanımı](docs/DIL_TANIMI.md) | Dilin biçimsel tanımı: dilbilgisi ve anlam kuralları |
 | [Mimari](docs/MIMARI.md) | Petek'in kaynak kodunu tanımak |
+| [Değişiklik Günlüğü](CHANGELOG.md) | Sürümler arasında nelerin değiştiğini görmek |
 
 Bütün belgeler ve kime hangi sırayla önerildiği: [Belgeler dizini](docs/README.md).
 
@@ -227,7 +230,7 @@ Bütün belgeler ve kime hangi sırayla önerildiği: [Belgeler dizini](docs/REA
 
 ## Proje durumu
 
-- **Sürüm 0.7.0.** Dil 1.0 sürümüne kadar değişebilir. Değişiklikler [Petek Geliştirme Önerileri](docs/pgo/) ile tartışılır ve [Dil Tanımı](docs/DIL_TANIMI.md)'na işlenir.
+- **Sürüm 0.8.0.** Dil 1.0 sürümüne kadar değişebilir; sürümler arasındaki değişiklikler [Değişiklik Günlüğü](CHANGELOG.md)'nde. Öneriler [Petek Geliştirme Önerileri](docs/pgo/) ile tartışılır ve [Dil Tanımı](docs/DIL_TANIMI.md)'na işlenir.
 - **Tek anlam.** Yorumlayıcı, `--hızlı` çeviricisi, `petek derle` ve tarayıcı motoru aynı programa aynı sonucu verir; bir yol bir yapıyı çalıştıramıyorsa bunu açıkça söyler.
 - **Sistem kipi** (`# kip: sistem`): kesin türlerle C'ye ve x86-64 Assembly'ye derlenen, isteğe bağlı ileri düzey katman. Dondurulmuştur; yeni özellik eklenmiyor.
 - **Testler.** Binden fazla birim ve tümleşik test, Python 3.10–3.13 üzerinde sürekli tümleştirmeyle koşar. Belgelerdeki örnekler de sınanır: bu sayfadaki çıktılar gerçek çıktılardır.

@@ -6,7 +6,7 @@ import os
 import sys
 import importlib.util
 
-__version__ = "0.7.0"
+__version__ = "0.8.0"
 
 # Petek'te tam sayılar sınırsızdır: Python'un tam sayı ↔ metin basamak sınırı (3.11+, 4300) kaldırılır.
 # Ağdan gelen kodu çalıştıran web oyun alanı sınırı geri koyar (web.sunucu_baslat).

@@ -645,7 +645,7 @@ class TestDenetleAsciiVeCli(unittest.TestCase):
         self.assertEqual(len(hatalar_n), 0)
 
     def test_52_s15_egitim_kipi_kapsam_sabit_070_kacaklari(self):
-        """S15: Üst düzey erken kullanım, döngü/yakala/tanımda sabit ezme, => varsayılanı ve 0.7.0 kaldırmaları."""
+        """S15: Üst düzey erken kullanım, döngü ve tanımda sabit ezme, => varsayılanı ve 0.7.0 kaldırmaları."""
         kod_hatali = """
 yazdır(sonradan)
 sonradan = 42
@@ -800,13 +800,13 @@ class TestDenetleYeniSozdizimi(unittest.TestCase):
             '    döndür k\n'
             'işlev isle(x):\n'
             '    döndür x * 2\n'
-            'l = [1].ekle(2)arak\n'
+            'l = [1].ekle(2)yip\n'
             'r = bul(3)unca(isle)\n'
             'yazdır(l, r)\n'
         )
         hatalar, _ = denetle_kaynak(kod)
         self.assertEqual([h.mesaj for h in hatalar], [])
-        h_argsiz, _ = denetle_kaynak('işlev f():\n    döndür 1\nf()arak\n')
+        h_argsiz, _ = denetle_kaynak('işlev f():\n    döndür 1\nf()ıp\n')
         self.assertEqual(len(h_argsiz), 1)
         self.assertIn("en az bir alıcı veya konumsal argüman", h_argsiz[0].mesaj)
         h_tanimsiz, _ = denetle_kaynak('işlev f(x):\n    döndür x\nf(1)ince(olmayan_fn)\n')

@@ -702,6 +702,8 @@ AYNI_PROGRAMLAR = [
     ("yeni_coklu_atama", "a, b = 1, 2\na, b = b, a\nl = [3, 4, 5]\nl[0], l[2] = l[2], l[0]\nx, y, z = l\ndeğişken ilk, ikinci = \"çğ\"\nyazdır(a, b, l, x, y, z, ilk, ikinci)\n"),
     ("yeni_secim_araligi_ve_coklu_desen", "1 .. 12 arası her i için\n    i değerine göre:\n        1 .. 3, 10 ise yazdır(i, \"A\")\n        durum 4, 5 ise yazdır(i, \"B\")\n        değilse yazdır(i, \"-\")\nh = \"ç\"\nh değerine göre:\n    \"a\" .. \"c\" ise yazdır(\"a-c\")\n    \"ç\" .. \"f\" ise yazdır(\"ç-f\")\n"),
     ("yeni_secim_ifadesi", "işlev not_ver(p) = p değerine göre:\n    85 .. 100 ise \"Pekiyi\"\n    70 .. 84.5 ise \"İyi\"\n    değilse \"Diğer\"\nyazdır(not_ver(92), not_ver(80), not_ver(10))\nx = 5\nr = seç x:\n    5 ise \"beş\"\n    değilse \"?\"\nyazdır(r)\n"),
+    # Eğitim kipinde 'ad[i](...)' her zaman indeks + çağrıdır (genel tür argümanı yalnız sistem kipinde)
+    ("indeks_sonrasi_cagri", "islevler = [(x) => x + 1, (x) => x * 2]\ni = 1\nyazdır(islevler[i](5))\ns = {\"a\": (x) => x - 1}\nk = \"a\"\nyazdır(s[k](5), islevler[0](5))\n"),
     ("boru_yer_tutucu", "işlev çıkar2(a, b)\n    döndür a - b\nişlev f(a, b)\n    döndür a * 10 + b\nyazdır(10 -> çıkar2(_, 3), 10 -> çıkar2(3, _), 10 -> çıkar2(3), 7 -> f(b: _, a: 1), 7 |> f(2, _))\n"),
 ]
 
@@ -743,7 +745,6 @@ RED_PROGRAMLAR = [
     ("sozluk_kendini_iceren", "değişken s = {}\ns[\"a\"] = s\nyazdır(s)\n"),
     ("sozluk_nokta_erisim", "değişken s = {\"a\": 1}\nyazdır(s.a)\n"),
     ("kalip_ic_ice", "işlev f():\n    kalıp K:\n        x = 1\n    döndür 1\nyazdır(f())\n"),
-    ("kalip_olmayan_alan", "kalıp N:\n    x = 1\nyazdır(N().z)\n"),
     ("kalip_dinamik_dis_alan", "kalıp N:\n    x = 1\ndeğişken n = N()\nn.yeni = 2\n"),
     ("kalip_deger_olarak", "kalıp N:\n    x = 1\nyazdır(N)\n"),
     ("kalip_kucuktur", "kalıp N:\n    x = 1\nyazdır(N() < N())\n"),
@@ -755,6 +756,8 @@ RED_PROGRAMLAR = [
     ("farkli_param_sayisi_islev", "değişken f = x => x + 1\nf = (a, b) => a + b\nyazdır(f(1))\n"),
     ("islev_kucuktur", "değişken f = x => x\ndeğişken g = x => x\nyazdır(f < g)\n"),
     ("sayiyi_cagir", "değişken x = 5\nyazdır(x(3))\n"),
+    # İşlev indekslenemez: 'f[i](5)' eskiden sessizce f(5) gibi çalışıyordu
+    ("islev_indeksleme", "işlev f(x):\n    döndür x * 3\ni = 0\nyazdır(f[i](5))\n"),
     ("suzul_metin", "süzül(\"ab\", h => h == \"a\")\n"),
     ("belki_uyumsuz_tur", "değişken x = boş\nx = 5\nx = \"a\"\nyazdır(x)\n"),
     ("bos_kendini_iceren_liste", "değişken l = [boş]\nekle(l, l)\nyazdır(l)\n"),
@@ -3192,8 +3195,8 @@ class TestKiyasBulgulariDerleme(unittest.TestCase):
             self.assertEqual(d_rc, 0, d_cikti)
             self.assertEqual(_calistir(ikili), r)
             self._asan_dogrula(td, "cagri_sonu", kod, r[1])
-            # Argümansız f()arak çalışma zamanı tuzağı yorumlayıcıyla birebir
-            hy, hi = self._yaz(td, "arak_hata", "işlev f():\n    döndür 1\nf()arak\n")
+            # Argümansız f()ıp çalışma zamanı tuzağı yorumlayıcıyla birebir
+            hy, hi = self._yaz(td, "ip_hata", "işlev f():\n    döndür 1\nf()ıp\n")
             yr = _yorumla(hy)
             d_rc, d_cikti = _derle(hy, hi)
             self.assertEqual(d_rc, 0, d_cikti)
@@ -3285,6 +3288,96 @@ class TestKiyasBulgulariDerleme(unittest.TestCase):
                                 capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
             self.assertNotEqual(dh.returncode, 0)
             self.assertIn("double aralığına sığmıyor", _temizle(dh.stdout + dh.stderr))
+
+
+class TestNitelikOnerisiDerleme(unittest.TestCase):
+    """Kalıpta olmayan ad (okuma, çağrı, '_daş' adayı): derlenmiş program yorumlayıcıyla aynı iletiyi, 'Acaba ... mı
+    demek istedin?' önerisini ve örnekteki adları verir. Kurucuda koşullu eklenen alanı olan kalıpta öneri çalışma anında
+    derleme anında sıralanmış adaylardan seçilir (eskiden okuma 'henüz derlenemiyor', çağrı 'tanımlanmamış' derdi)."""
+
+    @unittest.skipUnless(C_DERLEYICI, "C derleyicisi bulunamadı")
+    def test_yorumlayici_ile_ayni(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from petek.test_cevirici import NITELIK_ONERI_VAKALARI
+        with tempfile.TemporaryDirectory(prefix="petek_nitelik_oneri_") as td:
+            def isle(vaka):
+                ad, kod, oneri = vaka
+                yol, ikili = os.path.join(td, ad + ".bal"), os.path.join(td, ad + "_ikili")
+                with open(yol, "w", encoding="utf-8") as f:
+                    f.write(kod)
+                d = _derle(yol, ikili)
+                return ad, oneri, _yorumla(yol), d, (_calistir(ikili) if d[0] == 0 else None)
+            with ThreadPoolExecutor(max_workers=8) as havuz:
+                sonuclar = list(havuz.map(isle, NITELIK_ONERI_VAKALARI))
+        for ad, oneri, (r_rc, r_cikti), (d_rc, d_cikti), c in sonuclar:
+            with self.subTest(ad):
+                self.assertEqual(d_rc, 0, d_cikti)
+                self.assertEqual(c[1], r_cikti)
+                self.assertEqual(c[0] != 0, r_rc != 0)
+                if oneri is not None:
+                    self.assertIn(f"Acaba '{oneri}' mı demek istedin?", c[1])
+
+    @unittest.skipUnless(C_DERLEYICI, "C derleyicisi bulunamadı")
+    def test_asan_ubsan_werror(self):
+        from petek.c_arka_uc import c_uret_egitim_ayrintili
+        from petek.test_cevirici import NITELIK_ONERI_VAKALARI
+        with tempfile.TemporaryDirectory(prefix="petek_nitelik_asan_") as td:
+            for ad, kod, _oneri in NITELIK_ONERI_VAKALARI:
+                with self.subTest(ad):
+                    bal = os.path.join(td, ad + ".bal")
+                    with open(bal, "w", encoding="utf-8") as fh:
+                        fh.write(kod)
+                    r_rc, r_cikti = _yorumla(bal)
+                    c_kod, mpdec = c_uret_egitim_ayrintili(kod, dosya_adi=bal)
+                    cf, bf = os.path.join(td, ad + ".c"), os.path.join(td, ad)
+                    with open(cf, "w", encoding="utf-8") as fh:
+                        fh.write(c_kod)
+                    cmd = [
+                        C_DERLEYICI, "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
+                        "-Wno-unused-function", "-Wno-unused-parameter",
+                        "-fsanitize=address,undefined", "-fno-sanitize-address-use-after-scope",
+                        "-fno-optimize-sibling-calls", cf, "-o", bf, "-lm",
+                    ] + (["-lmpdec"] if mpdec else [])
+                    comp = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+                    self.assertEqual(comp.returncode, 0, comp.stderr)
+                    run = subprocess.run([bf], capture_output=True, text=True, timeout=60)
+                    self.assertEqual(run.stderr, "")
+                    self.assertEqual(_temizle(run.stdout), r_cikti)
+                    self.assertEqual(run.returncode != 0, r_rc != 0)
+
+
+class TestYakalaYerelDerleme(unittest.TestCase):
+    """'yakala h' hata değişkeni bloğa yereldir: derleyici onu bloğunda ayrı bir iç ada ($yN_h) çevirir. Derlenmiş
+    program yorumlayıcıyla aynı çıktıyı verir (dış değişken korunur, sabit gölgelenir, işlevde küresele yazılmaz);
+    bloktaki kısa işlev hata değişkenine erişirse ya da blokta aynı adla bildirim varsa açık ret. Tanımsız ad
+    önerisinde hata değişkeni yalnız kendi bloğunda aday (eskiden ana programda her yerde aday sayılıyordu)."""
+
+    @unittest.skipUnless(C_DERLEYICI, "C derleyicisi bulunamadı")
+    def test_yorumlayici_ile_ayni_ya_da_acik_ret(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from petek.test_cevirici import YAKALA_YEREL_VAKALARI, YAKALA_ONERI_VAKALARI
+        vakalar = [(ad, kod, ret) for ad, kod, _b, ret in YAKALA_YEREL_VAKALARI]
+        # İç içe işlev derlemede desteklenmiyor (yakala'dan bağımsız açık ret)
+        vakalar += [(ad, kod, ad == "ic_islev_disarida_tanimli") for ad, kod, _o in YAKALA_ONERI_VAKALARI]
+        with tempfile.TemporaryDirectory(prefix="petek_yakala_yerel_") as td:
+            def isle(vaka):
+                ad, kod, ret = vaka
+                yol, ikili = os.path.join(td, ad + ".bal"), os.path.join(td, ad + "_ikili")
+                with open(yol, "w", encoding="utf-8") as f:
+                    f.write(kod)
+                d = _derle(yol, ikili)
+                return ad, ret, _yorumla(yol), d, (_calistir(ikili) if d[0] == 0 else None)
+            with ThreadPoolExecutor(max_workers=8) as havuz:
+                sonuclar = list(havuz.map(isle, vakalar))
+        for ad, ret, (r_rc, r_cikti), (d_rc, d_cikti), c in sonuclar:
+            with self.subTest(ad):
+                if ret:
+                    self.assertNotEqual(d_rc, 0)
+                    self.assertIn("henüz derlenemiyor", d_cikti)
+                    continue
+                self.assertEqual(d_rc, 0, d_cikti)
+                self.assertEqual(c[1], r_cikti)
+                self.assertEqual(c[0] != 0, r_rc != 0)
 
 
 if __name__ == "__main__":

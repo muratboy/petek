@@ -556,7 +556,7 @@ HTML_SABLONU = """<!DOCTYPE html>
       <button onclick="koduTemizle()">Temizle</button>
       <button class="btn-izle" onclick="koduIzle()">🔍 Adım Adım İzle</button>
       <button class="btn-run" onclick="koduCalistir()">▶ Çalıştır (Ctrl+Enter)</button>
-      <button onclick="window.location.href = (window.location.protocol === 'file:' ? 'docs/ogretici.html' : '/ogretici')" style="background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.4);" title="Petek Etkileşimli Öğreticiye Git">🎓 Öğretici</button>
+      <button onclick="window.location.href = 'docs/ogretici.html'" style="background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.4);" title="Petek Etkileşimli Öğreticiye Git">🎓 Öğretici</button>
     </div>
   </header>
 
@@ -1189,7 +1189,7 @@ class PetekHttpIsleyici(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(html_bayt)))
             self.end_headers()
             self.wfile.write(html_bayt)
-        elif yol in ("/ogretici", "/ogretici.html", "/tutorial"):
+        elif yol in ("/ogretici", "/ogretici.html", "/tutorial", "/docs/ogretici.html"):
             from petek.ogretici import ogretici_html_uret
             html = ogretici_html_uret()
             html_bayt = html.encode("utf-8")

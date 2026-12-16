@@ -4464,7 +4464,9 @@ işlev ilk[T](d: kesit T) belki T döndürür:
             ("ilk", ["T"], False),
         ])
 
-        cagri_kod = """d[1]
+        # Tür argümanlı genel çağrı yalnız sistem kipinde denenir (eğitim kipinde 'ad[...](...)' indeks + çağrıdır)
+        cagri_kod = """# kip: sistem
+d[1]
 islevler[1](x)
 s["a"]
 Kutu[tam32](42)
@@ -4485,6 +4487,12 @@ m.kimlik[metin]("x")
         self.assertEqual(ifadeler[5].tur_argumanlari, ["tam32 dizisi"])
         self.assertEqual(ifadeler[6].tur_argumanlari, ["tam32"])
         self.assertEqual(ifadeler[7].tur_argumanlari, ["metin"])
+        e_kod = "Kutu[T](42)\nislevler[i](x)\n"
+        e_ifadeler = [d.ifade for d in SozdizimCozumleyici(SozcukCozumleyici(e_kod).belirtecleri_al(), kaynak_kod=e_kod).ayristir().deyimler]
+        for e_ifade in e_ifadeler:
+            self.assertIsInstance(e_ifade, IslevCagrisiDugumu)
+            self.assertIsInstance(e_ifade.hedef, IndeksErisimDugumu)
+            self.assertEqual(e_ifade.tur_argumanlari, [])
 
         # İç içe ve bileşik genel kalıp türleri ayrıştırma
         tur_kod = """# kip: sistem
@@ -4904,7 +4912,7 @@ class TestCagriSonuEkleriSistemKipi(unittest.TestCase):
         from petek.asm_arka_uc import AsmUretici
         from petek.hata import PetekHatasi
         vakalar = [
-            ("# kip: sistem\nişlev f(x: tam64) tam64 döndürür:\n    döndür x\nyazdır(f(1)arak)\n", "akış eki"),
+            ("# kip: sistem\nişlev f(x: tam64) tam64 döndürür:\n    döndür x\nyazdır(f(1)ıp)\n", "akış eki"),
             ("# kip: sistem\nişlev f(x: tam64) tam64 döndürür:\n    döndür x\nişlev g(x: tam64) tam64 döndürür:\n    döndür x + 1\nyazdır(f(1)ince(g))\n", "zincirleme eki"),
         ]
         for kod, parca in vakalar:
@@ -4921,6 +4929,60 @@ class TestCagriSonuEkleriSistemKipi(unittest.TestCase):
                     with self.assertRaises(PetekHatasi) as ctx:
                         uretici._yapilari_denetle(ast)
                     self.assertIn(parca, ctx.exception.mesaj)
+
+
+
+class TestSistemYorumlayiciCagriDuzeltmeleri(unittest.TestCase):
+    """Sistem kipi yorumlayıcısı: alıcı bir kez hesaplanır, kullanıcı işlevi aynı adlı yerleşiği gölgeler,
+    örtük 'bu'lu metot ve kurucuda yerellerin yıkıcısı çağrı bitince çalışır (C/Asm ile aynı; üçlü eşlik
+    test_asm_arka_uc'ta), tam_çöz/gerçek_çöz metnin tamamını ister."""
+
+    def _calistir(self, kod):
+        from petek.yorumlayici import SistemYorumlayici
+        coz = SozcukCozumleyici(kod, dosya_adi="<test>")
+        ast = SozdizimCozumleyici(coz.belirtecleri_al(), dosya_adi="<test>", kaynak_kod=coz.kaynak_kod).ayristir()
+        SistemDenetleyici(kaynak_kod=coz.kaynak_kod).denetle(ast)
+        f = io.StringIO()
+        with redirect_stdout(f):
+            SistemYorumlayici(dosya_adi="<test>", kaynak_kod=coz.kaynak_kod).yorumla(ast)
+        return f.getvalue()
+
+    def test_alici_bir_kez_hesaplanir(self):
+        kod = (
+            "# kip: sistem\n"
+            "kalıp Kutu:\n    n: tam32 = 0\n    işlev ekle(x: tam32):\n        bu.n += x\n        yazdır(\"ekle:\", bu.n)\n"
+            "işlev yeni() Kutu döndürür:\n    yazdır(\"yeni çağrıldı\")\n    döndür Kutu(0)\n"
+            "yeni().ekle(5)\n"
+        )
+        self.assertEqual(self._calistir(kod), "yeni çağrıldı\nekle: 5\n")
+
+    def test_kullanici_islevi_yerlesigi_golgeler(self):
+        kod = "# kip: sistem\nişlev uzunluk(x: tam32) tam32 döndürür:\n    döndür 42\nyazdır(uzunluk(5))\n"
+        self.assertEqual(self._calistir(kod), "42\n")
+
+    def test_ortuk_bu_metot_ve_kurucuda_yikici_cagri_bitince(self):
+        kod = (
+            "# kip: sistem\n"
+            "kalıp Kaynak:\n    ad: metin = \"\"\n    işlev bırakılınca():\n        yazdır(\"bırakıldı:\", bu.ad)\n"
+            "kalıp Hesap:\n    taban: tam32 = 0\n"
+            "    işlev kur(t: tam32):\n        değişken k: Kaynak = Kaynak(\"kurucu içi\")\n        bu.taban = t\n"
+            "    işlev iş():\n        değişken k: Kaynak = Kaynak(\"metot içi\")\n        yazdır(\"iş\", bu.taban)\n"
+            "değişken h: Hesap = Hesap(10)\nyazdır(\"kuruldu\")\nh.iş()\nyazdır(\"son\")\n"
+        )
+        self.assertEqual(
+            self._calistir(kod),
+            "bırakıldı: kurucu içi\nkuruldu\niş 10\nbırakıldı: metot içi\nson\n",
+        )
+
+    def test_tam_coz_ve_gercek_coz_metnin_tamamini_ister(self):
+        kod = (
+            "# kip: sistem\n"
+            "değişken a: belki tam64 = tam_çöz(\"42\\n\")\nyazdır(a boşsa -1)\n"
+            "değişken b: belki gerçek = gerçek_çöz(\"2.5\\n\")\nyazdır(b boşsa -1.0)\n"
+            "değişken c: belki tam64 = tam_çöz(\"-42\")\nyazdır(c boşsa 0)\n"
+            "değişken d: belki gerçek = gerçek_çöz(\"2,5\")\nyazdır(d boşsa 0.0)\n"
+        )
+        self.assertEqual(self._calistir(kod), "-1\n-1\n-42\n2.5\n")
 
 
 if __name__ == "__main__":

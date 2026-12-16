@@ -879,7 +879,7 @@
           }
         },
         {
-          "match": "(?<=\\))(arak|erek|yarak|yerek)(?![\\p{L}\\p{N}_])",
+          "match": "(?<=\\))(ıp|ip|up|üp|yıp|yip|yup|yüp)(?![\\p{L}\\p{N}_])",
           "captures": {
             "1": {
               "name": "keyword.control.flow.petek"

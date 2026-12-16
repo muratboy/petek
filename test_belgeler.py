@@ -2,7 +2,7 @@
 """
 Petek Programlama Dili - Belge Testleri
 
-README.md ve docs/ altındaki kullanıcı belgelerini denetler:
+README.md, CHANGELOG.md ve docs/ altındaki kullanıcı belgelerini denetler:
 - Her ```petek bloğu ayrı bir program olarak (`petek program.bal`) çalıştırılır. Bloğun hemen ardından
   ```çıktı bloğu geliyorsa ekrana yazılanlar (uyarı ve hata iletileri dahil) onunla birebir aynı olmalıdır;
   gelmiyorsa program hatasız bitmelidir. Çalıştırılmayacak örnekler (klavye girdisi, rastgele sayı,
@@ -30,6 +30,7 @@ PETEK_DIZINI = os.path.dirname(os.path.abspath(__file__))
 BELGELER = [
     "README.md",
     "CONTRIBUTING.md",
+    "CHANGELOG.md",
     "docs/README.md",
     "docs/KURULUM.md",
     "docs/DIL_REHBERI.md",

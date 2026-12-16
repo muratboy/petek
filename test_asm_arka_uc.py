@@ -1523,5 +1523,80 @@ yazdır(yt.uzunluk(), yt.cek() boşsa -1, ym.cek() boşsa "", m.kimlik[metin]("s
                     self.assertEqual(rps.stderr, "")
 
 
+    def test_64_ortuk_bu_metot_ve_kurucu_yikici_ve_golgeleme_uclu_eslik_asm(self):
+        """Örtük 'bu'lu metot/kurucu ve açık 'bu'lu metotta yerellerin yıkıcısı çağrı bitince çalışır; kullanıcının
+        tanımladığı 'uzunluk' yerleşiği gölgeler: yorumlayıcı == C11 == ASM."""
+        kod = """# kip: sistem
+kalıp Kaynak:
+    ad: metin = ""
+    işlev bırakılınca():
+        yazdır("bırakıldı:", bu.ad)
+
+kalıp Hesap:
+    taban: tam32 = 0
+    işlev kur(t: tam32):
+        değişken k: Kaynak = Kaynak("kurucu içi")
+        bu.taban = t
+        yazdır("kurucu çalışıyor")
+    işlev iş():
+        değişken k: Kaynak = Kaynak("metot içi")
+        yazdır("iş çalışıyor", bu.taban)
+    işlev iş2(bu):
+        değişken k: Kaynak = Kaynak("açık bu")
+        yazdır("iş2 çalışıyor")
+
+değişken h: Hesap = Hesap(10)
+yazdır("kuruldu")
+h.iş()
+h.iş2()
+yazdır("son")
+"""
+        self._uclu_motor_sinav(kod, "uclu_ortuk_bu_raii")
+        _, out_ref, _ = calistir_referans(kod, dosya_adi="<uclu>")
+        self.assertEqual(out_ref.splitlines()[:3], ["kurucu çalışıyor", "bırakıldı: kurucu içi", "kuruldu"])
+        self._uclu_motor_sinav(
+            "# kip: sistem\nişlev uzunluk(x: tam32) tam32 döndürür:\n    döndür x + 37\nyazdır(uzunluk(5))\n",
+            "uclu_yerlesik_golgeleme",
+        )
+
+    def test_65_tam_coz_gercek_coz_tam_eslesme_asm(self):
+        """tam_çöz/gerçek_çöz metnin tamamını ister (sondaki satır sonu dahil): yorumlayıcı == ASM."""
+        self.diferansiyel_sinav(
+            "# kip: sistem\n"
+            "değişken a: belki tam64 = tam_çöz(\"42\\n\")\nyazdır(a boşsa -1)\n"
+            "değişken b: belki gerçek = gerçek_çöz(\"2.5\\n\")\nyazdır(b boşsa -1.0)\n"
+            "değişken c: belki tam64 = tam_çöz(\"-42\")\nyazdır(c boşsa 0)\n",
+            "tam_coz_tam_eslesme",
+        )
+
+    def test_66_sistem_kipinde_kurucu_yalniz_kur_uclu_eslik_asm(self):
+        """Sistem kipinde kurucu yalnız 'kur'dur; 'başlat' sıradan metottur ve 'kur' ile birlikte tanımlanabilir:
+        yorumlayıcı == C11 == ASM (yorumlayıcı eskiden 'başlat'ı kurucu sayıyordu)."""
+        kod = """# kip: sistem
+kalıp Hesap:
+    taban: tam32 = 0
+    işlev başlat(t: tam32):
+        bu.taban = t * 2
+        yazdır("başlat çalıştı")
+kalıp Sayac:
+    n: tam32 = 0
+    işlev kur(n: tam32):
+        bu.n = n
+    işlev başlat():
+        bu.n = bu.n + 100
+değişken h: Hesap = Hesap(10)
+yazdır(h.taban)
+h.başlat(4)
+yazdır(h.taban)
+değişken s: Sayac = Sayac(5)
+yazdır(s.n)
+s.başlat()
+yazdır(s.n)
+"""
+        self._uclu_motor_sinav(kod, "uclu_kurucu_yalniz_kur")
+        _, out_ref, _ = calistir_referans(kod, dosya_adi="<uclu>")
+        self.assertEqual(out_ref.splitlines(), ["10", "başlat çalıştı", "8", "5", "105"])
+
+
 if __name__ == "__main__":
     unittest.main()

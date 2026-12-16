@@ -1889,10 +1889,11 @@ __PETEK_MOTOR_JS__
     }
 
     function oyunAlaninaGit() {
-      if (window.location.protocol === 'file:') {
-        window.location.href = window.location.pathname.includes('/docs/') ? '../petek_oyun_alani.html' : 'petek_oyun_alani.html';
-      } else {
+      // Petek sunucusu yoksa (file:// ya da statik barındırma) oyun alanı dosyası göreli adresle açılır
+      if (sunucuAktif) {
         window.location.href = '/';
+      } else {
+        window.location.href = window.location.pathname.includes('/docs/') ? '../petek_oyun_alani.html' : 'petek_oyun_alani.html';
       }
     }
 

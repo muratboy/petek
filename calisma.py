@@ -32,7 +32,7 @@ import inspect
 import re
 from decimal import Decimal, Context, ROUND_HALF_UP, InvalidOperation, DivisionByZero, Overflow as DecimalOverflow
 from fractions import Fraction
-from petek.hata import CalismaZamaniHatasi, TasmaHatasi, IndeksHatasi, AnahtarHatasi, en_yakin_oner, turkce_kok_adaylari, INGILIZCE_SOZLUK, istisna_turkce
+from petek.hata import CalismaZamaniHatasi, TasmaHatasi, IndeksHatasi, AnahtarHatasi, en_yakin_oner, en_yakin_aday, turkce_kok_adaylari, INGILIZCE_SOZLUK, istisna_turkce
 from petek.belirtec import turkce_kucuk, ascii_katla
 
 
@@ -1636,6 +1636,20 @@ def _kalan_sure(bitis_zamani):
     return max(0.0, bitis_zamani - time.monotonic())
 
 
+def genis_veri_yigininda(islev, *argumanlar):
+    """islev(*argumanlar)'ı büyük bir CPython veri yığını parçasının içinde çalıştırır (açıklama aşağıda)."""
+    return islev(*argumanlar)
+
+
+# CPython 3.11+ Python çerçevelerini iş parçacığı başına 16 KB'lık "veri yığını" parçalarında tutar ve bir parçanın ilk
+# çerçevesi dönünce parçayı hemen bırakır (munmap). Özyineleme derinliği bir parça sınırında gidip geldikçe her geçişte
+# parça yeniden eşlenir: yorumlayıcıda fib(27) 2 sn'yi aşan sistem süresi harcıyordu ve hangi programın sınıra denk
+# geleceği çağrı başına çerçeve düzeniyle değişiyordu. Bu çerçevenin değer yığını (~550 KB) CPython'u 1 MB'lık
+# bir parça ayırmaya zorlar; program onun üstünde çalışır ve ~490 KB yığın derinliğine dek parça sınırına değmez. Bayt kodu
+# bu alanı kullanmaz, dokunulmayan sayfalar belleğe (RSS) yansımaz. Python 3.10'da veri yığını yoktur; zararsızdır.
+genis_veri_yigininda.__code__ = genis_veri_yigininda.__code__.replace(co_stacksize=70000)
+
+
 class AriGorevi:
     """Eşzamanlı çalışan arka plan işçi arı görevi."""
     def __init__(self, hedef_islev, argumanlar=None, ad=None, bitis_zamani=None):
@@ -1651,7 +1665,7 @@ class AriGorevi:
 
     def _calistir(self):
         try:
-            self._sonuc = self.hedef_islev(*self.argumanlar)
+            self._sonuc = genis_veri_yigininda(self.hedef_islev, *self.argumanlar)
         except Exception as e:
             self._hata = e
         finally:
@@ -2016,6 +2030,24 @@ GUVENLI_MODDA_KAPALI = {es for ad in _TEMEL_GUVENLI_MODDA_KAPALI for es in (ad, 
 # Ad önerisinde değer konumunda aday olan dil sabitleri: anahtar kelime olduklarından ortamda ad olarak bulunmazlar
 # ('dogr' -> 'doğru'). Çağrılamadıkları için çağrı hedefinde önerilmezler ('dogr(5)' -> 'doğrula').
 DIL_SABITLERI_ONERI = ("doğru", "yanlış", "boş")
+
+
+def nitelik_bulunamadi_ipucu(ad, mevcut):
+    """Kalıp örneğinde bulunmayan özellik/metot ipucu: varsa en yakın ad önerisi ve örnekteki adların listesi
+    (yorumlayıcı, --hızlı, derleyici ve tarayıcı motoru aynı metni üretir)."""
+    ipucu = f"Mevcut özellikler: {metne(list(mevcut))}"
+    oneri = en_yakin_aday(ad, mevcut)
+    return ipucu if oneri is None else f"Acaba '{oneri}' mı demek istedin? {ipucu}"
+
+
+def nitelik_bulunamadi_hatasi(kalip_adi, ad, mevcut, satir=None, sutun=None, dosya_adi=None, kaynak_kod=None):
+    """'Kişi' nesnesinde 'yass' adında bir özellik veya metot bulunamadı. + öneri ve mevcut adlar.
+    mevcut: örneğin alanları (eklenme sırasıyla), ardından kalıbın metotları."""
+    return CalismaZamaniHatasi(
+        f"'{kalip_adi}' nesnesinde '{ad}' adında bir özellik veya metot bulunamadı.",
+        satir=satir, sutun=sutun, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod,
+        ipucu=nitelik_bulunamadi_ipucu(ad, mevcut)
+    )
 
 
 def tanimsiz_ad_hatasi(ad, adaylar=None, satir=0, sutun=0, dosya_adi="<kod>", kaynak_kod="", cagri_mi=False):

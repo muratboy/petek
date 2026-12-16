@@ -87,7 +87,7 @@ from petek.ayristirici import (
     BelkiTurDugumu,
     JenerikTurDugumu,
 )
-from petek.hata import PetekHatasi, DenetimHatasi, istisna_turkce, dosya_hatasi_satiri
+from petek.hata import PetekHatasi, DenetimHatasi, istisna_turkce, dosya_hatasi_satiri, en_yakin_aday_sirasi
 from petek.calisma import (
     SABIT_GENISLIK_ARALIKLARI,
     SISTEM_TAMSAYI_TURLERI,
@@ -96,6 +96,7 @@ from petek.calisma import (
     sonuc_turlerini_ayir,
     sozluk_turlerini_ayir,
     ortaklik_koku,
+    nitelik_bulunamadi_ipucu,
 )
 from petek.denetle import (
     denetle_kaynak, tur_adi_norm, kanonik_tur_adi,
@@ -2920,7 +2921,7 @@ class CUretici:
         if isinstance(dugum, EngelliCagriDugumu):
             raise PetekHatasi("C arka ucunda (sistem kipi) desteklenmiyor: çağrı engelleme eki", satir=dugum.satir, sutun=dugum.sutun)
         if isinstance(dugum, AkisCagriDugumu):
-            raise PetekHatasi("C arka ucunda (sistem kipi) desteklenmiyor: çağrı sonu akış eki ()arak/)erek)", satir=dugum.satir, sutun=dugum.sutun)
+            raise PetekHatasi("C arka ucunda (sistem kipi) desteklenmiyor: çağrı sonu akış eki ()ıp/)ip)", satir=dugum.satir, sutun=dugum.sutun)
         if isinstance(dugum, ZincirCagriDugumu):
             raise PetekHatasi("C arka ucunda (sistem kipi) desteklenmiyor: çağrı sonu zincirleme eki ()ince)", satir=dugum.satir, sutun=dugum.sutun)
         if isinstance(dugum, IslevCagrisiDugumu):
@@ -3887,7 +3888,8 @@ class CUretici:
         for p_ad in local_dbt_params:
             self.isaretsel_degiskenler.discard(p_ad)
 
-        return baslik + "\n" + "\n".join(govde_kodlari) + "\n}"
+        # 'bu' kullanmayan metotta -Wextra 'unused parameter' uyarısı çıkmasın
+        return baslik + "\n    (void)p_bu;\n" + "\n".join(govde_kodlari) + "\n}"
 
     def _islev_uret(self, islev, mod=None):
         mk = mod.kimlik if mod is not None else None
@@ -10707,6 +10709,19 @@ class CEgitimUretici:
             return c_ad_donustur(ad) + "__a"
         return None
 
+    def _nitelik_yok_kodu(self, kb, kalip_tur, alici_kodu, ad, satir, sutun, sonuc_tur):
+        """Kalıpta olmayan ad okunuyor ya da çağrılıyor: yorumlayıcının nitelik hatası (alıcı önce hesaplanır).
+        Kurucuda sonradan eklenen alanı olan kalıpta ipucunu (öneri + örnekteki adlar) çalışma anı kurar; yoksa sabittir."""
+        a_kac = c_egitim_metin_kacir(ad)
+        if kb.kurucu_alan_adlari:
+            vo = self._yeni_gecici("ko")
+            return (f'({{ {kalip_tur.c_tur()} {vo} = {alici_kodu}; '
+                    f'p_{kalip_tur.etiket()}_eksik_alan({vo}, "{a_kac}", {satir}, {sutun}); {self._ilk_deger(sonuc_tur)}; }})')
+        mesaj = c_egitim_metin_kacir(f"'{kb.gorunen_ad}' nesnesinde '{ad}' adında bir özellik veya metot bulunamadı.")
+        ipucu = c_egitim_metin_kacir(nitelik_bulunamadi_ipucu(ad, list(kb.tum_alan_adlari) + list(kb.metotlar)))
+        return (f'({{ (void)({alici_kodu}); p_egitim_tuzak("Çalışma Zamanı Hatası", "{mesaj}", {satir}, {sutun}, "{ipucu}"); '
+                f'{self._ilk_deger(sonuc_tur)}; }})')
+
     def _tanimsiz_tuzak(self, dugum, satir, sutun):
         mesaj = c_egitim_metin_kacir(getattr(dugum, "tanimsiz_mesaj", "") or "")
         ipucu = getattr(dugum, "tanimsiz_ipucu", None)
@@ -11919,6 +11934,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
 
         parcalar = ["\n".join(met_sat), "\n".join(yaz_sat)]
         if ops:
+            parcalar.append(self._nitelik_onerisi_islevi(kb, ad, ops))
             eksik = [
                 f"static P_NORETURN void {ad}_eksik_alan({ad} *o, const char *alan_adi, int satir, int sutun) {{",
                 "    p_metin_yapici msg = {0};",
@@ -11926,6 +11942,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 "    p_my_ekle(&msg, alan_adi);",
                 '    p_my_ekle(&msg, "\' adında bir özellik veya metot bulunamadı.");',
                 "    p_metin_yapici ip = {0};",
+                f"    const char *oneri = {ad}_nitelik_onerisi(o, alan_adi);",
+                '    if (oneri) { p_my_ekle(&ip, "Acaba \'"); p_my_ekle(&ip, oneri); p_my_ekle(&ip, "\' mı demek istedin? "); }',
                 '    p_my_ekle(&ip, "Mevcut özellikler: [");',
                 "    bool ilk = true;",
                 "    (void)ilk; (void)o;",
@@ -11945,6 +11963,34 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             ]
             parcalar.append("\n".join(eksik))
         return "\n\n".join(parcalar)
+
+    @staticmethod
+    def _nitelik_onerisi_islevi(kb, ad, ops):
+        """Kurucuda sonradan eklenen alanı olan kalıbın çalışma anı önerisi: örnekte bulunan adlar arasında
+        hata.en_yakin_aday'ın seçeceği ad (en_yakin_aday_sirasi: derleme anında sıralanmış adaylar; ilk bulunan
+        ve Türkçe harfli ikizi bulunmayan seçilir). Adlar: kurucu alanları ve programda okunan ama kalıpta olmayanlar."""
+        tum = list(kb.tum_alan_adlari) + list(kb.metotlar)
+
+        def var_kosulu(a):
+            return f"(o && o->var_{c_ad_parcasi(a)})" if a in ops else None
+
+        sat = [f"static const char *{ad}_nitelik_onerisi({ad} *o, const char *alan_adi) {{", "    (void)o; (void)alan_adi;"]
+        for aranan in list(dict.fromkeys(list(kb.kurucu_alan_adlari) + list(kb.eksik_adlari))):
+            sat.append(f'    if (strcmp(alan_adi, "{c_egitim_metin_kacir(aranan)}") == 0) {{')
+            for aday, ikizler in en_yakin_aday_sirasi(aranan, [a for a in tum if a != aranan]):
+                if any(var_kosulu(t) is None for t in ikizler):
+                    continue  # Türkçe harfli ikizi her örnekte var: bu yazım hiç önerilmez
+                kosullar = [k for k in [var_kosulu(aday)] + [f"!{var_kosulu(t)}" for t in ikizler] if k]
+                donus = f'return "{c_egitim_metin_kacir(aday)}";'
+                if not kosullar:
+                    sat.append(f"        {donus}")
+                    break
+                sat.append(f"        if ({' && '.join(kosullar)}) {donus}")
+            else:
+                sat.append("        return NULL;")
+            sat.append("    }")
+        sat += ["    return NULL;", "}"]
+        return "\n".join(sat)
 
     def _kalip_yeni_fonk_uret(self, kb):
         tag = KalipTur(kb.ad, kb).etiket()
@@ -13673,6 +13719,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             if isinstance(hedef_tur, BelkiTur):
                 hk = self._belki_ac(hk, hedef_tur, "'boş' nesnesinde nitelik erişimi yapılamaz.", None, e.satir, e.sutun)
             nt = getattr(e, "nitelik_turu", None)
+            if nt == "nitelik_yok":
+                return self._nitelik_yok_kodu(e.nitelik_yok_kalip, hedef_ic, hk, e.nitelik, e.satir, e.sutun, self._tur(e))
             if nt == "bagli_metot":
                 kb, fn_m = e.bagli_metot_hedef
                 it = self._tur(e)
@@ -15812,6 +15860,14 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
 
         hz_cagri = self._hazir_tuzak_kodu(e.hedef) if isinstance(e.hedef, DegiskenDugumu) else ""
 
+        if cagri == "nitelik_yok":
+            n = e.hedef
+            alici_t = self._tur(n.hedef)
+            ak = self._ifade_uret(n.hedef)
+            if isinstance(alici_t, BelkiTur):
+                ak = self._belki_ac(ak, alici_t, "'boş' nesnesinde nitelik erişimi yapılamaz.", None, n.satir, n.sutun)
+            return self._nitelik_yok_kodu(n.nitelik_yok_kalip, belkisiz(alici_t), ak, n.nitelik, n.satir, n.sutun, self._tur(e))
+
         if cagri == "tanimsiz":
             konum = e.hedef if isinstance(e.hedef, DegiskenDugumu) else e
             on = f"(void)({self._ifade_uret(e.hedef.hedef)}); " if isinstance(e.hedef, NitelikErisimDugumu) else ""
@@ -15885,9 +15941,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                     elif kok in kb_i.metotlar:
                         adim.append(f"(void)({bk_kod}); {vs} = false;")
                     else:
-                        adim.append(f"(void)({bk_kod});")
-                        m_k = c_egitim_metin_kacir(f"'{kb_i.gorunen_ad}' nesnesinde '{kok}' adında bir özellik veya metot bulunamadı.")
-                        adim.append(f'p_egitim_tuzak("Çalışma Zamanı Hatası", "{m_k}", {S}, {C}, NULL);')
+                        adim.append(f"(void)({self._nitelik_yok_kodu(kb_i, bt_ic, bk_kod, kok, S, C, MantikTur())});")
                 elif isinstance(bt_ic, SozlukTur):
                     if isinstance(bt, BelkiTur):
                         adim.append(f"(void)({self._belki_ac(vb, bt, chr(39) + 'boş' + chr(39) + ' nesnesinde nitelik erişimi yapılamaz.', None, S, C)});")

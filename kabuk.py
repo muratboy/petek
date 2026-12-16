@@ -29,7 +29,7 @@ from petek.yorumlayici import Yorumlayici
 from petek.yerlesik import deger_metinlestir
 from petek.hata import PetekHatasi, istisna_turkce
 
-SURUM = "0.7.0"
+SURUM = "0.8.0"
 
 BANNER = f"""\033[1;33m
    ___   

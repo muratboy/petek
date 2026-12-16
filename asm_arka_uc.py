@@ -5494,7 +5494,7 @@ class AsmUretici:
         if isinstance(dugum, EngelliCagriDugumu):
             raise PetekHatasi("Assembly arka ucunda desteklenmiyor: çağrı engelleme eki", satir=dugum.satir, sutun=dugum.sutun)
         if isinstance(dugum, AkisCagriDugumu):
-            raise PetekHatasi("Assembly arka ucunda desteklenmiyor: çağrı sonu akış eki ()arak/)erek)", satir=dugum.satir, sutun=dugum.sutun)
+            raise PetekHatasi("Assembly arka ucunda desteklenmiyor: çağrı sonu akış eki ()ıp/)ip)", satir=dugum.satir, sutun=dugum.sutun)
         if isinstance(dugum, ZincirCagriDugumu):
             raise PetekHatasi("Assembly arka ucunda desteklenmiyor: çağrı sonu zincirleme eki ()ince)", satir=dugum.satir, sutun=dugum.sutun)
         if isinstance(dugum, IslevCagrisiDugumu):

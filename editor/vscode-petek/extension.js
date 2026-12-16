@@ -229,36 +229,43 @@ class PetekIstemci {
         this.durumGuncelle('Başlatılıyor...', `Komut: ${komutDizisi.join(' ')}`);
         this.gunlukYaz(`[Petek LSP] Başlatılıyor: ${komutDizisi.join(' ')}`);
 
+        let surec;
         try {
-            this.altSurec = child_process.spawn(komut, argumanlar, {
+            surec = child_process.spawn(komut, argumanlar, {
                 stdio: ['pipe', 'pipe', 'pipe']
             });
         } catch (hata) {
             this.bulunamadiBildir();
             return;
         }
+        this.altSurec = surec;
 
-        this.altSurec.on('error', (hata) => {
+        // Olaylar yalnız güncel süreç için işlenir: yeniden başlatmada durdurulan eski sürecin gecikmeli 'exit'
+        // olayı çökme sayılıp yeni sunucuyu sahipsiz bırakarak bir sunucu daha başlatmasın.
+        surec.on('error', (hata) => {
+            if (surec !== this.altSurec) return;
             this.gunlukYaz(`[Petek LSP] Başlatma hatası: ${surecHatasiMetni(hata)}`);
             this.bulunamadiBildir();
         });
 
-        this.altSurec.stdout.on('data', (parca) => {
+        surec.stdout.on('data', (parca) => {
+            if (surec !== this.altSurec) return;
             const iletiler = this.framing.besle(parca);
             for (const ileti of iletiler) {
                 this.iletiyiIsle(ileti);
             }
         });
 
-        this.altSurec.stderr.on('data', (parca) => {
+        surec.stderr.on('data', (parca) => {
             const metin = parca.toString('utf8').trim();
             if (metin) {
                 this.gunlukYaz(`[Petek LSP stderr] ${metin}`);
             }
         });
 
-        this.altSurec.on('exit', (kod, sinyal) => {
+        surec.on('exit', (kod, sinyal) => {
             this.gunlukYaz(`[Petek LSP] Süreç sonlandı (kod=${kod}, sinyal=${sinyal})`);
+            if (surec !== this.altSurec) return;
             this.surecCikisIsle();
         });
 

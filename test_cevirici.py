@@ -1087,11 +1087,13 @@ class TestCeviriciGolgeKapsam(unittest.TestCase):
         """Adımın asıl yeri 'A .. B arası N adım her x için' (2026-11-27); eski yerler de aynı sonucu verir."""
         self.assertIn("10\n7\n4\n1", self._ayni("2 .. 10 arası 2 adım her çift için\n    yazdır(çift)\ndeğişken k = 3\n10 .. 1 arası -k adım her i için\n    yazdır(i)\n1 .. 7 arası (k - 1) adım her j için:\n    yazdır(j)\n1 .. 5 adım 2 arası her a için\n    yazdır(a)\n1 .. 5 arası adım 2 her b için\n    yazdır(b)\n1 .. 5 arası her c için adım 2\n    yazdır(c)\n1 .. 6 arası üçer her d için\n    yazdır(d)\n"))
 
-    def test_yakala_degiskeni_duz_atama_kurali(self):
-        """Yorumlayıcı yakala değişkenini Ortam.ata ile bağlar: işlevde aynı adlı küresel varsa ona yazar (çevirici
-        işleve yerel sayıyordu: 'dışarıda küresel'); gölgelenen adda bildirimden önce dıştakine, sonra yerele."""
-        self.assertIn("dışarıda x", self._ayni('e = "küresel"\nişlev f():\n    dene\n        hata_fırlat("x")\n    yakala e\n        yazdır("içeride", e)\n    döndür 1\nf()\nyazdır("dışarıda", e)\nişlev g():\n    dene\n        değişken y = [1][3]\n    yakala:\n        yazdır("varsayılan:", hata)\n    döndür hata\nyazdır(g())\n'))
-        self.assertIn("ikinci: y", self._ayni('e = "küresel"\nişlev f(q):\n    dene\n        hata_fırlat("x")\n    yakala e\n        yazdır("yakala:", e)\n    eğer q ise\n        değişken e = "yerel"\n        dene\n            hata_fırlat("y")\n        yakala e\n            yazdır("ikinci:", e)\n    yazdır("son:", e)\n    döndür 0\nf(yanlış)\nyazdır(e)\ne = "yeni"\nf(doğru)\nyazdır(e)\n'))
+    def test_yakala_degiskeni_isleve_de_yerel(self):
+        """Yakala değişkeni bloğa yereldir (2026-12-16): işlevde aynı adlı küresel varsa ona yazılmaz, blokta
+        atama uyarısızdır; örtük 'hata' da bloğa yerel. Gölgelenen adda bildirimden sonra yerel değişken korunur."""
+        self.assertEqual(self._ayni('e = "küresel"\nişlev f():\n    dene\n        hata_fırlat("x")\n    yakala e\n        yazdır("içeride", e)\n        e = e + "!"\n    döndür e\nyazdır(f())\nyazdır("dışarıda", e)\nişlev g():\n    dene\n        değişken y = [1][3]\n    yakala:\n        yazdır("varsayılan:", hata)\n    döndür 2\nyazdır(g())\n'),
+                         "içeride x\nküresel\ndışarıda küresel\nvarsayılan: İndeks sınırların dışında: 3\n2\n")
+        self.assertEqual(self._ayni('e = "küresel"\nişlev f(q):\n    dene\n        hata_fırlat("x")\n    yakala e\n        yazdır("yakala:", e)\n    eğer q ise\n        değişken e = "yerel"\n        dene\n            hata_fırlat("y")\n        yakala e\n            yazdır("ikinci:", e)\n    yazdır("son:", e)\n    döndür 0\nf(yanlış)\nyazdır(e)\ne = "yeni"\nf(doğru)\nyazdır(e)\n'),
+                         "yakala: x\nson: küresel\nküresel\nyakala: x\nikinci: y\nson: yerel\nyeni\n")
 
     def test_bildirimden_sonraki_kullanimda_ceviri_degismez(self):
         kod = ('toplam = 5\nişlev f(l):\n    değişken toplam = 0\n    her x içinde l:\n        toplam += x\n'
@@ -1541,7 +1543,7 @@ class TestB17B21B22MotorEsligi(unittest.TestCase):
         self.assertEqual(e_c.sutun, e_y.sutun, f"Sütun farkı:\nÇevirici: {e_c.sutun}\nYorumlayıcı: {e_y.sutun}")
         return e_y, e_c
 
-    # B17: her, için ve yakala bloklarında sabit ezme engeli ve doğru konum
+    # B17: her ve için bloklarında sabit ezme engeli ve doğru konum (yakala değişkeni sabiti gölgeler)
     def test_b17_her_dongusu_sabit_engeli(self):
         kod = """sabit k = 100
 [1, 2] içinde her k için:
@@ -1568,16 +1570,17 @@ class TestB17B21B22MotorEsligi(unittest.TestCase):
         self.assertEqual(e_y.satir, 2)
         self.assertEqual(e_y.sutun, 1)
 
-    def test_b17_yakala_blogu_sabit_engeli(self):
+    def test_b17_yakala_degiskeni_sabiti_golgeler(self):
+        """Yakala değişkeni bloğa yerel olduğundan (2026-12-16) aynı adlı sabiti ezmez, blok boyunca gölgeler."""
         kod = """sabit e = 10
 dene:
     değişken x = 1 / 0
 yakala e:
-    yazdır(e)"""
-        e_y, e_c = self._hata_karsilastir(kod)
-        self.assertIn("bir sabittir", e_y.mesaj)
-        self.assertEqual(e_y.satir, 2)
-        self.assertEqual(e_c.satir, 2)
+    yazdır(e)
+yazdır(e)"""
+        beklenen = "Sıfıra bölme hatası: Bir sayı 0'a bölünemez.\n10\n"
+        self.assertEqual(_yorumlayici_calistir(kod), (beklenen, ""))
+        self.assertEqual(_cevirici_calistir(kod), (beklenen, ""))
 
     # B21: Atamalarda soldan sağa değerlendirme sırası
     def test_b21_indeks_atama_sirasi(self):
@@ -2073,6 +2076,230 @@ class TestYeniSozdizimiCeviriciEsligi(unittest.TestCase):
                 y = _motor_sonucu("yorumlayici", kod)
                 self.assertEqual(y[2][2], satir)
                 self.assertEqual(_motor_sonucu("cevirici", kod), y)
+
+
+
+class TestCeviriciKurucuVeIndeksCagrisi(unittest.TestCase):
+    """Kurucu (örtük 'bu' / açık 'bu', 'kur' / 'başlat' / 'baslat', tek kurucu kuralı), parametre sayısı iletileri ve indeks + çağrı:
+    yorumlayıcı ≡ --hızlı (çıktı, uyarı, hata iletisi ve satırı)."""
+
+    VAKALAR = {
+        "kur_ortuk_bu": ("kalıp K:\n    a = 0\n    işlev kur(x):\n        bu.a = x\nk = K(3)\nyazdır(k.a)\n", "3\n"),
+        "baslat_ortuk_bu": ("kalıp K:\n    a = 0\n    işlev başlat(x):\n        bu.a = x\nk = K(3)\nyazdır(k.a)\n", "3\n"),
+        "baslat_ascii": ("kalıp K:\n    a = 0\n    işlev baslat(x):\n        bu.a = x\nk = K(3)\nyazdır(k.a)\n", "3\n"),
+        "kur_ve_baslat_birlikte_hata": (
+            "kalıp K:\n    a = 0\n    işlev başlat(x):\n        bu.a = x\n    işlev kur(x):\n        bu.a = x * 10\n"
+            "k = K(3)\nyazdır(k.a)\n", None),
+        "baslat_iki_yazim_birlikte_hata": (
+            "kalıp K:\n    işlev başlat(x):\n        bu.a = x\n    işlev baslat(x):\n        bu.a = x\n", None),
+        "kur_acik_bu": ("kalıp K:\n    a = 0\n    işlev kur(bu, x):\n        bu.a = x\nk = K(3)\nyazdır(k.a)\n", "3\n"),
+        "kur_adli_ve_varsayilan": (
+            "kalıp K:\n    a = 0\n    b = 0\n    işlev kur(x, y = 5):\n        bu.a = x\n        bu.b = y\n"
+            "k = K(x: 3)\nm = K(1, y: 2)\nyazdır(k.a, k.b, m.a, m.b)\n", "3 5 1 2\n"),
+        "olustur_siradan_metot": (
+            "kalıp K:\n    a = 0\n    işlev oluştur(x):\n        bu.a = x\n        döndür bu\n"
+            "k = K(3)\nyazdır(k.a, k.oluştur(5).a)\nkalıp L:\n    işlev __kur__():\n        döndür 7\nyazdır(L().__kur__())\n",
+            "3 5\n7\n"),
+        "kur_fazla_arguman_acik_bu": ("kalıp K:\n    a = 0\n    işlev kur(bu, x):\n        bu.a = x\nk = K(1, 2)\n", None),
+        "kur_fazla_arguman_ortuk_bu": ("kalıp K:\n    a = 0\n    işlev kur(x):\n        bu.a = x\nk = K(1, 2)\n", None),
+        "metot_fazla_arguman_acik_bu": ("kalıp K:\n    a = 0\n    işlev f(bu, y):\n        döndür y\nk = K(1)\nk.f(1, 2)\n", None),
+        "metot_fazla_arguman_ortuk_bu": ("kalıp K:\n    a = 0\n    işlev f(y):\n        döndür y\nk = K(1)\nk.f(1, 2)\n", None),
+        "indeks_sonrasi_cagri": (
+            "islevler = [(x) => x + 1, (x) => x * 2]\ni = 1\nyazdır(islevler[i](5))\n"
+            "s = {\"a\": (x) => x - 1}\nk = \"a\"\nyazdır(s[k](5), islevler[0](5))\n", "10\n4 6\n"),
+        "islev_indekslenemez": ("işlev f(x):\n    döndür x * 3\ni = 0\nyazdır(f[i](5))\n", None),
+    }
+
+    def test_yorumlayici_ile_birebir(self):
+        for ad, (kod, beklenen) in self.VAKALAR.items():
+            with self.subTest(ad):
+                y = _motor_sonucu("yorumlayici", kod)
+                self.assertEqual(_motor_sonucu("cevirici", kod), y)
+                if beklenen is None:
+                    self.assertIsNotNone(y[2], "hata bekleniyordu")
+                else:
+                    self.assertEqual(y[0], beklenen)
+                    self.assertIsNone(y[2])
+
+    def test_parametre_sayisi_iletileri(self):
+        """Kurucuda açık 'bu' sayılmaz; metotta açık 'bu' parametre sayısına girer (yorumlayıcı, derleyici, JS ile aynı)."""
+        beklenen = {
+            "kur_fazla_arguman_acik_bu": "'kur' işlevi 1 parametre bekliyor, ancak 2 verildi",
+            "kur_fazla_arguman_ortuk_bu": "'kur' işlevi 1 parametre bekliyor, ancak 2 verildi",
+            "metot_fazla_arguman_acik_bu": "'f' işlevi 2 parametre bekliyor, ancak 3 verildi",
+            "metot_fazla_arguman_ortuk_bu": "'f' işlevi 1 parametre bekliyor, ancak 2 verildi",
+        }
+        for ad, ileti in beklenen.items():
+            with self.subTest(ad):
+                hata = _motor_sonucu("cevirici", self.VAKALAR[ad][0])[2]
+                self.assertIsNotNone(hata)
+                self.assertIn(ileti, hata[1])
+
+    def test_ornek_11_kalip_ve_arilar(self):
+        """ornekler/11 (örtük 'bu' kurucusu olan hücre): --hızlı yorumlayıcıyla aynı satırları yazar
+        (arıların sırası zamanlamaya bağlı olduğundan satırlar sıralanarak karşılaştırılır)."""
+        yol = os.path.join(ORNEKLER_DIZINI, "11_kalip_ve_arilar.bal")
+        with open(yol, encoding="utf-8") as f:
+            kaynak = f.read()
+        out_y, _ = _yorumlayici_calistir(kaynak, dosya_adi=yol)
+        out_c, _ = _cevirici_calistir(kaynak, dosya_adi=yol)
+        self.assertTrue(out_y.strip())
+        self.assertEqual(sorted(out_c.splitlines()), sorted(out_y.splitlines()))
+
+
+_NO_KISI = 'kalıp Kisi:\n    ad = ""\n    yaş = 1\n    işlev selam():\n        döndür "selam"\n'
+_NO_KURUCU = ('kalıp Kisi:\n    işlev kur(ad, yaş):\n        bu.ad = ad\n        eğer yaş > 0 ise\n            bu.yaş = yaş\n'
+              '    işlev yaşı():\n        döndür 1\n')
+_NO_IKIZ = 'kalıp S:\n    işlev kur(n):\n        eğer n > 0 ise\n            bu.sayı = n\n    işlev sayi():\n        döndür 0\n'
+
+# Kalıpta olmayan ad (okuma, çağrı, '_daş' adayı; kurucuda koşullu eklenen alan; Türkçe harfli ikiz): ileti, öneri ve
+# örnekteki adlar yorumlayıcı ≡ --hızlı ≡ derlenmiş program ≡ tarayıcı motoru. (ad, kod, beklenen öneri ya da None)
+NITELIK_ONERI_VAKALARI = [
+    ("alan_okuma", _NO_KISI + "k = Kisi()\nyazdır(k.yass)\n", "yaş"),
+    ("metot_cagrisi", _NO_KISI + "k = Kisi()\nyazdır(k.selm(1))\n", "selam"),
+    ("oneri_yok", _NO_KISI + "k = Kisi()\nyazdır(k.zzzz)\n", None),
+    ("bagli_metot_okuma", _NO_KISI + "k = Kisi()\nf = k.selamm\n", "selam"),
+    ("kurucu_alani_var", _NO_KURUCU + 'k = Kisi("Ali", 3)\nyazdır(k.yass)\n', "yaş"),
+    ("kurucu_alani_yok", _NO_KURUCU + 'k = Kisi("Ali", 0)\nyazdır(k.yaş)\n', "yaşı"),
+    ("kurucu_alani_yakala",
+     _NO_KURUCU + 'k = Kisi("Ali", 0)\ndene\n    yazdır(k.yaş)\nyakala h\n    yazdır("yakalandı:", h)\n', None),
+    ("turkce_ikiz_var", _NO_IKIZ + "s = S(2)\nyazdır(s.sayii)\n", "sayı"),
+    ("turkce_ikiz_yok", _NO_IKIZ + "s = S(0)\nyazdır(s.sayii)\n", "sayi"),
+    ("ortaklik_adayi", 'kalıp A:\n    yaş = 3\nkalıp B:\n    yas = 3\n    ad = "b"\nyazdır(A().yaş_daş(B()))\n', "yas"),
+    ("ortaklik_kurucu_alani",
+     'kalıp A:\n    yaş = 3\nkalıp B:\n    işlev kur(n):\n        bu.yas = n\nyazdır(A().yaş_daş(B(3)))\n', "yas"),
+    ("bos_alici", 'kalıp K:\n    a = 1\nişlev bul(v)\n    eğer v ise\n        döndür K()\n    döndür boş\n'
+                  'k = bul(yanlış)\nyazdır(k.aa)\n', None),
+    ("alici_bir_kez", 'kalıp K:\n    a = 1\nişlev yap()\n    yazdır("yapıldı")\n    döndür K()\nyazdır(yap().aa)\n', "a"),
+]
+
+
+def _hata_ipucu(motor, kod):
+    """(stdout, ileti, ipucu, satır): hata iletisinin yanında ipucu da karşılaştırılır."""
+    out_f, err_f = io.StringIO(), io.StringIO()
+    try:
+        with redirect_stdout(out_f), redirect_stderr(err_f):
+            if motor == "yorumlayici":
+                coz = SozcukCozumleyici(kod, dosya_adi="<test>")
+                ast = SozdizimCozumleyici(coz.belirtecleri_al(), dosya_adi="<test>", kaynak_kod=coz.kaynak_kod).ayristir()
+                Yorumlayici(dosya_adi="<test>", kaynak_kod=coz.kaynak_kod, uyari_akisi=err_f).yorumla(ast)
+            else:
+                cevir_ve_calistir(kod, dosya_adi="<test>", uyari_akisi=err_f)
+    except PetekHatasi as e:
+        return out_f.getvalue(), e.mesaj, e.ipucu, e.satir
+    return out_f.getvalue(), None, None, None
+
+
+class TestCeviriciNitelikOnerisi(unittest.TestCase):
+    """Kalıpta olmayan özellik/metot: 'Acaba ... mı demek istedin?' önerisi ve örnekteki adlar; yorumlayıcı ≡ --hızlı."""
+
+    def test_yorumlayici_ile_birebir_ve_oneri(self):
+        for ad, kod, oneri in NITELIK_ONERI_VAKALARI:
+            with self.subTest(ad):
+                y = _hata_ipucu("yorumlayici", kod)
+                self.assertEqual(_hata_ipucu("cevirici", kod), y)
+                if ad in ("kurucu_alani_yakala",):
+                    self.assertIn("yakalandı: 'Kisi' nesnesinde 'yaş' adında", y[0])
+                    continue
+                if ad == "bos_alici":
+                    self.assertIn("'boş' nesnesinde", y[1])
+                    continue
+                self.assertIn("adında bir özellik veya metot bulunamadı.", y[1])
+                if oneri is None:
+                    self.assertNotIn("Acaba", y[2])
+                else:
+                    self.assertTrue(y[2].startswith(f"Acaba '{oneri}' mı demek istedin? Mevcut özellikler: ["), y[2])
+
+
+# Bloğa yerel yakala değişkeni ('olmazsa h =>' gibi; 2026-12-16): (ad, kod, yorumlayıcının çıktısı, ret_mi).
+# ret_mi: --hızlı ve derleyici açıkça reddeder (bloktaki kısa işlev hata değişkenine erişir ya da blokta aynı
+# adla yeni bildirim var); yorumlayıcı ve çevrimdışı motor çalıştırır.
+YAKALA_YEREL_VAKALARI = [
+    ('dis_degisken_korunur', 'h = "dış"\ndene\n    hata_fırlat("a")\nyakala h\n    yazdır("içeride:", h)\n    h = h + "!"\n    h += "?"\n    yazdır(h)\n    yeni = 1\nyazdır(h, yeni)\n',
+     'içeride: a\na!?\ndış 1\n', False),
+    ('blok_sonrasi_tanimsiz', 'dene\n    hata_fırlat("a")\nyakala e\n    yazdır(e)\ndene\n    yazdır(e)\nyakala e2\n    yazdır("yok:", e2)\n',
+     "a\nyok: 'e' adında bir değişken veya işlev tanımlanmamış.\n", False),
+    ('islevde_yerel', 'h = "küresel"\nişlev f()\n    dene\n        x = 1 / 0\n    yakala h\n        h = "değişti"\n        sayac = 3\n    döndür sayac\nyazdır(f(), h)\n',
+     '3 küresel\n', False),
+    ('ortuk_hata_adi', 'hata = 5\ndene\n    x = [1][3]\nyakala\n    yazdır(hata)\nyazdır(hata + 1)\n',
+     'İndeks sınırların dışında: 3\n6\n', False),
+    ('ic_ice_ayni_ad', 'dene\n    hata_fırlat("dış")\nyakala h\n    dene\n        hata_fırlat("iç")\n    yakala h\n        yazdır("iç:", h)\n    yazdır("dış:", h)\n',
+     'iç: iç\ndış: dış\n', False),
+    ('sabit_golgelenir', 'sabit h = 1\ndene\n    hata_fırlat("x")\nyakala h\n    h = h + "!"\n    yazdır(h)\nyazdır(h)\n',
+     'x!\n1\n', False),
+    ('dongude_taze', 'her i içinde [1, 2, 3]\n    dene\n        eğer i == 2 ise\n            hata_fırlat("iki")\n        hata_fırlat("başka {i}")\n    yakala m\n        yazdır(i, m)\n        eğer i == 2 ise\n            devam\n        m = "sonra"\n        yazdır(m)\n',
+     '1 başka 1\nsonra\n2 iki\n3 başka 3\nsonra\n', False),
+    ('kurucu_ve_olmazsa', 'dene\n    hata_fırlat("ileti")\nyakala h\n    l = [h + "!" her k için [1, 2] içinde]\n    s = {h: k her k için [7] içinde}\n    a = sayı("x") olmazsa h => uzunluk(h + "/")\n    b = sayı("y") olmazsa e => uzunluk(h + "|" + e)\n    yazdır(l, s, a, b)\n',
+     '["ileti!", "ileti!"] {"ileti": 7} 32 37\n', False),
+    ('dondur_blokta', 'işlev f(x)\n    dene\n        y = 10 / x\n        döndür "tamam {y}"\n    yakala h\n        döndür "hata: " + h\nyazdır(f(2), f(0))\n',
+     "tamam 5 hata: Sıfıra bölme hatası: Bir sayı 0'a bölünemez.\n", False),
+    ('parametre_golgesi', 'işlev f(h)\n    dene\n        hata_fırlat("x")\n    yakala h\n        yazdır("blokta", h)\n    döndür h\nyazdır(f(42))\n',
+     'blokta x\n42\n', False),
+    ('yerlesik_adi', 'dene\n    hata_fırlat("x")\nyakala uzunluk\n    yazdır(uzunluk)\nyazdır(uzunluk([1, 2, 3]))\n',
+     'x\n3\n', False),
+    ('ufcs_ve_bicim', 'dene\n    hata_fırlat("abc")\nyakala h\n    yazdır(h.uzunluk(), uzunluk(h), "<{h}>")\n    a, h = h, "yeni"\n    yazdır(a, h)\n',
+     '3 3 <abc>\nabc yeni\n', False),
+    ('secim_ifadesi', 'dene\n    hata_fırlat("b")\nyakala h\n    k = h değerine göre:\n        "a" ise 1\n        "b" ise 2\n        değilse 0\n    yazdır(k)\n',
+     '2\n', False),
+    ('metotta', 'kalıp K:\n    ad = "k"\n    işlev dene_et()\n        dene\n            hata_fırlat("metot")\n        yakala h\n            döndür bu.ad + ":" + h\nyazdır(K().dene_et())\n',
+     'k:metot\n', False),
+    ('ileti_aktarma_calisir', 'fs = []\nher i içinde [1, 2]\n    dene\n        hata_fırlat("hata {i}")\n    yakala m\n        ileti = m\n        ekle(fs, () => ileti)\nyazdır(fs[0](), fs[1]())\n',
+     'hata 2 hata 2\n', False),
+    ('kisa_islev_erisimi', 'fs = []\nher i içinde [1, 2]\n    dene\n        hata_fırlat("hata {i}")\n    yakala m\n        ekle(fs, () => m)\nyazdır(fs[0](), fs[1]())\n',
+     'hata 1 hata 2\n', True),
+    ('blokta_degisken_bildirimi', 'dene\n    hata_fırlat("x")\nyakala h\n    değişken h = 5\n    yazdır(h)\n',
+     '5\n', True),
+    ('dongu_degiskeni_ayni_ad', 'dene\n    hata_fırlat("x")\nyakala h\n    her h içinde [1, 2]\n        yazdır(h)\n',
+     '1\n2\n', True),
+]
+
+# Tanımsız ad önerisinde hata değişkeni yalnız kendi bloğunda ve orada tanımlanan işlevlerde aday: (ad, kod, öneri var mı)
+YAKALA_ONERI_VAKALARI = [
+    ('blokta', 'dene\n    hata_fırlat("x")\nyakala mesaj\n    yazdır(mesj)\n', True),
+    ('bloktan_sonra', 'dene\n    hata_fırlat("x")\nyakala mesaj\n    yazdır(1)\nyazdır(mesj)\n', False),
+    ('islevde_blokta', 'işlev f()\n    dene\n        hata_fırlat("x")\n    yakala mesaj\n        yazdır(mesj)\nf()\n', True),
+    ('bloktan_cagrilan_islev', 'işlev g()\n    yazdır(mesj)\ndene\n    hata_fırlat("x")\nyakala mesaj\n    g()\n', False),
+    ('islevde_bloktan_sonra', 'işlev f()\n    dene\n        hata_fırlat("x")\n    yakala mesaj\n        yazdır(1)\n    yazdır(mesj)\nf()\n', False),
+    ('ic_yakala_blogunda', 'dene\n    hata_fırlat("x")\nyakala mesaj\n    dene\n        hata_fırlat("y")\n    yakala hata\n        yazdır(mesj)\n', True),
+    ('ic_islev_disarida_tanimli', 'işlev f()\n    işlev g()\n        yazdır(mesj)\n    dene\n        hata_fırlat("x")\n    yakala mesaj\n        g()\nf()\n', False),
+    ('blokta_kisa_islev', 'dene\n    hata_fırlat("x")\nyakala mesaj\n    k = (a) => mesj + a\n    k(1)\n', True),
+]
+
+
+class TestCeviriciYakalaYerel(unittest.TestCase):
+    """'yakala h' hata değişkeni bloğa yereldir: dıştaki aynı adlı değişkene (sabit de olsa) dokunmaz, bloktan sonra
+    görünmez, her çalışmada yeniden bağlanır. Yorumlayıcının çıktısı beklenen; --hızlı birebir ya da açık ret."""
+
+    def test_yorumlayici_beklenen_ve_hizli_birebir(self):
+        for ad, kod, beklenen, ret in YAKALA_YEREL_VAKALARI:
+            with self.subTest(ad):
+                y = _hata_ipucu("yorumlayici", kod)
+                self.assertEqual(y, (beklenen, None, None, None))
+                h = _hata_ipucu("cevirici", kod)
+                if ret:
+                    self.assertIn("--hızlı kipinde henüz desteklenmiyor: 'yakala ", h[1] or "")
+                    self.assertIn("petek program.bal", h[2] or "")
+                else:
+                    self.assertEqual(h, y)
+
+    def test_hizli_kapsam_uyarisi_ve_sabit_denetimi_yok(self):
+        """İşlevde hata değişkenine atama dıştaki küresele yazmaz, kapsam uyarısı vermez; sabiti gölgeler."""
+        kod = ('h = 1\nsabit s = 2\nişlev f()\n    dene\n        x = 1 / 0\n    yakala h\n        h = "a"\n'
+               '    dene\n        x = 1 / 0\n    yakala s\n        s = "b"\n        döndür h\nyazdır(f(), h, s)\n')
+        err = io.StringIO()
+        out = io.StringIO()
+        with redirect_stdout(out):
+            cevir_ve_calistir(kod, dosya_adi="<test>", uyari_akisi=err)
+        self.assertEqual(out.getvalue(), "1 1 2\n")
+        self.assertEqual(err.getvalue(), "")
+
+    def test_oneri_yalniz_kendi_blogunda(self):
+        for ad, kod, oneri_var in YAKALA_ONERI_VAKALARI:
+            with self.subTest(ad):
+                y = _hata_ipucu("yorumlayici", kod)
+                self.assertEqual(_hata_ipucu("cevirici", kod), y)
+                self.assertEqual(y[1], "'mesj' adında bir değişken veya işlev tanımlanmamış.")
+                self.assertEqual("Acaba 'mesaj' mı demek istedin?" in (y[2] or ""), oneri_var, y[2])
 
 
 if __name__ == "__main__":

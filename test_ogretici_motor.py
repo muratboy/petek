@@ -68,7 +68,8 @@ def _py_ast_json(dugum, anahtar=None):
     if dugum is None or isinstance(dugum, (bool, str)):
         return dugum
     if isinstance(dugum, int):
-        return dugum if anahtar in ("satir", "sutun") else {"tam": str(dugum)}
+        konum = anahtar in ("satir", "sutun") or (anahtar or "").endswith(("_satir", "_sutun"))
+        return dugum if konum else {"tam": str(dugum)}
     if isinstance(dugum, Decimal):
         return {"ondalik": str(dugum)}
     if isinstance(dugum, (list, tuple)):
@@ -803,11 +804,11 @@ process.stdout.write(JSON.stringify(s.map(r => [r.cikti, !!r.zaman_asimi])));
         ], red_yasak=True)
 
     def test_32_cagri_sonu_ekleri_denkligi_ve_ast(self):
-        """Çağrı sonu ekleri ()arak/)erek ve )ince(...)): AST, çalışma ve hatalar iki motorda birebir."""
+        """Çağrı sonu ekleri ()ıp ailesi ve )ince(...)): AST, çalışma ve hatalar iki motorda birebir; eski )arak ailesine aynı öneri."""
         from petek.test_petek import TestCagriSonuEkleri
         ast_kod = (
-            'a = liste.ekle(1)arak.ekle(2)erek\n'
-            'b = [1] -> ekle(2)yarak\n'
+            'a = liste.ekle(1)yip.ekle(2)üp\n'
+            'b = [1] -> ekle(2)yup\n'
             'c = bul(id)unca(selamla)\n'
             'd = (id -> bul()yince(x => x * 2)) boşsa 0\n'
         )
@@ -817,11 +818,17 @@ process.stdout.write(JSON.stringify(s.map(r => [r.cikti, !!r.zaman_asimi])));
         self.assertEqual(js_r.get("ast"), py_ast, ast_kod)
         self._denklik_dogrula([
             ("cagri_sonu_ana", TestCagriSonuEkleri.ORNEK_KOD),
-            ("cagri_sonu_arak_parantez", "f(1)arak(2)\n"),
+            ("cagri_sonu_ip_parantez", "f(1)ıp(2)\n"),
             ("cagri_sonu_zincir_bosluk", "f(1)ince (g)\n"),
-            ("cagri_sonu_zincir_cift", "f(1)ince(g)arak\n"),
-            ("cagri_sonu_ma_arak", "f(1)ma(doğru)arak\n"),
-            ("cagri_sonu_arak_argsiz", "işlev f():\n    döndür 1\nf()arak\n"),
+            ("cagri_sonu_zincir_cift", "f(1)ince(g)up\n"),
+            ("cagri_sonu_ma_ip", "f(1)ma(doğru)ip\n"),
+            ("cagri_sonu_ip_argsiz", "işlev f():\n    döndür 1\nf()ıp\n"),
+            ("cagri_sonu_eski_ekle", "l = [1].ekle(2)yerek\n"),
+            ("cagri_sonu_eski_nitelik", "l = [1]\nl.ekle(2)arak\n"),
+            ("cagri_sonu_eski_kur", "işlev kur(a):\n    döndür a\nk = kur([1])arak\n"),
+            ("cagri_sonu_eski_buyuk_harf", "kalıp Kutu:\n    x = 0\nk = Kutu(1)yarak\nm = SİL(1)erek\n"),
+            ("cagri_sonu_eski_unlusuz", "k = f2([1])erek\n"),
+            ("cagri_sonu_eski_degisken_adi", "arak = 1\nerek = arak + 1\nyazdır([arak, erek])\n"),
         ], red_yasak=True)
 
     def test_33_yerlesik_ve_kalip_geri_cagirma(self):
@@ -1027,6 +1034,55 @@ process.stdout.write(JSON.stringify(s.map(r => [r.cikti, !!r.zaman_asimi])));
             sc = belirtec.SozcukCozumleyici(kod, dosya_adi="<oyun_alanı>")
             py_ast = _py_ast_json(ayristirici.SozdizimCozumleyici(sc.belirtecleri_al(), dosya_adi="<oyun_alanı>", kaynak_kod=kod).ayristir())
             self.assertEqual(js_r.get("ast"), py_ast, kod)
+
+    def test_37_indeks_sonrasi_cagri_kurucu_ve_genel_tanim(self):
+        """'islevler[i](5)' indeks + çağrıdır (AST ve çalışma), kurucu/parametre sayısı iletileri ve eğitim kipinde
+        genel tanım ('kalıp Kutu[T]:') sözdizimi hatası: iki motor birebir, JS reddetmez."""
+        from petek.test_cevirici import TestCeviriciKurucuVeIndeksCagrisi
+        vakalar = [(ad, kod) for ad, (kod, _b) in TestCeviriciKurucuVeIndeksCagrisi.VAKALAR.items()]
+        vakalar += [
+            ("genel_kalip", "kalıp Kutu[T]:\n    deger = 0\nk = Kutu[tam](5)\n"),
+            ("genel_hucre", "hücre Cift[A, B]:\n    a = 0\n"),
+            ("genel_islev", "işlev kimlik[T](x):\n    döndür x\nyazdır(kimlik(1))\n"),
+            ("nitelik_indeks_cagri", "kalıp K:\n    l = boş\nk = K()\nk.l = [(x) => x + 1]\nyazdır(k.l[0](1), [[(x) => x * 3]][0][0](2))\n"),
+        ]
+        self._denklik_dogrula(vakalar, red_yasak=True)
+        for kod in ("yazdır(islevler[i](5), s[\"a\"](1), m.l[0](2)(3))\n", "x = f[i](5)[0]\n"):
+            js_r = _node_toplu_calistir(self.motor_js, [kod], islev="ayristirJson")[0]
+            sc = belirtec.SozcukCozumleyici(kod, dosya_adi="<oyun_alanı>")
+            py_ast = _py_ast_json(ayristirici.SozdizimCozumleyici(sc.belirtecleri_al(), dosya_adi="<oyun_alanı>", kaynak_kod=kod).ayristir())
+            self.assertEqual(js_r.get("ast"), py_ast, kod)
+
+    def test_38_nitelik_onerisi_ve_tek_kurucu(self):
+        """Kalıpta olmayan özellik/metot için 'Acaba ... mı demek istedin?' önerisi ve örnekteki adlar; bir kalıpta
+        iki kurucu adı ('kur' + 'başlat') sözdizimi hatası, 'oluştur' sıradan metot: iki motor birebir, JS reddetmez."""
+        from petek.test_cevirici import NITELIK_ONERI_VAKALARI
+        vakalar = [(ad, kod) for ad, kod, _o in NITELIK_ONERI_VAKALARI]
+        vakalar += [
+            ("iki_kurucu", "kalıp K:\n    işlev kur(x):\n        bu.a = x\n    işlev başlat(x):\n        bu.a = x\n"),
+            ("baslat_iki_yazim", "kalıp K:\n    işlev başlat():\n        bu.a = 1\n    işlev baslat():\n        bu.a = 2\n"),
+            ("olustur_siradan", "kalıp K:\n    a = 0\n    işlev oluştur(x):\n        bu.a = x\n        döndür bu\n"
+                                "k = K(3)\nyazdır(k.a, k.oluştur(5).a)\n"),
+        ]
+        self._denklik_dogrula(vakalar, red_yasak=True)
+
+    def test_39_yakala_degiskeni_bloga_yerel(self):
+        """'yakala h' hata değişkeni bloğa yereldir (dış değişken korunur, bloktan sonra tanımsız, her çalışmada taze,
+        bloktaki kısa işlev kendi çalışmasının iletisini saklar) ve tanımsız ad önerisinde yalnız kendi bloğunda
+        adaydır: çevrimdışı motor yorumlayıcıyla birebir; --hızlı'nın reddettiklerini de çalıştırır. AST'de hata
+        değişkeninin konumu (hata_satir/hata_sutun) aynı."""
+        from petek.test_cevirici import YAKALA_YEREL_VAKALARI, YAKALA_ONERI_VAKALARI
+        vakalar = [(ad, kod) for ad, kod, _b, _r in YAKALA_YEREL_VAKALARI]
+        vakalar += [(ad, kod) for ad, kod, _o in YAKALA_ONERI_VAKALARI]
+        self._denklik_dogrula(vakalar, red_yasak=True)
+        kodlar = ['dene\n    x = 1\nyakala h\n    yazdır(h)\n', 'dene\n    x = 1\nyakala\n    yazdır(hata)\n']
+        for kod, js_r in zip(kodlar, _node_toplu_calistir(self.motor_js, kodlar, islev="ayristirJson")):
+            self.assertNotIn("ic_hata", js_r, js_r)
+            sc = belirtec.SozcukCozumleyici(kod, dosya_adi="<oyun_alanı>")
+            py_ast = ayristirici.SozdizimCozumleyici(
+                sc.belirtecleri_al(), dosya_adi="<oyun_alanı>", kaynak_kod=sc.kaynak_kod
+            ).ayristir()
+            self.assertEqual(_py_ast_json(py_ast), js_r["ast"])
 
 if __name__ == "__main__":
     unittest.main()

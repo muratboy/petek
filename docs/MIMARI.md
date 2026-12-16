@@ -75,7 +75,7 @@ Aynı program hangi yoldan çalışırsa çalışsın aynı sonucu vermelidir. B
 | `ornekler/` | Örnek programlar; yanlarındaki `.beklenen` dosyaları beklenen çıktılardır. |
 | `oz_derleyici/` | Sistem kipinde yazılmış öz-sözcük çözümleyici. |
 | `docs/` | Belgeler ([dizin](README.md)), Petek Geliştirme Önerileri (`pgo/`), tasarım taslakları (`tasarim/`), README görselleri (`gorseller/`). |
-| `.github/workflows/` | Python 3.10–3.13 üzerinde testleri koşan sürekli tümleştirme. |
+| `.github/workflows/` | Python 3.10–3.13 üzerinde testleri koşan sürekli tümleştirme (`ci.yml`) ve oyun alanıyla öğreticiyi GitHub Pages'te yayımlayan iş akışı (`pages.yml`). |
 
 ## Testler
 

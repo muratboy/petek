@@ -2364,11 +2364,11 @@ class TestAdliArgumanlarVeKendiligindenKurucu(unittest.TestCase):
         self.assertEqual(cikti[4], "sayı")
 
     def test_surum_numarasi(self):
-        """Petek sürümünün 0.7.0 olduğunu doğrular."""
+        """Petek sürümünün 0.8.0 olduğunu doğrular."""
         import petek
         from petek import kabuk
-        self.assertEqual(petek.__version__, "0.7.0")
-        self.assertEqual(kabuk.SURUM, "0.7.0")
+        self.assertEqual(petek.__version__, "0.8.0")
+        self.assertEqual(kabuk.SURUM, "0.8.0")
 
     def test_dongu_yap_iki_nokta_birlikte(self):
         """GÖREV 6-1b: Döngülerde 'yap:' birlikte kullanımı testleri."""
@@ -3190,7 +3190,7 @@ class TestOneri74(unittest.TestCase):
         self.ornek_bal = os.path.join(self.kok_dizin, "ornekler", "01_merhaba.bal")
 
     def test_7_4_cli_surum(self):
-        """-v, --version, --sürüm, --surum bayrakları Petek 0.7.0 çıktısı verir."""
+        """-v, --version, --sürüm, --surum bayrakları Petek 0.8.0 çıktısı verir."""
         import subprocess
         for bayrak in ("-v", "--version", "--sürüm", "--surum"):
             sonuc = subprocess.run(
@@ -3200,7 +3200,7 @@ class TestOneri74(unittest.TestCase):
                 cwd=self.kok_dizin,
             )
             self.assertEqual(sonuc.returncode, 0)
-            self.assertIn("Petek 0.7.0", sonuc.stdout)
+            self.assertIn("Petek 0.8.0", sonuc.stdout)
 
     def test_7_4_cli_yardim(self):
         """-h, --help, yardım, yardim argümanları Türkçe yardım metnini basar."""
@@ -3311,7 +3311,7 @@ class TestOneri74(unittest.TestCase):
                 cwd=hedef_dizin,
             )
             self.assertEqual(sonuc1.returncode, 0)
-            self.assertIn("Petek 0.7.0", sonuc1.stdout)
+            self.assertIn("Petek 0.8.0", sonuc1.stdout)
 
             # 2. ana.py ornekler/01_merhaba.bal (yorumlayıcı)
             sonuc2 = subprocess.run(
@@ -3361,7 +3361,7 @@ class TestOneri74(unittest.TestCase):
 
             proje = veri.get("project", {})
             self.assertEqual(proje.get("name"), "petek")
-            self.assertEqual(proje.get("version"), "0.7.0")
+            self.assertEqual(proje.get("version"), "0.8.0")
             self.assertEqual(proje.get("license"), {"text": "MIT"})
             self.assertEqual(proje.get("requires-python"), ">=3.10")
             self.assertEqual(proje.get("scripts", {}).get("petek"), "petek.ana:main")
@@ -3375,7 +3375,7 @@ class TestOneri74(unittest.TestCase):
                 metin = f.read()
             for beklenen in (
                 'name = "petek"',
-                'version = "0.7.0"',
+                'version = "0.8.0"',
                 'license = { text = "MIT" }',
                 'requires-python = ">=3.10"',
                 'petek = "petek.ana:main"',
@@ -5660,6 +5660,12 @@ class TestOneri101(unittest.TestCase):
             res = conn.getresponse()
             self.assertEqual(res.status, 200)
             res.read()
+
+            # Oyun alanının göreli öğretici bağlantısı ('docs/ogretici.html') sunucuda da açılır
+            conn.request("GET", "/docs/ogretici.html")
+            res = conn.getresponse()
+            self.assertEqual(res.status, 200)
+            self.assertIn("Petek Etkileşimli Öğretici", res.read().decode("utf-8"))
 
             conn.request("GET", "/ogretici/veri")
             res = conn.getresponse()
@@ -9646,19 +9652,19 @@ class TestEgitimOlmazsa(unittest.TestCase):
 
 
 class TestCagriSonuEkleri(unittest.TestCase):
-    """Çağrı sonu ekleri: )arak/)erek ve )ince(...)."""
+    """Çağrı sonu ekleri: )ıp ailesi (ıp/ip/up/üp/yıp/yip/yup/yüp) ve )ince(...)."""
 
     _calistir = TestIncelemeTuru2Regresyon._calistir
 
     ORNEK_KOD = (
         '# Ek adları anahtar kelime değildir; değişken/işlev adı olarak serbest\n'
-        'arak = 10\n'
-        'erek = 20\n'
+        'ıp = 10\n'
+        'yip = 20\n'
         'ince = 30\n'
         'unca = 40\n'
-        'yazdır(arak + erek + ince + unca)\n'
+        'yazdır(ıp + yip + ince + unca)\n'
         '\n'
-        '# 1) )arak / )erek / )yarak / )yerek: alıcı ve ilk konumsal argüman bir kez hesaplanır\n'
+        '# 1) )ıp / )ip / )up / )üp / )yıp / )yip / )yup / )yüp: alıcı ve ilk konumsal argüman bir kez hesaplanır\n'
         'alici_sayac = 0\n'
         'kalıp Sepet:\n'
         '    toplam = 0\n'
@@ -9668,10 +9674,10 @@ class TestCagriSonuEkleri(unittest.TestCase):
         'işlev sepet_ver():\n'
         '    alici_sayac += 1\n'
         '    döndür Sepet(1)\n'
-        's = sepet_ver().ekle_puan(4)arak.ekle_puan(5)erek\n'
+        's = sepet_ver().ekle_puan(4)ıp.ekle_puan(5)ip\n'
         'yazdır(s.toplam, alici_sayac)\n'
         '\n'
-        'l = [1, 2].ekle(3)yarak.ekle(4)yerek\n'
+        'l = [1, 2].ekle(3)yip.ekle(4)yüp.ekle(5)up\n'
         'yazdır(l)\n'
         '\n'
         'arg_sayac = 0\n'
@@ -9681,10 +9687,10 @@ class TestCagriSonuEkleri(unittest.TestCase):
         'işlev logla(x, etiket = "ok"):\n'
         '    yazdır("log:", etiket, x)\n'
         '    döndür 0\n'
-        'v = logla(uret_sayi(), etiket: "test")arak\n'
+        'v = logla(uret_sayi(), etiket: "test")yıp\n'
         'yazdır(v, arg_sayac)\n'
         '\n'
-        'son = [10, 20] -> ekle(30)arak -> ekle(40)erek -> toplam\n'
+        'son = [10, 20] -> ekle(30)yup -> ekle(40)üp -> toplam\n'
         'yazdır(son)\n'
         '\n'
         '# 2) )ince(...) ve tüm ünlü/ASCII biçimleri + kısa devre\n'
@@ -9718,7 +9724,7 @@ class TestCagriSonuEkleri(unittest.TestCase):
     BEKLENEN = "\n".join([
         "100",
         "10 1",
-        "[1, 2, 3, 4]",
+        "[1, 2, 3, 4, 5]",
         "log: test 7",
         "7 1",
         "100",
@@ -9740,15 +9746,15 @@ class TestCagriSonuEkleri(unittest.TestCase):
 
     def test_cagri_sonu_ekleri_sozdizimi_ve_calisma_hatalari(self):
         sozdizim_vakalari = [
-            ('f(1)arak(2)\n', "parantezli argüman almaz"),
-            ('f(1)erek()\n', "parantezli argüman almaz"),
+            ('f(1)ıp(2)\n', "parantezli argüman almaz"),
+            ('f(1)yüp()\n', "parantezli argüman almaz"),
             ('f(1)ince (g)\n', "boşluksuz '('"),
             ('f(1)ince()\n', "işleyici ifadesi bekleniyordu"),
             ('f(1)ince(a, b)\n', "tek bir işleyici ifadesi alır"),
-            ('f(1)ma(doğru)arak\n', "birden fazla çağrı sonu eki"),
+            ('f(1)ma(doğru)ip\n', "birden fazla çağrı sonu eki"),
             ('f(1)ma(doğru)ince(g)\n', "birden fazla çağrı sonu eki"),
             ('f(1)ince(g)ma(doğru)\n', "birden fazla çağrı sonu eki"),
-            ('f(1)ince(g)arak\n', "birden fazla çağrı sonu eki"),
+            ('f(1)ince(g)up\n', "birden fazla çağrı sonu eki"),
             ('f(1)ince(g)ince(h)\n', "birden fazla çağrı sonu eki"),
         ]
         for kod, parca in sozdizim_vakalari:
@@ -9760,8 +9766,8 @@ class TestCagriSonuEkleri(unittest.TestCase):
                     self.assertIn(parca, hata[1])
 
         calisma_vakalari = [
-            ('işlev bos_is():\n    döndür 1\nbos_is()arak\n', "en az bir alıcı veya konumsal argüman"),
-            ('işlev adli_is(a = 1):\n    döndür a\nadli_is(a: 2)erek\n', "en az bir alıcı veya konumsal argüman"),
+            ('işlev bos_is():\n    döndür 1\nbos_is()ıp\n', "en az bir alıcı veya konumsal argüman"),
+            ('işlev adli_is(a = 1):\n    döndür a\nadli_is(a: 2)yip\n', "en az bir alıcı veya konumsal argüman"),
         ]
         for kod, parca in calisma_vakalari:
             for hizli in (False, True):
@@ -9770,6 +9776,33 @@ class TestCagriSonuEkleri(unittest.TestCase):
                     self.assertIsNotNone(hata)
                     self.assertEqual(hata[0], "CalismaZamaniHatasi")
                     self.assertIn(parca, hata[1])
+
+
+    def test_eski_akis_ekleri_hedefli_hata_ve_unlu_uyumlu_oneri(self):
+        """')arak' ailesinin yerine '-ıp' geldi: eski yazım, çağrının adından ünlü uyumlu öneriyle reddedilir."""
+        vakalar = [
+            ("l = [1].ekle(2)yerek\n", "yerek", "'ekle(...)yerek' yerine 'ekle(...)yip' yaz."),
+            ("l = sırala([2, 1])yarak\n", "yarak", "'sırala(...)yarak' yerine 'sırala(...)yıp' yaz."),
+            ("l = [1]\nl.ekle(2)arak\n", "arak", "'ekle(...)arak' yerine 'ekle(...)yip' yaz."),
+            ("işlev kur(a):\n    döndür a\nk = kur([1])arak\n", "arak", "'kur(...)arak' yerine 'kur(...)up' yaz."),
+            ("işlev böl(a):\n    döndür a\nk = böl([1])erek\n", "erek", "'böl(...)erek' yerine 'böl(...)üp' yaz."),
+            ("işlev oku(a):\n    döndür a\nk = oku([1])yarak\n", "yarak", "'oku(...)yarak' yerine 'oku(...)yup' yaz."),
+            ("işlev al(a):\n    döndür a\nk = al([1])arak\n", "arak", "'al(...)arak' yerine 'al(...)ıp' yaz."),
+            ("işlev sil(a):\n    döndür a\nk = sil([1])erek\n", "erek", "'sil(...)erek' yerine 'sil(...)ip' yaz."),
+            ("işlev f2(a):\n    döndür a\nk = f2([1])erek\n", "erek", "Çağrının adının son ünlüsüne göre ')ıp', ')ip', ')up' ya da ')üp' yaz; ad ünlüyle bitiyorsa başına 'y' gelir: 'ekle(x)yip', 'kur()up'."),
+        ]
+        for kod, eski, ipucu in vakalar:
+            for hizli in (False, True):
+                with self.subTest(kod=kod, hizli=hizli):
+                    _, hata = self._calistir(kod, hizli=hizli)
+                    self.assertIsNotNone(hata)
+                    self.assertEqual(hata[0], "SozdizimHatasi")
+                    self.assertEqual(hata[1], f"'){eski}' çağrı sonu eki artık yok; yerine '-ıp' eki kullanılır (ıp/ip/up/üp, ünlüden sonra yıp/yip/yup/yüp).")
+                    self.assertEqual(hata[2], ipucu)
+                    satir = kod.rstrip("\n").split("\n")[-1]
+                    self.assertEqual((hata[3], hata[4]), (kod.count("\n"), satir.index(")" + eski) + 2))
+        # Bitişik olmayan ya da çağrı sonunda olmayan eski ek adları dokunulmadan kalır: değişken adı olarak serbest
+        self.assertEqual(self._calistir("arak = 1\nerek = arak + 1\nyazdır([arak, erek])\n"), ("[1, 2]", None))
 
 
 class TestYabanciSozdizimiIpuclari(unittest.TestCase):
@@ -10039,6 +10072,278 @@ class TestAlUcluSozlukKurucuBilimsel(unittest.TestCase):
         sis_al_3 = '# kip: sistem\nişlev ana() tam32 döndürür:\n    değişken s: sözlük[metin, tam32] = {"a": 5}\n    değişken v: belki tam32 = al(s, "a", 0)\n    döndür 0\n'
         hatalar_3, _ = denetle_kaynak(sis_al_3, dosya_adi="sis_al3.bal")
         self.assertTrue(len(hatalar_3) > 0)
+
+
+
+class TestYorumlayiciSaglamlik(unittest.TestCase):
+    """Çağrı yolu ve sınır düzeltmeleri: iş parçacığına özel işlev derinliği, görselleştirici çıktısı,
+    dış ortam ve kovanda kısıtlar, indeks + çağrı, eğitim kipinde genel tanım, PETEK_HATA_AYIKLA."""
+
+    def _ast(self, kod, dosya_adi="<test>"):
+        coz = SozcukCozumleyici(kod, dosya_adi=dosya_adi)
+        return coz.kaynak_kod, SozdizimCozumleyici(coz.belirtecleri_al(), dosya_adi=dosya_adi, kaynak_kod=coz.kaynak_kod).ayristir()
+
+    def test_ari_islev_icindeyken_ust_duzey_olmazsa_dondur(self):
+        """İşlev içinde bekleyen arı, ana iş parçacığının 'üst düzey' olduğunu değiştirmez (derinlik iş parçacığına özel)."""
+        kod = (
+            "işlev uyuyan():\n    bekle(0.3)\n"
+            "a = arı başlat uyuyan()\n"
+            "bekle(0.05)\n"
+            'x = sayı("abc") olmazsa döndür\n'
+        )
+        with self.assertRaises(CalismaZamaniHatasi) as ctx:
+            calistir_ve_cikti_al(kod)
+        self.assertIn("'olmazsa döndür' yalnızca işlev içinde kullanılabilir.", ctx.exception.mesaj)
+        # İşlev içinde arı çalışırken de 'olmazsa döndür' işlevden döner
+        kod2 = (
+            "işlev uyuyan():\n    bekle(0.2)\n"
+            "işlev oku(m):\n    x = sayı(m) olmazsa döndür\n    döndür x + 1\n"
+            "a = arı başlat uyuyan()\n"
+            'yazdır(oku("abc"), oku("41"))\n'
+        )
+        self.assertEqual(calistir_ve_cikti_al(kod2), "boş 42")
+
+    def test_izle_ciktisi_en_son_yazilani_gosterir(self):
+        """Görselleştirici adımının konsolu 4000 karakteri aşınca baştan değil sondan kesilir."""
+        from petek.yorumlayici import IZLE_CIKTI_SINIRI
+        kod = '1 .. 120 arası her i için:\n    yazdır("satır", i, "-" * 40)\n'
+        kaynak, ast = self._ast(kod)
+        f = io.StringIO()
+        y = Yorumlayici(dosya_adi="<test>", kaynak_kod=kaynak, izle_kaydi=True, cikti_okuyucu=f.getvalue)
+        with redirect_stdout(f):
+            y.yorumla(ast)
+        son = y.izle_adimlari[-1]["cikti"]
+        self.assertEqual(len(son), IZLE_CIKTI_SINIRI)
+        self.assertTrue(son.startswith("…"))
+        self.assertIn("satır 119 ", son)
+        self.assertIn(son[1:], f.getvalue())
+
+    def test_dis_ortam_guvenli_modda_kisitlanir(self):
+        """Dışarıdan verilen ortam da güvenli kipte kısıtlanır (yerleşikler kök ortamda olsa bile)."""
+        from petek.yorumlayici import Ortam
+        from petek.yerlesik import varsayilan_ortami_olustur
+        kok = Ortam()
+        for ad, deger in varsayilan_ortami_olustur().items():
+            kok.tanimla(ad, deger)
+        kaynak, ast = self._ast('dosya_oku("x.txt")\n')
+        y = Yorumlayici(dosya_adi="<test>", kaynak_kod=kaynak, ortam=Ortam(ebeveyn=kok), guvenli_mod=True)
+        with self.assertRaises(CalismaZamaniHatasi) as ctx:
+            y.yorumla(ast)
+        self.assertIn("güvenlik", ctx.exception.mesaj)
+
+    def test_kovan_ana_programin_sure_sinirini_paylasir(self):
+        """'kullan' ile yüklenen kovan ana programın süre sınırıyla durur."""
+        import tempfile
+        import time
+        with tempfile.TemporaryDirectory() as td:
+            with open(os.path.join(td, "uzun.bal"), "w", encoding="utf-8") as f:
+                f.write("t = 0\n1 .. 2000000 arası her i için:\n    t += i\n")
+            ana_yol = os.path.join(td, "ana.bal")
+            with open(ana_yol, "w", encoding="utf-8") as f:
+                f.write('kullan "uzun.bal"\nyazdır("bitti")\n')
+            kaynak, ast = self._ast('kullan "uzun.bal"\nyazdır("bitti")\n', dosya_adi=ana_yol)
+            y = Yorumlayici(dosya_adi=ana_yol, kaynak_kod=kaynak, zaman_siniri=0.2)
+            bas = time.monotonic()
+            with redirect_stdout(io.StringIO()), self.assertRaises(ZamanAsimiHatasi):
+                y.yorumla(ast)
+            self.assertLess(time.monotonic() - bas, 2.0)
+
+    def test_indeks_sonrasi_cagri(self):
+        """Eğitim kipinde 'ad[i](...)' her zaman indeks + çağrıdır; işlev indekslenince açık hata."""
+        kod = (
+            "islevler = [(x) => x + 1, (x) => x * 2]\n"
+            "i = 1\n"
+            "yazdır(islevler[i](5))\n"
+            's = {"a": (x) => x - 1}\n'
+            'yazdır(s["a"](5), islevler[0](5))\n'
+        )
+        self.assertEqual(calistir_ve_cikti_al(kod), "10\n4 6")
+        with self.assertRaises(CalismaZamaniHatasi) as ctx:
+            calistir_ve_cikti_al("işlev f(x):\n    döndür x * 3\ni = 0\nyazdır(f[i](5))\n")
+        self.assertIn("işlev türünde indeks erişimi yapılamaz.", ctx.exception.mesaj)
+
+    def test_egitim_kipinde_genel_tanim_sozdizimi_hatasi(self):
+        """'kalıp Kutu[T]:' ve 'işlev kimlik[T](x):' yalnız sistem kipindedir; eğitim kipinde açık sözdizimi hatası."""
+        vakalar = (
+            ("kalıp Kutu[T]:\n    deger = 0\n", "Tür parametreli (genel) kalıp yalnız sistem kipinde yazılır.",
+             "Köşeli ayraçları kaldır: 'kalıp Kutu:'"),
+            ("işlev kimlik[T](x):\n    döndür x\n", "Tür parametreli (genel) işlev yalnız sistem kipinde yazılır.",
+             "Köşeli ayraçları kaldır: 'işlev kimlik(...)'"),
+        )
+        for kod, mesaj, ipucu in vakalar:
+            with self.subTest(kod=kod):
+                with self.assertRaises(SozdizimHatasi) as ctx:
+                    calistir_ve_cikti_al(kod)
+                self.assertEqual(ctx.exception.mesaj, mesaj)
+                self.assertEqual((ctx.exception.satir, ctx.exception.sutun), (1, kod.index("[") + 1))
+                self.assertIn(ipucu, ctx.exception.ipucu)
+        # Sistem kipinde genel tanım ve genel çağrı (tür argümanı) ayrıştırılmaya devam eder
+        _, ast = self._ast("# kip: sistem\nişlev kimlik[T](x: T) T döndürür:\n    döndür x\nyazdır(kimlik[tam32](7))\n")
+        self.assertEqual(ast.deyimler[0].tur_parametreleri, ["T"])
+        cagri = ast.deyimler[1].ifade.argumanlar[0]
+        self.assertEqual(type(cagri).__name__, "IslevCagrisiDugumu")
+        self.assertEqual(len(cagri.tur_argumanlari), 1)
+
+    def test_hata_ayikla_ic_hatanin_python_dokumunu_gosterir(self):
+        """PETEK_HATA_AYIKLA=1: Türkçe iletiye çevrilmiş iç hatanın altındaki Python dökümü stderr'e yazılır."""
+        import subprocess
+        import tempfile
+        kok = os.path.dirname(os.path.abspath(__file__))
+        betik = (
+            "import sys\n"
+            f"sys.path.insert(0, {kok!r})\n"
+            "import ana\n"
+            "import petek.yerlesik as y, petek.yorumlayici as yr\n"
+            "asil = y.varsayilan_ortami_olustur\n"
+            "def bozuk():\n    return {}['iç_anahtar']\n"
+            "def yeni():\n    d = asil(); d['bozuk'] = bozuk; return d\n"
+            "yr.varsayilan_ortami_olustur = yeni\n"
+            "sys.exit(ana.main([sys.argv[1]]))\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            bal = os.path.join(td, "bozuk.bal")
+            with open(bal, "w", encoding="utf-8") as f:
+                f.write('yazdır("önce")\nbozuk()\n')
+            for ayikla in (False, True):
+                ortam = dict(os.environ, NO_COLOR="1")
+                ortam.pop("PETEK_HATA_AYIKLA", None)
+                if ayikla:
+                    ortam["PETEK_HATA_AYIKLA"] = "1"
+                with self.subTest(ayikla=ayikla):
+                    r = subprocess.run([sys.executable, "-c", betik, bal], capture_output=True, text=True, env=ortam, timeout=60)
+                    self.assertEqual(r.returncode, 1)
+                    self.assertIn("Anahtar bulunamadı: 'iç_anahtar'.", r.stdout)
+                    if ayikla:
+                        self.assertIn("[PETEK_HATA_AYIKLA]", r.stderr)
+                        self.assertIn("KeyError: 'iç_anahtar'", r.stderr)
+                        self.assertIn("in bozuk", r.stderr)
+                    else:
+                        self.assertNotIn("Traceback", r.stderr)
+
+
+class TestKurucuAdlariVeNitelikOnerisi(unittest.TestCase):
+    """Kurucu adları yalnız 'kur', 'başlat', 'baslat' (bir kalıpta yalnız biri; 'oluştur', '__kur__' sıradan metot) ve
+    kalıpta olmayan özellik/metot için 'Acaba ... mı demek istedin?' önerisi."""
+
+    _calistir = TestIncelemeTuru2Regresyon._calistir
+
+    def test_iki_kurucu_sozdizimi_hatasi(self):
+        vakalar = [
+            ("kalıp K:\n    işlev kur(x):\n        bu.a = x\n    işlev başlat(x):\n        bu.a = x\n", "kur", "başlat", 4),
+            ("kalıp K:\n    işlev baslat():\n        bu.a = 1\n    a = 0\n    işlev kur():\n        bu.a = 2\n", "baslat", "kur", 5),
+            ("kalıp K:\n    işlev başlat():\n        bu.a = 1\n    işlev baslat():\n        bu.a = 2\n", "başlat", "baslat", 4),
+        ]
+        for kod, ilk, ikinci, satir in vakalar:
+            with self.subTest(kod=kod):
+                with self.assertRaises(SozdizimHatasi) as bag:
+                    SozdizimCozumleyici(SozcukCozumleyici(kod).belirtecleri_al(), kaynak_kod=kod).ayristir()
+                h = bag.exception
+                self.assertEqual(h.mesaj, f"Bir kalıbın tek kurucusu olur: '{ilk}' ve '{ikinci}' birlikte tanımlanamaz.")
+                self.assertEqual(h.ipucu, f"Kurucuyu tek metotta topla: '{ikinci}' metodunun işini '{ilk}' içine taşı "
+                                          f"ya da ona başka bir ad ver.")
+                self.assertEqual(h.satir, satir)
+        # Sistem kipinde 'başlat' sıradan metottur: 'kur' ile birlikte yazılabilir
+        kod = ("# kip: sistem\nkalıp K:\n    n: tam32 = 0\n    işlev kur(n: tam32):\n        bu.n = n\n"
+               "    işlev başlat():\n        bu.n = 1\n")
+        SozdizimCozumleyici(SozcukCozumleyici(kod).belirtecleri_al(), kaynak_kod=kod).ayristir()
+
+    def test_eski_kurucu_adlari_siradan_metot(self):
+        kod = ("kalıp F:\n    sayı = 0\n    işlev oluştur():\n        döndür bu.sayı * 2\n    işlev __kur__():\n"
+               "        döndür 7\n    işlev olustur():\n        döndür 1\nf = F(5)\nyazdır(f.sayı, f.oluştur(), f.__kur__(), f.olustur())\n")
+        for hizli in (False, True):
+            with self.subTest(hizli=hizli):
+                self.assertEqual(self._calistir(kod, hizli=hizli), ("5 10 7 1", None))
+
+    def test_nitelik_onerisi(self):
+        kod = 'kalıp Kisi:\n    ad = ""\n    yaş = 1\n    işlev selam():\n        döndür "selam"\nk = Kisi()\n'
+        vakalar = [
+            ("yazdır(k.yass)\n", "yass", "Acaba 'yaş' mı demek istedin? "),
+            ("yazdır(k.selm())\n", "selm", "Acaba 'selam' mı demek istedin? "),
+            ("yazdır(k.zzzz)\n", "zzzz", ""),
+        ]
+        for ek, ad, oneri in vakalar:
+            for hizli in (False, True):
+                with self.subTest(ek=ek, hizli=hizli):
+                    _, hata = self._calistir(kod + ek, hizli=hizli)
+                    self.assertEqual(hata[1], f"'Kisi' nesnesinde '{ad}' adında bir özellik veya metot bulunamadı.")
+                    self.assertEqual(hata[2], f'{oneri}Mevcut özellikler: ["ad", "yaş", "selam"]')
+
+
+class TestYakalaDegiskeniYerel(unittest.TestCase):
+    """'yakala h' hata değişkeni bloğa yereldir ('olmazsa h =>' gibi): yorumlayıcıda ayrı kapsam (YakalaOrtami),
+    denetleyicide blok boyunca tanım. Dört motorun birebirliği test_cevirici / test_derleme / test_ogretici_motor'da."""
+
+    def test_yorumlayicida_kapsam_uyarisi_yalniz_dis_degiskene(self):
+        kod = ('h = 1\nsayac = 0\nişlev f()\n    dene\n        x = 1 / 0\n    yakala h\n        h = "a"\n'
+               '        sayac = 5\n    döndür h\nyazdır(f(), h, sayac)\n')
+        cikti, uyari = io.StringIO(), io.StringIO()
+        coz = SozcukCozumleyici(kod, dosya_adi="<test>")
+        ast = SozdizimCozumleyici(coz.belirtecleri_al(), dosya_adi="<test>", kaynak_kod=coz.kaynak_kod).ayristir()
+        with redirect_stdout(cikti):
+            Yorumlayici(dosya_adi="<test>", kaynak_kod=coz.kaynak_kod, uyari_akisi=uyari).yorumla(ast)
+        self.assertEqual(cikti.getvalue(), "1 1 5\n")
+        # Yalnız dıştaki 'sayac'a atama uyarılır; bloğun kendi 'h'sine atama uyarılmaz
+        self.assertIn("'sayac' işlevin dışında tanımlı", uyari.getvalue())
+        self.assertNotIn("'h' işlevin dışında tanımlı", uyari.getvalue())
+
+    def test_denetleyici(self):
+        from petek.denetle import denetle_kaynak
+        kod = ('sabit s = 1\ndene\n    x = sayı("a")\nyakala s\n    s = s + "!"\n    yeni = 1\nyazdır(yeni, s)\n'
+               'işlev f()\n    dene\n        x = 1\n    yakala m\n        m += "?"\n    yazdır(m)\nf()\n')
+        hatalar, _notlar = denetle_kaynak(kod)
+        # Sabiti gölgeleyen hata değişkeni ve ona atama hata değil; bloktan sonra 'm' tanımsız
+        self.assertEqual([(h.satir, h.mesaj) for h in hatalar],
+                         [(13, "'m' adında bir değişken ya da işlev tanımlanmamış.")])
+
+
+class TestVeriYiginiParcalari(unittest.TestCase):
+    """CPython 3.11+ çerçeveleri 16 KB'lık veri yığını parçalarında tutar; özyineleme bir parça sınırında gidip geldikçe
+    parça her geçişte yeniden eşleniyordu (fib(27) iki kat yavaş). Program deyimleri ve arılar büyük bir parçada çalışır."""
+
+    SALINIM_KODU = (
+        "işlev in_çık(n)\n"
+        "    eğer n == 0 ise\n"
+        "        döndür 0\n"
+        "    döndür in_çık(n - 1) + 1\n"
+        "değişken t = 0\n"
+        "1 .. 300 arası her i için\n"
+        "    t += in_çık(60)\n"
+        "yazdır(t)\n"
+    )
+
+    def test_program_ve_arilar_genis_yiginda_calisir(self):
+        from petek import calisma, yorumlayici as y
+        self.assertGreaterEqual(calisma.genis_veri_yigininda.__code__.co_stacksize, 70000)
+        asil = calisma.genis_veri_yigininda
+        cagrilar = []
+
+        def casus(islev, *argumanlar):
+            cagrilar.append(getattr(islev, "__name__", type(islev).__name__))
+            return asil(islev, *argumanlar)
+
+        y.genis_veri_yigininda = calisma.genis_veri_yigininda = casus
+        try:
+            kod = "işlev kare(x)\n    döndür x * x\na = arı başlat kare(7)\nyazdır(a.bekle())\n"
+            self.assertEqual(calistir_ve_cikti_al(kod), "49")
+        finally:
+            y.genis_veri_yigininda = calisma.genis_veri_yigininda = asil
+        self.assertEqual(sorted(cagrilar), ["KullaniciIslevi", "_program_deyimlerini_calistir"])
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and sys.version_info >= (3, 11),
+                         "veri yığını parçaları CPython 3.11+, sayfa hatası sayacı Linux ister")
+    def test_salinan_ozyineleme_parca_sinirinda_bellek_eslemez(self):
+        import resource
+        coz = SozcukCozumleyici(self.SALINIM_KODU, dosya_adi="<test>")
+        ast = SozdizimCozumleyici(coz.belirtecleri_al(), dosya_adi="<test>", kaynak_kod=coz.kaynak_kod).ayristir()
+        for tur in range(2):  # ilk tur ısınma: bellek ayırıcının ilk büyümesi sayılmasın
+            f = io.StringIO()
+            once = resource.getrusage(resource.RUSAGE_SELF).ru_minflt
+            with redirect_stdout(f):
+                Yorumlayici(dosya_adi="<test>", kaynak_kod=coz.kaynak_kod).yorumla(ast)
+            hata_sayisi = resource.getrusage(resource.RUSAGE_SELF).ru_minflt - once
+        self.assertEqual(f.getvalue().strip(), "18000")
+        # Ölçüm (CPython 3.13, Linux): düzeltmeden önce tur başına ~11.400 küçük sayfa hatası, sonra ~30
+        self.assertLess(hata_sayisi, 1000, "özyineleme veri yığını parça sınırında bellek eşliyor")
 
 
 if __name__ == "__main__":

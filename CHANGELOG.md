@@ -1,0 +1,72 @@
+# Değişiklik Günlüğü
+
+Petek'in sürümleri arasındaki önemli değişiklikler bu dosyada tutulur. Petek 1.0 sürümüne kadar küçük sürümler (`0.7` → `0.8`) geriye uyumsuz değişiklik içerebilir; ayrıntı için [sürüm politikası](docs/DIL_TANIMI.md#6-sürüm-politikası).
+
+## 0.8.0 (2026-12-16)
+
+### Kırıcı değişiklikler
+
+Kaldırılan yazımların çoğu açık bir hata iletisi ve düzeltme ipucuyla durur. **Sessiz** diye işaretlenen değişiklikler eski bir programda hata vermeden farklı sonuç verebilir; 0.7.0 için yazılmış programları bu maddelere göre gözden geçir.
+
+- **İndeksler 0'dan başlar (sessiz).** `l[0]` ilk, `l[-1]` son öğedir; `her i, x içinde l` döngüsündeki `i` ile `çıkar` ve `sil` konumları da 0'dan başlar. Sayma aralıkları (`1 .. 5`) iki ucu dahil kalır.
+- **Dilim Python'daki gibi `:` ile yazılır.** `l[baş:bitiş:adım]` başlangıcı içerir, bitişi içermez (`l[0:3]` ilk üç öğe). Eski `l[1 .. 3]` yazımı sözdizimi hatası verir ve `:` karşılığını önerir. Öneri yalnız yazımı çevirir: 1'den sayan eski bir programda indeksleri ayrıca bir azalt (eski `l[1 .. 3]`, yani ilk üç öğe, artık `l[0:3]`).
+- **Üs işleci `**`.** `2 ** 3` sonucu 8'dir. `^` sözcük hatası verir; bit düzeyinde özel veya için `bit_özel_veya(a, b)` kullan.
+- **`son` kaldırıldı.** Bloklar Python'daki gibi yalnız girintiyle biter. Tek başına `son` satırı hata verir ve silinmesini önerir. Boş bir blok için içine `boş` yaz. `son` artık değişken adı olabilir (`son = l[-1]`).
+- **Zincirli karşılaştırma (sessiz).** `0 < x < 10` matematikteki gibi `0 < x ve x < 10` demektir. Eskiden `(0 < x) < 10` diye hesaplanıyor ve `x = 50` için bile `doğru` veriyordu.
+- **Kalıp örneklerinde yapısal eşitlik (sessiz).** Aynı kalıptan, alanları eşit iki örnek `==` ile eşittir: `Nokta(1, 2) == Nokta(1, 2)` artık `doğru` (eskiden `yanlış`). Kalıp örnekleri değiştirilebilir olduğu için sözlük anahtarı ya da küme elemanı olamaz.
+- **Kurucu adları yalnız `kur`, `başlat` ve `baslat` (sessiz).** `oluştur`, `olustur` ve `__kur__` adlı metotlar artık sıradan metottur. Bu adlarla kurucu yazılmış bir kalıp, alanlarını sırayla dolduran kendiliğinden kurucuyla kurulur; metodu `kur` olarak yeniden adlandır. Bir kalıpta iki kurucu adı (ör. `kur` ve `başlat`) birlikte tanımlanırsa sözdizimi hatası verilir.
+- **`yakala` hata değişkeni bloğa yereldir (sessiz).** `yakala h` bloğundaki `h` yalnız o blokta görünür. Dışarıda aynı adlı bir değişken varsa bloktan sonra değişmeden kullanılır; eskiden hata metni onun üzerine yazılıyordu. Ad yazılmadığında kullanılan örtük `hata` adı da bloğa yereldir.
+- **Eğitim kipinde tür parametresi yazılmaz.** `kalıp Kutu[T]:` ve `işlev f[T](x)` sözdizimi hatası verir; eskiden türler sessizce yok sayılıyordu. Sistem kipinde bu yazımlar geçerlidir. Eğitim kipinde `işlevler[i](5)` dizideki işlevi çağırır.
+
+### Yeni dil özellikleri
+
+- **Kümeler:** `{1, 2, 3}`, `küme([3, 4, 4])`, boş küme `küme()`; `birleşim`, `kesişim`, `fark`, `alt_küme_mi`, `küme_mi`; küme kurucu `{x * x her x için l}`.
+- **Kesirler:** kesin kesir türü (`kesir(1, 3) + kesir(1, 6)` sonucu `1/2`, `kesir("3/4")`), `pay`, `payda`, `kesir_mi`.
+- **Sözlük kurucu** `{k: k * k her k için 1 .. 3 arası}` ve varsayılanlı okuma `al(s, "k", 0)` ya da `s.al("k", 0)`.
+- **Yeni yazımlar:** çok satırlı metin `"""..."""` ve `'''...'''`, bilimsel sayı (`1e3`, `2.5e-3`), rakam ayracı (`1_000_000`).
+- **Çoklu atama ve çözme:** `a, b = b, a`, `ilk, ikinci = liste`. Bir satırda `;` ile birden çok deyim yazılabilir.
+- **Seçim:** desenlerde aralık ve birden çok değer (`85 .. 100 ise`, `"muaf", "izinli" ise`); değer üreten seçim (`sonuç = puan değerine göre:` ya da `seç puan:`).
+- **Boru hattında `_`:** `10 -> f(3, _)` değeri istenen argümana yerleştirir.
+- **Tek satır hata ele alma:** `sayı(girdi) olmazsa 0`, `dosya_oku(yol) olmazsa h => "Hata: {h}"`, işlev içinde `json_çöz(m) olmazsa döndür`.
+- **Türkçe ekler:** metin içinde ve `ek()` ile sıra (`"{2:inci}"` → `2'nci`), üleştirme (`"{3:şer}"` → `3'er`), nitelik (`ek("Ankara", "lı")` → `Ankaralı`) ve yokluk (`ek("tuz", "suz")` → `tuzsuz`) ekleri; ek, sözcüğün ses uyumuna göre biçimlenir.
+- **Çağrı ekleri:** `bildir("...")me(sessiz)` koşul doğruysa çağrıyı yapmaz; `[1, 2].ekle(3)yip` çağrıdan sonra alıcıyı döndürür (ek adın son ünlüsüne uyar: `sırala(l)yıp`, `kur()up`, `böl(x)üp`); `kullanıcı_bul(1)unca(selamla)` sonuç `boş` değilse onu işleyiciye verir.
+- **Ortaklık çağrısı `_daş`:** `k1.ton_daş(k2)`, `uzunluk_daş("elma", "erik")` adayların bir alanda ya da ölçütte eşit olup olmadığını sınar.
+- **İşlev örnekleri:** işlevin içine yazılan `örnekler:` bloğu belge görevi görür ve `petek test` ile sınanır.
+- **Adımın yeri:** `2 .. 10 arası 2 adım her çift için` (eski yazımlar da geçerli).
+- **Yeni yerleşikler:** `biçimle` (sabit ondalıklı ve hizalı çıktı), `csv_oku` ve `csv_çöz`, `grafik_çiz` (metin çubuk grafiği).
+
+### Araçlar
+
+- **Petek defteri (`.defter`).** Anlatım ve kod gözlerinden oluşan Markdown tabanlı defter biçimi. `petek defter dosya.defter` gözleri yukarıdan sırayla çalıştırıp çıktılarını dosyaya yazar; `--html` çevrimdışı çalışan etkileşimli tek bir sayfa üretir. VS Code'da defter görünümüyle açılır. Ayrıntı: [Petek Defteri](docs/DEFTER.md).
+- **`petek derle` çok genişledi.** Tür yazmadan yerel koda derleme artık dilimleme, adlı ve varsayılan argümanlar, `dene`/`yakala` ve `olmazsa`, `kullan` ile modüller, dosya işlemleri, kesirler, kümeler, CSV, `grafik_çiz`, Türkçe ekler ve standart kütüphanenin çoğunu destekler. Sistemde libgc kuruluysa çöp toplayıcı kullanılır. Yorumlayıcıda da hata verecek bir program "Bu programda hata var" iletisiyle bildirilir; derlenemeyen yapılar açık bir iletiyle reddedilir, program sessizce farklı sonuç vermez. Ayrıntı: [Tür Yazmadan Derleme](docs/DERLEME.md).
+- **`petek test`:** tek bir sınav işlevi çalıştırılabilir (`petek test dosya.bal::işlev`), `--json` makine okunur çıktı verir, `örnekler:` blokları da sınanır.
+- **VS Code / VSCodium eklentisi:** Test Gezgini, defter görünümü, durum çubuğunda derlenebilirlik göstergesi, hızlı düzeltmeler, satır içi ipuçları, yeniden adlandırma, `kullan` bağlantıları, açık ve koyu Bal Peteği temaları, `.bal` ve `.defter` simgeleri. Petek güncellenince dil sunucusu kendiliğinden yeniden başlar.
+- **Tarayıcı motoru** (öğretici ve oyun alanı): yeni yerleşikler, yerleşik işlevleri ve kalıpları başka işlevlere argüman olarak verme, ayarlanabilir adım sınırı.
+- **`PETEK_HATA_AYIKLA=1`** beklenmeyen bir iç hatada Python ayrıntısını (traceback) gösterir.
+
+### Hata iletileri
+
+- Python'dan ya da işletim sisteminden gelen hatalar da Türkçe gösterilir (`'yok.txt' dosyası bulunamadı.` gibi).
+- Ad önerileri iyileşti: Türkçe harfli asıl ad önerilir (`yass` yerine `yaş`), işlevin yerel değişkenleri ve parametreleri de aday olur. Bir kalıp örneğinde olmayan bir alana ya da metoda erişildiğinde en yakın alan önerilir (`Acaba 'yaş' mı demek istedin?`).
+- Başka dillerden gelen yazımlara hedefli ipuçları: `0xFF`, `{x:.2f}`, `*liste`, `[0] * 3`, `kalıp Kedi(Hayvan):` (Petek'te kalıtım yok).
+
+### Düzeltmeler
+
+- Tam sayılarda 4.300 basamak sınırı kalktı (`2 ** 20000` yazdırılabilir; web oyun alanı sınırı korur).
+- Atamanın sağında sondaki `içinde` çalışır: `x = "a" s içinde`.
+- Dört çalıştırma yolu (yorumlayıcı, `--hızlı`, `petek derle` ve tarayıcı motoru) rastgele üretilmiş programlarla karşılaştırıldı ve bulunan farklar giderildi. Bunlar arasında `--hızlı` kipinde `bu` yazılmadan tanımlanan kurucuların çökmesi de var.
+- Sistem kipinde metot ve kurucu yerellerinin yıkıcıları çağrı bitince çalışır (C ve Assembly arka uçlarıyla aynı).
+- VS Code eklentisi dil sunucusunu yeniden başlatınca eski sunucu arka planda açık kalmıyor. Eskiden her yeniden başlatma (Petek güncellenince kendiliğinden olanlar dahil) bir Python sürecini editör kapanana dek açık bırakıyordu.
+- Yorumlayıcı ve `--hızlı` özyinelemeli programlarda hızlandı. Python 3.11 ve sonrası, çağrı derinliği belli değerlerin çevresinde gidip geldikçe çağrı yığını için her seferinde yeniden bellek ayırıyordu; program artık önceden ayrılmış geniş bir yığın alanında çalışır. Yorumlayıcı işlev çağrısını da daha az Python çerçevesiyle yapar. 0.7.0'a göre (Python 3.13): yorumlayıcıda `fib(27)` 1,8 kat, N vezir 1,6 kat, ikili ağaçlar 1,3 kat; `--hızlı`'da `fib(27)` 1,3 kat hızlı.
+
+## 0.7.0 (2026-11-24)
+
+### Kaldırılanlar
+
+0.6.0'da kullanımdan kalkma uyarısı veren yazımlar kaldırıldı; kullanıldıklarında açıklayıcı ipucuyla hata verirler.
+
+- Sözlükte nokta erişimi (`s.anahtar`): `s["anahtar"]` yaz.
+- `yoksa` ile boş-birleştirme: `ad boşsa "Misafir"` yaz.
+- `eklen`: yerinde eklemek için `ekle(l, x)`, yeni dizi için `ekli(l, x)` kullan.
+
+Daha eski sürümler için ayrı bir değişiklik günlüğü tutulmadı.

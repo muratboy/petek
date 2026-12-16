@@ -35,6 +35,7 @@ from petek import __version__
 from petek.belirtec import SozcukCozumleyici, ANAHTAR_KELIMELER, turkce_kucuk, ascii_katla
 from petek.ayristirici import (
     Dugum,
+    KURUCU_ADLARI,
     SozdizimCozumleyici,
     ProgramDugumu,
     IslevTanimDugumu,
@@ -1017,7 +1018,7 @@ class PetekDilSunucusu:
         if ek_turu == "akis":
             md = (
                 f"```petek\nalıcı.işlev(...){kelime}\nişlev(x, ...){kelime}\n```\n\n"
-                "**Yan Etki / Akış Sürdürme Eki (`)arak` / `)erek`)**\n\n"
+                "**Yan Etki / Akış Sürdürme Eki (`)ıp` / `)ip` / `)up` / `)üp`)**\n\n"
                 "Çağrının alıcısı veya ilk konumsal argümanı bir kez hesaplanır, çağrı çalıştırılır, "
                 "dönüş değeri atılır ve o ilk değer geri döndürülür."
             )
@@ -1378,7 +1379,7 @@ class PetekDilSunucusu:
             bitis += 1
         return satir, satir[baslangic:bitis], baslangic, bitis
 
-    _AKIS_EKLER = ("arak", "erek", "yarak", "yerek")
+    _AKIS_EKLER = ("ıp", "ip", "up", "üp", "yıp", "yip", "yup", "yüp")
     _ZINCIR_EKLER = ("ınca", "ince", "unca", "ünce", "yınca", "yince", "yunca", "yünce", "inca", "yinca", "yunca")
 
     def _cagri_sonu_ek_turu(self, uri, line, utf16_character):
@@ -1525,6 +1526,17 @@ class PetekDilSunucusu:
             if islev.ad == ad or ascii_katla(islev.ad) == ascii_katla(ad):
                 return islev
         return None
+
+    @staticmethod
+    def _kalip_kurucusu(kalip, kod):
+        """Kalıbın kurucu metodu: eğitim kipinde KURUCU_ADLARI'ndan tanımlı olan, sistem kipinde yalnız 'kur'."""
+        from petek.belirtec import kip_belirle
+        try:
+            sistem = kip_belirle(kod)[0] == "sistem"
+        except Exception:
+            sistem = False
+        metotlar = {m.ad: m for m in getattr(kalip, "metotlar", [])}
+        return next((metotlar[a] for a in (("kur",) if sistem else KURUCU_ADLARI) if a in metotlar), None)
 
     def _belge_kalip_bul(self, uri, ad):
         for kalip in self._belge_kaliplari(uri):
@@ -1819,7 +1831,7 @@ class PetekDilSunucusu:
         if imza_etiketi is None and not alici:
             kalip = self._belge_kalip_bul(uri, fn_adi)
             if kalip is not None:
-                kurucu = next((m for m in getattr(kalip, "metotlar", []) if m.ad in ("kur", "başlat", "baslat")), None)
+                kurucu = self._kalip_kurucusu(kalip, self.belgeler.get(uri, ""))
                 if kurucu is not None:
                     gosterilen_p = [p for idx, p in enumerate(kurucu.parametreler) if not (idx == 0 and p in ("bu", "kendisi"))]
                     param_listesi = gosterilen_p
@@ -2127,12 +2139,22 @@ class PetekDilSunucusu:
             elif isinstance(d, DeneDugumu):
                 for alt in d.dene_govde:
                     gez_deyim(alt, mevcut_kalip)
-                if d.hata_degiskeni:
-                    if kapsamda_bul(d.hata_degiskeni) is None:
-                        kapsamlar[-1][d.hata_degiskeni] = (T_VAR, 0)
-                    ekle(d.satir, d.sutun, d.hata_degiskeni, T_VAR, M_DECL)
-                for alt in d.yakala_govde:
-                    gez_deyim(alt, mevcut_kalip)
+                # Hata değişkeni yakala bloğuna yereldir: blok boyunca tanımlı, sonra dıştaki aynı adlı tanım geri gelir
+                h_ad, ust = d.hata_degiskeni, kapsamlar[-1]
+                onceki = ust.get(h_ad) if h_ad else None
+                if h_ad:
+                    ust[h_ad] = (T_VAR, 0)
+                    if d.hata_satir:
+                        ekle(d.hata_satir, d.hata_sutun, h_ad, T_VAR, M_DECL)
+                try:
+                    for alt in d.yakala_govde:
+                        gez_deyim(alt, mevcut_kalip)
+                finally:
+                    if h_ad:
+                        if onceki is None:
+                            ust.pop(h_ad, None)
+                        else:
+                            ust[h_ad] = onceki
             elif isinstance(d, SuresinceDugumu):
                 gez_ifade(d.kaynak, mevcut_kalip)
                 kapsamlar.append({d.ad: (T_VAR, 0)})
@@ -2657,6 +2679,7 @@ class PetekDilSunucusu:
                     ))
 
             def ad_tara(d, bagli_golge=frozenset()):
+                nonlocal yakala_secimi
                 if d is None:
                     return
                 if isinstance(d, IslevTanimDugumu):
@@ -2815,9 +2838,20 @@ class PetekDilSunucusu:
                     for alt in d.dene_govde:
                         ad_tara(alt, bagli_golge)
                     if d.hata_degiskeni == kelime and kelime not in bagli_golge:
-                        ekle(d.satir, d.sutun, kelime, yazma=True)
-                    for alt in d.yakala_govde:
-                        ad_tara(alt, bagli_golge)
+                        # Hata değişkeni bloğa yerel ayrı bir değişkendir: dıştaki aynı adın kullanımlarına girmez;
+                        # imleç onun bildiriminde ya da bloktaki bir kullanımındaysa yalnız bu bloğunkiler döner.
+                        bas = len(sonuclar)
+                        if d.hata_satir:
+                            ekle(d.hata_satir, d.hata_sutun, kelime, yazma=True)
+                        for alt in d.yakala_govde:
+                            ad_tara(alt, bagli_golge)
+                        blok_sonuclari = sonuclar[bas:]
+                        del sonuclar[bas:]
+                        if yakala_secimi is None and any(s_ == line and b_ <= character <= e_ for s_, b_, e_, _y in blok_sonuclari):
+                            yakala_secimi = blok_sonuclari
+                    else:
+                        for alt in d.yakala_govde:
+                            ad_tara(alt, bagli_golge)
                 elif isinstance(d, SuresinceDugumu):
                     ad_tara(d.kaynak, bagli_golge)
                     ic = bagli_golge | {d.ad}
@@ -2842,11 +2876,14 @@ class PetekDilSunucusu:
                 elif isinstance(d, AriGorevDugumu):
                     ad_tara(d.cagri, bagli_golge)
 
+            yakala_secimi = None
             if yerel_mi:
                 ad_tara(yerel_fn, frozenset())
             else:
                 for d in deyimler:
                     ad_tara(d, frozenset())
+            if yakala_secimi is not None:
+                sonuclar[:] = yakala_secimi
 
         # Tekilleştir ve sırala
         tekil = []
@@ -3122,7 +3159,7 @@ class PetekDilSunucusu:
                     return list(islevler[ad].parametreler)
                 if ad in kaliplar:
                     k = kaliplar[ad]
-                    kurucu = next((m for m in getattr(k, "metotlar", []) if m.ad in ("kur", "başlat", "baslat")), None)
+                    kurucu = self._kalip_kurucusu(k, kod)
                     if kurucu is not None:
                         return [p for idx, p in enumerate(kurucu.parametreler) if not (idx == 0 and p in ("bu", "kendisi"))]
                     return [b[0] for a in getattr(k, "alanlar", []) for b in [self._kalip_alan_bilgisi(a)] if b]

@@ -63,7 +63,7 @@ python3 -m pip install -e .
 ## 3. Kurulumu doğrula
 
 ```bash
-petek --sürüm                      # Petek 0.7.0
+petek --sürüm                      # Petek 0.8.0
 petek ornekler/01_merhaba.bal      # ilk örnek program
 petek test ornekler/               # örneklerin sınamaları
 ```

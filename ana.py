@@ -20,7 +20,7 @@ Kullanım:
   python3 ana.py ogretici [port]     -> Etkileşimli Öğreticiyi web arayüzünde başlatır (veya: tutorial)
   python3 ana.py ogretici --html [h] -> Bağımsız tek dosya HTML öğretici üretir (varsayılan: docs/ogretici.html)
   python3 ana.py lsp                 -> Dil Sunucusu (LSP / Language Server) başlatır (veya: --lsp)
-  python3 ana.py -v, --sürüm         -> Sürüm bilgisini gösterir (Petek 0.7.0)
+  python3 ana.py -v, --sürüm         -> Sürüm bilgisini gösterir (Petek 0.8.0)
   python3 ana.py -h, --help, yardım  -> Türkçe yardım metnini gösterir
 """
 
@@ -52,7 +52,7 @@ from petek.belirtec import SozcukCozumleyici
 from petek.ayristirici import SozdizimCozumleyici
 from petek.yorumlayici import Yorumlayici, beklenmeyen_hatayi_cevir
 from petek.cevirici import cevir, cevir_ve_calistir
-from petek.hata import PetekHatasi, istisna_turkce, dosya_hatasi_satiri, ilk_harf_kucuk
+from petek.hata import PetekHatasi, DonusIadesi, KirKontrolu, DevamKontrolu, istisna_turkce, dosya_hatasi_satiri, ilk_harf_kucuk
 from petek.kabuk import kabuk_baslat
 
 
@@ -165,13 +165,35 @@ def dosya_calistir(dosya_yolu, izle=False):
 
     except PetekHatasi as yh:
         print(yh.bicimlendir())
+        _hata_ayikla_dokumu(yh)
         sys.exit(1)
     except KeyboardInterrupt:
         print("\n\033[1;33m[Durduruldu]\033[0m Program kullanıcı tarafından iptal edildi.")
         sys.exit(0)
     except Exception as e:
+        if os.environ.get("PETEK_HATA_AYIKLA"):
+            raise
         print(beklenmeyen_hatayi_cevir(e, dosya_adi=dosya_yolu, kaynak_kod=kaynak_kod).bicimlendir())
         sys.exit(1)
+
+
+def _hata_ayikla_dokumu(hata):
+    """PETEK_HATA_AYIKLA=1 iken Türkçe iletiye çevrilmiş hatanın altındaki Python istisnasının dökümünü
+    stderr'e yazar (yerleşik ya da işlem içindeki iç hata da 'Anahtar bulunamadı ...' gibi sıradan bir
+    çalışma hatası olarak görünür; döküm onun Python kaynağını gösterir)."""
+    if not os.environ.get("PETEK_HATA_AYIKLA"):
+        return
+    gorulen = set()
+    ic = hata
+    while ic is not None and id(ic) not in gorulen:
+        gorulen.add(id(ic))
+        ic = ic.__cause__ or ic.__context__
+        if ic is not None and not isinstance(ic, (PetekHatasi, DonusIadesi, KirKontrolu, DevamKontrolu)):
+            import traceback
+            sys.stdout.flush()
+            print("\n[PETEK_HATA_AYIKLA] Bu hatanın altındaki Python istisnası:", file=sys.stderr)
+            traceback.print_exception(type(ic), ic, ic.__traceback__, file=sys.stderr)
+            return
 
 
 def dosya_hizli_calistir(dosya_yolu):
@@ -189,11 +211,14 @@ def dosya_hizli_calistir(dosya_yolu):
         cevir_ve_calistir(kaynak_kod, dosya_adi=dosya_yolu)
     except PetekHatasi as yh:
         print(yh.bicimlendir())
+        _hata_ayikla_dokumu(yh)
         sys.exit(1)
     except KeyboardInterrupt:
         print("\n\033[1;33m[Durduruldu]\033[0m Program kullanıcı tarafından iptal edildi.")
         sys.exit(0)
     except Exception as e:
+        if os.environ.get("PETEK_HATA_AYIKLA"):
+            raise
         print(f"\033[1;31m[Kritik Sistem Hatası]\033[0m {istisna_turkce(e)}")
         sys.exit(1)
 

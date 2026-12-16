@@ -2019,12 +2019,27 @@ class Denetleyici:
 
     def _ziyaret_Dene(self, d, kapsam):
         self._blok_ziyaret(d.dene_govde, kapsam)
-        if d.hata_degiskeni:
-            if not self._sabit_atama_denetle(d.hata_degiskeni, d, kapsam):
-                kapsam.tanimla(d.hata_degiskeni, Sembol(d.hata_degiskeni, tur="metin", satir=d.satir, sutun=d.sutun))
-                if kapsam.en_yakin_islev() is None and not kapsam.is_kalip:
-                    self._gorulmus_ust_duzey_tanimlar.add(d.hata_degiskeni)
-        self._blok_ziyaret(d.yakala_govde, kapsam)
+        ad = d.hata_degiskeni
+        if not ad:
+            self._blok_ziyaret(d.yakala_govde, kapsam)
+            return
+        # Hata değişkeni 'yakala' bloğuna yereldir ('olmazsa h =>' gibi): dıştaki aynı adlı değişkeni (sabit de olsa)
+        # gölgeler, blok bitince dıştaki tanım geri gelir. Bloktaki başka atamalar bulunduğu kapsamda kalır.
+        onceki = kapsam.semboller.get(ad)
+        ust_duzey = kapsam.en_yakin_islev() is None and not kapsam.is_kalip
+        gorulmus = ad in self._gorulmus_ust_duzey_tanimlar
+        kapsam.tanimla(ad, Sembol(ad, tur="metin", satir=d.satir, sutun=d.sutun))
+        if ust_duzey:
+            self._gorulmus_ust_duzey_tanimlar.add(ad)
+        try:
+            self._blok_ziyaret(d.yakala_govde, kapsam)
+        finally:
+            if onceki is None:
+                kapsam.semboller.pop(ad, None)
+            else:
+                kapsam.semboller[ad] = onceki
+            if ust_duzey and not gorulmus:
+                self._gorulmus_ust_duzey_tanimlar.discard(ad)
 
     def _ziyaret_Suresince(self, d, kapsam):
         kaynak_tur = self.cikar_tur(d.kaynak, kapsam)
@@ -4700,7 +4715,7 @@ class SistemDenetleyici(Denetleyici):
 
     def _tur_AkisCagri(self, dugum, kapsam, beklenen_tur):
         self.hata_ekle(
-            "Sistem kipinde çağrı sonu akış eki (')arak'/')erek') desteklenmiyor.",
+            "Sistem kipinde çağrı sonu akış eki (')ıp'/')ip') desteklenmiyor.",
             satir=dugum.satir, sutun=dugum.sutun,
             ipucu="Sistem kipinde çağrıyı ayrı deyim olarak yazıp nesneyi açıkça kullan."
         )

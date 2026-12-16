@@ -4,7 +4,7 @@ Bu rehber Petek'in bütün yapılarını kısa açıklamalar ve çalıştırıla
 
 > **Örnekler sınanır.** Bu sayfadaki her kod bloğu ayrı bir program olarak çalıştırılır; altındaki **çıktı** bloğu o programın gerçek çıktısıdır. Bir örneği denemek için kodu `deneme.bal` adlı bir dosyaya kopyala ve `petek deneme.bal` ile çalıştır (depodan çalıştırıyorsan `python3 ana.py deneme.bal`).
 
-Python biliyorsan önce [Python bilenler için](#25-python-bilenler-için) tablosuna göz at. Rehber Petek 0.7.0'ı anlatır.
+Python biliyorsan önce [Python bilenler için](#25-python-bilenler-için) tablosuna göz at. Rehber Petek 0.8.0'ı anlatır.
 
 ## İçindekiler
 
@@ -907,10 +907,10 @@ bildir("bu yazılır")me(yanlış)
 Bildirim: bu yazılır
 ```
 
-**Akış sürdürme (`)arak`/`erek`) ve sonuç zincirleme (`)ince(...)`) ekleri.** Çağrı sonuna boşluksuz `)arak` / `)erek` (`yarak`/`yerek`) eklendiğinde alıcı veya ilk konumsal argüman bir kez hesaplanır, çağrı yan etkisi için çalıştırılır ve o ilk değer geri döndürülür. `)ince(işleyici)` (`ınca`/`unca`/`ünce`/`yınca`...) eklendiğinde ise çağrı sonucu `boş` ise işleyici hiç çalışmadan `boş` döner, `boş` değilse `işleyici(sonuç)` çağrılır. Aynı tek çağrıya birden fazla çağrı sonu eki bağlanamaz; ek adları anahtar kelime değildir.
+**Akış sürdürme (`)ıp`) ve sonuç zincirleme (`)ince(...)`) ekleri.** Çağrı sonuna boşluksuz `)ıp` eklendiğinde (biçim adın son ünlüsüne uyar: `ıp`/`ip`/`up`/`üp`, ünlüyle biten adlarda `yıp`/`yip`/`yup`/`yüp`; örneğin `sırala(l)yıp`, `ekle(x)yip`, `kur()up`) alıcı veya ilk konumsal argüman bir kez hesaplanır, çağrı yan etkisi için çalıştırılır ve o ilk değer geri döndürülür. `)ince(işleyici)` (`ınca`/`unca`/`ünce`/`yınca`...) eklendiğinde ise çağrı sonucu `boş` ise işleyici hiç çalışmadan `boş` döner, `boş` değilse `işleyici(sonuç)` çağrılır. Aynı tek çağrıya birden fazla çağrı sonu eki bağlanamaz; ek adları anahtar kelime değildir.
 
 ```petek
-liste = [1, 2].ekle(3)arak.ekle(4)erek
+liste = [1, 2].ekle(3)yip.ekle(4)yip
 yazdır(liste)
 
 işlev kullanıcı_bul(id)
@@ -975,7 +975,7 @@ Bilinmeyen kovanında 5 kg bal var.
 ```
 
 - Kurucu yazılmazsa alanlar tanım sırasıyla kurucu parametresi olur; konumla ya da adla verilebilir, verilmeyen alan varsayılan değerinde kalır.
-- Özel bir kurucu gerekiyorsa `kur` (ya da `başlat`) adlı bir işlev tanımlanır.
+- Özel bir kurucu gerekiyorsa `kur` (ya da `başlat`) adlı bir işlev tanımlanır. Bir kalıbın tek kurucusu olur; ikisini birlikte yazmak hata verir.
 - `bu` yerine `kendisi` de yazılabilir; parametre listesine `bu` yazmak isteğe bağlıdır.
 - Kalıtım yoktur: bir kalıp başka bir kalıptan türetilemez (`kalıp Kedi(Hayvan):` hata verir). Başka bir kalıbın parçası gerekiyorsa onu alan olarak ekle: `hayvan = Hayvan()`.
 - **Yapısal eşitlik:** Aynı kalıptan iki örnek tüm alanları eşitse `==` ile eşit sayılır (`Kovan("A", 10) == Kovan("A", 10)` → `doğru`). Değiştirilebilir oldukları için sözlük anahtarı ya da küme elemanı yapılamazlar.
@@ -1028,6 +1028,25 @@ yazdr(sayılar)
   🍯 Petek İpucu: 'yazdr' tanımlı değil. Acaba 'yazdır' mı demek istedin?
 ```
 
+Bir kalıp örneğinde olmayan bir alana ya da metoda erişildiğinde de kalıbın alanları ve metotları arasından en yakını önerilir:
+
+```petek
+kalıp Öğrenci:
+    ad = ""
+    yaş = 0
+
+ö = Öğrenci("Ece", 12)
+yazdır(ö.yass)
+```
+
+```çıktı
+🐝 [Petek Çalışma Zamanı Hatası] program.bal - Satır 6, Sütun 9
+  'Öğrenci' nesnesinde 'yass' adında bir özellik veya metot bulunamadı.
+  6 | yazdır(ö.yass)
+              ^
+  🍯 Petek İpucu: Acaba 'yaş' mı demek istedin? Mevcut özellikler: ["ad", "yaş"]
+```
+
 **Hata yakalama.** `dene` bloğunda bir hata olursa program durmaz, `yakala` bloğu çalışır. `aksilik olursa ad` aynı işin başka bir yazımıdır. `hata_fırlat(ileti)` kendi hatanı oluşturur.
 
 ```petek
@@ -1050,6 +1069,22 @@ aksilik olursa aksilik
 ```çıktı
 Yakalandı: Not 0 ile 100 arasında olmalı
 Aksilik: Sıfıra bölme hatası: Bir sayı 0'a bölünemez.
+```
+
+Hata değişkeni (`yakala hata` ile `hata`) yalnız kendi bloğunda görünür; dışarıda aynı adlı bir değişken varsa onu ezmez, bloktan sonra o değişken değişmeden kullanılır. Ad yazılmazsa (`yakala`) hata metni yine yalnız blokta görünen `hata` adına bağlanır.
+
+```petek
+hata = "önceki değer"
+dene
+    yazdır(1 / 0)
+yakala hata
+    yazdır("Blokta:", hata)
+yazdır("Bloktan sonra:", hata)
+```
+
+```çıktı
+Blokta: Sıfıra bölme hatası: Bir sayı 0'a bölünemez.
+Bloktan sonra: önceki değer
 ```
 
 **Tek satır hata ele alma (`olmazsa`).** Kısa kurtarma işlemleri için `dene/yakala` bloğu açmadan `ifade olmazsa varsayılan`, `ifade olmazsa h => kurtarma` veya işlev içinde `ifade olmazsa döndür` (işlevden `boş` döndürür) yazılabilir. `h` yalnızca sağ ifadenin çocuk kapsamında sabit olarak bağlanır.
@@ -1302,7 +1337,7 @@ Petek'in sözdizimi Python'a yakındır; çoğu kavramın doğrudan bir karşıl
 | `f(x=1)` | `f(x: 1)` | |
 | `class Nokta:` / `self` | `kalıp Nokta:` / `bu` | kurucu kendiliğinden |
 | `class Kedi(Hayvan):` | yok | kalıtım yok; parçayı alan olarak ekle: `hayvan = Hayvan()` |
-| `try:` / `except E as e:` | `dene` / `yakala e` | |
+| `try:` / `except E as e:` | `dene` / `yakala e` | `e` yalnız blokta görünür, dıştaki `e` korunur |
 | `raise ValueError("...")` | `hata_fırlat("...")` | |
 | `assert k, "..."` | `doğrula(k, "...")` | |
 | `import araclar` | `kullan "araclar.bal"` | |

@@ -250,18 +250,61 @@ def _asil_yazimlar(adaylar):
             if not (isinstance(a, str) and not _turkce_harfli_mi(a) and ascii_katla(a) in turkce_katlilar)]
 
 
-def en_yakin_aday(aranan, adaylar):
-    """Yazım hatalarında ve çekim eki almış sözcüklerde en yakın değişken/işlev adını bulur (yoksa None)."""
+def _yakinlik_hazirla(aranan):
+    """Aranan adın puanlamada kullanılan biçimleri: (küçük harf, ASCII, Türkçe kökler, ASCII kökler)."""
     from petek.belirtec import turkce_kucuk, ascii_katla
-
-    if not aranan or not adaylar:
-        return None
-    adaylar = _asil_yazimlar(adaylar)
 
     aranan_k = turkce_kucuk(aranan)
     aranan_ascii = ascii_katla(aranan)
     aranan_kokler_tr = set(turkce_kok_adaylari(aranan_k))
     aranan_kokler_ascii = {ascii_katla(x) for x in aranan_kokler_tr} | set(turkce_kok_adaylari(aranan_ascii))
+    return aranan, aranan_k, aranan_ascii, aranan_kokler_tr, aranan_kokler_ascii
+
+
+def _kok_puani(hazir, aday):
+    """Birinci aşama: ortak kök (çekim eki almış sözcük) varsa karşılaştırılabilir puan, yoksa None."""
+    from petek.belirtec import turkce_kucuk, ascii_katla
+
+    _aranan, aranan_k, aranan_ascii, aranan_kokler_tr, aranan_kokler_ascii = hazir
+    aday_k = turkce_kucuk(aday)
+    aday_ascii = ascii_katla(aday)
+    aday_kokler_tr = set(turkce_kok_adaylari(aday_k))
+    aday_kokler_ascii = {ascii_katla(x) for x in aday_kokler_tr} | set(turkce_kok_adaylari(aday_ascii))
+
+    ortak_tr = aranan_kokler_tr & aday_kokler_tr
+    ortak_ascii = aranan_kokler_ascii & aday_kokler_ascii
+    if not (ortak_tr or ortak_ascii):
+        return None
+    tum_ortak = ortak_tr | ortak_ascii
+    maks_kok_uzunluk = max(len(x) for x in tum_ortak)
+    dogrudan_kok_mu = (aday_k in aranan_kokler_tr) or (aday_ascii in aranan_kokler_ascii)
+    tr_eslesme_mi = bool(ortak_tr)
+    benzerlik_tr = difflib.SequenceMatcher(None, aranan_k, aday_k).ratio()
+    benzerlik_ascii = difflib.SequenceMatcher(None, aranan_ascii, aday_ascii).ratio()
+    return (
+        maks_kok_uzunluk,
+        1 if dogrudan_kok_mu else 0,
+        1 if tr_eslesme_mi else 0,
+        benzerlik_tr,
+        benzerlik_ascii,
+    )
+
+
+def _yazim_orani(hazir, aday):
+    """İkinci aşama (yazım hatası): benzerlik hem yazıldığı gibi hem de Türkçe harfler katlanarak ölçülür."""
+    from petek.belirtec import ascii_katla
+
+    aranan, _aranan_k, aranan_ascii, _ktr, _kascii = hazir
+    return max(difflib.SequenceMatcher(None, aday, aranan).ratio(),
+               difflib.SequenceMatcher(None, ascii_katla(aday), aranan_ascii).ratio())
+
+
+def en_yakin_aday(aranan, adaylar):
+    """Yazım hatalarında ve çekim eki almış sözcüklerde en yakın değişken/işlev adını bulur (yoksa None)."""
+    if not aranan or not adaylar:
+        return None
+    adaylar = _asil_yazimlar(adaylar)
+    hazir = _yakinlik_hazirla(aranan)
 
     en_iyi_aday = None
     en_iyi_puan = None
@@ -269,32 +312,10 @@ def en_yakin_aday(aranan, adaylar):
     for aday in adaylar:
         if not isinstance(aday, str) or not aday:
             continue
-        aday_k = turkce_kucuk(aday)
-        aday_ascii = ascii_katla(aday)
-        aday_kokler_tr = set(turkce_kok_adaylari(aday_k))
-        aday_kokler_ascii = {ascii_katla(x) for x in aday_kokler_tr} | set(turkce_kok_adaylari(aday_ascii))
-
-        ortak_tr = aranan_kokler_tr & aday_kokler_tr
-        ortak_ascii = aranan_kokler_ascii & aday_kokler_ascii
-
-        if ortak_tr or ortak_ascii:
-            tum_ortak = ortak_tr | ortak_ascii
-            maks_kok_uzunluk = max(len(x) for x in tum_ortak)
-            dogrudan_kok_mu = (aday_k in aranan_kokler_tr) or (aday_ascii in aranan_kokler_ascii)
-            tr_eslesme_mi = bool(ortak_tr)
-            benzerlik_tr = difflib.SequenceMatcher(None, aranan_k, aday_k).ratio()
-            benzerlik_ascii = difflib.SequenceMatcher(None, aranan_ascii, aday_ascii).ratio()
-
-            puan = (
-                maks_kok_uzunluk,
-                1 if dogrudan_kok_mu else 0,
-                1 if tr_eslesme_mi else 0,
-                benzerlik_tr,
-                benzerlik_ascii,
-            )
-            if en_iyi_puan is None or puan > en_iyi_puan:
-                en_iyi_puan = puan
-                en_iyi_aday = aday
+        puan = _kok_puani(hazir, aday)
+        if puan is not None and (en_iyi_puan is None or puan > en_iyi_puan):
+            en_iyi_puan = puan
+            en_iyi_aday = aday
 
     if en_iyi_aday is not None:
         return en_iyi_aday
@@ -305,11 +326,44 @@ def en_yakin_aday(aranan, adaylar):
     for aday in adaylar:
         if not isinstance(aday, str) or not aday:
             continue
-        oran = max(difflib.SequenceMatcher(None, aday, aranan).ratio(),
-                   difflib.SequenceMatcher(None, ascii_katla(aday), aranan_ascii).ratio())
+        oran = _yazim_orani(hazir, aday)
         if oran >= 0.6 and (en_iyi is None or (oran, aday) > en_iyi):
             en_iyi = (oran, aday)
     return en_iyi[1] if en_iyi else None
+
+
+def en_yakin_aday_sirasi(aranan, adaylar):
+    """en_yakin_aday'ın adayların her alt kümesi için geçerli sıralaması: [(aday, ikizler), ...].
+    adaylar'ın herhangi bir A alt kümesinde en_yakin_aday(aranan, A), sıradaki ilk adaydır öyle ki aday A'dadır ve
+    ikizlerinden (Türkçe harfli eş yazımları; _asil_yazimlar onlar varken harfsiz yazımı atar) hiçbiri A'da değildir.
+    Derleyici, yalnız bazı alanları bulunan kalıp örneğinin önerisini çalışma anında bununla seçer.
+    (Eşit kök puanında adaylar'daki sıra korunur: alt küme aynı sırayla dolaşılıyor sayılır.)"""
+    from petek.belirtec import ascii_katla
+
+    if not aranan:
+        return []
+    hazir = _yakinlik_hazirla(aranan)
+    tekil = list(dict.fromkeys(a for a in adaylar if isinstance(a, str) and a))
+    turkce = [a for a in tekil if _turkce_harfli_mi(a)]
+
+    def ikizler(aday):
+        if _turkce_harfli_mi(aday):
+            return []
+        k = ascii_katla(aday)
+        return [t for t in turkce if ascii_katla(t) == k]
+
+    birinci, ikinci = [], []
+    for sira, aday in enumerate(tekil):
+        puan = _kok_puani(hazir, aday)
+        if puan is not None:
+            birinci.append((puan, -sira, aday))
+        else:
+            oran = _yazim_orani(hazir, aday)
+            if oran >= 0.6:
+                ikinci.append((oran, aday))
+    birinci.sort(reverse=True)
+    ikinci.sort(reverse=True)
+    return [(a, ikizler(a)) for _p, _s, a in birinci] + [(a, ikizler(a)) for _o, a in ikinci]
 
 
 def en_yakin_oner(aranan, adaylar):

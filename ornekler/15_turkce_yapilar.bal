@@ -44,9 +44,9 @@ işlev kavanoz_sayısı(kg_metni)
 
 yazdır(kavanoz_sayısı("12"), kavanoz_sayısı("bilinmiyor"))
 
-yazdır("\n--- 6. Çağrı sonu ekleri: )yerek ve )unca ---")
-# )yerek: çağrıyı yapar, sonucu yerine alıcıyı (listeyi) döndürür
-çerçeveler = [1, 2].ekle(3)yerek.ekle(4)yerek
+yazdır("\n--- 6. Çağrı sonu ekleri: )yip ve )unca ---")
+# )yip: çağrıyı yapar, sonucu yerine alıcıyı (listeyi) döndürür
+çerçeveler = [1, 2].ekle(3)yip.ekle(4)yip
 yazdır(çerçeveler)
 
 işlev kovan_bul(no)
