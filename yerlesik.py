@@ -1241,19 +1241,106 @@ _INCE_UNLULER = "eiöüî"
 _TUM_UNLULER = _KALIN_UNLULER + _INCE_UNLULER
 _SERT_UNSUZLER = "fstkçşhp"
 
+# Ek tabloları tek kaynaktır: C çalışma anı bunlardan üretilir (c_arka_uc.c_ek_yardimcilari), tarayıcı
+# motorundaki kopyaların aynı kaldığını test_ogretici_motor sınar.
+
+# Çok heceli olup yumuşamayan sözcükler. Tek heceliler zaten yumuşamaz (top, saç, park); yumuşayan tek
+# heceliler _YUMUSAYAN_TEK_HECELILER'de.
 _YUMUSAMAYAN_KELIMELER = {
-    "at", "et", "ot", "süt", "ip", "top", "çöp", "saç", "suç", "koç",
-    "ok", "ek", "kök", "yük", "tek", "tok", "hukuk", "evrak", "ahlak",
-    "merak", "devlet", "millet", "sanat", "hayat", "saat", "sepet",
-    "kaset", "paket", "bilet", "kilit", "bulut",
+    # Arapça kökenli
+    "hukuk", "evrak", "ahlak", "merak", "ittifak", "tebrik", "tahrik", "tetkik", "tasdik", "teşvik",
+    "tespit", "devlet", "millet", "sanat", "hayat", "saat", "hakikat", "dikkat", "şefkat", "ticaret",
+    "seyahat", "cesaret", "adalet", "ziyaret", "kuvvet", "hareket", "hizmet", "memleket", "sohbet",
+    "nöbet", "işaret", "fırsat", "cennet", "nimet", "şikayet", "cinayet", "vilayet", "emanet",
+    "felaket", "nasihat", "itaat", "kanaat", "cemaat", "sıhhat", "teşkilat", "talimat", "ihracat",
+    "ithalat",
+    # Batı kökenli
+    "sepet", "kaset", "paket", "bilet", "ceket", "tablet", "internet", "robot", "market", "pilot",
+    "roket", "omlet", "tuvalet", "bisiklet", "etiket", "kravat", "komut", "format",
+    # Türkçe
+    "bulut", "anıt", "taşıt", "yapıt", "konut", "ölçüt", "yaşıt", "kanıt", "yakıt",
+}
+
+# Tek heceli olup yumuşayan sözcükler (kap → kabı, renk → rengi, grup → grubu)
+_YUMUSAYAN_TEK_HECELILER = {
+    "kap", "dip", "cep", "kalp", "harp", "grup", "klip", "grip",
+    "uç", "güç", "taç", "genç", "borç", "tunç",
+    "tat", "but", "yurt", "kurt", "dert", "dört", "cilt", "art", "bant", "bent", "ant", "fert",
+    "gök", "çok", "blok", "plak", "renk", "denk", "cenk",
 }
 
 _INCE_EK_ALAN_KELIMELER = {
-    "kalp", "saat", "harf", "dikkat", "şefkat", "hakikat",
-    "alkol", "rol", "gol", "sembol", "kontrol", "petrol",
-    "normal", "kabul", "meşgul", "hayal", "ideal", "hal", "meal",
-    "ihtimal", "istiklal",
+    "kalp", "saat", "harf", "dikkat", "şefkat", "hakikat", "seyahat", "nasihat", "itaat", "kanaat",
+    "cemaat", "sıhhat", "vaat",
+    "alkol", "rol", "gol", "sembol", "kontrol", "petrol", "protokol",
+    "normal", "kabul", "meşgul", "usul", "meçhul", "mahsul", "hayal", "ideal", "hal", "meal",
+    "ihtimal", "istiklal", "istikbal", "misal", "emsal", "terminal", "sinyal", "metal", "final",
+    "festival", "orijinal", "moral", "kristal", "lokal", "santral", "general",
 }
+
+# Ünlüyle başlayan çekim ekinde son hecesindeki ünlüyü düşüren sözcükler (isim → ismi, şehir → şehre)
+_UNLU_DUSUREN_KELIMELER = {
+    "isim", "resim", "şehir", "fikir", "akıl", "ağız", "burun", "oğul", "alın", "gönül", "beyin",
+    "boyun", "omuz", "ömür", "sabır", "nehir", "zehir", "emir", "metin", "kısım", "kayıt", "kayıp",
+    "vakit", "hüküm", "şekil", "asıl", "nesil", "keşif", "göğüs", "karın", "devir", "nabız",
+}
+
+# Türkçe sözcük sonunda bulunabilen ünsüz çiftleri. Büyük harfli sözcük bunlardan biriyle bitiyorsa
+# sözcük gibi okunur (TÜRK'e, AŞK'a); bitmiyorsa kısaltma sayılıp harf harf okunur (ABD'ye, AKP'nin).
+_SOZCUK_SONU_UNSUZ_CIFTLERI = {
+    "rç", "rd", "rf", "rg", "rj", "rk", "rm", "rn", "rp", "rs", "rş", "rt", "rz",
+    "lf", "lk", "lm", "lp", "ls", "lt", "nç", "nd", "ng", "nk", "ns", "nt", "nz",
+    "sk", "sp", "st", "şk", "şt", "ft", "ht", "ks", "kt", "ps", "pt", "mp",
+    "yb", "yh", "yt", "yz", "zk", "zm",
+}
+
+# Kısaltmada geçebilen harfler (Türk abecesi ve q, w, x); harf adı ünsüze "e" eklenerek okunur (be, ke)
+_KISALTMA_HARFLERI = frozenset("abcçdefgğhıijklmnoöprsştuüvyzqwx")
+_HARF_ADI_OZEL = {"q": "kü", "w": "ve", "x": "iks"}
+
+
+def _hece_sayisi(kelime):
+    return sum(1 for c in kelime if c in _TUM_UNLULER)
+
+
+def _kisaltma_mi(kelime):
+    """Yalnız büyük harflerden oluşan sözcük (TDK, ABD, NATO, B): ekleri her zaman kesmeyle ayrılır."""
+    if not kelime:
+        return False
+    for c in kelime:
+        k = turkce_kucuk(c)
+        if k == c or k not in _KISALTMA_HARFLERI:
+            return False
+    return True
+
+
+def _harf_harf_okunur_mu(k):
+    """k: küçük harfe çevrilmiş kısaltma. Ünsüzle biten kısaltma ünlüsüzse, iki harfliyse ya da Türkçe
+    sözcük sonunda bulunmayan bir ünsüz çiftiyle bitiyorsa harf harf okunur (TDK'ye, AB'nin, ABD'de);
+    öteki kısaltmalar sözcük gibi okunur (NATO'ya, TÜBİTAK'a, MEB'e)."""
+    if k[-1] in _TUM_UNLULER:
+        return False
+    if len(k) <= 2 or not any(c in _TUM_UNLULER for c in k):
+        return True
+    return k[-2] not in _TUM_UNLULER and k[-2:] not in _SOZCUK_SONU_UNSUZ_CIFTLERI
+
+
+def _yumusar_mi(kelime, govde):
+    """Ünlüyle başlayan ekten önce sondaki p, ç, t, k yumuşar mı? kelime: küçük harfli sözcük;
+    govde: ünlü düşmesinden sonraki biçimi (kayıt → kayt)."""
+    if kelime in _YUMUSAYAN_TEK_HECELILER:
+        return True
+    if kelime in _YUMUSAMAYAN_KELIMELER or _hece_sayisi(kelime) < 2:
+        return False  # tek heceliler çoğunlukla yumuşamaz: top, saç, park
+    if kelime.endswith(("iyet", "iyat")):
+        return False  # cumhuriyet, edebiyat
+    if len(govde) < 2:
+        return True
+    onceki = govde[-2]
+    if onceki in _SERT_UNSUZLER:
+        return False  # test, turist, aşk: sert ünsüzden sonra yumuşama olmaz
+    # ğ ünsüzden sonra gelmez (park, kırk); nk ise ng olur (ahenk → ahengi)
+    return not (govde[-1] == "k" and onceki not in _TUM_UNLULER and onceki != "n")
 
 def _ek_tamsayi(rakamlar):
     """isdigit() geçen ama int() ile okunamayan rakamlar (ör. '²') için Türkçe hata; C çalışma anı aynı iletiyi verir."""
@@ -1303,16 +1390,21 @@ def yerlesik_ek(deger, ek_adi):
         son_kelime = kelimeler[-1] if kelimeler else ""
 
     son_kelime_k = turkce_kucuk(son_kelime)
+    kisaltma = not sayi_mi and _kisaltma_mi(son_kelime)
+    okunus = son_kelime_k
+    if kisaltma and _harf_harf_okunur_mu(son_kelime_k):
+        # Harf harf okunan kısaltmada ek son harfin adına uyar: TDK → "te-de-ke" → TDK'ye
+        okunus = _HARF_ADI_OZEL.get(son_kelime_k[-1], son_kelime_k[-1] + "e")
     son_harf = ""
-    for c in reversed(son_kelime_k):
+    for c in reversed(okunus):
         if c.isalpha():
             son_harf = c
             break
-    if not son_harf and son_kelime_k:
-        son_harf = son_kelime_k[-1]
+    if not son_harf and okunus:
+        son_harf = okunus[-1]
 
     son_unlu = ""
-    for c in reversed(son_kelime_k):
+    for c in reversed(okunus):
         if c in _TUM_UNLULER:
             son_unlu = c
             break
@@ -1401,23 +1493,19 @@ def yerlesik_ek(deger, ek_adi):
         uretilen_ek = f"s{dar}z"
 
     ozel_ad_mi = bool(metin_deger and metin_deger[0].isalpha() and metin_deger[0] == turkce_buyuk(metin_deger[0]))
-    yapim_kesmesiz = grup in ("ulestirme", "nitelik", "yokluk")
-    kesme = "'" if (sayi_mi or (ozel_ad_mi and not yapim_kesmesiz)) else ""
+    # Özel adlarda yapım ekleri ve çokluk eki kesmesiz (Ankaralı, Ahmetler); sayı ve kısaltmada hep kesme (1990'lar, ABD'li)
+    yapim_kesmesiz = grup in ("ulestirme", "nitelik", "yokluk", "cogul")
+    kesme = "'" if (sayi_mi or kisaltma or (ozel_ad_mi and not yapim_kesmesiz)) else ""
 
-    if not sayi_mi and not ozel_ad_mi and grup in ("yonelme", "belirtme", "ilgi", "sira", "ulestirme") and not son_harf_unlu_mu:
-        if son_kelime_k not in _YUMUSAMAYAN_KELIMELER and metin_deger and turkce_kucuk(metin_deger[-1]) == son_harf:
-            yumusak = None
-            if son_kelime_k.endswith("nk"):
-                yumusak = "g"
-            elif son_harf == "p":
-                yumusak = "b"
-            elif son_harf == "ç":
-                yumusak = "c"
-            elif son_harf == "t":
-                yumusak = "d"
-            elif son_harf == "k":
-                yumusak = "ğ"
-            if yumusak is not None:
+    if (not sayi_mi and not ozel_ad_mi and not kisaltma and grup in ("yonelme", "belirtme", "ilgi", "sira", "ulestirme")
+            and not son_harf_unlu_mu):
+        if metin_deger and turkce_kucuk(metin_deger[-1]) == son_harf:
+            govde = son_kelime_k
+            if grup in ("yonelme", "belirtme", "ilgi") and son_kelime_k in _UNLU_DUSUREN_KELIMELER:
+                metin_deger = metin_deger[:-2] + metin_deger[-1]  # isim → ism-i, şehir → şehr-e
+                govde = son_kelime_k[:-2] + son_kelime_k[-1]
+            if govde[-1] in ("p", "ç", "t", "k") and _yumusar_mi(son_kelime_k, govde):
+                yumusak = "g" if govde.endswith("nk") else {"p": "b", "ç": "c", "t": "d", "k": "ğ"}[govde[-1]]
                 metin_deger = metin_deger[:-1] + yumusak
 
     return f"{metin_deger}{kesme}{uretilen_ek}"

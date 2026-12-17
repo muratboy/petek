@@ -7,9 +7,9 @@ ornekler/*.beklenen dosyaları ile karşılaştırarak doğrular.
 Deterministik olmayan veya yan etkili örnekler ATLANANLAR sözlüğünde listelenir.
 
 Kullanım:
-    python3 -m unittest test_ornekler.py    -> Testleri çalıştırır
-    python3 test_ornekler.py               -> Testleri çalıştırır
-    python3 test_ornekler.py --guncelle    -> Beklenen çıktıları (.beklenen) yeniden üretir
+    python3 -m unittest tests/test_ornekler.py    -> Testleri çalıştırır
+    python3 tests/test_ornekler.py               -> Testleri çalıştırır
+    python3 tests/test_ornekler.py --guncelle    -> Beklenen çıktıları (.beklenen) yeniden üretir
 """
 
 import os
@@ -18,7 +18,7 @@ import subprocess
 import sys
 import unittest
 
-PETEK_DIZINI = os.path.dirname(os.path.abspath(__file__))
+PETEK_DIZINI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ORNEKLER_DIZINI = os.path.join(PETEK_DIZINI, "ornekler")
 
 if "petek" not in sys.modules:
@@ -132,7 +132,7 @@ class TestOrnekCiktilari(unittest.TestCase):
                 if not os.path.exists(beklenen_yolu):
                     self.fail(
                         f"'{dosya}' için beklenen çıktı dosyası ({beklenen_adi}) bulunamadı. "
-                        f"Lütfen yeni örnek için .beklenen üretin: python3 test_ornekler.py --guncelle"
+                        f"Lütfen yeni örnek için .beklenen üretin: python3 tests/test_ornekler.py --guncelle"
                     )
 
                 with open(beklenen_yolu, "r", encoding="utf-8") as f:

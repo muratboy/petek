@@ -14,7 +14,7 @@ import sys
 import unittest
 from pathlib import Path
 
-MEVCUT_DIZIN = Path(__file__).resolve().parent
+MEVCUT_DIZIN = Path(__file__).resolve().parent.parent
 
 if "petek" not in sys.modules:
     import importlib.util

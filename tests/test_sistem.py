@@ -18,7 +18,7 @@ import sys
 
 if "petek" not in sys.modules:
     import importlib.util
-    _dizin = os.path.dirname(os.path.abspath(__file__))
+    _dizin = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     _init = os.path.join(_dizin, "__init__.py")
     if os.path.exists(_init):
         _spec = importlib.util.spec_from_file_location("petek", _init, submodule_search_locations=[_dizin])
@@ -1388,7 +1388,7 @@ class TestAsamaB1Duzeltmeleri(unittest.TestCase):
                 self.fail(f"ornekler/{dosya} sistem kipinde çöktü: {e}")
 
         # test_sistem.py içindeki bütün program metinleri
-        with open("test_sistem.py", "r", encoding="utf-8") as f:
+        with open(os.path.abspath(__file__), "r", encoding="utf-8") as f:
             test_metni = f.read()
 
         # kod = """...""" veya kod = "..." bloklarını bul

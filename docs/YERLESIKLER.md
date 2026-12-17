@@ -211,7 +211,7 @@ yazdır(birleşim(A, B), kesişim(A, B), fark(A, B), alt_küme_mi({1, 2}, A))
 
 | İşlev | Ne yapar |
 |---|---|
-| `ek(değer, ek)` | Türkçe ses uyumuna göre ek ekler: `den`, `de`, `e`, `i`, `in`, `le`, `ler`, `inci`, `şer`, `li`, `siz`. Metin içinde kısayolu: `"{ad:e}"`. |
+| `ek(değer, ek)` | Türkçe ses uyumuna göre ek ekler: `den`, `de`, `e`, `i`, `in`, `le`, `ler`, `inci`, `şer`, `li`, `siz`. Ünsüz yumuşaması, sık sözcüklerde ünlü düşmesi, özel ad ve kısaltmalarda kesme (`şehre`, `Ahmetler`, `TDK'ye`); kurallar ve sınırlar: [Dil Rehberi](DIL_REHBERI.md#6-metinler). Metin içinde kısayolu: `"{ad:e}"`. |
 | `böl(metin, ayraç=boş)` | Metni parçalara böler; ayraç verilmezse boşluklardan. |
 | `birleştir(dizi, ayraç="")` | Parçaları aralarına ayraç koyarak birleştirir. |
 | `değiştir(metin, eski, yeni)` | Bütün `eski` parçaları `yeni` ile değiştirir. |

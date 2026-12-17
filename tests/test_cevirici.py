@@ -18,7 +18,7 @@ from contextlib import redirect_stdout, redirect_stderr
 
 if "petek" not in sys.modules:
     import importlib.util
-    _dizin = os.path.dirname(os.path.abspath(__file__))
+    _dizin = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     _init = os.path.join(_dizin, "__init__.py")
     if os.path.exists(_init):
         _spec = importlib.util.spec_from_file_location("petek", _init, submodule_search_locations=[_dizin])
@@ -32,7 +32,7 @@ from petek.ayristirici import SozdizimCozumleyici
 from petek.yorumlayici import Yorumlayici
 from petek.cevirici import PythonCevirici, cevir, cevir_ve_calistir
 from petek.hata import PetekHatasi, CalismaZamaniHatasi, SozdizimHatasi
-from petek.test_ornekler import ATLANANLAR, ORNEKLER_DIZINI
+from petek.tests.test_ornekler import ATLANANLAR, ORNEKLER_DIZINI
 
 
 # ---------------------------------------------------------------------------
@@ -1831,7 +1831,7 @@ yazdır(a > 1 ise 30 .. 26 yoksa [])
                 return any(dugum_tutar(x) for x in v)
             return False
 
-        kok = os.path.dirname(os.path.abspath(__file__))
+        kok = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         yollar = sorted(glob.glob(os.path.join(kok, "ornekler", "*.bal")) + glob.glob(os.path.join(kok, "oz_derleyici", "*.bal")))
         programlar = [self.KOD]
         for y in yollar:

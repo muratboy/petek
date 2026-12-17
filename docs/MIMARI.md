@@ -74,23 +74,26 @@ Aynı program hangi yoldan çalışırsa çalışsın aynı sonucu vermelidir. B
 | `editor/vscode-petek/` | VS Code / VSCodium eklentisi: dilbilgisi ve temalar, bağımlılıksız LSP istemcisi (`extension.js`), Test Gezgini (`sinav.js`), defter görünümü (`defter.js`) ve testleri. |
 | `ornekler/` | Örnek programlar; yanlarındaki `.beklenen` dosyaları beklenen çıktılardır. |
 | `oz_derleyici/` | Sistem kipinde yazılmış öz-sözcük çözümleyici. |
-| `docs/` | Belgeler ([dizin](README.md)), Petek Geliştirme Önerileri (`pgo/`), tasarım taslakları (`tasarim/`), README görselleri (`gorseller/`). |
+| `tests/` | Test paketleri ([aşağıda](#testler)). |
+| `docs/` | Belgeler ([dizin](README.md)), Petek Geliştirme Önerileri (`pgo/`), README görselleri (`gorseller/`). |
 | `.github/workflows/` | Python 3.10–3.13 üzerinde testleri koşan sürekli tümleştirme (`ci.yml`) ve oyun alanıyla öğreticiyi GitHub Pages'te yayımlayan iş akışı (`pages.yml`). |
 
 ## Testler
 
+Test paketleri `tests/` klasöründedir; kurulan pakete girmezler.
+
 | Test paketi | Neyi sınar |
 |---|---|
-| `test_petek.py` | Dilin birim ve tümleşik testleri: sözdizimi, anlam, yerleşikler, hata iletileri, kabuk, dil sunucusu. |
-| `test_ornekler.py` | `ornekler/*.bal` çıktıları `.beklenen` dosyalarıyla aynı mı? |
-| `test_belgeler.py` | Belgelerdeki her ` ```petek ` örneği çalışıyor ve çıktısı belgedekiyle aynı mı; bağlantılar ve başlık çapaları geçerli mi? |
-| `test_cevirici.py` | Çevirici: yorumlayıcıyla aynı çıktı ve aynı hatalar. |
-| `test_denetle.py` | Statik denetleyici: kapsam, tür uyumu, aralık, çağrı; yanlış alarm olmaması. |
-| `test_derleme.py` | Tür çıkarımlı derleme: yorumlayıcı = derlenmiş ikili, açık retler. |
-| `test_c_arka_uc.py`, `test_asm_arka_uc.py`, `test_sistem.py`, `test_oz_derleyici.py` | Sistem kipi: kurallar, C ve Assembly arka uçları, öz-sözcük çözümleyici. |
-| `test_ogretici_motor.py` | Tarayıcı motoru = yorumlayıcı. |
-| `test_defter.py` | Defter biçimi, çalıştırma anlamı, komut satırı, Python ve JavaScript uygulamalarının denkliği. |
-| `test_editor.py` | VS Code eklentisi: dilbilgisi ve anahtar kelime kapsamı, JavaScript LSP istemcisi, Test Gezgini ve defter görünümü (Node.js testleri). |
+| `tests/test_petek.py` | Dilin birim ve tümleşik testleri: sözdizimi, anlam, yerleşikler, hata iletileri, kabuk, dil sunucusu. |
+| `tests/test_ornekler.py` | `ornekler/*.bal` çıktıları `.beklenen` dosyalarıyla aynı mı? |
+| `tests/test_belgeler.py` | Belgelerdeki her ` ```petek ` örneği çalışıyor ve çıktısı belgedekiyle aynı mı; bağlantılar ve başlık çapaları geçerli mi? |
+| `tests/test_cevirici.py` | Çevirici: yorumlayıcıyla aynı çıktı ve aynı hatalar. |
+| `tests/test_denetle.py` | Statik denetleyici: kapsam, tür uyumu, aralık, çağrı; yanlış alarm olmaması. |
+| `tests/test_derleme.py` | Tür çıkarımlı derleme: yorumlayıcı = derlenmiş ikili, açık retler. |
+| `tests/test_c_arka_uc.py`, `test_asm_arka_uc.py`, `test_sistem.py`, `test_oz_derleyici.py` | Sistem kipi: kurallar, C ve Assembly arka uçları, öz-sözcük çözümleyici. |
+| `tests/test_ogretici_motor.py` | Tarayıcı motoru = yorumlayıcı. |
+| `tests/test_defter.py` | Defter biçimi, çalıştırma anlamı, komut satırı, Python ve JavaScript uygulamalarının denkliği. |
+| `tests/test_editor.py` | VS Code eklentisi: dilbilgisi ve anahtar kelime kapsamı, JavaScript LSP istemcisi, Test Gezgini ve defter görünümü (Node.js testleri). |
 
 Çalıştırma komutları ve hangi testin hangi aracı gerektirdiği: [Katkı Rehberi → Testler](../CONTRIBUTING.md#testler).
 
@@ -102,8 +105,8 @@ Bazı dosyalar elle değil, kaynaktan üretilir; kaynağı değiştirince yenide
 |---|---|
 | `docs/ogretici.html` (Rehber bölümü `docs/DIL_REHBERI.md`, `docs/YERLESIKLER.md` ve `docs/KOMUTLAR.md`'den gelir) | `python3 ana.py ogretici --html` |
 | `petek_oyun_alani.html` | `python3 ana.py html` |
-| `ornekler/*.beklenen` | `python3 test_ornekler.py --guncelle` |
-| Belgelerdeki ` ```çıktı ` blokları | `python3 test_belgeler.py --guncelle` |
+| `ornekler/*.beklenen` | `python3 tests/test_ornekler.py --guncelle` |
+| Belgelerdeki ` ```çıktı ` blokları | `python3 tests/test_belgeler.py --guncelle` |
 | `docs/gorseller/vitrin.svg`, `docs/gorseller/hata-iletisi.svg` | `python3 docs/gorseller/vitrin_uret.py` |
 
 ## Dil nasıl değişir?

@@ -10,8 +10,8 @@ README.md, CHANGELOG.md ve docs/ altındaki kullanıcı belgelerini denetler:
 - Göreli bağlantılar ve resimler var olan dosyalara, `#çapa` bağlantıları var olan başlıklara gider.
 
 Kullanım:
-    python3 -m unittest test_belgeler.py    -> Testleri çalıştırır
-    python3 test_belgeler.py --guncelle    -> ```çıktı bloklarını gerçek çıktıyla yeniden yazar
+    python3 -m unittest tests/test_belgeler.py    -> Testleri çalıştırır
+    python3 tests/test_belgeler.py --guncelle    -> ```çıktı bloklarını gerçek çıktıyla yeniden yazar
 """
 
 import os
@@ -24,7 +24,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import unquote
 
-PETEK_DIZINI = os.path.dirname(os.path.abspath(__file__))
+PETEK_DIZINI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Örnekleri çalıştırılan ve bağlantıları denetlenen belgeler
 BELGELER = [

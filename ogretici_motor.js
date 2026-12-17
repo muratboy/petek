@@ -5558,10 +5558,57 @@ const EK_GRUPLARI = {
   siz: "yokluk", "sız": "yokluk", suz: "yokluk", "süz": "yokluk",
 };
 const KALIN_UNLULER = "aıouâû", INCE_UNLULER = "eiöüî", TUM_UNLULER = KALIN_UNLULER + INCE_UNLULER, SERT_UNSUZLER = "fstkçşhp";
-const YUMUSAMAYAN = new Set(["at", "et", "ot", "süt", "ip", "top", "çöp", "saç", "suç", "koç", "ok", "ek", "kök", "yük", "tek", "tok",
-  "hukuk", "evrak", "ahlak", "merak", "devlet", "millet", "sanat", "hayat", "saat", "sepet", "kaset", "paket", "bilet", "kilit", "bulut"]);
-const INCE_EK_ALAN = new Set(["kalp", "saat", "harf", "dikkat", "şefkat", "hakikat", "alkol", "rol", "gol", "sembol", "kontrol",
-  "petrol", "normal", "kabul", "meşgul", "hayal", "ideal", "hal", "meal", "ihtimal", "istiklal"]);
+// Ek tabloları yerlesik.py'dekilerle aynı olmalı (test_ogretici_motor sınar)
+const YUMUSAMAYAN = new Set(["hukuk", "evrak", "ahlak", "merak", "ittifak", "tebrik", "tahrik", "tetkik", "tasdik", "teşvik",
+  "tespit", "devlet", "millet", "sanat", "hayat", "saat", "hakikat", "dikkat", "şefkat", "ticaret",
+  "seyahat", "cesaret", "adalet", "ziyaret", "kuvvet", "hareket", "hizmet", "memleket", "sohbet",
+  "nöbet", "işaret", "fırsat", "cennet", "nimet", "şikayet", "cinayet", "vilayet", "emanet",
+  "felaket", "nasihat", "itaat", "kanaat", "cemaat", "sıhhat", "teşkilat", "talimat", "ihracat",
+  "ithalat",
+  "sepet", "kaset", "paket", "bilet", "ceket", "tablet", "internet", "robot", "market", "pilot",
+  "roket", "omlet", "tuvalet", "bisiklet", "etiket", "kravat", "komut", "format",
+  "bulut", "anıt", "taşıt", "yapıt", "konut", "ölçüt", "yaşıt", "kanıt", "yakıt"]);
+const YUMUSAYAN_TEK_HECELI = new Set(["kap", "dip", "cep", "kalp", "harp", "grup", "klip", "grip",
+  "uç", "güç", "taç", "genç", "borç", "tunç",
+  "tat", "but", "yurt", "kurt", "dert", "dört", "cilt", "art", "bant", "bent", "ant", "fert",
+  "gök", "çok", "blok", "plak", "renk", "denk", "cenk"]);
+const INCE_EK_ALAN = new Set(["kalp", "saat", "harf", "dikkat", "şefkat", "hakikat", "seyahat", "nasihat", "itaat", "kanaat",
+  "cemaat", "sıhhat", "vaat",
+  "alkol", "rol", "gol", "sembol", "kontrol", "petrol", "protokol",
+  "normal", "kabul", "meşgul", "usul", "meçhul", "mahsul", "hayal", "ideal", "hal", "meal",
+  "ihtimal", "istiklal", "istikbal", "misal", "emsal", "terminal", "sinyal", "metal", "final",
+  "festival", "orijinal", "moral", "kristal", "lokal", "santral", "general"]);
+const UNLU_DUSUREN = new Set(["isim", "resim", "şehir", "fikir", "akıl", "ağız", "burun", "oğul", "alın", "gönül", "beyin",
+  "boyun", "omuz", "ömür", "sabır", "nehir", "zehir", "emir", "metin", "kısım", "kayıt", "kayıp",
+  "vakit", "hüküm", "şekil", "asıl", "nesil", "keşif", "göğüs", "karın", "devir", "nabız"]);
+const SOZCUK_SONU_UNSUZ_CIFTLERI = new Set(["rç", "rd", "rf", "rg", "rj", "rk", "rm", "rn", "rp", "rs", "rş", "rt", "rz",
+  "lf", "lk", "lm", "lp", "ls", "lt", "nç", "nd", "ng", "nk", "ns", "nt", "nz",
+  "sk", "sp", "st", "şk", "şt", "ft", "ht", "ks", "kt", "ps", "pt", "mp",
+  "yb", "yh", "yt", "yz", "zk", "zm"]);
+const KISALTMA_HARFLERI = new Set(kp("abcçdefgğhıijklmnoöprsştuüvyzqwx"));
+const HARF_ADI_OZEL = { q: "kü", w: "ve", x: "iks" };
+function heceSayisi(h) { let n = 0; for (const c of h) if (TUM_UNLULER.includes(c)) n++; return n; }
+function kisaltmaMi(kelime) {  // yerlesik._kisaltma_mi: yalnız büyük harfler (TDK, ABD, NATO, B)
+  const h = kp(kelime);
+  if (!h.length) return false;
+  for (const c of h) { const k = turkceKucuk(c); if (k === c || !KISALTMA_HARFLERI.has(k)) return false; }
+  return true;
+}
+function harfHarfOkunurMu(h) {  // yerlesik._harf_harf_okunur_mu; h: küçük harfli kısaltmanın kod noktaları
+  const n = h.length;
+  if (TUM_UNLULER.includes(h[n - 1])) return false;
+  if (n <= 2 || !h.some(c => TUM_UNLULER.includes(c))) return true;
+  return !TUM_UNLULER.includes(h[n - 2]) && !SOZCUK_SONU_UNSUZ_CIFTLERI.has(h[n - 2] + h[n - 1]);
+}
+function yumusarMi(kelime, govde) {  // yerlesik._yumusar_mi; govde: ünlü düşmesinden sonraki kod noktaları
+  if (YUMUSAYAN_TEK_HECELI.has(kelime)) return true;
+  if (YUMUSAMAYAN.has(kelime) || heceSayisi(kp(kelime)) < 2) return false;
+  if (kelime.endsWith("iyet") || kelime.endsWith("iyat")) return false;
+  if (govde.length < 2) return true;
+  const onceki = govde[govde.length - 2];
+  if (SERT_UNSUZLER.includes(onceki)) return false;
+  return !(govde[govde.length - 1] === "k" && !TUM_UNLULER.includes(onceki) && onceki !== "n");
+}
 function yerlesikEk(deger, ekAdi) {
   if (typeof ekAdi !== "string") ret("Ek adı metin değil");
   const ekStr = turkceKucuk(pyStrip(ekAdi));
@@ -5590,7 +5637,13 @@ function yerlesikEk(deger, ekAdi) {
     sonKelime = k.length ? k[k.length - 1] : "";
   }
   const sk = turkceKucuk(sonKelime);
-  const skH = kp(sk);
+  const kisaltma = !sayiMiF && kisaltmaMi(sonKelime);
+  let okunus = sk;
+  if (kisaltma && harfHarfOkunurMu(kp(sk))) {  // harf harf okunan kısaltma son harfin adına uyar: TDK'ye
+    const h = kp(sk)[kp(sk).length - 1];
+    okunus = sahip(HARF_ADI_OZEL, h) ? HARF_ADI_OZEL[h] : h + "e";
+  }
+  const skH = kp(okunus);
   let sonHarf = "";
   for (let i = skH.length - 1; i >= 0; i--) if (pyIsalpha(skH[i])) { sonHarf = skH[i]; break; }
   if (!sonHarf && skH.length) sonHarf = skH[skH.length - 1];
@@ -5616,17 +5669,21 @@ function yerlesikEk(deger, ekAdi) {
   else if (grup === "yokluk") ek = `s${dar}z`;
   const mH = kp(metinDeger);
   const ozelAd = mH.length > 0 && HARF_RE.test(mH[0]) && mH[0] === turkceBuyuk(mH[0]);
-  const yapimKesmesiz = grup === "ulestirme" || grup === "nitelik" || grup === "yokluk";
-  const kesme = (sayiMiF || (ozelAd && !yapimKesmesiz)) ? "'" : "";
-  if (!sayiMiF && !ozelAd && ["yonelme", "belirtme", "ilgi", "sira", "ulestirme"].includes(grup) && !sonHarfUnlu) {
-    if (!YUMUSAMAYAN.has(sk) && mH.length && turkceKucuk(mH[mH.length - 1]) === sonHarf) {
-      let yumusak = null;
-      if (sk.endsWith("nk")) yumusak = "g";
-      else if (sonHarf === "p") yumusak = "b";
-      else if (sonHarf === "ç") yumusak = "c";
-      else if (sonHarf === "t") yumusak = "d";
-      else if (sonHarf === "k") yumusak = "ğ";
-      if (yumusak !== null) metinDeger = mH.slice(0, -1).join("") + yumusak;
+  const yapimKesmesiz = grup === "ulestirme" || grup === "nitelik" || grup === "yokluk" || grup === "cogul";
+  const kesme = (sayiMiF || kisaltma || (ozelAd && !yapimKesmesiz)) ? "'" : "";
+  if (!sayiMiF && !ozelAd && !kisaltma && ["yonelme", "belirtme", "ilgi", "sira", "ulestirme"].includes(grup) && !sonHarfUnlu) {
+    if (mH.length && turkceKucuk(mH[mH.length - 1]) === sonHarf) {
+      let mG = mH, govde = kp(sk);
+      if (["yonelme", "belirtme", "ilgi"].includes(grup) && UNLU_DUSUREN.has(sk)) {  // isim → ism-i
+        mG = mH.slice(0, -2).concat(mH.slice(-1));
+        govde = govde.slice(0, -2).concat(govde.slice(-1));
+      }
+      const son = govde[govde.length - 1];
+      if (["p", "ç", "t", "k"].includes(son) && yumusarMi(sk, govde)) {
+        const yumusak = (son === "k" && govde[govde.length - 2] === "n") ? "g" : { p: "b", "ç": "c", t: "d", k: "ğ" }[son];
+        mG = mG.slice(0, -1).concat([yumusak]);
+      }
+      metinDeger = mG.join("");
     }
   }
   return `${metinDeger}${kesme}${ek}`;

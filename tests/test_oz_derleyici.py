@@ -21,7 +21,7 @@ from contextlib import redirect_stdout, redirect_stderr
 
 if "petek" not in sys.modules:
     import importlib.util
-    _dizin = os.path.dirname(os.path.abspath(__file__))
+    _dizin = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     _init = os.path.join(_dizin, "__init__.py")
     if os.path.exists(_init):
         _spec = importlib.util.spec_from_file_location("petek", _init, submodule_search_locations=[_dizin])
@@ -37,7 +37,7 @@ from petek.c_arka_uc import c_uret, c_derleyici_bul
 from petek.asm_arka_uc import asm_araclari_bul, asm_kod_uret, asm_derle, asm_derle_ve_calistir
 from petek.hata import PetekHatasi, SozcukHatasi
 
-KOK_DIZIN = os.path.dirname(os.path.abspath(__file__))
+KOK_DIZIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OZ_DIZIN = os.path.join(KOK_DIZIN, "oz_derleyici")
 
 AS_YOL, BAGLAYICI_YOL = asm_araclari_bul()

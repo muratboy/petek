@@ -26,7 +26,7 @@ from contextlib import redirect_stdout, redirect_stderr
 
 if "petek" not in sys.modules:
     import importlib.util
-    _dizin = os.path.dirname(os.path.abspath(__file__))
+    _dizin = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     _init = os.path.join(_dizin, "__init__.py")
     if os.path.exists(_init):
         _spec = importlib.util.spec_from_file_location("petek", _init, submodule_search_locations=[_dizin])
@@ -134,7 +134,7 @@ yazdır(a + b, a // b, c + 1, d[1], s boşsa 0)
         self.assertRegex(asm, r"\bjnz\b")
 
     def test_02_c_kod_uretimi_yok(self):
-        yol = os.path.join(os.path.dirname(os.path.abspath(__file__)), "asm_arka_uc.py")
+        yol = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "asm_arka_uc.py")
         with open(yol, "r", encoding="utf-8") as f:
             kaynak = f.read()
         self.assertNotIn("c_uret", kaynak)
@@ -738,7 +738,7 @@ yazdır("{isim}={yas}")
         self.diferansiyel_sinav(kod_girdi, "girdi_asm", girdi_metni="Petek\n2026\n")
 
     def test_46_cli_derle_hedef_asm_ve_yalnizca_asm(self):
-        ana_py = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ana.py")
+        ana_py = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ana.py")
         kod = """# kip: sistem
 işlev kare(n: tam32) tam32 döndürür:
     döndür n * n
@@ -974,7 +974,7 @@ yazdır(hata + sonuç)
 
         # --hedef=asm --sözleşmesiz CLI testi
         kod_soz = '# kip: sistem\ndeğişken x: tam32 = 0\nx > 0 olmalı "patlamamalı"\nyazdır("devam", x)\n'
-        ana_py = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ana.py")
+        ana_py = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ana.py")
         with tempfile.TemporaryDirectory() as td:
             bal_yolu = os.path.join(td, "soz.bal")
             bin_yolu = os.path.join(td, "soz_asm_bin")

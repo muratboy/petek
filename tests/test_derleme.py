@@ -14,7 +14,7 @@ import unittest
 
 if "petek" not in sys.modules:
     import importlib.util
-    _dizin = os.path.dirname(os.path.abspath(__file__))
+    _dizin = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     _init = os.path.join(_dizin, "__init__.py")
     if os.path.exists(_init):
         _spec = importlib.util.spec_from_file_location("petek", _init, submodule_search_locations=[_dizin])
@@ -23,7 +23,7 @@ if "petek" not in sys.modules:
             sys.modules["petek"] = _mod
             _spec.loader.exec_module(_mod)
 
-PETEK_DIZINI = os.path.dirname(os.path.abspath(__file__))
+PETEK_DIZINI = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ANA = os.path.join(PETEK_DIZINI, "ana.py")
 C_DERLEYICI = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
 
@@ -827,7 +827,7 @@ class TestTurCikarimliDerleme(unittest.TestCase):
     def test_tanimsiz_ad_onerisi_yorumlayici_ile_ayni(self):
         """Tanımsız ad önerisi derlenmiş programda da aynı: değer konumunda dil sabitleri, işlevde yereller,
         parametreler, döngü ve küme kurucu değişkenleri, kapanış, metotta 'bu'/'kendisi', önceki alanlar."""
-        from petek.test_petek import TestAdOnerisiVeKalitim
+        from petek.tests.test_petek import TestAdOnerisiVeKalitim
         for i, (kod, aranan, _o) in enumerate(TestAdOnerisiVeKalitim.KAPSAM_VAKALARI):
             with self.subTest(kod=kod):
                 yol, ikili = self._yaz(f"oneri_{i}", kod)
@@ -1867,7 +1867,7 @@ class TestYeniSozdizimiDerleme(unittest.TestCase):
     @unittest.skipUnless(_MPDEC_VAR, "libmpdec-dev bulunamadı (kurulum: sudo apt-get install libmpdec-dev)")
     def test_ortak_vakalar_yorumlayici_ile_ayni(self):
         from concurrent.futures import ThreadPoolExecutor
-        from petek.test_cevirici import YENI_SOZDIZIMI_VAKALARI
+        from petek.tests.test_cevirici import YENI_SOZDIZIMI_VAKALARI
         with tempfile.TemporaryDirectory(prefix="petek_yeni_sozdizimi_") as td:
             def isle(vaka):
                 ad, kod = vaka
@@ -2091,7 +2091,7 @@ class TestIslevOrnekleriDerleme(unittest.TestCase):
 class TestBicimleDerleme(unittest.TestCase):
     @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
     def test_iki_sayi_kipinde_yorumlayici_ile_ayni(self):
-        from petek.test_petek import BICIMLE_KOD
+        from petek.tests.test_petek import BICIMLE_KOD
         kod = (BICIMLE_KOD +
                'fiyatlar = {"elma": 12.5, "armut": 7}\nfiyatlar içinden her ad, fiyat için\n'
                '    yazdır(biçimle(ad, genişlik: 8) + biçimle(fiyat, basamak: 2, genişlik: 9) + " TL")\n'
@@ -3095,7 +3095,7 @@ class TestKiyasBulgulariDerleme(unittest.TestCase):
 
     @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
     def test_yeni_turkce_ekler_derleme(self):
-        from petek.test_petek import TestYeniTurkceEkler
+        from petek.tests.test_petek import TestYeniTurkceEkler
         kod = TestYeniTurkceEkler.ORNEK_KOD
         with tempfile.TemporaryDirectory(prefix="petek_yeni_ek_") as td:
             yol, ikili = self._yaz(td, "ekler", kod)
@@ -3115,7 +3115,7 @@ class TestKiyasBulgulariDerleme(unittest.TestCase):
 
     @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
     def test_ortaklik_cagrisi_derleme(self):
-        from petek.test_petek import TestOrtaklikCagrisi
+        from petek.tests.test_petek import TestOrtaklikCagrisi
         ek_kod = (
             TestOrtaklikCagrisi.ORNEK_KOD
             + 'işlev ayni_boy(a, b):\n'
@@ -3150,7 +3150,7 @@ class TestKiyasBulgulariDerleme(unittest.TestCase):
 
     @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
     def test_olmazsa_egitim_derleme(self):
-        from petek.test_petek import TestEgitimOlmazsa
+        from petek.tests.test_petek import TestEgitimOlmazsa
         kod = TestEgitimOlmazsa.ORNEK_KOD
         with tempfile.TemporaryDirectory(prefix="petek_olmazsa_") as td:
             yol, ikili = self._yaz(td, "olmazsa", kod)
@@ -3185,7 +3185,7 @@ class TestKiyasBulgulariDerleme(unittest.TestCase):
 
     @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
     def test_cagri_sonu_ekleri_derleme(self):
-        from petek.test_petek import TestCagriSonuEkleri
+        from petek.tests.test_petek import TestCagriSonuEkleri
         kod = TestCagriSonuEkleri.ORNEK_KOD
         with tempfile.TemporaryDirectory(prefix="petek_cagri_sonu_") as td:
             yol, ikili = self._yaz(td, "cagri_sonu", kod)
@@ -3204,7 +3204,7 @@ class TestKiyasBulgulariDerleme(unittest.TestCase):
 
     @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
     def test_kalip_yapisal_esitlik_derleme(self):
-        from petek.test_petek import TestKalipYapisalEsitlik
+        from petek.tests.test_petek import TestKalipYapisalEsitlik
         # Standart örnek + döngüsel liste[Dugum] içeren graf kalıbı eşitliği (karşılıklı özyinelemeli eşitlik)
         ek_graf = (
             'kalıp Graf:\n    ad = ""\n    komsular = []\n'
@@ -3233,7 +3233,7 @@ class TestKiyasBulgulariDerleme(unittest.TestCase):
 
     @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
     def test_al_uclu_sozluk_kurucu_bilimsel_derleme(self):
-        from petek.test_petek import TestAlUcluSozlukKurucuBilimsel
+        from petek.tests.test_petek import TestAlUcluSozlukKurucuBilimsel
         ek_kod = (
             'işlev yan_etki(x):\n    yazdır("yan", x)\n    döndür x\n'
             's_yan = {"a": 10}\n'
@@ -3298,7 +3298,7 @@ class TestNitelikOnerisiDerleme(unittest.TestCase):
     @unittest.skipUnless(C_DERLEYICI, "C derleyicisi bulunamadı")
     def test_yorumlayici_ile_ayni(self):
         from concurrent.futures import ThreadPoolExecutor
-        from petek.test_cevirici import NITELIK_ONERI_VAKALARI
+        from petek.tests.test_cevirici import NITELIK_ONERI_VAKALARI
         with tempfile.TemporaryDirectory(prefix="petek_nitelik_oneri_") as td:
             def isle(vaka):
                 ad, kod, oneri = vaka
@@ -3320,7 +3320,7 @@ class TestNitelikOnerisiDerleme(unittest.TestCase):
     @unittest.skipUnless(C_DERLEYICI, "C derleyicisi bulunamadı")
     def test_asan_ubsan_werror(self):
         from petek.c_arka_uc import c_uret_egitim_ayrintili
-        from petek.test_cevirici import NITELIK_ONERI_VAKALARI
+        from petek.tests.test_cevirici import NITELIK_ONERI_VAKALARI
         with tempfile.TemporaryDirectory(prefix="petek_nitelik_asan_") as td:
             for ad, kod, _oneri in NITELIK_ONERI_VAKALARI:
                 with self.subTest(ad):
@@ -3355,7 +3355,7 @@ class TestYakalaYerelDerleme(unittest.TestCase):
     @unittest.skipUnless(C_DERLEYICI, "C derleyicisi bulunamadı")
     def test_yorumlayici_ile_ayni_ya_da_acik_ret(self):
         from concurrent.futures import ThreadPoolExecutor
-        from petek.test_cevirici import YAKALA_YEREL_VAKALARI, YAKALA_ONERI_VAKALARI
+        from petek.tests.test_cevirici import YAKALA_YEREL_VAKALARI, YAKALA_ONERI_VAKALARI
         vakalar = [(ad, kod, ret) for ad, kod, _b, ret in YAKALA_YEREL_VAKALARI]
         # İç içe işlev derlemede desteklenmiyor (yakala'dan bağımsız açık ret)
         vakalar += [(ad, kod, ad == "ic_islev_disarida_tanimli") for ad, kod, _o in YAKALA_ONERI_VAKALARI]
@@ -3378,6 +3378,39 @@ class TestYakalaYerelDerleme(unittest.TestCase):
                 self.assertEqual(d_rc, 0, d_cikti)
                 self.assertEqual(c[1], r_cikti)
                 self.assertEqual(c[0] != 0, r_rc != 0)
+
+
+class TestEkTurkceKurallariDerleme(unittest.TestCase):
+    """ek() Türkçe kuralları (tek heceliler, ünlü düşmesi, kısaltmalar): derlenmiş program test_petek'teki tablonun
+    TDK yazımlarını verir; sözcük listeleri C'ye yerlesik.py'den üretilir. ASan/UBSan ve -Werror temiz."""
+
+    @unittest.skipUnless(C_DERLEYICI, "C derleyicisi bulunamadı")
+    def test_tablo_asan_ubsan_werror(self):
+        from petek.c_arka_uc import c_uret_egitim_ayrintili
+        from petek.tests.test_petek import TestEkTurkceKurallari
+        kod = TestEkTurkceKurallari.ORNEK_KOD + 'x = "şehir"\ny = "TDK"\nyazdır("{x:e} {y:in}")\n'
+        beklenen = TestEkTurkceKurallari.BEKLENEN + "\nşehre TDK'nin"
+        with tempfile.TemporaryDirectory(prefix="petek_ek_turkce_") as td:
+            bal = os.path.join(td, "ek.bal")
+            with open(bal, "w", encoding="utf-8") as fh:
+                fh.write(kod)
+            self.assertEqual(_yorumla(bal), (0, beklenen))
+            c_kod, mpdec = c_uret_egitim_ayrintili(kod, dosya_adi=bal)
+            cf, bf = os.path.join(td, "ek.c"), os.path.join(td, "ek")
+            with open(cf, "w", encoding="utf-8") as fh:
+                fh.write(c_kod)
+            cmd = [
+                C_DERLEYICI, "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
+                "-Wno-unused-function", "-Wno-unused-parameter",
+                "-fsanitize=address,undefined", "-fno-sanitize-address-use-after-scope",
+                "-fno-optimize-sibling-calls", cf, "-o", bf, "-lm",
+            ] + (["-lmpdec"] if mpdec else [])
+            comp = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            self.assertEqual(comp.returncode, 0, comp.stderr)
+            run = subprocess.run([bf], capture_output=True, text=True, timeout=60)
+            self.assertEqual(run.stderr, "")
+            self.assertEqual(run.returncode, 0)
+            self.assertEqual(_temizle(run.stdout), beklenen)
 
 
 if __name__ == "__main__":

@@ -19,7 +19,7 @@ import sys
 
 if "petek" not in sys.modules:
     import importlib.util
-    _dizin = os.path.dirname(os.path.abspath(__file__))
+    _dizin = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     _init = os.path.join(_dizin, "__init__.py")
     if os.path.exists(_init):
         _spec = importlib.util.spec_from_file_location("petek", _init, submodule_search_locations=[_dizin])
@@ -68,6 +68,23 @@ class TestDenetleTemel(unittest.TestCase):
         hatalar, notlar = denetle_kaynak(kod)
         self.assertGreaterEqual(len(hatalar), 1)
         self.assertIn("sayac", hatalar[0].ipucu)
+
+    def test_04b_oneri_kapsama_gore_ve_onbellekte_karismaz(self):
+        # Öneriler önbellekte tutulur (dil sunucusu dosyayı her değişiklikte yeniden denetler). Aynı yanlış ad her
+        # kapsamda yalnız orada görünen adlardan öneri alır; ikinci denetim (önbellekten) de aynıdır.
+        kod = (
+            "işlev f():\n"
+            "    öğrenciler = [1]\n"
+            "    yazdır(öğrenmenler)\n"
+            "işlev g():\n"
+            "    öğretmenler = 2\n"
+            "    yazdır(öğrenmenler)\n"
+            "yazdır(öğrenmenler)\n"
+        )
+        beklenen = [(3, "Bunu mu demek istedin: 'öğrenciler'"), (6, "Bunu mu demek istedin: 'öğretmenler'"), (7, None)]
+        for _ in range(2):
+            hatalar, _notlar = denetle_kaynak(kod)
+            self.assertEqual([(h.satir, h.ipucu) for h in hatalar], beklenen)
 
     def test_05_dongu_degiskenleri_kapsamda_gecerli(self):
         kod = """
@@ -447,7 +464,7 @@ class TestDenetleYanlisAlarmYok(unittest.TestCase):
 
     def test_40_ornekler_dizininde_sifir_hata(self):
         """KABUL ÖLÇÜTÜ: ornekler/ dizini içindeki tüm var olan kodlarda SIFIR hata çıkmalı."""
-        ornekler_yolu = os.path.join(os.path.dirname(__file__), "ornekler")
+        ornekler_yolu = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ornekler")
         if os.path.exists(ornekler_yolu):
             kod = denetle_cli([ornekler_yolu])
             self.assertEqual(kod, 0, "ornekler/ dizininde sıfır hata olmalı!")
@@ -716,7 +733,7 @@ class TestDenetleYeniSozdizimi(unittest.TestCase):
     """Çoklu atama, seçim aralık/çoklu deseni, değer üreten seçim ifadesi ve boru '_' (2026-11-30)."""
 
     def test_gecerli_programlarda_yanlis_alarm_yok(self):
-        from petek.test_cevirici import YENI_SOZDIZIMI_VAKALARI
+        from petek.tests.test_cevirici import YENI_SOZDIZIMI_VAKALARI
         from petek import web
         for ad, kod in YENI_SOZDIZIMI_VAKALARI:
             # 'dene' içinde bilerek yakalanan kesin hatalar (ör. tanımsız ad) denetimde de raporlanır

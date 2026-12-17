@@ -17,6 +17,7 @@ if "petek" not in sys.modules:
             _spec.loader.exec_module(_mod)
 
 import difflib
+import functools
 
 
 class PetekHatasi(Exception):
@@ -242,34 +243,35 @@ def _turkce_harfli_mi(ad):
 def _asil_yazimlar(adaylar):
     """Bir adın Türkçe harfli yazımı da adaylar arasındaysa Türkçe harfsiz eş yazımını ('cikar', 'yanlis') atar:
     öneri her zaman asıl yazımla verilir. Kalanların sırası korunur."""
-    from petek.belirtec import ascii_katla
-
     adaylar = list(adaylar)  # iki kez dolaşılır; üreteç de gelebilir
-    turkce_katlilar = {ascii_katla(a) for a in adaylar if isinstance(a, str) and _turkce_harfli_mi(a)}
+    turkce_katlilar = {_bicimler(a)[1] for a in adaylar if isinstance(a, str) and _turkce_harfli_mi(a)}
     return [a for a in adaylar
-            if not (isinstance(a, str) and not _turkce_harfli_mi(a) and ascii_katla(a) in turkce_katlilar)]
+            if not (isinstance(a, str) and not _turkce_harfli_mi(a) and _bicimler(a)[1] in turkce_katlilar)]
+
+
+@functools.lru_cache(maxsize=4096)
+def _bicimler(ad):
+    """Adın puanlamada kullanılan biçimleri: (küçük harf, ASCII, Türkçe kökler, ASCII kökler). Saf işlevdir ve
+    önbellekte tutulur: dil sunucusu her denetimde aynı yüzlerce adayı (yerleşikler, kullanıcının adları) yeniden
+    puanlıyor, yazım yanlışı çok olan dosyada denetim süresinin neredeyse tamamı bu hazırlıktı."""
+    from petek.belirtec import turkce_kucuk, ascii_katla
+
+    ad_k = turkce_kucuk(ad)
+    ad_ascii = ascii_katla(ad)
+    kokler_tr = frozenset(turkce_kok_adaylari(ad_k))
+    kokler_ascii = frozenset({ascii_katla(x) for x in kokler_tr} | set(turkce_kok_adaylari(ad_ascii)))
+    return ad_k, ad_ascii, kokler_tr, kokler_ascii
 
 
 def _yakinlik_hazirla(aranan):
-    """Aranan adın puanlamada kullanılan biçimleri: (küçük harf, ASCII, Türkçe kökler, ASCII kökler)."""
-    from petek.belirtec import turkce_kucuk, ascii_katla
-
-    aranan_k = turkce_kucuk(aranan)
-    aranan_ascii = ascii_katla(aranan)
-    aranan_kokler_tr = set(turkce_kok_adaylari(aranan_k))
-    aranan_kokler_ascii = {ascii_katla(x) for x in aranan_kokler_tr} | set(turkce_kok_adaylari(aranan_ascii))
-    return aranan, aranan_k, aranan_ascii, aranan_kokler_tr, aranan_kokler_ascii
+    """Aranan adın puanlamada kullanılan biçimleri: (ad, küçük harf, ASCII, Türkçe kökler, ASCII kökler)."""
+    return (aranan,) + _bicimler(aranan)
 
 
 def _kok_puani(hazir, aday):
     """Birinci aşama: ortak kök (çekim eki almış sözcük) varsa karşılaştırılabilir puan, yoksa None."""
-    from petek.belirtec import turkce_kucuk, ascii_katla
-
     _aranan, aranan_k, aranan_ascii, aranan_kokler_tr, aranan_kokler_ascii = hazir
-    aday_k = turkce_kucuk(aday)
-    aday_ascii = ascii_katla(aday)
-    aday_kokler_tr = set(turkce_kok_adaylari(aday_k))
-    aday_kokler_ascii = {ascii_katla(x) for x in aday_kokler_tr} | set(turkce_kok_adaylari(aday_ascii))
+    aday_k, aday_ascii, aday_kokler_tr, aday_kokler_ascii = _bicimler(aday)
 
     ortak_tr = aranan_kokler_tr & aday_kokler_tr
     ortak_ascii = aranan_kokler_ascii & aday_kokler_ascii
@@ -290,13 +292,26 @@ def _kok_puani(hazir, aday):
     )
 
 
-def _yazim_orani(hazir, aday):
-    """İkinci aşama (yazım hatası): benzerlik hem yazıldığı gibi hem de Türkçe harfler katlanarak ölçülür."""
-    from petek.belirtec import ascii_katla
-
+def _yazim_olcer(hazir):
+    """İkinci aşamanın (yazım hatası) ölçeri: benzerlik hem yazıldığı gibi hem de Türkçe harfler katlanarak ölçülür
+    ('yass' -> 'yaş'). olc(aday, esik) oranı esiğe ulaşıyorsa döndürür, ulaşmıyorsa None. Aranan ad bir kez
+    hazırlanır ve oranın iki ucuz üst sınırı (difflib'in real_quick_ratio ve quick_ratio'su, get_close_matches'teki
+    gibi) esiğin altında kalan adayın oranı hiç hesaplanmaz: sonuç aynı, aday başına maliyet çok küçük."""
     aranan, _aranan_k, aranan_ascii, _ktr, _kascii = hazir
-    return max(difflib.SequenceMatcher(None, aday, aranan).ratio(),
-               difflib.SequenceMatcher(None, ascii_katla(aday), aranan_ascii).ratio())
+    ham = difflib.SequenceMatcher(None)
+    ham.set_seq2(aranan)
+    katli = difflib.SequenceMatcher(None)
+    katli.set_seq2(aranan_ascii)
+
+    def olc(aday, esik):
+        oran = 0.0
+        for olcer, bicim in ((ham, aday), (katli, _bicimler(aday)[1])):
+            olcer.set_seq1(bicim)
+            if olcer.real_quick_ratio() >= esik and olcer.quick_ratio() >= esik:
+                oran = max(oran, olcer.ratio())
+        return oran if oran >= esik else None
+
+    return olc
 
 
 def en_yakin_aday(aranan, adaylar):
@@ -321,13 +336,15 @@ def en_yakin_aday(aranan, adaylar):
         return en_iyi_aday
 
     # Yazım hatası: benzerlik hem yazıldığı gibi hem de Türkçe harfler katlanarak ölçülür ('yass' -> 'yaş').
-    # Yön ve eşitlik kuralı difflib.get_close_matches'inki: eşit puanda büyük ad kazanır.
+    # Yön ve eşitlik kuralı difflib.get_close_matches'inki: eşit puanda büyük ad kazanır. Esik o ana dek bulunan en
+    # iyi oran: ondan küçük oranlı aday kazanamaz, oranı da hesaplanmaz.
+    olc = _yazim_olcer(hazir)
     en_iyi = None
     for aday in adaylar:
         if not isinstance(aday, str) or not aday:
             continue
-        oran = _yazim_orani(hazir, aday)
-        if oran >= 0.6 and (en_iyi is None or (oran, aday) > en_iyi):
+        oran = olc(aday, 0.6 if en_iyi is None else en_iyi[0])
+        if oran is not None and (en_iyi is None or (oran, aday) > en_iyi):
             en_iyi = (oran, aday)
     return en_iyi[1] if en_iyi else None
 
@@ -352,14 +369,15 @@ def en_yakin_aday_sirasi(aranan, adaylar):
         k = ascii_katla(aday)
         return [t for t in turkce if ascii_katla(t) == k]
 
+    olc = _yazim_olcer(hazir)
     birinci, ikinci = [], []
     for sira, aday in enumerate(tekil):
         puan = _kok_puani(hazir, aday)
         if puan is not None:
             birinci.append((puan, -sira, aday))
         else:
-            oran = _yazim_orani(hazir, aday)
-            if oran >= 0.6:
+            oran = olc(aday, 0.6)
+            if oran is not None:
                 ikinci.append((oran, aday))
     birinci.sort(reverse=True)
     ikinci.sort(reverse=True)

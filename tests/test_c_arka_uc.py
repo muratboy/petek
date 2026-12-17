@@ -24,7 +24,7 @@ from contextlib import redirect_stdout, redirect_stderr
 # Paket adından bağımsız önyükleme
 if "petek" not in sys.modules:
     import importlib.util
-    _dizin = os.path.dirname(os.path.abspath(__file__))
+    _dizin = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     _init = os.path.join(_dizin, "__init__.py")
     if os.path.exists(_init):
         _spec = importlib.util.spec_from_file_location("petek", _init, submodule_search_locations=[_dizin])
@@ -1405,7 +1405,7 @@ yazdır(hata + sonuç)
         self.assertNotIn("__builtin_unreachable", c_src_nosoz)
         self.assertNotIn("Sözleşme Hatası", c_src_nosoz)
 
-        ana_py = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ana.py")
+        ana_py = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ana.py")
         with tempfile.TemporaryDirectory() as td:
             bal_yolu = os.path.join(td, "soz.bal")
             bin_yolu = os.path.join(td, "soz_bin")

@@ -20,6 +20,7 @@ PGÖ 0002 yol haritası ve PGÖ 0003 Aşama A & B1 kararları doğrultusunda:
 import sys
 import os
 import copy
+import functools
 import re
 from decimal import Decimal
 
@@ -176,7 +177,15 @@ def en_yakin_oner(ad, adaylar):
     Türkçe gövde, ASCII katlama, asıl yazım). Adaylar sıralanır ki eşit puanda sonuç koşudan koşuya değişmesin."""
     if not adaylar:
         return None
-    return en_yakin_aday(ad, sorted(a for a in adaylar if isinstance(a, str)))
+    return _en_yakin_sirali(ad, tuple(sorted(a for a in adaylar if isinstance(a, str))))
+
+
+@functools.lru_cache(maxsize=512)
+def _en_yakin_sirali(ad, adaylar):
+    """en_yakin_aday'ın önbellekli biçimi (adaylar: sıralı demet). Dil sunucusu her değişiklikte bütün dosyayı yeniden
+    denetler; aynı tanımsız ad aynı adaylarla tekrar tekrar sorulur. Anahtar aday kümesinin kendisini (yani kapsamı)
+    da içerir: başka kapsamdaki aynı ad başka öneri alabilir, ona eski sonuç verilmez."""
+    return en_yakin_aday(ad, adaylar)
 
 
 class Sembol:

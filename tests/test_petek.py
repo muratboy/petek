@@ -7,7 +7,7 @@ import unicodedata
 
 if "petek" not in sys.modules:
     import importlib.util
-    _dizin = os.path.dirname(os.path.abspath(__file__))
+    _dizin = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     _init = os.path.join(_dizin, "__init__.py")
     if os.path.exists(_init):
         _spec = importlib.util.spec_from_file_location("petek", _init, submodule_search_locations=[_dizin])
@@ -3185,7 +3185,7 @@ class TestOneri74(unittest.TestCase):
     """Öneri 7.4: Paket adından bağımsız içe aktarma (T5), pyproject.toml (I4) ve argparse CLI (I1)."""
 
     def setUp(self):
-        self.kok_dizin = os.path.dirname(os.path.abspath(__file__))
+        self.kok_dizin = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.ana_py = os.path.join(self.kok_dizin, "ana.py")
         self.ornek_bal = os.path.join(self.kok_dizin, "ornekler", "01_merhaba.bal")
 
@@ -3844,14 +3844,15 @@ class TestOneri82(unittest.TestCase):
         import os
         from petek.web import oyun_alani_html_uret
 
-        html_yolu = os.path.join(os.path.dirname(os.path.abspath(__file__)), "petek_oyun_alani.html")
+        html_yolu = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "petek_oyun_alani.html")
         self.assertTrue(os.path.exists(html_yolu))
 
         with open(html_yolu, "r", encoding="utf-8") as f:
             dosya_icerigi = f.read()
 
         beklenen = oyun_alani_html_uret()
-        self.assertEqual(dosya_icerigi, beklenen)
+        self.assertTrue(dosya_icerigi == beklenen,
+                        "petek_oyun_alani.html eski: web.py ya da ogretici_motor.js değişmiş. Yeniden üret: python3 ana.py html")
 
         # Güvenlik ve bağımsızlık kontrolleri
         self.assertNotIn("gstatic.com", dosya_icerigi)
@@ -3866,7 +3867,7 @@ class TestOneri91(unittest.TestCase):
     """Öneri 9.1: 'doğrula()' yerleşik işlevi ve 'petek test' sınav çalıştırıcısı testleri."""
 
     def setUp(self):
-        self.kok_dizin = os.path.dirname(os.path.abspath(__file__))
+        self.kok_dizin = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.ana_py = os.path.join(self.kok_dizin, "ana.py")
         self.ornekler_dizini = os.path.join(self.kok_dizin, "ornekler")
 
@@ -4413,7 +4414,7 @@ class TestOneri92(unittest.TestCase):
     """Öneri 9.2: 'kullan ... olarak ...' ad alanı (namespace) desteği testleri."""
 
     def setUp(self):
-        self.kok_dizin = os.path.dirname(os.path.abspath(__file__))
+        self.kok_dizin = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
     def _calistir_yorumlayici(self, kod, dosya_adi="<test>", guvenli_mod=False):
         f = io.StringIO()
@@ -5044,7 +5045,7 @@ kalıp Kovan:
 
     def test_07_ci_is_akisi_dogrulamasi(self):
         """7. GitHub Actions CI iş akışı dosyasının (.github/workflows/ci.yml) varlığı ve içeriği."""
-        ci_yolu = os.path.join(os.path.dirname(__file__), ".github", "workflows", "ci.yml")
+        ci_yolu = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".github", "workflows", "ci.yml")
         self.assertTrue(os.path.exists(ci_yolu), f"CI dosyası bulunamadı: {ci_yolu}")
 
         with open(ci_yolu, "r", encoding="utf-8") as f:
@@ -5579,7 +5580,7 @@ class TestOneri101(unittest.TestCase):
         from petek import ogretici
         from petek.ogretici import DOKUMANTASYON, REHBER_BELGELERI, rehber_ornekleri, baslik_capasi
         from petek.belirtec import _TEMEL_SERT_KELIMELER
-        import test_belgeler
+        from petek.tests import test_belgeler
 
         # Her belgenin '##' bölümleri (İçindekiler dışında) sırayla birer konu; kategoriler belge sırasında
         beklenen_kategoriler = []
@@ -5694,18 +5695,20 @@ class TestOneri101(unittest.TestCase):
             self.assertIn(parca, ogr)
 
     def test_04_statik_ogretici_html_ve_guvenlik(self):
-        """docs/ogretici.html dosyasının şablonla birebir senkron olduğunu ve güvenlik kurallarına uyduğunu doğrular."""
-        from petek.ogretici import statik_ogretici_olustur, ogretici_html_uret
+        """docs/ogretici.html dosyasının şablonla birebir senkron olduğunu ve güvenlik kurallarına uyduğunu doğrular.
+        Test dosyayı yazmaz: GitHub Pages depodaki dosyayı yayımladığı için eski bir kopya burada yakalanmalı."""
+        from petek.ogretici import ogretici_html_uret
 
-        html_yolu = os.path.join(os.path.dirname(__file__), "docs", "ogretici.html")
-        statik_ogretici_olustur(html_yolu)
+        html_yolu = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "ogretici.html")
         self.assertTrue(os.path.exists(html_yolu))
 
         with open(html_yolu, "r", encoding="utf-8") as f:
             icerik = f.read()
 
         beklenen = ogretici_html_uret()
-        self.assertEqual(icerik, beklenen)
+        self.assertTrue(icerik == beklenen,
+                        "docs/ogretici.html eski: belgeler, dersler ya da ogretici_motor.js değişmiş. "
+                        "Yeniden üret: python3 ana.py ogretici --html")
 
         self.assertNotIn("gstatic.com", icerik)
         self.assertNotIn("googleapis.com", icerik)
@@ -5797,7 +5800,7 @@ class TestOneri101(unittest.TestCase):
         """CLI arayüzünün 'ogretici', 'tutorial', '--ogretici' ve '--html' seçeneklerini doğrular."""
         import subprocess
 
-        kok_dizin = os.path.dirname(__file__)
+        kok_dizin = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         ana_py = os.path.join(kok_dizin, "ana.py")
 
         res_help = subprocess.run([sys.executable, ana_py, "--help"], capture_output=True, text=True, timeout=5)
@@ -8100,7 +8103,7 @@ class TestDenetimS1S17Regresyon(unittest.TestCase):
         self.assertIn("rapor", etiketler)
 
     def test_s17_gitignore_ve_pyproject_uyumu(self):
-        kok = os.path.dirname(os.path.abspath(__file__))
+        kok = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(kok, ".gitignore"), encoding="utf-8") as f:
             self.assertIn(".obsidian/", f.read())
         with open(os.path.join(kok, "pyproject.toml"), encoding="utf-8") as f:
@@ -8463,7 +8466,7 @@ class TestTurkceCalismaHatalari(unittest.TestCase):
     def test_cli_iletileri_turkce(self):
         import subprocess
         import tempfile
-        ana = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ana.py")
+        ana = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ana.py")
         with tempfile.TemporaryDirectory(prefix="petek_tr_cli_") as td:
             bir = os.path.join(td, "bir.bal")
             with open(bir, "w", encoding="utf-8") as fh:
@@ -8706,7 +8709,7 @@ class TestIncelemeTuru2Regresyon(unittest.TestCase):
         import tempfile
         from petek.calisma import hata_metni
         self.assertEqual(hata_metni(OSError(errno.EPIPE, "Broken pipe")), "Bağlantının öteki ucu kapandı.")
-        ana = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ana.py")
+        ana = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ana.py")
         with tempfile.TemporaryDirectory() as td:
             prog = os.path.join(td, "boru.bal")
             isaret = os.path.join(td, "yakalandi.txt").replace("\\", "/")
@@ -8742,7 +8745,7 @@ class TestIncelemeTuru2Regresyon(unittest.TestCase):
     def test_r14_cli_gecersiz_kip_asm_bayragi_ve_port(self):
         import subprocess
         import tempfile
-        ana = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ana.py")
+        ana = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ana.py")
         temizle = lambda s: re.sub(r"\x1b\[[0-9;]*m", "", s)
         with tempfile.TemporaryDirectory() as td:
             kip = os.path.join(td, "kip.bal")
@@ -8909,7 +8912,7 @@ class TestIslevOrnekleri(unittest.TestCase):
         import json
         import subprocess
         import tempfile
-        ana = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ana.py")
+        ana = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ana.py")
         with tempfile.TemporaryDirectory() as td:
             yol = os.path.join(td, "kare.bal")  # adı sınav kalıbına uymaz: 'örnekler:' bloğu yüzünden bulunmalı
             with open(yol, "w", encoding="utf-8") as f:
@@ -9258,7 +9261,7 @@ class TestKiyasBulgulari(unittest.TestCase):
         """Yeni süreçte çalıştırır (özyineleme sınırı bu süreçteki testlerden etkilenmesin); renksiz stdout + stderr."""
         import subprocess
         import tempfile
-        ana = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ana.py")
+        ana = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ana.py")
         with tempfile.TemporaryDirectory(prefix="petek_kiyas_") as td:
             yol = os.path.join(td, "k.bal")
             with open(yol, "w", encoding="utf-8") as fh:
@@ -9509,6 +9512,92 @@ class TestYeniTurkceEkler(unittest.TestCase):
                 _, hata = self._calistir('yazdır(ek(5, "xyz"))\n', hizli=hizli)
                 self.assertEqual(hata[0], "CalismaZamaniHatasi")
                 self.assertEqual(hata[2], "Kullanılabilecek ekler: den, de, e, i, in, le, ler, inci, şer, li, siz")
+
+
+class TestEkTurkceKurallari(unittest.TestCase):
+    """ek() ve "{x:ek}" Türkçe kuralları: tek heceliler, sert ünsüz kümeleri, -iyet, ünlü düşmesi, kısaltmalar,
+    özel adlarda çokluk eki. Aynı tablo tarayıcı motorunda (test_ogretici_motor) ve derlenmiş programda
+    (test_derleme) da sınanır; beklenenler TDK yazımıdır."""
+
+    _calistir = TestIncelemeTuru2Regresyon._calistir
+
+    TABLO = [
+        # Tek heceliler çoğunlukla yumuşamaz
+        ("hap", "ı", "hapı"), ("tüp", "ü", "tüpü"), ("kat", "ı", "katı"), ("not", "u", "notu"), ("kek", "i", "keki"),
+        ("göç", "ü", "göçü"), ("iç", "e", "içe"), ("üç", "ün", "üçün"), ("top", "a", "topa"), ("tank", "ı", "tankı"),
+        ("park", "a", "parka"), ("link", "in", "linkin"), ("kamp", "ı", "kampı"), ("test", "i", "testi"),
+        ("kart", "ı", "kartı"),
+        # Yumuşayan tek heceliler (liste)
+        ("kap", "ı", "kabı"), ("dip", "e", "dibe"), ("uç", "u", "ucu"), ("güç", "ün", "gücün"), ("tat", "ı", "tadı"),
+        ("gök", "e", "göğe"), ("renk", "i", "rengi"), ("yurt", "a", "yurda"), ("dört", "ün", "dördün"),
+        ("kalp", "i", "kalbi"), ("grup", "u", "grubu"), ("blok", "a", "bloğa"),
+        # Çok heceliler varsayılan olarak yumuşar
+        ("kitap", "ı", "kitabı"), ("ağaç", "a", "ağaca"), ("çocuk", "un", "çocuğun"), ("kanat", "ı", "kanadı"),
+        ("umut", "u", "umudu"), ("kilit", "i", "kilidi"), ("ahenk", "i", "ahengi"), ("yoğurt", "u", "yoğurdu"),
+        ("sevinç", "i", "sevinci"), ("müzik", "i", "müziği"), ("kulüp", "e", "kulübe"),
+        # Yumuşamayan çok heceliler: liste, -iyet/-iyat, sert ünsüzden sonra
+        ("bilet", "i", "bileti"), ("internet", "e", "internete"), ("robot", "u", "robotu"), ("anıt", "ın", "anıtın"),
+        ("cumhuriyet", "i", "cumhuriyeti"), ("edebiyat", "ı", "edebiyatı"), ("ticaret", "e", "ticarete"),
+        ("ittifak", "ı", "ittifakı"), ("tebrik", "i", "tebriki"), ("turist", "i", "turisti"), ("hukuk", "u", "hukuku"),
+        # İnce ünlülü ek alan alıntılar
+        ("saat", "i", "saati"), ("seyahat", "e", "seyahate"), ("terminal", "i", "terminali"),
+        ("protokol", "ün", "protokolün"), ("vaat", "i", "vaadi"), ("kalp", "e", "kalbe"),
+        # Ünlü düşmesi yalnız ünlüyle başlayan çekim eklerinde ve cins adlarda
+        ("isim", "i", "ismi"), ("şehir", "e", "şehre"), ("burun", "un", "burnun"), ("ağız", "ı", "ağzı"),
+        ("metin", "i", "metni"), ("kayıt", "ı", "kaydı"), ("vakit", "i", "vakti"), ("kayıp", "ı", "kaybı"),
+        ("büyük şehir", "i", "büyük şehri"), ("şehir", "de", "şehirde"), ("isim", "ler", "isimler"),
+        ("isim", "le", "isimle"), ("Emir", "i", "Emir'i"),
+        # Sayı adları: sıra ve üleştirme
+        ("üç", "üncü", "üçüncü"), ("kırk", "ıncı", "kırkıncı"), ("dört", "er", "dörder"), ("üç", "er", "üçer"),
+        ("kırk", "ar", "kırkar"),
+        # Özel adlar: çekim ekinde kesme, yapım ve çokluk ekinde kesmesiz
+        ("Zeynep", "i", "Zeynep'i"), ("Tokat", "a", "Tokat'a"), ("Ahmet", "ler", "Ahmetler"),
+        ("Isparta", "lar", "Ispartalar"), ("Ankara", "lı", "Ankaralı"), ("Isparta", "da", "Isparta'da"),
+        # Sayılarda her ek kesmeyle
+        (3, "ler", "3'ler"), (1990, "lar", "1990'lar"), (4, "üncü", "4'üncü"), (40, "ar", "40'ar"),
+        # Kısaltmalar: hep kesme; harf harf okunanlarda ek son harfin adına uyar
+        ("TDK", "e", "TDK'ye"), ("TDK", "in", "TDK'nin"), ("TDK", "de", "TDK'de"), ("PTT", "i", "PTT'yi"),
+        ("ABD", "e", "ABD'ye"), ("ABD", "li", "ABD'li"), ("AB", "in", "AB'nin"), ("AKP", "de", "AKP'de"),
+        ("STK", "ler", "STK'ler"), ("B", "i", "B'yi"), ("X", "de", "X'te"), ("Q", "in", "Q'nün"),
+        ("NATO", "e", "NATO'ya"), ("NATO", "in", "NATO'nun"), ("TÜBİTAK", "a", "TÜBİTAK'a"), ("ODTÜ", "e", "ODTÜ'ye"),
+        ("MEB", "e", "MEB'e"), ("TÜRK", "e", "TÜRK'e"), ("AŞK", "ı", "AŞK'ı"),
+    ]
+
+    ORNEK_KOD = "".join(f'yazdır(ek({chr(34) + d + chr(34) if isinstance(d, str) else d}, "{e}"))\n' for d, e, _ in TABLO)
+    BEKLENEN = "\n".join(b for _, _, b in TABLO)
+
+    def test_yerlesik_ek_tablosu(self):
+        from petek.yerlesik import yerlesik_ek
+        for deger, ek_adi, beklenen in self.TABLO:
+            with self.subTest(deger=deger, ek=ek_adi):
+                self.assertEqual(yerlesik_ek(deger, ek_adi), beklenen)
+
+    def test_yorumlayici_ve_hizli(self):
+        for hizli in (False, True):
+            with self.subTest(hizli=hizli):
+                self.assertEqual(self._calistir(self.ORNEK_KOD, hizli=hizli), (self.BEKLENEN, None))
+
+    def test_metin_ici_ek_ayni_kurallar(self):
+        kod = 'x = "şehir"\ny = "TDK"\nz = "Ahmet"\nyazdır("{x:e} {y:in} {z:ler} {x:i}")\n'
+        for hizli in (False, True):
+            with self.subTest(hizli=hizli):
+                self.assertEqual(self._calistir(kod, hizli=hizli), ("şehre TDK'nin Ahmetler şehri", None))
+
+    def test_tablolar_tutarli(self):
+        from petek import yerlesik as y
+        self.assertFalse(y._YUMUSAMAYAN_KELIMELER & y._YUMUSAYAN_TEK_HECELILER)
+        for k in y._YUMUSAMAYAN_KELIMELER:
+            self.assertGreaterEqual(y._hece_sayisi(k), 2, k)
+            self.assertIn(k[-1], "pçtk", k)
+        for k in y._YUMUSAYAN_TEK_HECELILER:
+            self.assertEqual(y._hece_sayisi(k), 1, k)
+            self.assertIn(k[-1], "pçtk", k)
+        for k in y._UNLU_DUSUREN_KELIMELER:
+            self.assertIn(k[-2], y._TUM_UNLULER, k)
+            self.assertNotIn(k[-1], y._TUM_UNLULER, k)
+        for c in y._SOZCUK_SONU_UNSUZ_CIFTLERI:
+            self.assertEqual(len(c), 2, c)
+            self.assertFalse(set(c) & set(y._TUM_UNLULER), c)
 
 
 class TestOrtaklikCagrisi(unittest.TestCase):
@@ -10273,7 +10362,7 @@ class TestYorumlayiciSaglamlik(unittest.TestCase):
         """PETEK_HATA_AYIKLA=1: Türkçe iletiye çevrilmiş iç hatanın altındaki Python dökümü stderr'e yazılır."""
         import subprocess
         import tempfile
-        kok = os.path.dirname(os.path.abspath(__file__))
+        kok = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         betik = (
             "import sys\n"
             f"sys.path.insert(0, {kok!r})\n"

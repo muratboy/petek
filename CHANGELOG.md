@@ -8,9 +8,18 @@ Petek'in sürümleri arasındaki önemli değişiklikler bu dosyada tutulur. Pet
 
 - **Öğretici ve oyun alanında ortak sayfa seçici.** İki sayfanın en üstünde, ortada aynı şerit durur: 🍯 Oyun Alanı · 🎓 Öğretici · 📚 Rehber. Bulunduğun sayfanın düğmesi vurgulanır.
 - **Öğreticinin başvuru bölümü artık "Rehber".** Elle yazılmış yedi kısa konu yerine [Dil Rehberi](docs/DIL_REHBERI.md), [Yerleşik İşlevler](docs/YERLESIKLER.md) ve [Komut Satırı](docs/KOMUTLAR.md) belgelerinin tamamından üretilir (55 konu). Konular aranabilir, örneklerin altında gerçek çıktıları durur, "Editörde Dene" örneği düzenleyiciye aktarır. Her konunun paylaşılabilir bir adresi vardır (`docs/ogretici.html#rehber-islevler` gibi); `#rehber` Rehber'i, `#ogretici` dersleri açar.
+- **Dil sunucusu ve `petek denetle` yazım yanlışı çok olan dosyada hızlandı.** "Acaba … mı demek istedin?" önerisi her tanımsız ad için bütün adayları baştan hazırlıyordu. 92 tanımsız adlı 50 satırlık bir programın denetimi 553 ms'den 66 ms'ye, aynı dosyanın yeniden denetimi (editörde her değişiklik) 10 ms'ye indi. Öneriler değişmedi.
+- **Kurulan paket test dosyalarını içermiyor.** `pipx install` 13 test modülünü de kuruyordu (1,3 MB). Testler artık deponun `tests/` klasöründe; katkıda bulunanlar için komutlar `python3 -m unittest tests/test_petek.py …` biçiminde ([Katkı Rehberi](CONTRIBUTING.md#testler)).
 
 ### Düzeltmeler
 
+- **`ek()` ve `{x:ek}` Türkçe yazım kurallarına daha çok uyuyor.** Bu sözcüklerde eski programların çıktısı değişir (yanlıştan doğruya):
+  - Tek heceli sözcüklerin çoğu yumuşamaz: `hapı`, `topa`, `notu`, `parkı`, `üçüncü` (eskiden `habı`, `nodu`, `parğı`, `ücüncü`). Yumuşayanlar listede: `kabı`, `ucu`, `tadı`, `rengi`, `dördüncü`, `grubu`.
+  - Sert ünsüzden sonra (`turisti`, `testi`), `-iyet`/`-iyat` ile bitenlerde (`cumhuriyeti`) ve sık alıntılarda (`bileti`, `interneti`, `ittifakı`, `hakikati`) yumuşama olmaz. `kilit` artık `kilidi` olur.
+  - Sık sözcüklerde ünlü düşer: `ismi`, `şehre`, `burnu`, `metni`, `kaydı`.
+  - Kısaltmalar harf harf okunuşa uyar ve her ekte kesme alır: `TDK'ye`, `TDK'nin`, `ABD'de`, `ABD'li`, `AB'nin` (eskiden `TDK'e`, `ABD'da`, `ABDlı`); `NATO'ya` ve `TÜBİTAK'a` gibi sözcük gibi okunanlar değişmez.
+  - Özel adlarda çokluk eki kesmesiz: `Ahmetler`, `Ispartalar`.
+  - Kurallar sözlüksüzdür; sınırları [Dil Rehberi](docs/DIL_REHBERI.md#6-metinler)'nde (ünsüz ikizleşmesi, listede olmayan sözcükte ünlü düşmesi, bazı alıntılar). Yorumlayıcı, `--hızlı`, derlenmiş program ve tarayıcı aynı sonucu verir.
 - **Arı çiziminde yatay ve dikey çizgiler görünmüyordu.** Web oyun alanında, öğreticide ve `çizim_kaydet` ile kaydedilen SVG dosyalarında karenin kenarları, peteğin dikey kenarları gibi tam yatay ya da dikey çizgiler tarayıcıda hiç çizilmiyor, eğik çizgilerin parıltısı da kesiliyordu. Büyük çizimlerde kenar payı, çizgi kalınlığı, parıltı ve arı artık çizimle aynı oranda büyür; çizgiler ince bir tele dönmez, arı kenarda kesilmez.
 - Web oyun alanının açılış örneği aynı peteği altı kez üst üste çiziyordu; artık Petek simgesindeki gibi bir köşede buluşan üç petek gözü çizer.
 - Web oyun alanında çizim paneli çizimin boyuna göre büyüyüp konsolu ekranın dışına itmiyor. Dar ekranlarda (telefon) düğmeler alt satıra geçer, düzenleyici ve çizim kullanılabilir boyda kalır.

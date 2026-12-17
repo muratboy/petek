@@ -8893,13 +8893,7 @@ static bool p_ek_listede(const char *s, const char *const *liste, size_t n) {
     for (size_t i = 0; i < n; i++) if (strcmp(s, liste[i]) == 0) return true;
     return false;
 }
-static const char *const P_EK_YUMUSAMAYAN[] = {
-    "at", "et", "ot", "süt", "ip", "top", "çöp", "saç", "suç", "koç", "ok", "ek", "kök", "yük", "tek", "tok",
-    "hukuk", "evrak", "ahlak", "merak", "devlet", "millet", "sanat", "hayat", "saat", "sepet", "kaset", "paket",
-    "bilet", "kilit", "bulut"};
-static const char *const P_EK_INCE_ALAN[] = {
-    "kalp", "saat", "harf", "dikkat", "şefkat", "hakikat", "alkol", "rol", "gol", "sembol", "kontrol", "petrol",
-    "normal", "kabul", "meşgul", "hayal", "ideal", "hal", "meal", "ihtimal", "istiklal"};
+/*@EK_TABLOLARI@*/
 enum { P_EK_AYRILMA, P_EK_BULUNMA, P_EK_YONELME, P_EK_BELIRTME, P_EK_ILGI, P_EK_VASITA, P_EK_COGUL, P_EK_SIRA, P_EK_ULESTIRME, P_EK_NITELIK, P_EK_YOKLUK };
 static const struct { const char *ad; int grup; } P_EK_ADLARI[] = {
     {"den", P_EK_AYRILMA}, {"dan", P_EK_AYRILMA}, {"ten", P_EK_AYRILMA}, {"tan", P_EK_AYRILMA},
@@ -8918,6 +8912,47 @@ static const struct { const char *ad; int grup; } P_EK_ADLARI[] = {
     {"li", P_EK_NITELIK}, {"lı", P_EK_NITELIK}, {"lu", P_EK_NITELIK}, {"lü", P_EK_NITELIK},
     {"siz", P_EK_YOKLUK}, {"sız", P_EK_YOKLUK}, {"suz", P_EK_YOKLUK}, {"süz", P_EK_YOKLUK}};
 #define P_EK_N(t) (sizeof(t) / sizeof((t)[0]))
+static int64_t p_ek_hece_sayisi(const char *k) {
+    int64_t n = 0;
+    for (const char *p = k; *p;) if (p_ek_unlu_mu(p_utf8_sonraki_cp_on(&p))) n++;
+    return n;
+}
+static bool p_ek_kisaltma_harfi_mi(uint32_t c) {  /* Türk abecesi ve q, w, x (küçük harf) */
+    return (c >= 'a' && c <= 'z') || c == 0xE7 || c == 0x11F || c == 0x131 || c == 0xF6 || c == 0x15F || c == 0xFC;
+}
+static bool p_ek_kisaltma_mi(const char *b, const char *e) {  /* yerlesik._kisaltma_mi: yalnız büyük harfler */
+    if (b >= e) return false;
+    for (const char *p = b; p < e;) {
+        uint32_t c = p_utf8_sonraki_cp_on(&p);
+        const char *es = p_harf_es_bul(p_harf_kucuk, (int64_t)P_EK_N(p_harf_kucuk), c);
+        if (!es) return false;
+        const char *q = es;
+        uint32_t k = p_utf8_sonraki_cp_on(&q);
+        if (*q != '\0' || k == c || !p_ek_kisaltma_harfi_mi(k)) return false;
+    }
+    return true;
+}
+static bool p_ek_harf_harf_okunur_mu(const char *k) {  /* yerlesik._harf_harf_okunur_mu; k küçük harfli kısaltma */
+    const char *son_p = p_utf8_onceki(k, k + strlen(k));
+    if (p_ek_unlu_mu(p_utf8_cp_oku(son_p))) return false;
+    int64_t n = 0;
+    bool unlu = false;
+    for (const char *p = k; *p;) { if (p_ek_unlu_mu(p_utf8_sonraki_cp_on(&p))) unlu = true; n++; }
+    if (n <= 2 || !unlu) return true;
+    const char *onceki_p = p_utf8_onceki(k, son_p);
+    if (p_ek_unlu_mu(p_utf8_cp_oku(onceki_p))) return false;
+    return !p_ek_listede(onceki_p, P_EK_UNSUZ_CIFTLERI, P_EK_N(P_EK_UNSUZ_CIFTLERI));
+}
+/* yerlesik._yumusar_mi: kelime küçük harfli sözcük; onceki/son ünlü düşmesinden sonraki son iki harf */
+static bool p_ek_yumusar_mi(const char *kelime, bool onceki_var, uint32_t onceki, uint32_t son) {
+    if (p_ek_listede(kelime, P_EK_YUMUSAYAN_TEK, P_EK_N(P_EK_YUMUSAYAN_TEK))) return true;
+    if (p_ek_listede(kelime, P_EK_YUMUSAMAYAN, P_EK_N(P_EK_YUMUSAMAYAN)) || p_ek_hece_sayisi(kelime) < 2) return false;
+    size_t L = strlen(kelime);
+    if (L >= 4 && (memcmp(kelime + L - 4, "iyet", 4) == 0 || memcmp(kelime + L - 4, "iyat", 4) == 0)) return false;
+    if (!onceki_var) return true;
+    if (p_ek_sert_mi(onceki)) return false;
+    return !(son == 'k' && !p_ek_unlu_mu(onceki) && onceki != 'n');
+}
 /* deger: sayı/mantık için deger_metinlestir, öteki değerler için str(değer); sayi_kipi: 1 ise sayı (isinstance) */
 static const char* p_egitim_ek_kaynakli(const char *deger, int sayi_kipi, const char *kelime_kaynagi, const char *ek_adi, int satir, int sutun) {
     const char *ab, *ae;
@@ -8935,6 +8970,7 @@ static const char* p_egitim_ek_kaynakli(const char *deger, int sayi_kipi, const 
     }
     bool sayi_mi = sayi_kipi ? true : p_ek_metin_sayi_mi(deger);
     const char *kelime;  /* turkce_kucuk(son kelime) */
+    bool kisaltma = false;  /* son kelime yalnız büyük harf: TDK, ABD, NATO */
     const char *sb, *se;
     p_ek_kirp(kelime_kaynagi ? kelime_kaynagi : deger, &sb, &se);
     if (sayi_mi) {
@@ -8959,8 +8995,19 @@ static const char* p_egitim_ek_kaynakli(const char *deger, int sayi_kipi, const 
             kb = o;
         }
         kelime = p_egitim_kucuk_harf(p_egitim_metin_kopya(kb, (size_t)(se - kb)));
+        kisaltma = p_ek_kisaltma_mi(kb, se);
     }
-    const char *kb = kelime, *ke = kelime + strlen(kelime);
+    const char *okunus = kelime;
+    if (kisaltma && p_ek_harf_harf_okunur_mu(kelime)) {
+        /* harf harf okunan kısaltma son harfin adına uyar: TDK -> "te-de-ke" -> TDK'ye */
+        const char *h = p_utf8_onceki(kelime, kelime + strlen(kelime));
+        uint32_t hc = p_utf8_cp_oku(h);
+        if (hc == 'q') okunus = "kü";
+        else if (hc == 'w') okunus = "ve";
+        else if (hc == 'x') okunus = "iks";
+        else { p_metin_yapici ok = {0}; p_my_ekle(&ok, h); p_my_ekle(&ok, "e"); okunus = ok.veri; }
+    }
+    const char *kb = okunus, *ke = okunus + strlen(okunus);
     uint32_t son_harf = 0, son_unlu = 0;
     bool son_harf_var = false;
     for (const char *p = ke; p > kb;) {
@@ -9019,9 +9066,9 @@ static const char* p_egitim_ek_kaynakli(const char *deger, int sayi_kipi, const 
         ozel = p_py_harf_mi(c0) && p_harf_es_bul(p_harf_buyuk, (int64_t)P_EK_N(p_harf_buyuk), c0) == NULL;
     }
     size_t govde_n = strlen(deger);
-    const char *yumusak = NULL;
-    if (!sayi_mi && !ozel && (grup == P_EK_YONELME || grup == P_EK_BELIRTME || grup == P_EK_ILGI || grup == P_EK_SIRA || grup == P_EK_ULESTIRME) && !unlu_mu
-            && !p_ek_listede(kelime, P_EK_YUMUSAMAYAN, P_EK_N(P_EK_YUMUSAMAYAN)) && deger[0]) {
+    const char *yumusak = NULL, *son_kalan = NULL;
+    if (!sayi_mi && !ozel && !kisaltma && (grup == P_EK_YONELME || grup == P_EK_BELIRTME || grup == P_EK_ILGI || grup == P_EK_SIRA || grup == P_EK_ULESTIRME) && !unlu_mu
+            && deger[0]) {
         const char *son_p = p_utf8_onceki(deger, deger + govde_n);
         uint32_t son_c = p_utf8_cp_oku(son_p);
         const char *es = p_harf_es_bul(p_harf_kucuk, (int64_t)P_EK_N(p_harf_kucuk), son_c);
@@ -9029,20 +9076,35 @@ static const char* p_egitim_ek_kaynakli(const char *deger, int sayi_kipi, const 
         if (es) { const char *q = es; uint32_t c1 = p_utf8_sonraki_cp_on(&q); esit = (*q == '\0' && c1 == son_harf); }
         else esit = son_c == son_harf;
         if (esit) {
-            size_t L = strlen(kelime);
-            if (L >= 2 && memcmp(kelime + L - 2, "nk", 2) == 0) yumusak = "g";
-            else if (son_harf == 'p') yumusak = "b";
-            else if (son_harf == 0xE7) yumusak = "c";
-            else if (son_harf == 't') yumusak = "d";
-            else if (son_harf == 'k') yumusak = "ğ";
-            if (yumusak) govde_n = (size_t)(son_p - deger);
+            /* govde: kelime; ünlü düşmesinde (isim -> ism-i) sondan ikinci kod noktası atılır */
+            const char *k_son = p_utf8_onceki(kelime, kelime + strlen(kelime));
+            const char *k_onceki = k_son > kelime ? p_utf8_onceki(kelime, k_son) : NULL;
+            const char *dusen = NULL;
+            if ((grup == P_EK_YONELME || grup == P_EK_BELIRTME || grup == P_EK_ILGI) && son_p > deger
+                    && p_ek_listede(kelime, P_EK_UNLU_DUSUREN, P_EK_N(P_EK_UNLU_DUSUREN))) {
+                dusen = p_utf8_onceki(deger, son_p);
+                k_onceki = (k_onceki && k_onceki > kelime) ? p_utf8_onceki(kelime, k_onceki) : NULL;
+            }
+            uint32_t onceki = k_onceki ? p_utf8_cp_oku(k_onceki) : 0;
+            if ((son_harf == 'p' || son_harf == 0xE7 || son_harf == 't' || son_harf == 'k')
+                    && p_ek_yumusar_mi(kelime, k_onceki != NULL, onceki, son_harf)) {
+                if (son_harf == 'k' && onceki == 'n') yumusak = "g";
+                else if (son_harf == 'p') yumusak = "b";
+                else if (son_harf == 0xE7) yumusak = "c";
+                else if (son_harf == 't') yumusak = "d";
+                else yumusak = "ğ";
+            }
+            if (dusen) { govde_n = (size_t)(dusen - deger); if (!yumusak) son_kalan = son_p; }
+            else if (yumusak) govde_n = (size_t)(son_p - deger);
         }
     }
-    bool yapim_kesmesiz = (grup == P_EK_ULESTIRME || grup == P_EK_NITELIK || grup == P_EK_YOKLUK);
+    /* özel adlarda yapım ekleri ve çokluk eki kesmesiz (Ankaralı, Ahmetler); sayı ve kısaltmada hep kesme */
+    bool yapim_kesmesiz = (grup == P_EK_ULESTIRME || grup == P_EK_NITELIK || grup == P_EK_YOKLUK || grup == P_EK_COGUL);
     p_metin_yapici m = {0};
     p_my_ekle_n(&m, deger, govde_n);
+    if (son_kalan) p_my_ekle(&m, son_kalan);
     if (yumusak) p_my_ekle(&m, yumusak);
-    if (sayi_mi || (ozel && !yapim_kesmesiz)) p_my_ekle(&m, "'");
+    if (sayi_mi || kisaltma || (ozel && !yapim_kesmesiz)) p_my_ekle(&m, "'");
     p_my_ekle(&m, on);
     p_my_ekle(&m, ek);
     return m.veri;
@@ -10482,12 +10544,29 @@ def c_ek_yardimcilari():
         satirlar = ", ".join(f"{{0x{b:X}u, 0x{s:X}u}}" for b, s in aralik)
         return f"static const p_kod_araligi {ad}[] = {{{satirlar}}};"
 
+    # Ek sözcük listeleri yorumlayıcıdakilerden üretilir (tek kaynak: yerlesik.py)
+    from petek.yerlesik import (_YUMUSAMAYAN_KELIMELER, _YUMUSAYAN_TEK_HECELILER, _INCE_EK_ALAN_KELIMELER,
+                                _UNLU_DUSUREN_KELIMELER, _SOZCUK_SONU_UNSUZ_CIFTLERI)
+
+    def metin_dizisi(ad, kume):
+        ogeler = sorted(kume)
+        satirlar = ",\n".join("    " + ", ".join(f'"{s}"' for s in ogeler[i:i + 12]) for i in range(0, len(ogeler), 12))
+        return f"static const char *const {ad}[] = {{\n{satirlar}}};"
+
+    ek_tablolari = "\n".join([
+        metin_dizisi("P_EK_YUMUSAMAYAN", _YUMUSAMAYAN_KELIMELER),
+        metin_dizisi("P_EK_YUMUSAYAN_TEK", _YUMUSAYAN_TEK_HECELILER),
+        metin_dizisi("P_EK_INCE_ALAN", _INCE_EK_ALAN_KELIMELER),
+        metin_dizisi("P_EK_UNLU_DUSUREN", _UNLU_DUSUREN_KELIMELER),
+        metin_dizisi("P_EK_UNSUZ_CIFTLERI", _SOZCUK_SONU_UNSUZ_CIFTLERI),
+    ])
+
     kod = "\n".join([
         "typedef struct { uint32_t bas, son; } p_kod_araligi;",
         tablo("p_py_harf_araliklari", araliklar(str.isalpha)),
         tablo("p_py_rakam_araliklari", araliklar(str.isdigit)),
         tablo("p_py_ondalik_araliklari", ondalik),
-        C_EK,
+        C_EK.replace("/*@EK_TABLOLARI@*/", ek_tablolari, 1),
     ])
     _EK_TABLO_ONBELLEK.append(kod)
     return kod

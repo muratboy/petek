@@ -19,7 +19,7 @@ import unittest
 from decimal import Decimal
 from pathlib import Path
 
-MEVCUT_DIZIN = Path(__file__).resolve().parent
+MEVCUT_DIZIN = Path(__file__).resolve().parent.parent
 
 if "petek" not in sys.modules:
     import importlib.util
@@ -32,7 +32,7 @@ if "petek" not in sys.modules:
             _spec.loader.exec_module(_mod)
 
 from petek import ayristirici, belirtec, hata, ogretici, web
-from petek.test_cevirici import YENI_SOZDIZIMI_VAKALARI
+from petek.tests.test_cevirici import YENI_SOZDIZIMI_VAKALARI
 
 NODE = shutil.which("node")
 
@@ -580,13 +580,13 @@ process.stdout.write(JSON.stringify(veri.kodlar.map(k => fn(k))));
 
     def test_18_bicimle_denkligi(self):
         """biçimle çevrimdışı motorda yorumlayıcıyla birebir (28 basamağı aşan quantize açıkça reddedilir)."""
-        from petek.test_petek import BICIMLE_KOD, BICIMLE_HATALARI
+        from petek.tests.test_petek import BICIMLE_KOD, BICIMLE_HATALARI
         kodlar = [BICIMLE_KOD] + [k for k, _ in BICIMLE_HATALARI[:4]]
         self._denklik_dogrula([(f"bicimle_{i}", k) for i, k in enumerate(kodlar)], red_yasak=True)
 
     def test_19_kume_denkligi_ve_ast(self):
         """Küme türü çevrimdışı motorda yorumlayıcıyla birebir (json_metin(küme) açıkça reddedilir); AST de aynı."""
-        from petek.test_petek import KUME_KOD, KUME_HATALARI
+        from petek.tests.test_petek import KUME_KOD, KUME_HATALARI
         kodlar = [KUME_KOD] + [k for k, _ in KUME_HATALARI]
         self._denklik_dogrula([(f"kume_{i}", k) for i, k in enumerate(kodlar)], red_yasak=True)
         for kod in ("A = {1, 2, 3}\nyazdır(A)\n", "yazdır({1, 2: 3})\n"):
@@ -600,13 +600,13 @@ process.stdout.write(JSON.stringify(veri.kodlar.map(k => fn(k))));
 
     def test_20_kesir_denkligi(self):
         """Kesin kesir aritmetiği çevrimdışı motorda yorumlayıcıyla birebir (anahtar eşitliği ve sıralama dahil)."""
-        from petek.test_petek import KESIR_KOD, KESIR_HATALARI
+        from petek.tests.test_petek import KESIR_KOD, KESIR_HATALARI
         kodlar = [KESIR_KOD] + [k for k, _ in KESIR_HATALARI]
         self._denklik_dogrula([(f"kesir_{i}", k) for i, k in enumerate(kodlar)], red_yasak=True)
 
     def test_21_grafik_denkligi(self):
         """grafik_çiz düz metin olduğu için çevrimdışı motorda birebir; csv_oku güvenli kipte aynı iletiyle kapalı."""
-        from petek.test_petek import GRAFIK_KOD, GRAFIK_HATALARI
+        from petek.tests.test_petek import GRAFIK_KOD, GRAFIK_HATALARI
         kodlar = [GRAFIK_KOD] + [k for k, _ in GRAFIK_HATALARI] + ['csv_oku("veri.csv")\n']
         self._denklik_dogrula([(f"grafik_{i}", k) for i, k in enumerate(kodlar)], red_yasak=True)
 
@@ -628,7 +628,7 @@ process.stdout.write(JSON.stringify(veri.kodlar.map(k => fn(k))));
 
     def test_23_atamada_son_takili_icinde_denkligi_ve_ast(self):
         """Var olan hedefe atamada son takılı 'içinde' çevrimdışı motorda yorumlayıcıyla birebir; AST de aynı."""
-        from petek.test_petek import ICINDE_ATAMA_KOD, ICINDE_ATAMA_HATALARI
+        from petek.tests.test_petek import ICINDE_ATAMA_KOD, ICINDE_ATAMA_HATALARI
         kodlar = [ICINDE_ATAMA_KOD] + [k for k, _ in ICINDE_ATAMA_HATALARI]
         self._denklik_dogrula([(f"icinde_atama_{i}", k) for i, k in enumerate(kodlar)], red_yasak=True)
         for kod in kodlar:
@@ -644,7 +644,7 @@ process.stdout.write(JSON.stringify(veri.kodlar.map(k => fn(k))));
         """Kıyas bulguları: sıfırın üssü ondalık toplamada (bulgu 9; Mandelbrot eskiden hiç çalışmıyordu) ve uzun metinde
         indeks/dilim (bulgu 2) çevrimdışı motorda yorumlayıcıyla birebir; 80 bin harflik metinde döngü doğrusal."""
         import time
-        from petek.test_derleme import KIYAS_METIN_KODU
+        from petek.tests.test_derleme import KIYAS_METIN_KODU
         sifir = """z = 0.0
 1 .. 12 arası her i için
     z = z * z
@@ -709,7 +709,7 @@ yazdır(uzunluk(d), say, k)
     def test_25_buyuk_tam_sayi_denkligi(self):
         """Bulgu 6 (karar 2026-12-12): 4300 basamaktan uzun tam sayılar (yazdırma, sayı(), json_çöz, kaynakta
         sayı, json_metin) yorumlayıcıyla birebir; motor Python'un sınırını artık taklit edip reddetmiyor."""
-        from petek.test_petek import TestKiyasBulgulari
+        from petek.tests.test_petek import TestKiyasBulgulari
         self._denklik_dogrula([("buyuk_tam", TestKiyasBulgulari.BUYUK_TAM_SAYI_KODU)], red_yasak=True)
 
     def test_26_eksik_yerlesikler_ve_adim_siniri(self):
@@ -791,13 +791,13 @@ process.stdout.write(JSON.stringify(s.map(r => [r.cikti, !!r.zaman_asimi])));
     def test_28_kapsamdaki_adlar_ve_dil_sabitleri_onerisi_denkligi(self):
         """Değer konumunda dil sabitleri de aday ('dogr' -> 'doğru'), çağrı hedefinde değil ('dogr(5)' -> 'doğrula');
         işlev içinde yereller, parametreler, kapanış, metotta 'bu'/'kendisi' de aday. İki motor birebir."""
-        from petek.test_petek import TestAdOnerisiVeKalitim
+        from petek.tests.test_petek import TestAdOnerisiVeKalitim
         vakalar = [(f"kapsam_{i}", kod) for i, (kod, _a, _o) in enumerate(TestAdOnerisiVeKalitim.KAPSAM_VAKALARI)]
         self._denklik_dogrula(vakalar, red_yasak=True)
 
     def test_29_yeni_ekler_denkligi(self):
         """Sıra (:inci), üleştirme (:şer), nitelik (:li) ve yokluk (:siz) ekleri ve hata ipucu: iki motor birebir."""
-        from petek.test_petek import TestYeniTurkceEkler
+        from petek.tests.test_petek import TestYeniTurkceEkler
         self._denklik_dogrula([
             ("yeni_ekler", TestYeniTurkceEkler.ORNEK_KOD),
             ("yeni_ek_hata", 'yazdır(ek(5, "xyz"))\n'),
@@ -805,7 +805,7 @@ process.stdout.write(JSON.stringify(s.map(r => [r.cikti, !!r.zaman_asimi])));
 
     def test_30_ortaklik_cagrisi_denkligi(self):
         """Ölçüt ve alan ortaklığı çağrısı (<ad>_daş/_deş/_taş/_teş): iki motor birebir."""
-        from petek.test_petek import TestOrtaklikCagrisi
+        from petek.tests.test_petek import TestOrtaklikCagrisi
         self._denklik_dogrula([
             ("ortaklik_ana", TestOrtaklikCagrisi.ORNEK_KOD),
             ("ortaklik_eksik_islev", 'uzunluk_daş("tek")\n'),
@@ -817,7 +817,7 @@ process.stdout.write(JSON.stringify(s.map(r => [r.cikti, !!r.zaman_asimi])));
 
     def test_31_olmazsa_denkligi_ve_ast(self):
         """Eğitim kipinde 'olmazsa' (varsayılan, h => ..., döndür): AST ve çalışma iki motorda birebir."""
-        from petek.test_petek import TestEgitimOlmazsa
+        from petek.tests.test_petek import TestEgitimOlmazsa
         ast_kod = (
             'a = sayı(x) olmazsa 0\n'
             'b = dosya_oku(y) olmazsa h => "Hata: {h}"\n'
@@ -837,7 +837,7 @@ process.stdout.write(JSON.stringify(s.map(r => [r.cikti, !!r.zaman_asimi])));
 
     def test_32_cagri_sonu_ekleri_denkligi_ve_ast(self):
         """Çağrı sonu ekleri ()ıp ailesi ve )ince(...)): AST, çalışma ve hatalar iki motorda birebir; eski )arak ailesine aynı öneri."""
-        from petek.test_petek import TestCagriSonuEkleri
+        from petek.tests.test_petek import TestCagriSonuEkleri
         ast_kod = (
             'a = liste.ekle(1)yip.ekle(2)üp\n'
             'b = [1] -> ekle(2)yup\n'
@@ -1020,7 +1020,7 @@ process.stdout.write(JSON.stringify(s.map(r => [r.cikti, !!r.zaman_asimi])));
 
     def test_35_yabanci_sozdizimi_ve_kalip_esitligi(self):
         """Bulgu 12 (yabancı yazım ipuçları) ve Bulgu 16 (kalıp yapısal eşitliği) iki motorda birebir."""
-        from petek.test_petek import TestKalipYapisalEsitlik
+        from petek.tests.test_petek import TestKalipYapisalEsitlik
         vakalar = [
             ("taban_hex", "yazdır(0xFF)\n"),
             ("taban_bin", "yazdır(0b1010)\n"),
@@ -1040,7 +1040,7 @@ process.stdout.write(JSON.stringify(s.map(r => [r.cikti, !!r.zaman_asimi])));
 
     def test_36_al_uclu_sozluk_kurucu_bilimsel_ve_ast(self):
         """al(), üç tırnaklı çok satırlı metin, sözlük kurucu ve bilimsel gösterim Python ≡ JS (çıktı, hata ve AST)."""
-        from petek.test_petek import TestAlUcluSozlukKurucuBilimsel
+        from petek.tests.test_petek import TestAlUcluSozlukKurucuBilimsel
         vakalar = [
             ("ana_paket", TestAlUcluSozlukKurucuBilimsel.ORNEK_KOD),
             ("al_hata_tur", 'al([1, 2], 0)\n'),
@@ -1070,7 +1070,7 @@ process.stdout.write(JSON.stringify(s.map(r => [r.cikti, !!r.zaman_asimi])));
     def test_37_indeks_sonrasi_cagri_kurucu_ve_genel_tanim(self):
         """'islevler[i](5)' indeks + çağrıdır (AST ve çalışma), kurucu/parametre sayısı iletileri ve eğitim kipinde
         genel tanım ('kalıp Kutu[T]:') sözdizimi hatası: iki motor birebir, JS reddetmez."""
-        from petek.test_cevirici import TestCeviriciKurucuVeIndeksCagrisi
+        from petek.tests.test_cevirici import TestCeviriciKurucuVeIndeksCagrisi
         vakalar = [(ad, kod) for ad, (kod, _b) in TestCeviriciKurucuVeIndeksCagrisi.VAKALAR.items()]
         vakalar += [
             ("genel_kalip", "kalıp Kutu[T]:\n    deger = 0\nk = Kutu[tam](5)\n"),
@@ -1088,7 +1088,7 @@ process.stdout.write(JSON.stringify(s.map(r => [r.cikti, !!r.zaman_asimi])));
     def test_38_nitelik_onerisi_ve_tek_kurucu(self):
         """Kalıpta olmayan özellik/metot için 'Acaba ... mı demek istedin?' önerisi ve örnekteki adlar; bir kalıpta
         iki kurucu adı ('kur' + 'başlat') sözdizimi hatası, 'oluştur' sıradan metot: iki motor birebir, JS reddetmez."""
-        from petek.test_cevirici import NITELIK_ONERI_VAKALARI
+        from petek.tests.test_cevirici import NITELIK_ONERI_VAKALARI
         vakalar = [(ad, kod) for ad, kod, _o in NITELIK_ONERI_VAKALARI]
         vakalar += [
             ("iki_kurucu", "kalıp K:\n    işlev kur(x):\n        bu.a = x\n    işlev başlat(x):\n        bu.a = x\n"),
@@ -1103,7 +1103,7 @@ process.stdout.write(JSON.stringify(s.map(r => [r.cikti, !!r.zaman_asimi])));
         bloktaki kısa işlev kendi çalışmasının iletisini saklar) ve tanımsız ad önerisinde yalnız kendi bloğunda
         adaydır: çevrimdışı motor yorumlayıcıyla birebir; --hızlı'nın reddettiklerini de çalıştırır. AST'de hata
         değişkeninin konumu (hata_satir/hata_sutun) aynı."""
-        from petek.test_cevirici import YAKALA_YEREL_VAKALARI, YAKALA_ONERI_VAKALARI
+        from petek.tests.test_cevirici import YAKALA_YEREL_VAKALARI, YAKALA_ONERI_VAKALARI
         vakalar = [(ad, kod) for ad, kod, _b, _r in YAKALA_YEREL_VAKALARI]
         vakalar += [(ad, kod) for ad, kod, _o in YAKALA_ONERI_VAKALARI]
         self._denklik_dogrula(vakalar, red_yasak=True)
@@ -1115,6 +1115,34 @@ process.stdout.write(JSON.stringify(s.map(r => [r.cikti, !!r.zaman_asimi])));
                 sc.belirtecleri_al(), dosya_adi="<oyun_alanı>", kaynak_kod=sc.kaynak_kod
             ).ayristir()
             self.assertEqual(_py_ast_json(py_ast), js_r["ast"])
+
+    def test_40_ek_turkce_kurallari_denkligi(self):
+        """ek() Türkçe kuralları (tek heceliler, ünlü düşmesi, kısaltmalar, özel adlarda çokluk): iki motor birebir."""
+        from petek.tests.test_petek import TestEkTurkceKurallari
+        self._denklik_dogrula([
+            ("ek_turkce", TestEkTurkceKurallari.ORNEK_KOD),
+            ("ek_metin_ici", 'x = "şehir"\ny = "TDK"\nz = "Ahmet"\nyazdır("{x:e} {y:in} {z:ler} {x:i}")\n'),
+        ], red_yasak=True)
+
+    def test_41_ek_tablolari_yerlesik_ile_ayni(self):
+        """Tarayıcı motorundaki ek sözcük tabloları yerlesik.py'dekilerle aynı (C çalışma anı onlardan üretilir)."""
+        from petek import yerlesik as y
+        kaynak = (MEVCUT_DIZIN / "ogretici_motor.js").read_text(encoding="utf-8")
+        for js_ad, py_kume in (("YUMUSAMAYAN", y._YUMUSAMAYAN_KELIMELER),
+                               ("YUMUSAYAN_TEK_HECELI", y._YUMUSAYAN_TEK_HECELILER),
+                               ("INCE_EK_ALAN", y._INCE_EK_ALAN_KELIMELER),
+                               ("UNLU_DUSUREN", y._UNLU_DUSUREN_KELIMELER),
+                               ("SOZCUK_SONU_UNSUZ_CIFTLERI", y._SOZCUK_SONU_UNSUZ_CIFTLERI)):
+            with self.subTest(js_ad):
+                m = re.search(rf"const {js_ad} = new Set\(\[(.*?)\]\);", kaynak, re.S)
+                self.assertIsNotNone(m)
+                ogeler = re.findall(r'"([^"]*)"', m.group(1))
+                self.assertEqual(len(ogeler), len(set(ogeler)), "yinelenen öğe")
+                self.assertEqual(set(ogeler), py_kume)
+        m = re.search(r'const KISALTMA_HARFLERI = new Set\(kp\("([^"]*)"\)\);', kaynak)
+        self.assertEqual(frozenset(m.group(1)), y._KISALTMA_HARFLERI)
+        m = re.search(r"const HARF_ADI_OZEL = \{(.*?)\};", kaynak)
+        self.assertEqual(dict(re.findall(r'(\w+): "([^"]*)"', m.group(1))), y._HARF_ADI_OZEL)
 
 if __name__ == "__main__":
     unittest.main()

@@ -346,7 +346,7 @@ yazdır("Yaş: " + yaş)
   🍯 Petek İpucu: Metne çevirmek için metin(...) kullan ya da değeri metnin içine yaz: "Yaş: {yaş}"
 ```
 
-**Türkçe ek uyumu.** `{ifade:ek}` ya da `ek(değer, "ek")` biçimiyle ek, ünlü uyumuna, ünsüz sertleşmesine ve kaynaştırma harflerine göre doğru biçimde eklenir. Özel adlarda ve sayılarda kesme işareti kendiliğinden konur; küçük harfli sözcüklerde ünsüz yumuşaması yapılır (`kitap` → `kitabı`).
+**Türkçe ek uyumu.** `{ifade:ek}` ya da `ek(değer, "ek")` biçimiyle ek, ünlü uyumuna, ünsüz sertleşmesine ve kaynaştırma harflerine göre doğru biçimde eklenir. Özel adlarda, sayılarda ve kısaltmalarda kesme işareti kendiliğinden konur; küçük harfli sözcüklerde ünsüz yumuşaması (`kitap` → `kitabı`) ve sık geçen sözcüklerde ünlü düşmesi (`şehir` → `şehre`) yapılır.
 
 ```petek
 şehir = "Ankara"
@@ -355,6 +355,7 @@ n = 5
 yazdır("{n:den} büyük, {10:a} kadar, {3.5:ten} fazla")
 yazdır(ek("kitap", "i"), ek("elma", "den"), ek("Ahmet", "e"), ek("çiçek", "ler"), ek(kesir(3, 4), "i"))
 yazdır("{2:inci}", "{3:şer}", ek("dört", "üncü"), ek("Ankara", "lı"), ek(2, "li"), ek("tuz", "suz"))
+yazdır(ek("top", "a"), ek("şehir", "e"), ek("Ahmet", "ler"), ek("TDK", "e"), ek("ABD", "li"), ek("NATO", "ya"))
 ```
 
 ```çıktı
@@ -362,9 +363,17 @@ Ankara'da yaşıyorum, Ankara'dan geldim, Ankara'ya dönüyorum.
 5'ten büyük, 10'a kadar, 3.5'ten fazla
 kitabı elmadan Ahmet'e çiçekler 3/4'ü
 2'nci 3'er dördüncü Ankaralı 2'li tuzsuz
+topa şehre Ahmetler TDK'ye ABD'li NATO'ya
 ```
 
-Ek adları: `den` (ayrılma: -den/-dan/-ten/-tan), `de` (bulunma), `e` (yönelme: -e/-a/-ye/-ya), `i` (belirtme), `in` (ilgi), `le` (vasıta), `ler` (çoğul), `inci` (sıra: -inci/-nci), `şer` (üleştirme: -er/-şer), `li` (nitelik: -li/-lı/-lu/-lü), `siz` (yokluk: -siz/-sız/-suz/-süz). Sayılarda ek, sayının okunuşuna göre seçilir (`5'ten`, `10'a`, `2'nci`, `6'şar`); `li` ve `siz` yapım eki olduğundan özel adlarda kesme almaz (`Ankaralı`), yalnız sayılarda alır (`2'li`).
+Ek adları: `den` (ayrılma: -den/-dan/-ten/-tan), `de` (bulunma), `e` (yönelme: -e/-a/-ye/-ya), `i` (belirtme), `in` (ilgi), `le` (vasıta), `ler` (çoğul), `inci` (sıra: -inci/-nci), `şer` (üleştirme: -er/-şer), `li` (nitelik: -li/-lı/-lu/-lü), `siz` (yokluk: -siz/-sız/-suz/-süz). Sayılarda ek, sayının okunuşuna göre seçilir (`5'ten`, `10'a`, `2'nci`, `6'şar`); `li` ve `siz` yapım eki olduğundan özel adlarda kesme almaz (`Ankaralı`), çokluk eki de almaz (`Ahmetler`); sayılarda ve kısaltmalarda her ek kesmeyle ayrılır (`2'li`, `ABD'li`).
+
+Kurallar sözlüksüz çalışır; Türkçenin kuralları ve elle seçilmiş istisna listeleriyle:
+
+- **Ünsüz yumuşaması:** çok heceli sözcüklerde varsayılan (`ağaç` → `ağacı`, `kanat` → `kanadı`); tek hecelilerde yalnız yumuşayanlar listesindekilerde (`kap` → `kabı`, `renk` → `rengi`), ötekiler olduğu gibi kalır (`top` → `topu`, `park` → `parkı`). Sert ünsüzden sonra (`turist` → `turisti`), `-iyet`/`-iyat` ile bitenlerde (`cumhuriyet` → `cumhuriyeti`) ve listedeki alıntılarda (`bilet`, `internet`, `ittifak`) yumuşama olmaz.
+- **Ünlü düşmesi:** listedeki sık sözcüklerde, ünlüyle başlayan çekim ekinden önce (`isim` → `ismi`, `burun` → `burnu`, `kayıt` → `kaydı`).
+- **Kısaltmalar:** büyük harfli kısaltma ünlüsüzse, iki harfliyse ya da Türkçe bir sözcük gibi bitmiyorsa harf harf okunur ve ek son harfin adına uyar (`TDK'ye`, `AB'nin`, `ABD'de`); ötekiler sözcük gibi okunur (`NATO'ya`, `TÜBİTAK'a`).
+- **Sınırlar:** listede olmayan sözcükte ünlü düşmesi yapılmaz, ünsüz ikizleşmesi (`hak` → `hakkı`, `his` → `hissi`) hiç yapılmaz; alıntı sözcüklerin bir kısmında yumuşama ya da ünlü uyumu yanlış çıkabilir. Kurum adları özel ad sayılır ve kesme alır (`Müze Müdürlüğü'nün`; TDK'ye göre `Müze Müdürlüğünün`). Böyle sözcüklerde çekimli biçimi doğrudan yaz (`"hakkı"`).
 
 **İndeks, dilim ve yardımcılar.** Metinler de listeler gibi 0'dan başlayan indeksle okunur ve dilimlenir ([Listeler](#7-listeler)). Büyük/küçük harf dönüşümleri Türkçe kurallara uyar (`i` → `İ`, `ı` → `I`).
 

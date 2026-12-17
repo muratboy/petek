@@ -30,7 +30,7 @@ Kurulum ayrıntıları: [Kurulum](docs/KURULUM.md). Komutları deponun kök klas
 Bütün test paketleri (CI'da koşan komutun aynısı):
 
 ```bash
-python3 -m unittest test_petek.py test_ornekler.py test_belgeler.py test_editor.py test_cevirici.py test_denetle.py test_sistem.py test_c_arka_uc.py test_asm_arka_uc.py test_oz_derleyici.py test_derleme.py test_ogretici_motor.py test_defter.py
+python3 -m unittest tests/test_petek.py tests/test_ornekler.py tests/test_belgeler.py tests/test_editor.py tests/test_cevirici.py tests/test_denetle.py tests/test_sistem.py tests/test_c_arka_uc.py tests/test_asm_arka_uc.py tests/test_oz_derleyici.py tests/test_derleme.py tests/test_ogretici_motor.py tests/test_defter.py
 ```
 
 Örnekler üzerinde komut satırı denetimleri:
@@ -44,15 +44,15 @@ python3 ana.py test --hızlı ornekler/
 Tek bir paket ya da tek bir test:
 
 ```bash
-python3 -m unittest test_petek.py
-python3 -m unittest test_petek.TestKume.test_kume_kurucu
+python3 -m unittest tests/test_petek.py
+python3 -m unittest tests.test_petek.TestKume.test_kume_kurucu
 ```
 
 Beklenen çıktıları bilerek değiştirdiysen yeniden üret, sonra farkı gözden geçir:
 
 ```bash
-python3 test_ornekler.py --guncelle     # ornekler/*.beklenen
-python3 test_belgeler.py --guncelle     # belgelerdeki ```çıktı blokları
+python3 tests/test_ornekler.py --guncelle     # ornekler/*.beklenen
+python3 tests/test_belgeler.py --guncelle     # belgelerdeki ```çıktı blokları
 ```
 
 ## İlkeler
@@ -73,8 +73,9 @@ Sözdizimine ya da anlama dokunan değişiklikler önce bir **Petek Geliştirme 
 ## Belgeler
 
 - Kullanıcı belgeleri `docs/` altındadır; dizin: [docs/README.md](docs/README.md).
-- `README.md` ve `docs/` altındaki rehberlerde (`test_belgeler.py`'deki liste) her ` ```petek ` bloğu çalıştırılır. Çıktısını göstermek istediğin örneğin hemen altına boş bir ` ```çıktı ` bloğu koy ve `python3 test_belgeler.py --guncelle` ile doldur. Çalıştırılmaması gereken kodu (klavye girdisi, rastgelelik, birden çok dosya) ` ```text ` bloğuna yaz.
+- `README.md` ve `docs/` altındaki rehberlerde (`tests/test_belgeler.py`'deki liste) her ` ```petek ` bloğu çalıştırılır. Çıktısını göstermek istediğin örneğin hemen altına boş bir ` ```çıktı ` bloğu koy ve `python3 tests/test_belgeler.py --guncelle` ile doldur. Çalıştırılmaması gereken kodu (klavye girdisi, rastgelelik, birden çok dosya) ` ```text ` bloğuna yaz.
 - Öğreticinin Rehber bölümü `docs/DIL_REHBERI.md`, `docs/YERLESIKLER.md` ve `docs/KOMUTLAR.md`'den üretilir. Bu belgeleri değiştirince `python3 ana.py ogretici --html` ile `docs/ogretici.html`'i yeniden üret; her `##` başlığı bir Rehber konusu olur.
+- `docs/ogretici.html` ve `petek_oyun_alani.html` tarayıcı motorunu (`ogretici_motor.js`) da içerir; GitHub Pages bu iki dosyayı depodan olduğu gibi yayımlar. Motoru, dersleri ya da yukarıdaki belgeleri değiştirince iki sayfayı da yeniden üret (`python3 ana.py ogretici --html`, `python3 ana.py html`) ve commit'e kat. Sayfa eskiyse testler hangi komutu çalıştıracağını söyleyerek kırılır.
 - Bağlantılar ve başlık çapaları da sınanır. Başlıkta `İ` varsa GitHub çapada onu `i` + birleşen nokta (U+0307) yapar; kırık çapada test doğru yazımı önerir.
 - README görselleri `python3 docs/gorseller/vitrin_uret.py` ile yeniden üretilir.
 
