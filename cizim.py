@@ -23,7 +23,7 @@ import threading
 from decimal import Decimal
 
 from petek.hata import CalismaZamaniHatasi
-from petek.calisma import metne, tamsayiya_donustur
+from petek.calisma import metne, tamsayiya_donustur, ekrana_yaz
 
 # SVG'ye yazılan renk: #hex, düz renk adı veya rgb(...). Başka bir şey SVG/HTML içine kod sızdırabilir.
 GECERLI_RENK = re.compile(r"#[0-9a-fA-F]{3,8}|[a-zA-Z]+|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)")
@@ -267,7 +267,7 @@ class AriCizim:
         yukseklik = _ekran_boyutu(yukseklik, "yükseklik")
         with self._kilit:
             if not self.cizgiler:
-                print("[Arı Çizim] Henüz çizilmiş bir çizgi yok.")
+                ekrana_yaz("[Arı Çizim] Henüz çizilmiş bir çizgi yok.\n")
                 return
 
             tum_x = [c[0] for c in self.cizgiler] + [c[2] for c in self.cizgiler]
@@ -303,10 +303,10 @@ class AriCizim:
             bx, by = grid_koordinat(self.x, self.y)
             grid[by][bx] = "🐝"
 
-            print("┌" + "─" * genislik + "┐")
-            for satir in grid:
-                print("│" + "".join(satir) + "│")
-            print("└" + "─" * genislik + "┘")
+            # Çizim tek parça yazılır: aynı anda ekrana yazan arıların satırları çizimin arasına girmez
+            satirlar = ["┌" + "─" * genislik + "┐"] + ["│" + "".join(satir) + "│" for satir in grid]
+            satirlar.append("└" + "─" * genislik + "┘")
+            ekrana_yaz("\n".join(satirlar) + "\n")
 
 
 # Tekil küresel örnek

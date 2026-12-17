@@ -624,6 +624,77 @@ class TestPetekDili(unittest.TestCase):
                     self.assertEqual(bozuk, [])
                     self.assertEqual(len(satirlar) - 1, 20000)
 
+    def test_ekrana_yazan_yerlesikler_tek_parca_ve_sirayla_yazar(self):
+        # Ekrana yazan yerleşikler (yaz, grafik_çiz, ekrana_çiz) yazacaklarını tek write çağrısıyla verir. Python
+        # 3.13'ten eski sürümlerde bu yetmiyor: TextIOWrapper.write iş parçacıkları arasında güvenli değil (CPython
+        # gh-119506), araya giren yazma kayboluyor, çıktıya rastgele baytlar karışıyordu (CI'da 3.10'da yukarıdaki
+        # test "'utf-8' codec can't decode byte 0xba" ile düştü); o sürümlerde yazmalar ortak kilitle sıraya girer.
+        # Yeni Python'da o hata düzeltildiği için kilitli yol zorlanır ve yazma içinde öbür iş parçacıklarına sıra
+        # veren yavaş bir akışla yazmaların üst üste binmediği doğrudan ölçülür.
+        import contextlib
+        import threading
+        import time
+        from unittest import mock
+        from petek import calisma
+        from petek.yerlesik import varsayilan_ortami_olustur
+
+        class YavasAkis:
+            def __init__(self):
+                self.kilit = threading.Lock()
+                self.icerde = 0
+                self.en_cok = 0
+                self.parcalar = []
+
+            def write(self, metin):
+                with self.kilit:
+                    self.icerde += 1
+                    self.en_cok = max(self.en_cok, self.icerde)
+                time.sleep(0.0005)  # yazma sürerken öbür iş parçacıklarına sıra ver
+                with self.kilit:
+                    self.parcalar.append(metin)
+                    self.icerde -= 1
+                return len(metin)
+
+            def flush(self):
+                pass
+
+        ortam = varsayilan_ortami_olustur()
+        isler = [
+            lambda i: ortam["yaz"]("A", i),
+            lambda i: ortam["grafik_çiz"]({"a": i + 1, "b": 2}, 10),
+            lambda i: ortam["ekrana_çiz"](),
+        ]
+
+        def kos():
+            akis = YavasAkis()
+            hatalar = []
+
+            def calistir(is_):
+                try:
+                    for i in range(15):
+                        is_(i)
+                except Exception as e:  # iş parçacığındaki hata testte görünsün
+                    hatalar.append(e)
+
+            with contextlib.redirect_stdout(akis):
+                iplikler = [threading.Thread(target=calistir, args=(is_,)) for is_ in isler * 2]
+                for t in iplikler:
+                    t.start()
+                for t in iplikler:
+                    t.join()
+            return akis, hatalar
+
+        self.assertEqual(calisma._EKRAN_KILIDI_GEREKLI, sys.version_info < (3, 13))
+        for kilitli in (False, True):
+            with self.subTest(kilitli=kilitli), mock.patch.object(calisma, "_EKRAN_KILIDI_GEREKLI", kilitli):
+                akis, hatalar = kos()
+                self.assertEqual(hatalar, [])
+                self.assertEqual(len(akis.parcalar), 90)  # her çağrı tek yazma
+                self.assertEqual(sorted(p for p in akis.parcalar if p.startswith("A ")),
+                                 sorted([f"A {i}\n" for i in range(15)] * 2))
+                if kilitli:
+                    self.assertEqual(akis.en_cok, 1)  # yazma sürerken başka bir iş parçacığı içeri girmedi
+
     def test_yaz_ekrana_yazmanin_asil_adi(self):
         # 'yaz' ekrana yazmanın asıl adı, 'yazdır' ve 'yazdir' aynı işlevin kalıcı eş adları (iki yolda aynı).
         # Kullanıcının 'yaz' adlı işlevi ya da değişkeni yerleşiği gölgeler; eski programlar bozulmaz.

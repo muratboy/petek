@@ -32,7 +32,7 @@ from petek.calisma import (
     AriGorevi, PetekKuyrugu, GUVENLI_MODDA_KAPALI, dogru_mu, islem,
     sayiyi_yaziya_cevir, yazidan_sayiya_cevir,
     egitim_bit_ve, egitim_bit_veya, egitim_bit_ozel_veya, egitim_bit_degil,
-    egitim_sola_kaydir, egitim_saga_kaydir, SistemSonuc, icinde, Kume, gez, _kesir_ondalik
+    egitim_sola_kaydir, egitim_saga_kaydir, SistemSonuc, icinde, Kume, gez, _kesir_ondalik, ekrana_yaz
 )
 from fractions import Fraction
 from petek.hata import (
@@ -335,9 +335,9 @@ def yerlesik_kopya(deger):
 def yerlesik_yazdir(*argumanlar):
     """Ekrana argümanları boşlukla ayırarak yazar."""
     cikti = " ".join(deger_metinlestir(a) for a in argumanlar)
-    # Tek yazma çağrısı: print() metni ve satır sonunu ayrı yazar, aynı anda yazan arıların satırları
-    # birbirine karışabiliyordu ('B satır 9C satır 1').
-    sys.stdout.write(cikti + "\n")
+    # Satır tek parça yazılır: print() metni ve satır sonunu ayrı yazdığından aynı anda yazan arıların satırları
+    # karışabiliyordu ('B satır 9C satır 1'). Eski Python sürümlerindeki çıktı bozulması için: calisma.ekrana_yaz.
+    ekrana_yaz(cikti + "\n")
     return None
 
 
@@ -395,7 +395,7 @@ def yerlesik_sayi_oku(mesaj=""):
         try:
             return yerlesik_sayi(ham)
         except CalismaZamaniHatasi:
-            print("🍯 Lütfen bir sayı yaz (ör. 42 ya da 3,5).")
+            ekrana_yaz("🍯 Lütfen bir sayı yaz (ör. 42 ya da 3,5).\n")
 
 
 def yerlesik_metin(deger):
@@ -1097,7 +1097,7 @@ def yerlesik_grafik_ciz(veri, genislik=40, baslik=None):
         tam, artan = divmod(sekizde, 8)
         cubuk = "█" * tam + (_GRAFIK_PARCALARI[artan - 1] if artan else "")
         satirlar.append(f"{etiket.ljust(etiket_genisligi)} │{cubuk} {metne(v)}")
-    print("\n".join(satirlar))
+    ekrana_yaz("\n".join(satirlar) + "\n")
     return None
 
 

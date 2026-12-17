@@ -37,6 +37,29 @@ from petek.belirtec import turkce_kucuk, ascii_katla
 
 
 # ---------------------------------------------------------------------------
+# Ekrana yazma
+# ---------------------------------------------------------------------------
+
+# Ekrana (sys.stdout) yazan bütün yerleşikler ekrana_yaz'ı kullanır ve yazacaklarını tek parça verir; tek write
+# çağrısının yazdığı satır, aynı anda yazan arıların satırlarıyla karışmaz. Python 3.13'ten eski sürümlerde bu
+# yetmez: TextIOWrapper.write iş parçacıkları arasında güvenli değildir, iç tampon boşaltılırken araya giren
+# yazma kaybolur ve sonraki boşaltmada çıktıya başlatılmamış baytlar karışır (CPython gh-118138, gh-119506;
+# 3.11 ve 3.12'ye sonraki ara sürümlerde taşındı; boruya yazarken 3.10'da görüldü). O sürümlerde yazmalar
+# ortak bir kilitle sıraya girer; 3.13 ve sonrasında kilit alınmaz (yazma başına ek yük olmasın).
+_EKRAN_KILIDI = threading.Lock()
+_EKRAN_KILIDI_GEREKLI = sys.version_info < (3, 13)
+
+
+def ekrana_yaz(metin):
+    """Metni ekrana tek parça yazar."""
+    if _EKRAN_KILIDI_GEREKLI:
+        with _EKRAN_KILIDI:
+            sys.stdout.write(metin)
+    else:
+        sys.stdout.write(metin)
+
+
+# ---------------------------------------------------------------------------
 # Modül Nesnesi
 # ---------------------------------------------------------------------------
 
