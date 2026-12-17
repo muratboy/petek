@@ -1,10 +1,11 @@
 """
-Petek Programlama Dili - Etkileşimli Öğretici ve Kapsamlı Başvuru Dokümantasyonu
+Petek Programlama Dili - Etkileşimli Öğretici ve Rehber
 Modül: ogretici.py
 
 Bu modül:
 1. 12 adımlı etkileşimli Petek müfredatını (DERSLER),
-2. Ayrıntılı başvuru dokümantasyonu konularını ve yerleşikler sözlüğünü (DOKUMANTASYON),
+2. docs/ altındaki sınanmış belgelerden (Dil Rehberi, Yerleşik İşlevler, Komut Satırı) üretilen
+   Rehber konularını (DOKUMANTASYON),
 3. Gerçek Petek motoru üzerinden görev doğrulama sistemini (ogretici_kodu_dogrula),
 4. Hem canlı sunucu hem de çevrimdışı (file://) çalışan çift motorlu tek dosya HTML üretecini
    (ogretici_html_uret, statik_ogretici_olustur) içerir.
@@ -15,6 +16,9 @@ import os
 import re
 import json
 import html
+import posixpath
+import unicodedata
+from urllib.parse import unquote
 
 if "petek" not in sys.modules:
     import importlib.util
@@ -27,7 +31,8 @@ if "petek" not in sys.modules:
             sys.modules["petek"] = _mod
             _spec.loader.exec_module(_mod)
 
-from petek.web import petek_kodu_calistir
+from petek.web import petek_kodu_calistir, sayfa_secici_html, SAYFA_SECICI_CSS
+from petek.defter import md_html
 from petek.belirtec import (
     _TEMEL_ANAHTAR_KELIMELER, _TEMEL_SERT_KELIMELER, _TEMEL_YUMUSAK_KELIMELER,
     ascii_katla
@@ -69,7 +74,7 @@ yazdır("Merhaba Petek!")
             "cikti_satirlari_icerir": ["Merhaba Petek!"],
             "kod_desenleri": [r"yazdır\s*\(", r"(?:#|/\*)"]
         },
-        "ilgili_dok_anahtarlari": ["anahtar_kelimeler", "yerlesikler_sozlugu"]
+        "ilgili_dok_anahtarlari": ["rehber-program-yapisi", "yerlesikler-girdi-ve-cikti", "rehber-anahtar-kelimeler"]
     },
     {
         "id": "ders_02",
@@ -104,7 +109,7 @@ yazdır(petek_sayisi, tür(petek_sayisi))
             "cikti_satirlari_icerir": ["Altın Petek", "24", "metin", "sayı"],
             "kod_desenleri": [r"değişken\s+kovan_adi", r"sabit\s+petek_sayisi", r"tür\s*\("]
         },
-        "ilgili_dok_anahtarlari": ["kapsam_ve_turler", "anahtar_kelimeler", "yerlesikler_sozlugu"]
+        "ilgili_dok_anahtarlari": ["rehber-degiskenler-ve-sabitler", "rehber-degerler-ve-turler", "yerlesikler-donusum-ve-tur-bilgisi"]
     },
     {
         "id": "ders_03",
@@ -137,7 +142,7 @@ yazdır(büyük_harf("petek"))
             "cikti_satirlari_icerir": ["15'ten fazla bal arısı kovanda çalışıyor.", "PETEK"],
             "kod_desenleri": [r"\{arı:den\}", r"büyük_harf\s*\("]
         },
-        "ilgili_dok_anahtarlari": ["metin_ve_ek", "yerlesikler_sozlugu"]
+        "ilgili_dok_anahtarlari": ["rehber-metinler", "yerlesikler-metinler"]
     },
     {
         "id": "ders_04",
@@ -191,7 +196,7 @@ durum değerine göre:
             "cikti_satirlari_icerir": ["Kovan havalandırılmalı", "Kovan faal durumda"],
             "kod_desenleri": [r"eğer\s+.*ise:", r"değerine\s+göre:"]
         },
-        "ilgili_dok_anahtarlari": ["anahtar_kelimeler", "kapsam_ve_turler"]
+        "ilgili_dok_anahtarlari": ["rehber-kosullar", "rehber-secim-degerine-gore", "rehber-karsilastirma-ve-mantik"]
     },
     {
         "id": "ders_05",
@@ -224,7 +229,7 @@ durum değerine göre:
             "cikti_satirlari_icerir": ["2", "4", "6", "8", "10", "Vızzz!"],
             "kod_desenleri": [r"1\s*\.\.\s*5\s+arası\s+her\s+\w+\s+için:", r"3\s+kez\s+tekrarla:"]
         },
-        "ilgili_dok_anahtarlari": ["sayma_modeli", "anahtar_kelimeler"]
+        "ilgili_dok_anahtarlari": ["rehber-donguler"]
     },
     {
         "id": "ders_06",
@@ -258,7 +263,7 @@ yazdır("Sıralı liste:", sirali)
             "cikti_satirlari_icerir": ["İlk çiçek: Lavanta", "Akasya"],
             "kod_desenleri": [r"petekler\[0\]", r"ekle\s*\(", r"sırala\s*\("]
         },
-        "ilgili_dok_anahtarlari": ["sayma_modeli", "yerlesikler_sozlugu"]
+        "ilgili_dok_anahtarlari": ["rehber-listeler", "rehber-sozlukler", "yerlesikler-listeler"]
     },
     {
         "id": "ders_07",
@@ -291,7 +296,7 @@ görev bir_ekle(n):
             "cikti_satirlari_icerir": ["16"],
             "kod_desenleri": [r"(?:görev|işlev)\s+ucle_carp", r"(?:görev|işlev)\s+bir_ekle", r"->\s*ucle_carp\s*->\s*bir_ekle\s*->\s*yazdır"]
         },
-        "ilgili_dok_anahtarlari": ["anahtar_kelimeler", "kapsam_ve_turler"]
+        "ilgili_dok_anahtarlari": ["rehber-islevler", "rehber-boru-hatti-ve-zincirleme-cagri"]
     },
     {
         "id": "ders_08",
@@ -337,7 +342,7 @@ yazdır("Petek tipi:", p.tip, "Doluluk:", p.doluluk)
             "cikti_satirlari_icerir": ["Petek tipi: Süzme", "30"],
             "kod_desenleri": [r"kalıp\s+Petek:", r"görev\s+kur\s*\(bu", r"p\.doldur\(30\)"]
         },
-        "ilgili_dok_anahtarlari": ["kalip_ve_arilar", "anahtar_kelimeler"]
+        "ilgili_dok_anahtarlari": ["rehber-kaliplar-nesneler"]
     },
     {
         "id": "ders_09",
@@ -370,7 +375,7 @@ yazdır("Çizim tamamlandı!")
             "cikti_satirlari_icerir": ["Çizim tamamlandı!"],
             "kod_desenleri": [r"çizim_temizle\(\)", r"renk\(", r"petek_çiz\("]
         },
-        "ilgili_dok_anahtarlari": ["yerlesikler_sozlugu"]
+        "ilgili_dok_anahtarlari": ["rehber-ari-cizim", "yerlesikler-ari-cizim"]
     },
     {
         "id": "ders_10",
@@ -403,7 +408,7 @@ yazdır("Modül başarıyla kullanıldı")
             "cikti_satirlari_icerir": ["Modül başarıyla kullanıldı"],
             "kod_desenleri": [r'kullan\s+"cizim"\s+olarak\s+cz', r"cz\.ileri\("]
         },
-        "ilgili_dok_anahtarlari": ["moduller_ve_araclar", "anahtar_kelimeler"]
+        "ilgili_dok_anahtarlari": ["rehber-moduller"]
     },
     {
         "id": "ders_11",
@@ -440,7 +445,7 @@ yazdır(a.bekle())
             "cikti_satirlari_icerir": ["Hata yakalandı!", "Bal hazır"],
             "kod_desenleri": [r"dene:", r"yakala\s+\w+:", r"arı\s+başlat"]
         },
-        "ilgili_dok_anahtarlari": ["kalip_ve_arilar", "anahtar_kelimeler"]
+        "ilgili_dok_anahtarlari": ["rehber-hatalar-ve-hata-yakalama", "rehber-isci-arilar"]
     },
     {
         "id": "ders_12",
@@ -473,285 +478,211 @@ yazdır("Tüm testler başarılı!")
             "cikti_satirlari_icerir": ["Tüm testler başarılı!"],
             "kod_desenleri": [r"doğrula\s*\(.*=="]
         },
-        "ilgili_dok_anahtarlari": ["moduller_ve_araclar", "yerlesikler_sozlugu"]
+        "ilgili_dok_anahtarlari": ["rehber-sinamalar-ornekler-ve-dogrula", "komutlar-petek-test-sinamalar", "komutlar-ozet"]
     }
 ]
 
 
 # -----------------------------------------------------------------------------
-# 2. AYRINTILI BAŞVURU DOKÜMANTASYONU (7 KONU)
+# 2. REHBER: docs/ ALTINDAKİ SINANMIŞ BELGELERDEN ÜRETİLİR
 # -----------------------------------------------------------------------------
+# Öğreticinin "Rehber" görünümü elle yazılmaz. Dil Rehberi, Yerleşik İşlevler ve Komut Satırı belgelerinin
+# her '## ' bölümü bir konu olur. Belgelerdeki her ```petek örneği test_belgeler.py ile çalıştırılıp altındaki
+# ```çıktı bloğuyla karşılaştırıldığı için rehber dilin bugünkü haliyle aynı kalır. Bir belge değişince
+# 'python3 ana.py ogretici --html' ile docs/ogretici.html yeniden üretilir.
 
-def _yerlesikler_sozlugu_html_uret():
-    """yerlesik.py ortamındaki fonksiyonlardan dinamik ve düzenli sözlük HTML'i üretir."""
-    kategoriler = {
-        "Girdi / Çıktı": [
-            ("yazdır", "yazdır(*argumanlar)", "Ekrana boşlukla ayırarak değerleri yazar ve satır atlar.", "yazdır(\"Bal:\", 50)"),
-            ("oku", "oku(mesaj=\"\")", "Terminalden kullanıcı girdisi alır.", "ad = oku(\"Adın ne? \")"),
-            ("sayı_oku", "sayı_oku(mesaj=\"\")", "Geçerli bir sayı girilene kadar sorarak sayı okur.", "yas = sayı_oku(\"Yaşın: \")")
-        ],
-        "Tür Dönüşümleri": [
-            ("sayı", "sayı(deger)", "Metin veya mantık değerini sayıya (Decimal/int) çevirir.", "s = sayı(\"42.5\")"),
-            ("metin", "metin(deger)", "Herhangi bir değeri metne dönüştürür.", "m = metin(120)"),
-            ("mantık", "mantık(deger)", "Doğruluk kuralına göre doğru veya yanlış döner.", "b = mantık(1)"),
-            ("tür", "tür(deger)", "Değerin Türkçe tür adını döndürür ('sayı', 'metin'...).", "t = tür([1, 2])")
-        ],
-        "Dizi ve Koleksiyon": [
-            ("uzunluk", "uzunluk(koleksiyon)", "Dizi, metin veya sözlüğün eleman sayısını verir.", "n = uzunluk([10, 20])"),
-            ("ekle", "ekle(dizi, eleman)", "Dizinin sonuna yeni bir eleman ekler.", "ekle(liste, \"yeni\")"),
-            ("çıkar", "çıkar(dizi, sıra=-1)", "Belirtilen indeksteki (0-tabanlı; varsayılan -1: son) elemanı diziden çıkarır ve döner.", "son = çıkar(liste)"),
-            ("sırala", "sırala(dizi, anahtar=boş, ters=yanlış)", "Türkçe harf sırasına uygun yeni sıralı dizi döner.", "s = sırala([\"üzüm\", \"elma\"])"),
-            ("aralık", "aralık(başlangıç, bitiş, adım=1)", "Belirtilen aralıkta dizi üretir (iki uç dahil).", "d = aralık(1, 5)"),
-            ("al", "al(sözlük, anahtar, varsayılan=boş)", "Sözlükten anahtarı okur; anahtar yoksa varsayılan değeri (boş) döner.", 'p = al(notlar, "Ali", 0)'),
-            ("anahtarlar", "anahtarlar(sözlük)", "Sözlüğün tüm anahtarlarını liste olarak döner.", "a = anahtarlar(kovan)"),
-            ("değerler", "değerler(sözlük)", "Sözlüğün tüm değerlerini liste olarak döner.", "d = değerler(kovan)")
-        ],
-        "Matematik": [
-            ("rastgele", "rastgele(alt, üst)", "İki sınır arasında rastgele tam sayı üretir (dahil).", "zar = rastgele(1, 6)"),
-            ("mutlak", "mutlak(sayı)", "Sayının mutlak değerini verir.", "fark = mutlak(-15)"),
-            ("yuvarla", "yuvarla(sayı, basamak=0)", "Sayıyı belirtilen basamağa yuvarlar.", "y = yuvarla(3.1415, 2)"),
-            ("karekök", "karekök(sayı)", "Sayının karekökünü hesaplar.", "k = karekök(16)"),
-            ("PI", "PI", "Pi sayısı sabiti (3.141592653589793).", "cevre = 2 * PI * r")
-        ],
-        "Metin İşleme": [
-            ("ek", "ek(kelime, ek_türü)", "Kelimeye Türkçe ses uyumuna göre doğru durumu ekler.", "e = ek(\"Ankara\", \"e\")"),
-            ("böl", "böl(metin, ayraç=\" \")", "Metni belirtilen ayraçtan parçalara böler.", "p = böl(\"a,b,c\", \",\")"),
-            ("birleştir", "birleştir(dizi, ayraç=\"\")", "Dizideki metinleri ayraçla birleştirir.", "m = birleştir([\"a\", \"b\"], \"-\")"),
-            ("büyük_harf", "büyük_harf(metin)", "Türkçe kurallara uygun büyük harfe çevirir (i->İ, ı->I).", "b = büyük_harf(\"ışık\")"),
-            ("küçük_harf", "küçük_harf(metin)", "Türkçe kurallara uygun küçük harfe çevirir (İ->i, I->ı).", "k = küçük_harf(\"İZMİR\")")
-        ],
-        "Arı Çizim Motoru": [
-            ("ileri", "ileri(adım=50)", "Arıyı mevcut yönde belirtilen adım kadar yürütür.", "ileri(40)"),
-            ("geri", "geri(adım=50)", "Arıyı geriye doğru yürütür.", "geri(20)"),
-            ("sağa_dön", "sağa_dön(derece=60)", "Arıyı saat yönünde döndürür (varsayılan: 60° petek açısı).", "sağa_dön(60)"),
-            ("sola_dön", "sola_dön(derece=60)", "Arıyı saat yönünün tersine döndürür.", "sola_dön(60)"),
-            ("petek_çiz", "petek_çiz(kenar=40)", "Bulunulan noktada tam bir altıgen petek hücresi çizer.", "petek_çiz(30)"),
-            ("renk", "renk(ad_veya_kod)", "Kalem rengini ayarlar (örn: 'altın', 'mavi', '#FFD700').", "renk(\"altın\")"),
-            ("çizim_temizle", "çizim_temizle()", "Tuvali ve arı konumunu sıfırlar.", "çizim_temizle()")
-        ],
-        "Eşzamanlılık ve Kuyruk": [
-            ("arı_başlat", "arı_başlat(görev, *argümanlar)", "Yeni bir işçi arı iş parçacığı başlatır.", "a = arı başlat nektar()"),
-            ("petek_kuyruğu", "petek_kuyruğu()", "İş parçacıkları arasında güvenli mesaj kuyruğu döner.", "k = petek_kuyruğu()"),
-            ("bekle", "bekle(saniye)", "Yürütmeyi belirtilen saniye kadar duraklatır.", "bekle(0.5)")
-        ],
-        "Doğrulama ve Dosya": [
-            ("doğrula", "doğrula(koşul, mesaj=boş)", "Koşul yanlışsa DogrulamaHatasi fırlatır.", "doğrula(x > 0)"),
-            ("dosya_oku", "dosya_oku(yol)", "Metin dosyasını UTF-8 olarak okur.", "veri = dosya_oku(\"not.txt\")"),
-            ("dosya_yaz", "dosya_yaz(yol, icerik)", "Metin dosyasına UTF-8 olarak yazar.", "dosya_yaz(\"bal.txt\", \"10 kg\")"),
-            ("json_çöz", "json_çöz(metin)", "JSON metnini Petek sözlük/dizisine çevirir.", "obj = json_çöz(txt)"),
-            ("json_metin", "json_metin(değer, girinti=boş)", "Değeri JSON metnine dönüştürür.", "txt = json_metin(obj, 2)")
-        ]
-    }
-
-    html_parcalari = []
-    for kat_adi, fn_listesi in kategoriler.items():
-        html_parcalari.append(f"<h3 style='margin-top: 18px; color: var(--primary);'>{html.escape(kat_adi)}</h3>")
-        html_parcalari.append("<div style='display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-top: 8px;'>")
-        for ad, imza, aciklama, ornek in fn_listesi:
-            html_parcalari.append(f"""
-<div style='background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 8px; padding: 10px;'>
-  <div style='font-family: monospace; font-weight: bold; color: #38bdf8;'>{html.escape(imza)}</div>
-  <div style='font-size: 13px; color: var(--text-muted); margin: 6px 0;'>{html.escape(aciklama)}</div>
-  <code style='font-size: 12px; background: rgba(0,0,0,0.3); padding: 2px 6px; border-radius: 4px; display: inline-block;'>{html.escape(ornek)}</code>
-</div>""")
-        html_parcalari.append("</div>")
-
-    return "".join(html_parcalari)
+DEPO_ADRESI = "https://github.com/muratboy/petek"
+REHBER_BELGELERI = (
+    # (docs/ altındaki dosya, konu kimliği öneki, kategori)
+    ("DIL_REHBERI.md", "rehber", "Dil Rehberi"),
+    ("YERLESIKLER.md", "yerlesikler", "Yerleşik İşlevler"),
+    ("KOMUTLAR.md", "komutlar", "Komut Satırı"),
+)
+_BELGE_DIZINI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "docs")
+_CIT_ACAN = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+_BASLIK_SATIRI = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$")
+_TURKCE_ASCII = str.maketrans("çğıöşüâîû", "cgiosuaiu")
+_PETEK_BLOGU = re.compile(r'<pre><code class="dil-petek">(.*?)</code></pre>', re.S)
+_CIKTI_BLOGU = re.compile(r'<pre><code class="dil-çıktı">(.*?)</code></pre>', re.S)
+_DUZ_BLOK = re.compile(r'<pre><code(?: class="dil-[^"]*")?>(.*?)</code></pre>', re.S)
+_ORNEK_KODU = re.compile(r'<pre class="doc-example-code">(.*?)</pre>', re.S)
+_BAGLANTI_ACILISI = re.compile(r'<a href="([^"]*)">')
 
 
-DOKUMANTASYON = {
-    "sayma_modeli": {
-        "id": "sayma_modeli",
-        "baslik": "0-Tabanlı İndeksleme ve Dilimleme",
-        "kategori": "Temel Anlambilim",
-        "etiketler": ["indeks", "dilim", "0-tabanlı", "dizi", "liste", "metin", "matris", "sayma"],
-        "icerik_html": """
-<p>Petek'te liste ve metin elemanları <strong>0'dan başlayarak</strong> indekslenir: indeks, elemanın baştan uzaklığıdır. İlk eleman <code>dizi[0]</code>, son eleman <code>dizi[-1]</code> dir.</p>
-<h4>Neden 0-Tabanlı İndeksleme?</h4>
-<p>Python, C, JavaScript, Java ve Go gibi yaygın dillerin hepsi 0'dan sayar; Petek'te edindiğin alışkanlık bu dillere olduğu gibi taşınır. İndeksin "baştan uzaklık" olması ızgara ve matris koordinatlarını (<code>m[satır][sütun]</code>), dairesel (mod) aritmetiği ve bellekteki adres hesabını (adres = başlangıç + indeks × boyut) da sadeleştirir.</p>
-<h4>Kurallar ve Hata Önleme:</h4>
-<ul>
-  <li><code>dizi[0]</code>: Koleksiyonun ilk elemanıdır.</li>
-  <li><code>dizi[-1]</code>: Son elemandır (<code>-2</code> sondan bir önceki).</li>
-  <li><code>dizi[uzunluk(dizi)]</code>: <strong>Sınır dışıdır!</strong> Son geçerli indeks <code>uzunluk(dizi) - 1</code> dir; hata iletisi geçerli aralığı (<code>0 ile N-1</code>) gösterir.</li>
-  <li><code>dizi[1:4]</code>: Python'daki gibi <strong>yarı açık</strong> dilimleme yapar (bitiş hariç); 1, 2 ve 3 indeksli (2., 3. ve 4.) elemanları içeren yeni bir liste döner. <code>dizi[:k] + dizi[k:]</code> her zaman listenin tamamıdır; adım için <code>dizi[a:b:k]</code>, ters için <code>dizi[::-1]</code>.</li>
-  <li>Aralıklar (<code>1 .. 5</code>) ise sayma içindir ve iki ucu dahildir; bir listenin bütün indeksleri <code>0 .. uzunluk(dizi) - 1</code> aralığıdır. Eski <code>dizi[1 .. 3]</code> dilim yazımı hata verir ve <code>dizi[1:4]</code> önerir.</li>
-</ul>
-""",
-        "ornek_kod": """kovanlar = ["Altın Petek", "Gümüş Petek", "Yayla Kovanı", "Orman Kovanı"]
+def baslik_capasi(baslik):
+    """GitHub'ın başlıktan çapa üretme kuralı (test_belgeler.baslik_capasi ile aynı): küçük harf,
+    harf/rakam/işaret/-/boşluk dışı atılır, boşluk '-' olur ('İ' küçülünce 'i' + U+0307)."""
+    baslik = re.sub(r"<[^>]+>", "", baslik)
+    baslik = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", baslik)
+    baslik = baslik.replace("`", "").replace("*", "").strip().lower()
+    tutulan = "".join(c for c in baslik if c in "- _" or unicodedata.category(c)[0] in "LMN")
+    return tutulan.replace(" ", "-")
 
-yazdır("İlk kovan:", kovanlar[0])
-yazdır("Son kovan:", kovanlar[-1])
-yazdır("1 ve 2 indeksliler:", kovanlar[1:3])
-"""
-    },
-    "anahtar_kelimeler": {
-        "id": "anahtar_kelimeler",
-        "baslik": "Sert vs Yumuşak Anahtar Kelimeler ve ASCII İkizleri",
-        "kategori": "Sözdizim ve Dilbilgisi",
-        "etiketler": ["anahtar", "kelime", "sert", "yumuşak", "ascii", "ayrılmış", "sözcük"],
-        "icerik_html": """
-<p>Petek'in anahtar kelime sistemi iki kategoriye ayrılır:</p>
-<h4>1. Sert (Her Zaman Ayrılmış) Anahtar Kelimeler:</h4>
-<p>Değişken, parametre veya alan adı olarak kesinlikle kullanılamazlar:</p>
-<div style='font-family: monospace; font-size: 13px; line-height: 1.6; background: rgba(0,0,0,0.2); padding: 8px; border-radius: 6px;'>
-eğer, ise, değilse, yoksa, boşsa, iken, için, içinde, içinden, içindeki, ve, veya, değil, doğru, yanlış, boş, yok, işlev, döndür, kır, devam, dene, yakala, kalıp, değişken, sabit, kullan
-</div>
-<h4>2. Yumuşak (Bağlamsal) Anahtar Kelimeler:</h4>
-<p>Yalnızca ilgili sözdizimsel yapının beklendiği konumda anahtar kelimedir; başka yerlerde değişken adı olarak kullanılabilir:</p>
-<div style='font-family: monospace; font-size: 13px; line-height: 1.6; background: rgba(0,0,0,0.2); padding: 8px; border-radius: 6px;'>
-görev, eylem, işlem, ver, üret, adım, kadar, kez, tekrarla, sürekli, olana, her, arası, arasında, yap, seç, durum, göre, değerine, kovan, hücre, arı, başlat, bu, kendisi, olarak, aksilik, olursa
-</div>
-<h4>ASCII İkizleri:</h4>
-<p>Türkçe karakter içermeyen klavyelerde tam uyumluluk için her Türkçe anahtar kelimenin birebir ASCII karşılığı da geçerlidir (<code>eger</code>, <code>degilse</code>, <code>islev</code>, <code>dondur</code>, <code>dogru</code>, <code>degisken</code> vb.).</p>
-""",
-        "ornek_kod": """değişken kez = 5  # 'kez' yumuşak kelimedir, ad olarak geçerlidir
-değişken adım = 2
 
-kez kez tekrarla:
-    yazdır("Adım:", adım)
-"""
-    },
-    "metin_ve_ek": {
-        "id": "metin_ve_ek",
-        "baslik": "Metin Kuralları, Kaçışlar ve Türkçe Ek Motoru",
-        "kategori": "Metin ve Dilbilim",
-        "etiketler": ["metin", "ek", "enterpolasyon", "uyum", "kaçış", "büyük_harf", "küçük_harf"],
-        "icerik_html": """
-<p>Petek metinleri UTF-8 destekli olup çift tırnak (<code>\"...\"</code>) veya tek tırnak (<code>'...'</code>) ile yazılır.</p>
-<h4>Temel Kurallar:</h4>
-<ul>
-  <li><strong>Metin + Sayı Yasağı:</strong> <code>\"Kovan \" + 10</code> gibi üstü kapalı tür dönüşümü çalışma zamanı hatası verir. Yerine <code>\"{kovan} adet\"</code> veya açıkça <code>metin(10)</code> kullanılmalıdır.</li>
-  <li><strong>Kaçışlar:</strong> <code>\\n</code> (yeni satır), <code>\\t</code> (sekme), <code>\\\"</code>, <code>\\'</code>. Süslü parantez için <code>\\{</code>, <code>\\}</code> veya <code>{{</code>, <code>}}</code> kullanılır.</li>
-</ul>
-<h4>Otomatik Türkçe Ek Uyumu (<code>{ifade:ek}</code>):</h4>
-<p>Petek yerleşik Türkçe ses kuralları motoru barındırır. İki nokta ile durum eki belirtildiğinde:</p>
-<ul>
-  <li><strong>Ayrılma:</strong> <code>{n:den}</code> -> <code>15'ten</code>, <code>İstanbul'dan</code></li>
-  <li><strong>Bulunma:</strong> <code>{n:de}</code> -> <code>10'da</code>, <code>evde</code>, <code>sepette</code></li>
-  <li><strong>Yönelme:</strong> <code>{n:e}</code> -> <code>Ankara'ya</code>, <code>okula</code>, <code>köye</code></li>
-  <li><strong>Belirtme:</strong> <code>{n:i}</code> -> <code>Ahmet'i</code>, <code>kitabı</code>, <code>gölü</code></li>
-  <li><strong>İlgi:</strong> <code>{n:in}</code> -> <code>Ali'nin</code>, <code>kovanın</code></li>
-</ul>
-""",
-        "ornek_kod": """değişken sehir = "İzmir"
-değişken saat = 14
-değişken arı_kg = 5
+def _konu_kimligi(onek, baslik):
+    """'13. İşlevler' -> 'rehber-islevler': numarasız ve Türkçe harfsiz (sayfa adresinde #rehber-islevler)."""
+    sade = re.sub(r"^\d+\.\s*", "", baslik.replace("`", ""))
+    sade = sade.replace("İ", "i").replace("I", "ı").lower().translate(_TURKCE_ASCII)
+    return onek + "-" + (re.sub(r"[^a-z0-9]+", "-", sade).strip("-") or "konu")
 
-yazdır("{sehir:e} saat {saat:de} {arı_kg:den} fazla kovan ulaştı.")
-"""
-    },
-    "kapsam_ve_turler": {
-        "id": "kapsam_ve_turler",
-        "baslik": "Türler, Doğruluk Kuralları, Decimal Hassasiyeti ve Kapsam Uyarıları",
-        "kategori": "Veri ve Kapsam",
-        "etiketler": ["tür", "decimal", "kapsam", "doğruluk", "falsy", "sabit", "değişken", "sayı", "mantık"],
-        "icerik_html": """
-<p>Petek tür güvenliğini ve tahmin edilebilir davranışı ön planda tutar.</p>
-<h4>Doğruluk (Falsy / Truthy) Kuralları:</h4>
-<p>Yalnızca şu değerler <strong>yanlış (falsy)</strong> kabul edilir; diğer tüm değerler doğrudur:</p>
-<ul>
-  <li><code>yanlış</code> mantık değeri</li>
-  <li><code>boş</code> (veya <code>yok</code>)</li>
-  <li><code>0</code> ve <code>0.0</code> sayıları</li>
-  <li>Boş metin: <code>\"\"</code></li>
-  <li>Boş liste: <code>[]</code></li>
-  <li>Boş sözlük: <code>{}</code></li>
-</ul>
-<h4>Finansal Decimal Hassasiyeti:</h4>
-<p>Klasik dillerde <code>0.1 + 0.2 == 0.3</code> IEEE-754 kayan nokta hatası yüzünden <code>false</code> dönerken, Petek'te tam olarak <strong>doğru</strong> döner! Sayılar arka planda Decimal ile korunur.</p>
-<h4>Kapsam İzolasyonu ve 'değişken' Bildirimi:</h4>
-<p>Yerel bir değişken tanımlarken <code>değişken x = ...</code> yazılması önerilir. Dış kapsamdaki bir değişkene yerel bildirim olmadan doğrudan atama yapıldığında Petek kullanıcıyı uyaran akıllı kapsam kuralları uygular.</p>
-""",
-        "ornek_kod": """# Decimal hassasiyeti kanıtı:
-yazdır("0.1 + 0.2 == 0.3 mü?", 0.1 + 0.2 == 0.3)
 
-# Boş koleksiyon doğruluğu:
-değişken sepet = []
-eğer sepet ise:
-    yazdır("Sepet dolu")
-değilse:
-    yazdır("Sepet boş, nektar toplanmalı!")
-"""
-    },
-    "kalip_ve_arilar": {
-        "id": "kalip_ve_arilar",
-        "baslik": "Kalıp Yaşam Döngüsü, Bağlı Metotlar ve Eşzamanlı Arılar",
-        "kategori": "Nesne ve Eşzamanlılık",
-        "etiketler": ["kalıp", "hücre", "nesne", "kur", "bu", "arı", "eşzamanlı", "kuyruk", "iş parçacığı"],
-        "icerik_html": """
-<p>Petek nesne modeli ve eşzamanlı çalışma mimarisi kovan ve arı metaforuyla tasarlanmıştır.</p>
-<h4>Kalıp Yaşam Döngüsü:</h4>
-<p><code>kalıp Ad:</code> tanımlandığında, bir örnek oluşturulurken <code>kur(bu, ...)</code> yapıcı metodu çalıştırılır. Nesneye bağlı tüm metotlar ilk parametre olarak <code>bu</code> veya <code>kendisi</code> başvurusu alır.</p>
-<h4>Eşzamanlı İşçi Arılar ve Kuyruk:</h4>
-<p><code>arı başlat fonksiyon(argümanlar)</code> arka planda hafif bir iş parçacığı (worker bee) başlatır:</p>
-<ul>
-  <li><code>arı_nesnesi.bekle()</code>: Arının işini bitirmesini bekler ve dönüş değerini alır.</li>
-  <li><code>petek_kuyruğu()</code>: İş parçacıkları arasında güvenli veri kuyruğu sağlar; <code>koy(veri)</code>, <code>al()</code>, <code>bos_mu()</code> metotlarına sahiptir.</li>
-  <li><strong>GIL Notu:</strong> Giriş/çıkış ve bekleme ağırlıklı işlemlerde arılar paralel çalışarak performansı artırır.</li>
-</ul>
-""",
-        "ornek_kod": """değişken kuyruk = petek_kuyruğu()
+def _satir_ici_baslik(metin, duzey=2):
+    """Başlık metnini satır içi biçimiyle (`kod`) HTML'e çevirir."""
+    h = md_html("#" * duzey + " " + metin)
+    return re.sub(rf"^<h{duzey}>(.*)</h{duzey}>$", r"\1", h, flags=re.S)
 
-görev arı_calis(ad):
-    bekle(0.1)
-    kuyruk.koy("{ad} kovana döndü.")
-    ver 100
 
-a1 = arı başlat arı_calis("Maya")
-puan = a1.bekle()
-yazdır("Toplanan puan:", puan)
-yazdır("Kuyruktan mesaj:", kuyruk.al())
-"""
-    },
-    "moduller_ve_araclar": {
-        "id": "moduller_ve_araclar",
-        "baslik": "Kovan Modül Sistemi ve Geliştirici Araç Zinciri",
-        "kategori": "Ekosistem ve Araçlar",
-        "etiketler": ["kullan", "modül", "doğrula", "test", "lsp", "hızlı", "izle", "cli", "derle", "derleme"],
-        "icerik_html": """
-<p>Petek, kod tabanınızı modüllere bölmek ve programları test etmek için zengin araçlara sahiptir.</p>
-<h4>Kovan Modül Sistemi (<code>kullan</code>):</h4>
-<ul>
-  <li><code>kullan "matematik"</code>: <code>matematik.bal</code> dosyasındaki tüm genel sembolleri içe aktarır.</li>
-  <li><code>kullan "cizim" olarak cz</code>: Çizim kütüphanesini <code>cz</code> ad alanı takma adıyla güvenli bir şekilde projeye bağlar.</li>
-</ul>
-<h4>Birim Test ve 'doğrula()':</h4>
-<p><code>doğrula(koşul, [mesaj])</code> işlevi test senaryolarını güvenceye alır.</p>
-<h4>CLI Araç Zinciri:</h4>
-<ul>
-  <li><code>petek test [hedef]</code>: Sınav/test fonksiyonlarını çalıştırır, <code>.beklenen</code> dosyalarıyla karşılaştırır.</li>
-  <li><code>petek --hızlı dosya.bal</code>: Python çeviricisi ile 10 kat hızlandırılmış yürütme.</li>
-  <li><code>petek --izle dosya.bal</code>: Adım adım bellek ve kapsam izleme modu.</li>
-  <li><code>petek derle dosya.bal</code>: Tür yazmadan yerel makine koduna derleme (arka planda C); çıktı yorumlayıcıyla aynıdır, desteklenmeyen yapı açıkça reddedilir. <code>-o ad</code> ikiliye ad verir; <code>--hızlı-gerçek</code> ondalıklı sayıları <code>double</code> ile hesaplar (çok hızlı, son basamaklar ayrılabilir).</li>
-  <li><code>petek lsp</code>: Editörler için Language Server Protocol sunucusu.</li>
-</ul>
-""",
-        "ornek_kod": """kullan "cizim" olarak cz
+def _belgeyi_bol(metin):
+    """Belgeyi '## ' başlıklarından bölümlere ayırır; çitli kod içindeki '#' satırları başlık sayılmaz.
+    Döndürür: (belge başlığı, [(bölüm başlığı (giriş için None), [(satır, başlık düzeyi ya da 0)])])."""
+    belge_basligi, bolumler, cit = "", [(None, [])], None
+    for satir in metin.split("\n"):
+        duzey = 0
+        if cit is not None:
+            if re.match(rf"^ {{0,3}}{re.escape(cit[0])}{{{len(cit)},}}[ \t]*$", satir):
+                cit = None
+        elif _CIT_ACAN.match(satir):
+            cit = _CIT_ACAN.match(satir).group(1)
+        else:
+            m = _BASLIK_SATIRI.match(satir)
+            if m:
+                duzey = len(m.group(1))
+                if duzey == 1 and not belge_basligi:
+                    belge_basligi = m.group(2)
+                    continue
+                if duzey == 2:
+                    bolumler.append((m.group(2), []))
+                    continue
+        bolumler[-1][1].append((satir, duzey))
+    return belge_basligi, bolumler
 
-cz.çizim_temizle()
-cz.renk("altın")
-cz.petek_çiz(25)
 
-doğrula(1 + 1 == 2, "Temel matematik doğru olmalı")
-yazdır("Modül ve test başarılı!")
-"""
-    },
-    "yerlesikler_sozlugu": {
-        "id": "yerlesikler_sozlugu",
-        "baslik": "Yerleşik İşlevler Tam Sözlüğü",
-        "kategori": "Standart Kütüphane",
-        "etiketler": ["yerleşik", "işlev", "fonksiyon", "sözlük", "kütüphane", "imza", "parametre"],
-        "icerik_html": _yerlesikler_sozlugu_html_uret(),
-        "ornek_kod": """# Yerleşik işlevlerin bir arada kullanımı:
-değişken sayılar = [15, 3, 42, 8]
-yazdır("Uzunluk:", uzunluk(sayılar))
-yazdır("Sıralı:", sırala(sayılar))
-yazdır("Rastgele:", rastgele(1, 100))
-yazdır("Karekök 81:", karekök(81))
-"""
-    }
-}
+def _ornek_kutusu(m):
+    return ('<div class="doc-example-box"><div class="doc-example-header"><span>Petek</span>'
+            '<button type="button" class="btn-primary doc-dene" title="Örneği öğreticinin düzenleyicisine aktarır">'
+            f'📝 Editörde Dene</button></div><pre class="doc-example-code">{m.group(1)}</pre></div>')
+
+
+def _cikti_kutusu(m):
+    return ('<div class="doc-cikti-kutusu"><div class="doc-cikti-basligi">Çıktı</div>'
+            f'<pre class="doc-cikti-kodu">{m.group(1)}</pre></div>')
+
+
+def _rehber_uret():
+    """REHBER_BELGELERI'ni konulara böler: {kimlik: {id, baslik, baslik_html, kategori, etiketler,
+    icerik_html, kaynak, kaynak_adi}}. Belgeler yoksa (eksik kurulum) GitHub'a yönlendiren tek konu döner."""
+    belgeler = []
+    try:
+        for dosya, onek, kategori in REHBER_BELGELERI:
+            with open(os.path.join(_BELGE_DIZINI, dosya), encoding="utf-8") as f:
+                belgeler.append((dosya, onek, kategori) + _belgeyi_bol(f.read()))
+    except OSError:
+        adres = f"{DEPO_ADRESI}/blob/main/docs/README.md"
+        return {"rehber-yok": {
+            "id": "rehber-yok", "baslik": "Rehber bulunamadı", "baslik_html": "Rehber bulunamadı",
+            "kategori": "Dil Rehberi", "etiketler": ["rehber"],
+            "icerik_html": f'<p>Bu kurulumda rehber belgeleri yok. Güncel belgeler: <a href="{adres}" '
+                           f'target="_blank" rel="noopener">{adres}</a></p>',
+            "kaynak": adres, "kaynak_adi": "docs/README.md"}}
+
+    # 1. geçiş: konu kimlikleri ve GitHub çapaları (belgeler arası bağlantılar rehberin içinde açılsın)
+    haritalar, belge_capalari, konular, kimlikler = {}, {}, [], set()
+    for dosya, onek, kategori, belge_basligi, bolumler in belgeler:
+        sayac, harita = {}, {}
+
+        def capa_ver(baslik):
+            capa = baslik_capasi(baslik)
+            if capa in sayac:
+                sayac[capa] += 1
+                capa = f"{capa}-{sayac[capa]}"
+            else:
+                sayac[capa] = 0
+            return capa
+
+        belge_capasi = capa_ver(belge_basligi)
+        for bolum_basligi, satirlar in bolumler:
+            giris = bolum_basligi is None
+            bolum_capasi = None if giris else capa_ver(bolum_basligi)
+            elemanlar = [capa_ver(_BASLIK_SATIRI.match(s).group(2)) if d else None for s, d in satirlar]
+            if not giris and bolum_basligi.strip() == "İçindekiler":
+                continue
+            if giris and not any(s.strip() for s, _ in satirlar):
+                continue
+            kimlik = _konu_kimligi(onek, "giriş" if giris else bolum_basligi)
+            while kimlik in kimlikler:
+                kimlik += "-2"
+            kimlikler.add(kimlik)
+            harita.setdefault(belge_capasi if giris else bolum_capasi, (kimlik, None))
+            for capa in elemanlar:
+                if capa:
+                    harita[capa] = (kimlik, f"{onek}--{capa}")
+            konular.append((dosya, onek, kategori, kimlik, belge_basligi if giris else bolum_basligi,
+                            bolum_capasi, satirlar, [f"{onek}--{c}" if c else None for c in elemanlar]))
+        if konular and belge_capasi not in harita:
+            harita[belge_capasi] = (next(k[3] for k in konular if k[0] == dosya), None)
+        haritalar["docs/" + dosya] = harita
+        belge_capalari["docs/" + dosya] = belge_capasi
+
+    def baglanti(m, dosya):
+        adres = html.unescape(m.group(1))
+        if re.match(r"^[a-z][a-z0-9+.-]*:", adres, re.IGNORECASE):  # https:, mailto: ...
+            return f'<a href="{html.escape(adres, quote=True)}" target="_blank" rel="noopener">'
+        yol, _, capa = adres.partition("#")
+        capa = unquote(capa)
+        hedef = posixpath.normpath(posixpath.join("docs", unquote(yol))) if yol else "docs/" + dosya
+        if hedef in haritalar:
+            harita = haritalar[hedef]
+            kimlik, eleman = harita.get(capa) or harita[belge_capalari[hedef]]
+            ek = f' data-capa="{html.escape(eleman, quote=True)}"' if eleman else ""
+            return f'<a href="#{kimlik}"{ek}>'
+        if hedef in ("docs/OGRETICI.md", "docs/ogretici.html"):  # öğreticinin kendisi: dersler görünümü
+            return '<a href="#ogretici">'
+        tam = f"{DEPO_ADRESI}/blob/main/{hedef}" + (f"#{capa}" if capa else "")
+        return f'<a href="{html.escape(tam, quote=True)}" target="_blank" rel="noopener">'
+
+    # 2. geçiş: konuların HTML'i
+    sonuc = {}
+    for dosya, onek, kategori, kimlik, baslik, bolum_capasi, satirlar, elemanlar in konular:
+        parcalar, govde, alt_basliklar = [], [], []
+        for (satir, duzey), eleman in zip(satirlar, elemanlar):
+            if not duzey:
+                govde.append(satir)
+                continue
+            if govde:
+                parcalar.append(md_html("\n".join(govde)))
+                govde = []
+            metin = _BASLIK_SATIRI.match(satir).group(2)
+            alt_basliklar.append(metin.replace("`", ""))
+            parcalar.append(f'<h{duzey} id="{html.escape(eleman, quote=True)}">'
+                            f'{_satir_ici_baslik(metin, duzey)}</h{duzey}>')
+        if govde:
+            parcalar.append(md_html("\n".join(govde)))
+        icerik = "\n".join(p for p in parcalar if p)
+        icerik = _PETEK_BLOGU.sub(_ornek_kutusu, icerik)
+        icerik = _CIKTI_BLOGU.sub(_cikti_kutusu, icerik)
+        icerik = _DUZ_BLOK.sub(lambda m: f'<pre class="doc-duz-kod">{m.group(1)}</pre>', icerik)
+        icerik = _BAGLANTI_ACILISI.sub(lambda m, d=dosya: baglanti(m, d), icerik)
+        kaynak = f"{DEPO_ADRESI}/blob/main/docs/{dosya}" + (f"#{bolum_capasi}" if bolum_capasi else "")
+        sonuc[kimlik] = {
+            "id": kimlik,
+            "baslik": baslik.replace("`", ""),
+            "baslik_html": _satir_ici_baslik(baslik),
+            "kategori": kategori,
+            "etiketler": [kategori] + alt_basliklar,
+            "icerik_html": icerik,
+            "kaynak": kaynak,
+            "kaynak_adi": f"docs/{dosya}",
+        }
+    return sonuc
+
+
+DOKUMANTASYON = _rehber_uret()
+
+
+def rehber_ornekleri():
+    """Rehberdeki her Petek örneği, sayfanın 'Editörde Dene' ile aktardığı haliyle: [(konu kimliği, kod)]."""
+    return [(kimlik, html.unescape(m.group(1)))
+            for kimlik, konu in DOKUMANTASYON.items() for m in _ORNEK_KODU.finditer(konu["icerik_html"])]
 
 
 # -----------------------------------------------------------------------------
@@ -862,7 +793,7 @@ OGRETICI_HTML_SABLONU = """<!DOCTYPE html>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>🐝 Petek Programlama Dili - Etkileşimli Öğretici ve Kapsamlı Başvuru</title>
+  <title>🐝 Petek Programlama Dili - Etkileşimli Öğretici ve Rehber</title>
   <style>
     :root {
       --bg: #09090b;
@@ -909,7 +840,7 @@ OGRETICI_HTML_SABLONU = """<!DOCTYPE html>
       flex-wrap: wrap;
       gap: 12px;
       position: sticky;
-      top: 0;
+      top: var(--sayfa-secici-yuksekligi);
       z-index: 100;
     }
 
@@ -933,33 +864,6 @@ OGRETICI_HTML_SABLONU = """<!DOCTYPE html>
 
     .brand h1 { font-size: 18px; font-weight: 700; color: var(--text); }
     .brand p { font-size: 11px; color: var(--text-muted); }
-
-    .nav-tabs {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      background: rgba(0, 0, 0, 0.2);
-      padding: 4px;
-      border-radius: 8px;
-      border: 1px solid var(--card-border);
-    }
-
-    .nav-tab {
-      background: transparent;
-      color: var(--text-muted);
-      border: none;
-      padding: 6px 14px;
-      font-size: 13px;
-      font-weight: 600;
-      border-radius: 6px;
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-
-    .nav-tab.active {
-      background: var(--primary);
-      color: #000;
-    }
 
     .header-actions {
       display: flex;
@@ -999,7 +903,7 @@ OGRETICI_HTML_SABLONU = """<!DOCTYPE html>
       flex: 1;
       display: flex;
       overflow: hidden;
-      height: calc(100vh - 65px);
+      height: calc(100vh - 65px - var(--sayfa-secici-yuksekligi));
     }
 
     /* GÖRÜNÜM 1: DERSLER */
@@ -1268,8 +1172,8 @@ OGRETICI_HTML_SABLONU = """<!DOCTYPE html>
 
     .doc-search-box input {
       width: 100%;
-      background: #27272a;
-      border: 1px solid #3f3f46;
+      background: var(--editor-bg);
+      border: 1px solid var(--card-border);
       border-radius: 6px;
       padding: 6px 10px;
       color: var(--text);
@@ -1283,11 +1187,23 @@ OGRETICI_HTML_SABLONU = """<!DOCTYPE html>
       padding: 8px;
     }
 
+    .doc-menu-grup {
+      padding: 12px 12px 4px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--primary);
+    }
+    .doc-menu-grup:first-child { padding-top: 4px; }
+
     .doc-menu-item {
-      padding: 8px 12px;
+      display: block;
+      padding: 7px 12px;
       border-radius: 6px;
       font-size: 13px;
       color: var(--text-muted);
+      text-decoration: none;
       cursor: pointer;
       margin-bottom: 2px;
     }
@@ -1325,6 +1241,26 @@ OGRETICI_HTML_SABLONU = """<!DOCTYPE html>
       margin-bottom: 10px;
     }
 
+    /* Rehber içeriği (docs/*.md belgelerinden üretilir) */
+    .doc-kategori { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 4px; }
+    .doc-section-card h3 { font-size: 16px; margin: 22px 0 10px; color: var(--text); scroll-margin-top: 12px; }
+    .doc-section-card h4 { font-size: 14px; margin: 18px 0 8px; color: var(--text); scroll-margin-top: 12px; }
+    .doc-section-card ul, .doc-section-card ol { padding-left: 22px; margin-bottom: 10px; }
+    .doc-section-card li { margin-bottom: 4px; }
+    .doc-section-card a { color: var(--accent); }
+    .doc-section-card code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.92em; background: rgba(127, 127, 127, 0.16); padding: 1px 5px; border-radius: 4px; }
+    .doc-section-card pre code { background: none; padding: 0; font-size: inherit; }
+    .doc-section-card h2 code, .doc-menu-item code { background: none; padding: 0; font-size: 0.92em; }
+    .doc-section-card blockquote { border-left: 3px solid var(--primary); background: rgba(245, 158, 11, 0.07); padding: 10px 14px; margin: 12px 0; border-radius: 0 8px 8px 0; }
+    .doc-section-card blockquote p:last-child { margin-bottom: 0; }
+    .doc-section-card .tablo { overflow-x: auto; margin: 10px 0 14px; }
+    .doc-section-card table { border-collapse: collapse; width: 100%; font-size: 13px; }
+    .doc-section-card th, .doc-section-card td { border: 1px solid var(--card-border); padding: 6px 10px; text-align: left; vertical-align: top; line-height: 1.5; }
+    .doc-section-card th { background: rgba(127, 127, 127, 0.1); font-weight: 600; }
+    .doc-section-card hr { border: none; border-top: 1px solid var(--card-border); margin: 18px 0; }
+    .doc-kaynak { margin-top: 22px; padding-top: 10px; border-top: 1px solid var(--card-border); font-size: 12px !important; color: var(--text-muted) !important; }
+    .doc-bos { color: var(--text-muted); text-align: center; padding: 40px 10px; font-size: 14px; }
+
     .doc-example-box {
       margin-top: 16px;
       background: #121215;
@@ -1335,6 +1271,7 @@ OGRETICI_HTML_SABLONU = """<!DOCTYPE html>
 
     .doc-example-header {
       background: rgba(255, 255, 255, 0.03);
+      color: #a1a1aa;
       padding: 6px 12px;
       font-size: 12px;
       display: flex;
@@ -1351,34 +1288,50 @@ OGRETICI_HTML_SABLONU = """<!DOCTYPE html>
       white-space: pre-wrap;
     }
 
+    .doc-section-card .doc-example-box, .doc-section-card .doc-cikti-kutusu { margin-bottom: 16px; }
+    .doc-example-box + .doc-cikti-kutusu { margin-top: 0; border-top: none; border-radius: 0 0 8px 8px; }
+    .doc-section-card .doc-example-box:has(+ .doc-cikti-kutusu) { border-radius: 8px 8px 0 0; margin-bottom: 0; }
+    .doc-cikti-kutusu { margin-top: 16px; background: #0d0d10; border: 1px solid var(--card-border); border-radius: 8px; overflow: hidden; }
+    .doc-cikti-basligi { padding: 4px 12px; font-size: 11px; font-weight: 600; color: #a1a1aa; background: rgba(255, 255, 255, 0.03); border-bottom: 1px solid var(--card-border); }
+    .doc-cikti-kodu, .doc-duz-kod { padding: 10px 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 13px; color: #d4d4d8; white-space: pre-wrap; overflow-x: auto; }
+    .doc-duz-kod { margin: 12px 0; background: #121215; color: #f8fafc; border: 1px solid var(--card-border); border-radius: 8px; }
+
+    /* Geniş ekranda sayfa kaymaz: ana alan şeridin ve başlığın altında kalan yüksekliği alır, dersler ve rehber
+       kendi bölmelerinde kayar (rehberin uzun konuları bütün sayfayı kaydırıyordu) */
+    @media (min-width: 851px) {
+      body { height: 100vh; }
+      main { flex: 1 1 0; min-height: 0; }
+    }
+
     @media (max-width: 850px) {
+      header { position: static; }
       main { flex-direction: column; }
       .sidebar, .doc-sidebar { width: 100%; max-width: 100%; height: 200px; }
       #view-dersler { flex-direction: column; }
+      #view-dokumantasyon { flex-direction: column; }
+      .doc-content-pane { padding: 16px 12px; }
+      .doc-section-card { padding: 14px; }
       .lesson-bottom-pane { flex-direction: column; }
     }
+__SAYFA_SECICI_CSS__
   </style>
 </head>
 <body>
+
+  __SAYFA_SECICI__
 
   <header>
     <div class="brand">
       <div class="brand-icon">🐝</div>
       <div>
         <h1>Petek Etkileşimli Öğretici</h1>
-        <p>12 Adımlı Canlı Müfredat & Kapsamlı Başvuru Dokümantasyonu</p>
+        <p>12 Derslik Canlı Müfredat ve Ayrıntılı Dil Rehberi</p>
       </div>
-    </div>
-
-    <div class="nav-tabs">
-      <button class="nav-tab active" id="tab-btn-dersler" onclick="modDegistir('dersler')">🎓 Etkileşimli Dersler</button>
-      <button class="nav-tab" id="tab-btn-dokuman" onclick="modDegistir('dokuman')">📚 Ayrıntılı Dokümantasyon</button>
     </div>
 
     <div class="header-actions">
       <span id="durum-gostergesi" class="status-badge status-offline">🟡 Çevrimdışı Tarayıcı Motoru</span>
       <button onclick="temaDegistir()" title="Tema Değiştir (Açık/Koyu)">🌞/🌙</button>
-      <button onclick="oyunAlaninaGit()" title="Canlı Oyun Alanına Git">🍯 Oyun Alanı</button>
     </div>
   </header>
 
@@ -1433,10 +1386,10 @@ OGRETICI_HTML_SABLONU = """<!DOCTYPE html>
           </div>
 
           <div class="doc-drawer-toggle" onclick="dokumanCekmecesiniAc()">
-            📖 Bu Dersin Ayrıntılı Dokümantasyonunu Aç ▼
+            📖 Bu Dersle İlgili Rehber Konuları ▼
           </div>
           <div class="doc-drawer" id="dokuman-cekmecesi">
-            <!-- İlgili dokümantasyon özetleri ve bağlantıları -->
+            <!-- İlgili rehber konularının bağlantıları -->
           </div>
 
           <div id="ders-ipucu-kutusu" style="display: none; margin-top: 10px; background: rgba(56, 189, 248, 0.1); border-left: 4px solid var(--accent); padding: 8px 12px; border-radius: 0 6px 6px 0; font-size: 13px;">
@@ -1482,11 +1435,11 @@ OGRETICI_HTML_SABLONU = """<!DOCTYPE html>
       </div>
     </div>
 
-    <!-- GÖRÜNÜM 2: AYRINTILI BAŞVURU DOKÜMANTASYONU -->
+    <!-- GÖRÜNÜM 2: REHBER (docs/*.md belgelerinden) -->
     <div id="view-dokumantasyon">
       <div class="doc-sidebar">
         <div class="doc-search-box">
-          <input type="text" id="doc-search-input" placeholder="🔍 Konularda veya işlevlerde ara..." oninput="dokumanAramaYap(this.value)">
+          <input type="search" id="doc-search-input" placeholder="🔍 Rehberde ara (ör. sırala, küme)" oninput="dokumanAramaYap(this.value)">
         </div>
         <div class="doc-menu" id="doc-menu-listesi">
           <!-- Dinamik doküman menüsü -->
@@ -1494,7 +1447,7 @@ OGRETICI_HTML_SABLONU = """<!DOCTYPE html>
       </div>
 
       <div class="doc-content-pane" id="doc-icerik-alani">
-        <!-- Seçilen dokümantasyon kartları -->
+        <!-- Seçilen rehber konusu -->
       </div>
     </div>
   </main>
@@ -1528,25 +1481,70 @@ __PETEK_MOTOR_JS__
     // KULLANICI ARAYÜZÜ VE ETKİLEŞİM YÖNETİMİ
     // -------------------------------------------------------------
 
-    function modDegistir(mod) {
-      const vDersler = document.getElementById('view-dersler');
-      const vDokuman = document.getElementById('view-dokumantasyon');
-      const btnDersler = document.getElementById('tab-btn-dersler');
-      const btnDokuman = document.getElementById('tab-btn-dokuman');
+    function htmlNitelik(str) {
+      return escapeHtml(str).replace(/"/g, "&quot;");
+    }
 
-      if (mod === 'dersler') {
-        vDersler.style.display = 'flex';
-        vDokuman.style.display = 'none';
-        btnDersler.classList.add('active');
-        btnDokuman.classList.remove('active');
-      } else {
-        vDersler.style.display = 'none';
-        vDokuman.style.display = 'flex';
-        btnDersler.classList.remove('active');
-        btnDokuman.classList.add('active');
-        dokumanMenuDoldur();
+    // Görünüm sayfa adresine bağlıdır: #ogretici dersleri; #rehber ya da bir rehber konusunun kimliği
+    // (#rehber-islevler) rehberi açar. Böylece üstteki seçim şeridi, geri/ileri düğmeleri ve paylaşılan
+    // bağlantılar aynı yolu izler.
+    let aktifDokumanId = null;
+    let bekleyenCapa = null;
+
+    function modDegistir(mod, konu, capa) {
+      const rehber = mod !== 'dersler';
+      document.getElementById('view-dersler').style.display = rehber ? 'none' : 'flex';
+      document.getElementById('view-dokumantasyon').style.display = rehber ? 'flex' : 'none';
+      [['sayfa-ogretici', !rehber], ['sayfa-rehber', rehber]].forEach(([kimlik, secili]) => {
+        const dugme = document.getElementById(kimlik);
+        dugme.classList.toggle('aktif', secili);
+        if (secili) dugme.setAttribute('aria-current', 'page'); else dugme.removeAttribute('aria-current');
+      });
+      if (rehber) {
+        if (!document.querySelector('#doc-menu-listesi .doc-menu-item')) dokumanMenuDoldur();
+        dokumanGoster(konu || aktifDokumanId || Object.keys(DOKUMAN_VERISI)[0], capa);
       }
     }
+
+    // '#%' gibi bozuk bir adres parçası sayfayı durdurmasın
+    function adresHedefi(adres) {
+      try { return decodeURIComponent(adres.slice(1)); } catch (e) { return adres.slice(1); }
+    }
+
+    function adresiIzle(capa) {
+      capa = capa || bekleyenCapa;
+      bekleyenCapa = null;
+      const hedef = adresHedefi(window.location.hash);
+      if (hedef === 'rehber') modDegistir('rehber');
+      else if (DOKUMAN_VERISI[hedef]) modDegistir('rehber', hedef, capa);
+      else modDegistir('dersler');
+    }
+
+    function adreseGit(adres, capa) {
+      if (window.location.hash !== adres) {
+        try {
+          history.pushState(null, '', adres);
+        } catch (e) {
+          bekleyenCapa = capa || null;
+          window.location.hash = adres;  // hashchange görünümü değiştirir
+          return;
+        }
+      }
+      adresiIzle(capa);
+    }
+
+    window.addEventListener('hashchange', () => adresiIzle());
+
+    // Sayfa içi bağlantılar (seçim şeridi, rehber menüsü, konular arası ve ders çekmecesi bağlantıları)
+    document.addEventListener('click', (e) => {
+      const bag = e.target.closest('a[href^="#"]');
+      if (!bag || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      const adres = bag.getAttribute('href');
+      const hedef = adresHedefi(adres);
+      if (hedef !== 'ogretici' && hedef !== 'rehber' && !DOKUMAN_VERISI[hedef]) return;
+      e.preventDefault();
+      adreseGit(adres, bag.dataset.capa);
+    });
 
     function dersleriListele() {
       const container = document.getElementById('dersler-listesi');
@@ -1592,10 +1590,10 @@ __PETEK_MOTOR_JS__
       // İlgili doküman çekmecesi
       const drawer = document.getElementById('dokuman-cekmecesi');
       drawer.style.display = 'none';
-      let drawerHtml = '<div style="font-weight:600; margin-bottom:6px;">İlgili Başvuru Konuları:</div>';
+      let drawerHtml = '<div style="font-weight:600; margin-bottom:6px;">İlgili Rehber Konuları:</div>';
       d.ilgili_dok_anahtarlari.forEach(key => {
         if (DOKUMAN_VERISI[key]) {
-          drawerHtml += `<div style="margin-top:4px;"><a href="javascript:void(0)" onclick="dokumanaGit('${key}')" style="color:var(--accent); text-decoration:none;">🔗 ${escapeHtml(DOKUMAN_VERISI[key].baslik)}</a></div>`;
+          drawerHtml += `<div style="margin-top:4px;"><a href="#${htmlNitelik(key)}" style="color:var(--accent); text-decoration:none;">🔗 ${DOKUMAN_VERISI[key].baslik_html}</a></div>`;
         }
       });
       drawer.innerHTML = drawerHtml;
@@ -1611,13 +1609,6 @@ __PETEK_MOTOR_JS__
     function dokumanCekmecesiniAc() {
       const drawer = document.getElementById('dokuman-cekmecesi');
       drawer.style.display = drawer.style.display === 'block' ? 'none' : 'block';
-    }
-
-    function dokumanaGit(dokId) {
-      modDegistir('dokuman');
-      dokumanGoster(dokId);
-      const target = document.getElementById(`dok-kart-${dokId}`);
-      if (target) target.scrollIntoView({ behavior: 'smooth' });
     }
 
     function filtreUygula(kat) {
@@ -1792,94 +1783,118 @@ __PETEK_MOTOR_JS__
     }
 
     // -------------------------------------------------------------
-    // DOKÜMANTASYON ARAYÜZÜ YÖNETİMİ
+    // REHBER GÖRÜNÜMÜ (konular docs/*.md belgelerinden üretilir)
     // -------------------------------------------------------------
     function dokumanMenuDoldur() {
       const menu = document.getElementById('doc-menu-listesi');
       menu.innerHTML = '';
-
+      let sonKategori = null;
       Object.values(DOKUMAN_VERISI).forEach(doc => {
-        const item = document.createElement('div');
+        if (doc.kategori !== sonKategori) {
+          sonKategori = doc.kategori;
+          const grup = document.createElement('div');
+          grup.className = 'doc-menu-grup';
+          grup.dataset.kategori = doc.kategori;
+          grup.innerText = doc.kategori;
+          menu.appendChild(grup);
+        }
+        const item = document.createElement('a');
         item.className = 'doc-menu-item';
-        item.innerText = doc.baslik;
-        item.onclick = () => dokumanGoster(doc.id);
+        item.href = '#' + doc.id;
+        item.dataset.dok = doc.id;
+        item.dataset.kategori = doc.kategori;
+        item.innerHTML = doc.baslik_html;
         menu.appendChild(item);
       });
-
-      dokumanGoster(Object.keys(DOKUMAN_VERISI)[0]);
     }
 
-    function dokumanGoster(docId) {
-      const pane = document.getElementById('doc-icerik-alani');
-      pane.innerHTML = '';
-
+    function dokumanGoster(docId, capa) {
       const doc = DOKUMAN_VERISI[docId];
       if (!doc) return;
-
-      document.querySelectorAll('.doc-menu-item').forEach(el => {
-        el.classList.toggle('active', el.innerText === doc.baslik);
-      });
-
-      const card = document.createElement('div');
-      card.className = 'doc-section-card';
-      card.id = `dok-kart-${doc.id}`;
-      card.innerHTML = `
-        <h2>${escapeHtml(doc.baslik)}</h2>
-        <div>${doc.icerik_html}</div>
-        <div class="doc-example-box">
-          <div class="doc-example-header">
-            <span>Örnek Petek Kaynak Kodu:</span>
-            <button class="btn-primary" onclick="koduEditoreAktar('${escapeAttr(doc.ornek_kod)}')">📝 Editörde Dene</button>
-          </div>
-          <div class="doc-example-code">${escapeHtml(doc.ornek_kod)}</div>
-        </div>
-      `;
-      pane.appendChild(card);
-    }
-
-    function dokumanAramaYap(terim) {
-      let q = terim.toLowerCase().trim();
       const pane = document.getElementById('doc-icerik-alani');
-      pane.innerHTML = '';
-
-      if (!q) {
-        dokumanMenuDoldur();
-        return;
+      if (docId !== aktifDokumanId || !pane.querySelector('.doc-section-card')) {
+        aktifDokumanId = docId;
+        pane.innerHTML = `<article class="doc-section-card" id="dok-kart-${htmlNitelik(doc.id)}">
+          <div class="doc-kategori">${escapeHtml(doc.kategori)}</div>
+          <h2>${doc.baslik_html}</h2>
+          ${doc.icerik_html}
+          <p class="doc-kaynak">Bu konu <a href="${htmlNitelik(doc.kaynak)}" target="_blank" rel="noopener">${escapeHtml(doc.kaynak_adi)}</a> belgesinden alınmıştır; örnekleri sınanmıştır.</p>
+        </article>`;
+        pane.scrollTop = 0;
       }
-
-      Object.values(DOKUMAN_VERISI).forEach(doc => {
-        let eslesti = doc.baslik.toLowerCase().includes(q) ||
-                      doc.etiketler.some(t => t.toLowerCase().includes(q)) ||
-                      doc.icerik_html.toLowerCase().includes(q);
-        if (eslesti) {
-          const card = document.createElement('div');
-          card.className = 'doc-section-card';
-          card.innerHTML = `
-            <h2>${escapeHtml(doc.baslik)}</h2>
-            <div>${doc.icerik_html}</div>
-            <div class="doc-example-box">
-              <div class="doc-example-header">
-                <span>Örnek Kod:</span>
-                <button class="btn-primary" onclick="koduEditoreAktar('${escapeAttr(doc.ornek_kod)}')">📝 Editörde Dene</button>
-              </div>
-              <div class="doc-example-code">${escapeHtml(doc.ornek_kod)}</div>
-            </div>
-          `;
-          pane.appendChild(card);
+      const menu = document.getElementById('doc-menu-listesi');
+      menu.querySelectorAll('.doc-menu-item').forEach(el => {
+        const secili = el.dataset.dok === docId;
+        el.classList.toggle('active', secili);
+        if (secili) {  // menüyü kaydır, sayfayı değil
+          const ust = el.offsetTop - menu.offsetTop;
+          if (ust < menu.scrollTop || ust + el.offsetHeight > menu.scrollTop + menu.clientHeight) {
+            menu.scrollTop = ust - menu.clientHeight / 3;
+          }
         }
       });
+      const hedef = capa ? document.getElementById(capa) : null;
+      if (hedef) hedef.scrollIntoView();
     }
 
-    function escapeAttr(s) {
-      return encodeURIComponent(s);
+    const dokumanMetinleri = {};
+    function dokumanMetni(doc) {
+      if (!(doc.id in dokumanMetinleri)) {
+        const gecici = document.createElement('div');
+        gecici.innerHTML = doc.icerik_html;
+        dokumanMetinleri[doc.id] = (doc.baslik + ' ' + doc.etiketler.join(' ') + ' ' + gecici.textContent).toLocaleLowerCase('tr');
+      }
+      return dokumanMetinleri[doc.id];
     }
 
-    function koduEditoreAktar(kodEncoded) {
-      const kod = decodeURIComponent(kodEncoded);
-      modDegistir('dersler');
-      document.getElementById('kod-alani').value = kod;
-      document.getElementById('kod-alani').scrollIntoView({ behavior: 'smooth' });
+    // Arama menüyü süzer: eşleşmeyen konular ve boşalan gruplar gizlenir, açık konu eşleşmiyorsa ilk eşleşen açılır
+    function dokumanAramaYap(terim) {
+      const q = terim.trim().toLocaleLowerCase('tr');
+      const menu = document.getElementById('doc-menu-listesi');
+      if (!menu.querySelector('.doc-menu-item')) dokumanMenuDoldur();
+      const ogeler = [...menu.querySelectorAll('.doc-menu-item')];
+      let ilk = null;
+      ogeler.forEach(el => {
+        const uyar = !q || dokumanMetni(DOKUMAN_VERISI[el.dataset.dok]).includes(q);
+        el.style.display = uyar ? '' : 'none';
+        if (uyar && ilk === null) ilk = el.dataset.dok;
+      });
+      menu.querySelectorAll('.doc-menu-grup').forEach(grup => {
+        const dolu = ogeler.some(el => el.dataset.kategori === grup.dataset.kategori && el.style.display !== 'none');
+        grup.style.display = dolu ? '' : 'none';
+      });
+      // "Sonuç yok" iletisinden sonra arama düzelince ya da silinince açık konu (yoksa ilk eşleşen) geri gelir
+      const pane = document.getElementById('doc-icerik-alani');
+      const kartVar = !!pane.querySelector('.doc-section-card');
+      const acik = DOKUMAN_VERISI[aktifDokumanId];
+      if (!q) {
+        if (!kartVar) dokumanGoster(aktifDokumanId || Object.keys(DOKUMAN_VERISI)[0]);
+        return;
+      }
+      const acikUyar = !!acik && dokumanMetni(acik).includes(q);
+      if (ilk === null) {
+        pane.innerHTML = `<div class="doc-bos">“${escapeHtml(terim.trim())}” için rehberde sonuç yok.</div>`;
+      } else if (!kartVar || !acikUyar) {
+        dokumanGoster(acikUyar ? aktifDokumanId : ilk);
+      }
     }
+
+    // "📝 Editörde Dene": rehber örneğini derslerin düzenleyicisine aktarır
+    function koduEditoreYaz(kod) {
+      adreseGit('#ogretici');
+      const alan = document.getElementById('kod-alani');
+      alan.value = kod;
+      document.getElementById('dogrulama-bildirimi').style.display = 'none';
+      document.getElementById('tuval-onizleme').style.display = 'none';
+      document.getElementById('konsol-cikti').innerText = "Rehberdeki örnek düzenleyiciye aktarıldı. '▶ Çalıştır' ile çalıştırabilirsin.";
+      alan.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      alan.focus({ preventScroll: true });
+    }
+
+    document.getElementById('doc-icerik-alani').addEventListener('click', (e) => {
+      const dugme = e.target.closest('.doc-dene');
+      if (dugme) koduEditoreYaz(dugme.closest('.doc-example-box').querySelector('.doc-example-code').textContent);
+    });
 
     function temaDegistir() {
       const cur = document.documentElement.getAttribute('data-theme') || 'dark';
@@ -1888,13 +1903,10 @@ __PETEK_MOTOR_JS__
       localStorage.setItem('petek_tema', next);
     }
 
-    function oyunAlaninaGit() {
+    function oyunAlaniBaglantisiniAyarla() {
       // Petek sunucusu yoksa (file:// ya da statik barındırma) oyun alanı dosyası göreli adresle açılır
-      if (sunucuAktif) {
-        window.location.href = '/';
-      } else {
-        window.location.href = window.location.pathname.includes('/docs/') ? '../petek_oyun_alani.html' : 'petek_oyun_alani.html';
-      }
+      document.getElementById('sayfa-oyun-alani').href = sunucuAktif ? '/'
+        : (window.location.pathname.includes('/docs/') ? '../petek_oyun_alani.html' : 'petek_oyun_alani.html');
     }
 
     // Sunucu bağlantı testi
@@ -1944,7 +1956,9 @@ __PETEK_MOTOR_JS__
       if (kayitliTema) document.documentElement.setAttribute('data-theme', kayitliTema);
 
       dersSec('ders_01');
-      sunucuDurumunuDenetle();
+      adresiIzle();
+      oyunAlaniBaglantisiniAyarla();
+      sunucuDurumunuDenetle().then(oyunAlaniBaglantisiniAyarla);
     };
   </script>
 </body>
@@ -2058,8 +2072,10 @@ def motor_js_uret():
 
 
 def ogretici_html_uret():
-    """Tüm dersler, dokümantasyon JSON verileri ve çevrimdışı güvenli motoru gömerek tek dosya HTML üretir."""
-    html = OGRETICI_HTML_SABLONU
+    """Tüm dersler, rehber konuları ve çevrimdışı güvenli motoru gömerek tek dosya HTML üretir."""
+    secici = sayfa_secici_html("ogretici", {
+        "oyun-alani": "../petek_oyun_alani.html", "ogretici": "#ogretici", "rehber": "#rehber"})
+    html = OGRETICI_HTML_SABLONU.replace("__SAYFA_SECICI_CSS__", SAYFA_SECICI_CSS).replace("__SAYFA_SECICI__", secici)
     dersler_json = json.dumps(dersler_ozeti(), ensure_ascii=False).replace("</", "<\\/")
     dokuman_json = json.dumps(DOKUMANTASYON, ensure_ascii=False).replace("</", "<\\/")
     html = html.replace("__PETEK_MOTOR_JS__", motor_js_uret())

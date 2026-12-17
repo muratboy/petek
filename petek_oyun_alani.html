@@ -58,6 +58,7 @@
       display: flex;
       align-items: center;
       gap: 10px;
+      flex-wrap: wrap;
     }
 
     select, button {
@@ -185,14 +186,18 @@
     main {
       flex: 1;
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       gap: 16px;
       padding: 16px;
-      height: calc(100vh - 72px);
+      height: calc(100vh - 72px - var(--sayfa-secici-yuksekligi));
     }
 
     @media (max-width: 900px) {
-      main { grid-template-columns: 1fr; height: auto; }
+      main { grid-template-columns: minmax(0, 1fr); height: auto; }
+      .editor-container { min-height: 320px; }
+      .right-panels { grid-template-rows: auto auto; }
+      .canvas-container, #izle-kutusu { min-height: 360px; }
+      .console-container { min-height: 160px; }
     }
 
     .panel {
@@ -239,9 +244,10 @@
 
     .right-panels {
       display: grid;
-      grid-template-rows: 1fr 1fr;
+      grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
       gap: 16px;
       height: 100%;
+      min-height: 0;
     }
 
     .canvas-container {
@@ -255,10 +261,10 @@
     }
 
     .canvas-container svg {
+      position: absolute;
+      inset: 0;
       width: 100%;
       height: 100%;
-      max-height: 100%;
-      object-fit: contain;
     }
 
     .canvas-empty {
@@ -290,9 +296,65 @@
       background: #27272a;
       color: #a1a1aa;
     }
+
+    :root { --sayfa-secici-yuksekligi: 52px; }
+
+    .sayfa-secici {
+      position: sticky;
+      top: 0;
+      z-index: 110;
+      flex-shrink: 0;
+      height: var(--sayfa-secici-yuksekligi);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 8px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--card-border);
+    }
+
+    .sayfa-secici-grup {
+      display: flex;
+      gap: 4px;
+      padding: 4px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+    }
+
+    .sayfa-dugmesi {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 18px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.2;
+      color: var(--text-muted);
+      text-decoration: none;
+      white-space: nowrap;
+      transition: background 0.15s, color 0.15s;
+    }
+    .sayfa-dugmesi:hover { color: var(--text); background: rgba(127, 127, 127, 0.14); }
+    .sayfa-dugmesi:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .sayfa-dugmesi.aktif, .sayfa-dugmesi.aktif:hover { background: var(--primary); color: #18181b; }
+
+    @media (max-width: 480px) {
+      .sayfa-dugmesi { padding: 7px 10px; font-size: 13px; gap: 4px; }
+    }
+
   </style>
 </head>
 <body>
+
+  <nav class="sayfa-secici" aria-label="Petek sayfaları">
+    <div class="sayfa-secici-grup">
+      <a class="sayfa-dugmesi aktif" aria-current="page" id="sayfa-oyun-alani" href="#">🍯 Oyun Alanı</a>
+      <a class="sayfa-dugmesi" id="sayfa-ogretici" href="docs/ogretici.html#ogretici">🎓 Öğretici</a>
+      <a class="sayfa-dugmesi" id="sayfa-rehber" href="docs/ogretici.html#rehber">📚 Rehber</a>
+    </div>
+  </nav>
 
   <header>
     <div class="brand">
@@ -315,7 +377,6 @@
       <button onclick="koduTemizle()">Temizle</button>
       <button class="btn-izle" onclick="koduIzle()">🔍 Adım Adım İzle</button>
       <button class="btn-run" onclick="koduCalistir()">▶ Çalıştır (Ctrl+Enter)</button>
-      <button onclick="window.location.href = 'docs/ogretici.html'" style="background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.4);" title="Petek Etkileşimli Öğreticiye Git">🎓 Öğretici</button>
     </div>
   </header>
 
@@ -5699,26 +5760,32 @@ class AriCizim {
     }
     const enK = a => a.reduce((m, v) => (v < m ? v : m), a[0]);
     const enB = a => a.reduce((m, v) => (v > m ? v : m), a[0]);
-    const minX = enK(tumX) - 40, maxX = enB(tumX) + 40, minY = enK(tumY) - 40, maxY = enB(tumY) + 40;
+    // Kenar payı, çizgi, parıltı ve arı çizimle aynı oranda büyür (cizim.py ile birebir)
+    const olcek = Math.max(200, enB(tumX) - enK(tumX) + 80, enB(tumY) - enK(tumY) + 80) / 200;
+    const pay = 40 * olcek;
+    const minX = enK(tumX) - pay, maxX = enB(tumX) + pay, minY = enK(tumY) - pay, maxY = enB(tumY) + pay;
     const gF = maxX - minX, yF = maxY - minY;
     const genislik = gF > 200 ? pyFloatRepr(gF) : "200";
     const yukseklik = yF > 200 ? pyFloatRepr(yF) : "200";
     const svgY = v => maxY - (v - minY);
+    // Parıltı tek grupta, bölgesi bütün çizim alanı: çizgi başına objectBoundingBox süzgeci yatay/dikey çizgileri siliyordu
     const s = [
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${pyFloatRepr(minX)} ${pyFloatRepr(minY)} ${genislik} ${yukseklik}" width="100%" height="100%" style="background: #18181B; border-radius: 12px; font-family: sans-serif;">`,
       `  <defs>`,
-      `    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">`,
-      `      <feGaussianBlur stdDeviation="3" result="glow"/>`,
+      `    <filter id="glow" filterUnits="userSpaceOnUse" x="${pyFloatRepr(minX)}" y="${pyFloatRepr(minY)}" width="${genislik}" height="${yukseklik}">`,
+      `      <feGaussianBlur stdDeviation="${pyFormatF(3 * olcek, 2)}" result="glow"/>`,
       `      <feMerge><feMergeNode in="glow"/><feMergeNode in="SourceGraphic"/></feMerge>`,
       `    </filter>`,
       `  </defs>`,
       `  <!-- Petek Çizim Çizgileri -->`,
+      `  <g filter="url(#glow)" stroke-linecap="round">`,
     ];
     for (const [x1, y1, x2, y2, renk, kal] of this.cizgiler) {
-      s.push(`  <line x1="${pyFormatF(x1, 2)}" y1="${pyFormatF(svgY(y1), 2)}" x2="${pyFormatF(x2, 2)}" y2="${pyFormatF(svgY(y2), 2)}" ` +
-        `stroke="${renk}" stroke-width="${pyFloatRepr(kal)}" stroke-linecap="round" filter="url(#glow)" />`);
+      s.push(`    <line x1="${pyFormatF(x1, 2)}" y1="${pyFormatF(svgY(y1), 2)}" x2="${pyFormatF(x2, 2)}" y2="${pyFormatF(svgY(y2), 2)}" ` +
+        `stroke="${renk}" stroke-width="${pyFormatF(kal * olcek, 2)}" />`);
     }
-    s.push(`  <text x="${pyFormatF(this.x, 2)}" y="${pyFormatF(svgY(this.y), 2)}" font-size="24" text-anchor="middle" dominant-baseline="central">🐝</text>`);
+    s.push("  </g>");
+    s.push(`  <text x="${pyFormatF(this.x, 2)}" y="${pyFormatF(svgY(this.y), 2)}" font-size="${pyFormatF(24 * olcek, 2)}" text-anchor="middle" dominant-baseline="central">🐝</text>`);
     s.push("</svg>");
     return s.join("\n");
   }
@@ -7016,11 +7083,36 @@ if (typeof module !== "undefined" && module.exports) module.exports = api;
 
   </script>
   <script>
-    const ornekler = {"merhaba": {"baslik": "1. Merhaba Petek", "kod": "# Petek Dili - İlk Adım\ndeğişken mesaj = \"Merhaba Dünya!\"\ndeğişken arı_sayısı = 1200\n\nyazdır(mesaj)\nyazdır(\"Kovanımızda tam {arı_sayısı} işçi arı nektar üretiyor!\")\n\niçin i = 1 .. 5 yap:\n    yazdır(\"Petek gözü #{i} balla dolduruldu 🍯\")\n"}, "altin_petek": {"baslik": "2. 🎨 Altın Petek Çizimi", "kod": "# 🎨 Arı Çizim Modülü - Altıgen Petek Deseni\nçizim_temizle()\nrenk(\"altın\")\n\n# 6 yapraklı simetrik petek çiçeği\n1 .. 6 arası her dal için:\n    petek_çiz(45)\n    ileri(45)\n    sağa_dön(60)\n\nrenk(\"turuncu\")\npetek_çiz(25)\n\nyazdır(\"Petek çiçeği başarıyla çizildi! Sağdaki canvas'a bak 🐝\")\n"}, "arilar": {"baslik": "3. 🐝 Eşzamanlı İşçi Arılar", "kod": "# Arı Eşzamanlılığı ve Petek Kuyruğu\ndeğişken kuyruk = petek_kuyruğu()\n\ngörev nektar_topla(arı_adı, cicek, miktar):\n    yazdır(\"🐝 {arı_adı} {cicek} çiçeğine uçtu...\")\n    bekle(0.1)\n    kuyruk.koy(\"{arı_adı} -> {miktar} gr {cicek} nektarı\")\n    ver miktar\n\narı1 = arı başlat nektar_topla(\"Maya\", \"Lavanta\", 40)\narı2 = arı başlat nektar_topla(\"Vızvız\", \"Ihlamur\", 65)\n\ntoplam = arı1.bekle() + arı2.bekle()\nyazdır(\"✅ Tüm arılar kovana döndü! Toplam nektar: {toplam} gr\")\n\nyazdır(\"\n--- 🍯 Petek Teslimatları ---\")\niken değil kuyruk.bos_mu() yap:\n    yazdır(\"📦 \" + kuyruk.al())\n"}, "kalip": {"baslik": "4. 🏛️ Kalıplar ve Hücreler", "kod": "# Kalıp (Sınıf / Nesne Modeli)\nkalıp Kovan:\n    ad = \"Bilinmeyen\"\n    bal_miktari = 0\n\n    görev kur(bu, kovan_adi, baslangic):\n        bu.ad = kovan_adi\n        bu.bal_miktari = baslangic\n\n    eylem bal_ekle(bu, miktar):\n        bu.bal_miktari += miktar\n        ver bu.bal_miktari\n\n    işlem rapor():\n        ver \"🏠 [{bu.ad}] Kovanı | Mevcut Bal: {bu.bal_miktari} kg\"\n\nk1 = Kovan(\"Kaçkar Yaylası\", 85)\nk1.bal_ekle(45)\nyazdır(k1.rapor())\n"}, "akis": {"baslik": "5. 🍯 Boru Hattı & Seçim", "kod": "# Akış Operatörü (->) ve Seçim (Match)\ngörev iki_katı(x):\n    ver x * 2\n\ngörev beş_ekle(x):\n    ver x + 5\n\n10 -> iki_katı -> beş_ekle -> yazdır\n\ndeğişken mevsim = \"ilkbahar\"\n\nmevsim değerine göre:\n    \"kış\"       ise yazdır(\"❄️ Arılar kış salkımında dinleniyor.\")\n    \"ilkbahar\"  ise yazdır(\"🌸 Çiçekler açtı, arılar uçuşa geçti!\")\n    \"yaz\"       ise yazdır(\"☀️ Yoğun bal hasadı dönemi!\")\n    değilse         yazdır(\"🍂 Kovan bakımı zamanı.\")\n"}, "dosya_json": {"baslik": "6. 📁 Dosya ve JSON İşlemleri", "kod": "# Standart Kütüphane - JSON ve Metin İşleme\nveri = {\n    \"kovan\": \"Altın Petek\",\n    \"petek_sayisi\": 24,\n    \"kalite\": \"A+\"\n}\n\njson_metni = json_metin(veri, 2)\nyazdır(\"Oluşturulan JSON:\")\nyazdır(json_metni)\n\ncozulen = json_çöz(json_metni)\nyazdır(\"Okunan Kovan:\", cozulen[\"kovan\"])\n\nkelimeler = böl(\"petek,ari,bal,cicek\", \",\")\nyazdır(\"Birleştirilmiş:\", birleştir(kelimeler, \" ✦ \"))\n"}};
+    const ornekler = {"merhaba": {"baslik": "1. Merhaba Petek", "kod": "# Petek Dili - İlk Adım\ndeğişken mesaj = \"Merhaba Dünya!\"\ndeğişken arı_sayısı = 1200\n\nyazdır(mesaj)\nyazdır(\"Kovanımızda tam {arı_sayısı} işçi arı nektar üretiyor!\")\n\niçin i = 1 .. 5 yap:\n    yazdır(\"Petek gözü #{i} balla dolduruldu 🍯\")\n"}, "altin_petek": {"baslik": "2. 🎨 Altın Petek Çizimi", "kod": "# 🎨 Arı Çizim Modülü - Altıgen Petek Deseni\nçizim_temizle()\nrenk(\"altın\")\n\n# Üç petek gözü bir köşede buluşur: göz çiz, 120 derece dön\n1 .. 3 arası her göz için:\n    petek_çiz(45)\n    sağa_dön(120)\n\nrenk(\"turuncu\")\npetek_çiz(25)\n\nyazdır(\"Petek başarıyla çizildi! Çizim panelinde gör 🐝\")\n"}, "arilar": {"baslik": "3. 🐝 Eşzamanlı İşçi Arılar", "kod": "# Arı Eşzamanlılığı ve Petek Kuyruğu\ndeğişken kuyruk = petek_kuyruğu()\n\ngörev nektar_topla(arı_adı, cicek, miktar):\n    yazdır(\"🐝 {arı_adı} {cicek} çiçeğine uçtu...\")\n    bekle(0.1)\n    kuyruk.koy(\"{arı_adı} -> {miktar} gr {cicek} nektarı\")\n    ver miktar\n\narı1 = arı başlat nektar_topla(\"Maya\", \"Lavanta\", 40)\narı2 = arı başlat nektar_topla(\"Vızvız\", \"Ihlamur\", 65)\n\ntoplam = arı1.bekle() + arı2.bekle()\nyazdır(\"✅ Tüm arılar kovana döndü! Toplam nektar: {toplam} gr\")\n\nyazdır(\"\n--- 🍯 Petek Teslimatları ---\")\niken değil kuyruk.bos_mu() yap:\n    yazdır(\"📦 \" + kuyruk.al())\n"}, "kalip": {"baslik": "4. 🏛️ Kalıplar ve Hücreler", "kod": "# Kalıp (Sınıf / Nesne Modeli)\nkalıp Kovan:\n    ad = \"Bilinmeyen\"\n    bal_miktari = 0\n\n    görev kur(bu, kovan_adi, baslangic):\n        bu.ad = kovan_adi\n        bu.bal_miktari = baslangic\n\n    eylem bal_ekle(bu, miktar):\n        bu.bal_miktari += miktar\n        ver bu.bal_miktari\n\n    işlem rapor():\n        ver \"🏠 [{bu.ad}] Kovanı | Mevcut Bal: {bu.bal_miktari} kg\"\n\nk1 = Kovan(\"Kaçkar Yaylası\", 85)\nk1.bal_ekle(45)\nyazdır(k1.rapor())\n"}, "akis": {"baslik": "5. 🍯 Boru Hattı & Seçim", "kod": "# Akış Operatörü (->) ve Seçim (Match)\ngörev iki_katı(x):\n    ver x * 2\n\ngörev beş_ekle(x):\n    ver x + 5\n\n10 -> iki_katı -> beş_ekle -> yazdır\n\ndeğişken mevsim = \"ilkbahar\"\n\nmevsim değerine göre:\n    \"kış\"       ise yazdır(\"❄️ Arılar kış salkımında dinleniyor.\")\n    \"ilkbahar\"  ise yazdır(\"🌸 Çiçekler açtı, arılar uçuşa geçti!\")\n    \"yaz\"       ise yazdır(\"☀️ Yoğun bal hasadı dönemi!\")\n    değilse         yazdır(\"🍂 Kovan bakımı zamanı.\")\n"}, "dosya_json": {"baslik": "6. 📁 Dosya ve JSON İşlemleri", "kod": "# Standart Kütüphane - JSON ve Metin İşleme\nveri = {\n    \"kovan\": \"Altın Petek\",\n    \"petek_sayisi\": 24,\n    \"kalite\": \"A+\"\n}\n\njson_metni = json_metin(veri, 2)\nyazdır(\"Oluşturulan JSON:\")\nyazdır(json_metni)\n\ncozulen = json_çöz(json_metni)\nyazdır(\"Okunan Kovan:\", cozulen[\"kovan\"])\n\nkelimeler = böl(\"petek,ari,bal,cicek\", \",\")\nyazdır(\"Birleştirilmiş:\", birleştir(kelimeler, \" ✦ \"))\n"}};
     let izlemeAdimlari = [];
     let mevcutAdim = 0;
     let oynatmaZamanlayicisi = null;
     let aktifSekme = 'cizim';
+    // Sunucu yoksa (GitHub Pages gibi statik barındırma) ilk denemeden sonra her çalıştırma doğrudan gömülü motorla
+    let sunucuYok = false;
+    // Adım adım izlemenin kaydını Python yorumlayıcısı tutar: sunucusuz sayfada bu not hata gibi değil, bilgi olarak gösterilir
+    const IZLE_SUNUCU_NOTU = "Adım adım izleme bilgisayarındaki Petek sunucusuyla çalışır: her adımın bellek kaydını Python yorumlayıcısı tutar. "
+      + "Bu sayfa sunucusuz açıldı (GitHub Pages ya da dosyadan); kod çalıştırmak ve çizim burada da çalışır. "
+      + "İzlemeyi denemek için bilgisayarında 'petek --web' (ya da 'python3 ana.py web') çalıştır.";
+
+    function izleNotuHtml() {
+      return '<div style="color: #7dd3fc; text-align: center; padding: 30px 10px; font-size: 13px; line-height: 1.6;">ℹ️ ' + escapeHtml(IZLE_SUNUCU_NOTU) + '</div>';
+    }
+
+    // Petek sunucusu /ornekler adresine JSON verir; statik barındırmada bu adres yoktur
+    async function sunucuyuDenetle() {
+      if (window.location.protocol !== 'file:') {
+        try {
+          const yanit = await fetch('/ornekler');
+          if (yanit.ok) { await yanit.json(); return; }
+        } catch (e) {}
+      }
+      sunucuYok = true;
+      const izleDugmesi = document.querySelector('button.btn-izle');
+      izleDugmesi.title = IZLE_SUNUCU_NOTU;
+      izleDugmesi.style.opacity = '0.6';
+      document.getElementById('kapsam-listesi').innerHTML = izleNotuHtml();
+    }
 
     function sekmeDegistir(sekme) {
       aktifSekme = sekme;
@@ -7083,18 +7175,19 @@ if (typeof module !== "undefined" && module.exports) module.exports = api;
         sagUstDurum.style.color = '#f59e0b';
       }
 
-      if (window.location.protocol === 'file:') {
+      if (window.location.protocol === 'file:' || sunucuYok) {
         calistirIstemci(kod, konsol, canvas, konsolDurum, sagUstDurum, izle);
         return;
       }
 
+      let veri = null;
       try {
         const yanit = await fetch('/calistir', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ kod: kod, izle: izle })
         });
-        const veri = await yanit.json();
+        veri = await yanit.json();
 
         if (izle) {
           izlemeAdimlari = veri.izleme || [];
@@ -7147,6 +7240,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = api;
         }
 
       } catch (e) {
+        if (veri === null) sunucuYok = true;
         calistirIstemci(kod, konsol, canvas, konsolDurum, sagUstDurum, izle);
       }
     }
@@ -7359,7 +7453,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = api;
     function kapsamlariTemizle() {
       const k = document.getElementById('kapsam-listesi');
       if (k) {
-        k.innerHTML = '<div style="color: #71717a; text-align: center; padding: 30px 10px; font-size: 13px;">🔍 Henüz izleme başlatılmadı.<br>Yukarıdaki <b>"🔍 Adım Adım İzle"</b> butonuna basarak programın adım adım bellek haritasını çıkarabilirsin.</div>';
+        k.innerHTML = sunucuYok ? izleNotuHtml() : '<div style="color: #71717a; text-align: center; padding: 30px 10px; font-size: 13px;">🔍 Henüz izleme başlatılmadı.<br>Yukarıdaki <b>"🔍 Adım Adım İzle"</b> butonuna basarak programın adım adım bellek haritasını çıkarabilirsin.</div>';
       }
       const satirNoEl = document.getElementById('izle-satir-no');
       const satirKodEl = document.getElementById('izle-satir-kod');
@@ -7370,12 +7464,11 @@ if (typeof module !== "undefined" && module.exports) module.exports = api;
 
     function calistirIstemci(kod, konsol, canvas, konsolDurum, sagUstDurum, izle = false) {
       if (izle) {
-        const DESTEKLENMIYOR_MESAJI = "Adım adım izleme çevrimdışı motorda desteklenmiyor. Tam Petek için bilgisayarında 'python3 ana.py web' (ya da 'petek --web') çalıştır.";
-        konsol.innerHTML = `<div style="color: #fca5a5; font-weight: 500;">⚠️ ${DESTEKLENMIYOR_MESAJI}</div>`;
-        konsolDurum.innerText = 'Desteklenmiyor (Çevrimdışı)';
-        konsolDurum.style.color = '#fca5a5';
-        sagUstDurum.innerText = 'Desteklenmiyor (Çevrimdışı)';
-        sagUstDurum.style.color = '#fca5a5';
+        document.getElementById('kapsam-listesi').innerHTML = izleNotuHtml();
+        konsolDurum.innerText = 'Hazır';
+        konsolDurum.style.color = '';
+        sagUstDurum.innerText = 'Sunucu gerekir';
+        sagUstDurum.style.color = '#7dd3fc';
         return;
       }
 
@@ -7433,7 +7526,8 @@ if (typeof module !== "undefined" && module.exports) module.exports = api;
     });
 
     // Başlangıçta ilk örneği yükle
-    window.onload = function() {
+    window.onload = async function() {
+      await sunucuyuDenetle();
       ornekYukle('altin_petek');
     };
   </script>

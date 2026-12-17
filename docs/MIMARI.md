@@ -64,7 +64,7 @@ Aynı program hangi yoldan çalışırsa çalışsın aynı sonucu vermelidir. B
 | `cizim.py` | Arı Çizim motoru: terminal önizlemesi ve SVG çıktısı. |
 | `kabuk.py` | Etkileşimli kabuk (REPL). |
 | `web.py` | Oyun alanı ve öğretici için yerel HTTP sunucusu; güvenli kip sınırları. |
-| `ogretici.py` | 12 derslik müfredat, başvuru konuları ve tek dosya HTML öğretici üreteci. |
+| `ogretici.py` | 12 derslik müfredat, belgelerden üretilen Rehber (Dil Rehberi, Yerleşik İşlevler, Komut Satırı) ve tek dosya HTML öğretici üreteci. |
 | `ogretici_motor.js` | Tarayıcıda çalışan JavaScript Petek motoru. |
 | `defter.py` | Petek defteri: biçim, gözleri yukarıdan sırayla çalıştırma, HTML üreteci (`petek defter`). |
 | `lsp.py` | Dil sunucusu (`petek lsp`): JSON-RPC 2.0 üzerinden tanılama, tamamlama, gezinme, yeniden adlandırma ... |
@@ -100,7 +100,7 @@ Bazı dosyalar elle değil, kaynaktan üretilir; kaynağı değiştirince yenide
 
 | Dosya | Üreten komut |
 |---|---|
-| `docs/ogretici.html` | `python3 ana.py ogretici --html` |
+| `docs/ogretici.html` (Rehber bölümü `docs/DIL_REHBERI.md`, `docs/YERLESIKLER.md` ve `docs/KOMUTLAR.md`'den gelir) | `python3 ana.py ogretici --html` |
 | `petek_oyun_alani.html` | `python3 ana.py html` |
 | `ornekler/*.beklenen` | `python3 test_ornekler.py --guncelle` |
 | Belgelerdeki ` ```çıktı ` blokları | `python3 test_belgeler.py --guncelle` |

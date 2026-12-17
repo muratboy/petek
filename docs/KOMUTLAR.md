@@ -194,6 +194,8 @@ petek ogretici --html       # tek dosya, çevrimdışı öğretici üretir (docs
 
 12 derslik öğretici, kod düzenleyicisi, anlık çıktı ve çizim tuvaliyle tarayıcıda açılır. Sunucu gerektirmeyen hâli depoda hazırdır: [docs/ogretici.html](ogretici.html) dosyasını tarayıcıda açman yeter; [çevrimiçi](https://muratboy.github.io/petek/docs/ogretici.html) de açılabilir. Derslerin metni: [Öğretici](OGRETICI.md).
 
+Sayfanın üstündeki **Rehber** düğmesi [Dil Rehberi](DIL_REHBERI.md), [Yerleşik İşlevler](YERLESIKLER.md) ve bu belgeyi aranabilir konular olarak açar; her örneğin altında çıktısı durur, "Editörde Dene" örneği düzenleyiciye aktarır.
+
 ## `petek web` ve `petek html`: oyun alanı
 
 ```bash

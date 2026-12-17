@@ -5295,26 +5295,32 @@ class AriCizim {
     }
     const enK = a => a.reduce((m, v) => (v < m ? v : m), a[0]);
     const enB = a => a.reduce((m, v) => (v > m ? v : m), a[0]);
-    const minX = enK(tumX) - 40, maxX = enB(tumX) + 40, minY = enK(tumY) - 40, maxY = enB(tumY) + 40;
+    // Kenar payı, çizgi, parıltı ve arı çizimle aynı oranda büyür (cizim.py ile birebir)
+    const olcek = Math.max(200, enB(tumX) - enK(tumX) + 80, enB(tumY) - enK(tumY) + 80) / 200;
+    const pay = 40 * olcek;
+    const minX = enK(tumX) - pay, maxX = enB(tumX) + pay, minY = enK(tumY) - pay, maxY = enB(tumY) + pay;
     const gF = maxX - minX, yF = maxY - minY;
     const genislik = gF > 200 ? pyFloatRepr(gF) : "200";
     const yukseklik = yF > 200 ? pyFloatRepr(yF) : "200";
     const svgY = v => maxY - (v - minY);
+    // Parıltı tek grupta, bölgesi bütün çizim alanı: çizgi başına objectBoundingBox süzgeci yatay/dikey çizgileri siliyordu
     const s = [
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${pyFloatRepr(minX)} ${pyFloatRepr(minY)} ${genislik} ${yukseklik}" width="100%" height="100%" style="background: #18181B; border-radius: 12px; font-family: sans-serif;">`,
       `  <defs>`,
-      `    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">`,
-      `      <feGaussianBlur stdDeviation="3" result="glow"/>`,
+      `    <filter id="glow" filterUnits="userSpaceOnUse" x="${pyFloatRepr(minX)}" y="${pyFloatRepr(minY)}" width="${genislik}" height="${yukseklik}">`,
+      `      <feGaussianBlur stdDeviation="${pyFormatF(3 * olcek, 2)}" result="glow"/>`,
       `      <feMerge><feMergeNode in="glow"/><feMergeNode in="SourceGraphic"/></feMerge>`,
       `    </filter>`,
       `  </defs>`,
       `  <!-- Petek Çizim Çizgileri -->`,
+      `  <g filter="url(#glow)" stroke-linecap="round">`,
     ];
     for (const [x1, y1, x2, y2, renk, kal] of this.cizgiler) {
-      s.push(`  <line x1="${pyFormatF(x1, 2)}" y1="${pyFormatF(svgY(y1), 2)}" x2="${pyFormatF(x2, 2)}" y2="${pyFormatF(svgY(y2), 2)}" ` +
-        `stroke="${renk}" stroke-width="${pyFloatRepr(kal)}" stroke-linecap="round" filter="url(#glow)" />`);
+      s.push(`    <line x1="${pyFormatF(x1, 2)}" y1="${pyFormatF(svgY(y1), 2)}" x2="${pyFormatF(x2, 2)}" y2="${pyFormatF(svgY(y2), 2)}" ` +
+        `stroke="${renk}" stroke-width="${pyFormatF(kal * olcek, 2)}" />`);
     }
-    s.push(`  <text x="${pyFormatF(this.x, 2)}" y="${pyFormatF(svgY(this.y), 2)}" font-size="24" text-anchor="middle" dominant-baseline="central">🐝</text>`);
+    s.push("  </g>");
+    s.push(`  <text x="${pyFormatF(this.x, 2)}" y="${pyFormatF(svgY(this.y), 2)}" font-size="${pyFormatF(24 * olcek, 2)}" text-anchor="middle" dominant-baseline="central">🐝</text>`);
     s.push("</svg>");
     return s.join("\n");
   }

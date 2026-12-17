@@ -148,12 +148,14 @@ class TestOgreticiMotor(unittest.TestCase):
     def _denklik_dogrula(self, ornekler, red_yasak=False, rastgele_izin=False):
         kodlar = [kod for _, kod in ornekler]
         js_sonuclar = _node_toplu_calistir(self.motor_js, kodlar, islev="calistir")
+        reddedilen = 0
         for (ad, kod), js_r in zip(ornekler, js_sonuclar):
             if not js_r.get("destek", True):
                 neden = js_r.get("neden", "")
                 self.assertNotIn("iç motor hatası", neden, f"[{ad}] iç motor hatası: {neden}")
                 if red_yasak:
                     self.fail(f"[{ad}] desteklenmeli ama reddedildi: {neden}")
+                reddedilen += 1
                 continue
             py_r = web.petek_kodu_calistir(kod)
             if js_r.get("zaman_asimi") or "Zaman Aşımı" in py_r["hata"]:
@@ -165,6 +167,7 @@ class TestOgreticiMotor(unittest.TestCase):
                 self.assertEqual(len(py_r["cikti"].splitlines()), len(js_r["cikti"].splitlines()), f"[{ad}] rastgele satır sayısı farkı")
                 continue
             self.assertEqual(py_r["cikti"], js_r["cikti"], f"[{ad}] cikti farkı\nPY: {py_r['cikti']!r}\nJS: {js_r['cikti']!r}")
+        return reddedilen
 
     def test_01_oniki_ders_cozumu_esitligi(self):
         """12 etkileşimli dersin çözümleri çevrimdışı motorda başvuruyla birebir aynı çalışır."""
@@ -181,11 +184,16 @@ class TestOgreticiMotor(unittest.TestCase):
             'İlk çiçek: Lavanta\nSıralı liste: ["Akasya", "Kekik", "Kestane", "Lavanta"]',
         )
 
-    def test_02_dokumantasyon_ve_oyun_alani_ornekleri_esitligi(self):
-        """Tüm 7 dokümantasyon örneği ve tüm 6 web oyun alanı örneği çevrimdışı motorda birebir çalışır."""
-        ornekler = [(f"dok:{k}", d["ornek_kod"]) for k, d in ogretici.DOKUMANTASYON.items()]
-        ornekler += [(f"web:{k}", v["kod"]) for k, v in web.ORNEKLER.items()]
-        self._denklik_dogrula(ornekler, red_yasak=True, rastgele_izin=True)
+    def test_02_rehber_ve_oyun_alani_ornekleri_esitligi(self):
+        """Web oyun alanı örneklerinin hepsi çevrimdışı motorda birebir çalışır; Rehber'in (docs/ belgeleri)
+        'Editörde Dene' örnekleri ya birebir çalışır ya da açıkça reddedilir (sistem kipi, trigonometri gibi)."""
+        web_ornekleri = [(f"web:{k}", v["kod"]) for k, v in web.ORNEKLER.items()]
+        self._denklik_dogrula(web_ornekleri, red_yasak=True, rastgele_izin=True)
+        rehber = [(f"rehber:{k}", kod) for k, kod in ogretici.rehber_ornekleri()]
+        self.assertGreater(len(rehber), 70)
+        reddedilen = self._denklik_dogrula(rehber, red_yasak=False, rastgele_izin=True)
+        # Yayımlanan öğreticide 'Editörde Dene' çoğunlukla çalışmalı (bugün 82 örnekte 6 açık ret)
+        self.assertLessEqual(reddedilen, len(rehber) // 8, "Rehber örneklerinin çoğu çevrimdışı motorda reddediliyor")
 
     def test_03_ornekler_dizini_denkligi(self):
         """ornekler/*.bal dosyaları ya başvuruyla birebir aynı sonucu verir ya da açıkça reddedilir."""
@@ -199,7 +207,6 @@ class TestOgreticiMotor(unittest.TestCase):
     def test_04_ast_esitligi(self):
         """Çevrimdışı motorun sözdizim çözümleyicisi Python AST'siyle satır/sütun dahil birebir aynı ağacı üretir."""
         ornekler = [(f"ders:{d['id']}", d["cozum_kodu"]) for d in ogretici.DERSLER]
-        ornekler += [(f"dok:{k}", d["ornek_kod"]) for k, d in ogretici.DOKUMANTASYON.items()]
         ornekler += [(f"web:{k}", v["kod"]) for k, v in web.ORNEKLER.items()]
         ornekler += [
             ("kume_ve_ulestirme", "yazdır([x ** 2 her x için 1 .. 10 ikişer eğer x > 3])\n"),
@@ -218,6 +225,28 @@ class TestOgreticiMotor(unittest.TestCase):
             ).ayristir()
             self.assertEqual(_py_ast_json(py_ast), js_r["ast"], f"[{ad}] AST uyuşmazlığı")
 
+        # Rehber örnekleri: çevrimdışı motorun bilerek reddettiği yazımlar (tür bildirimi, sistem kipi) dışında
+        # birebir aynı ağaç; bilerek sözdizimi hatası gösteren örnekte iki çözümleyici de hata verir
+        rehber = ogretici.rehber_ornekleri()
+        denetlenen = 0
+        js_sonuclar = _node_toplu_calistir(self.motor_js, [k for _, k in rehber], islev="ayristirJson")
+        for (ad, kod), js_r in zip(rehber, js_sonuclar):
+            self.assertNotIn("ic_hata", js_r, f"[rehber:{ad}] AST iç hata: {js_r}")
+            if "destek_disi" in js_r:
+                continue
+            sc = belirtec.SozcukCozumleyici(kod, dosya_adi="<oyun_alanı>")
+            if "hata" in js_r:
+                with self.assertRaises(hata.PetekHatasi, msg=f"[rehber:{ad}] yalnız JS hata verdi: {js_r['hata']}"):
+                    ayristirici.SozdizimCozumleyici(sc.belirtecleri_al(), dosya_adi="<oyun_alanı>",
+                                                    kaynak_kod=sc.kaynak_kod).ayristir()
+                continue
+            py_ast = ayristirici.SozdizimCozumleyici(
+                sc.belirtecleri_al(), dosya_adi="<oyun_alanı>", kaynak_kod=sc.kaynak_kod
+            ).ayristir()
+            self.assertEqual(_py_ast_json(py_ast), js_r["ast"], f"[rehber:{ad}] AST uyuşmazlığı")
+            denetlenen += 1
+        self.assertGreater(denetlenen, 70)
+
     def test_05_dil_ve_kose_durumlari_esitligi(self):
         """Ondalık, Türkçe sıralama/ek, 1-tabanlı dilim, kalıp, JSON, kuyruk, hata ve uyarı denkliği."""
         koseler = [
@@ -231,6 +260,8 @@ class TestOgreticiMotor(unittest.TestCase):
             ("kume_kurucu_iki_bicim", "s = [1, 2, 3, 4]\nyazdır([x ** 2 her x için s içinde eğer x > 2], [s içindeki her x için eğer x > 2 ise x ** 2])"),
             ("json_ve_kuyruk", 'k = petek_kuyruğu()\nk.koy(json_metin({"ad": "İğne", "v": [1, 2.5, doğru, boş]}, 2))\nc = json_çöz(k.al())\nyazdır(c["ad"], c["v"], k.bos_mu(), k.boyut(), k.al(yanlış))'),
             ("cizim_ve_svg", 'çizim_temizle()\nrenk("mavi")\nileri(30)\nsola_dön(45)\nileri(20)\ngit(5, -10)\nyazdır(konum(), açı())'),
+            ("cizim_buyuk_olcek", 'git(1000, 600)\ngit(-800, -400)\nrenk("#00ff88")\n1 .. 40 arası her i için\n    ileri(i * 7)\n    sağa_dön(59)\nyazdır(konum())'),
+            ("cizim_yatay_dikey", 'kalem_kaldır()\ngit(30, 0)\nkalem_indir()\ngeri(60)\nsola_dön(90)\npetek_çiz(12.5)\nyazdır(açı())'),
             ("dene_yakala_dogrula", 'dene:\n    doğrula(yanlış, "beklenen pat")\nyakala h:\n    yazdır("yakalandı:", h)'),
             ("hata_kosulda_atama", "eğer x = 5 ise:\n    yazdır(1)"),
             ("hata_virgullu_ondalik", "x = 3,5"),
@@ -300,7 +331,8 @@ const ctx = {
   navigator: saplama(), fetch: () => Promise.reject(new Error("offline")),
   setTimeout: () => 0, clearTimeout: () => 0, setInterval: () => 0, clearInterval: () => 0,
   requestAnimationFrame: () => 0, alert: () => {},
-  location: { protocol: "file:", pathname: "/docs/ogretici.html", href: "" },
+  addEventListener: () => {}, removeEventListener: () => {},
+  location: { protocol: "file:", pathname: "/docs/ogretici.html", href: "", hash: "" },
   history: saplama(), URL: URL,
 };
 ctx.window = ctx; ctx.globalThis = ctx;

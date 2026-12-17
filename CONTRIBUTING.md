@@ -74,6 +74,7 @@ Sözdizimine ya da anlama dokunan değişiklikler önce bir **Petek Geliştirme 
 
 - Kullanıcı belgeleri `docs/` altındadır; dizin: [docs/README.md](docs/README.md).
 - `README.md` ve `docs/` altındaki rehberlerde (`test_belgeler.py`'deki liste) her ` ```petek ` bloğu çalıştırılır. Çıktısını göstermek istediğin örneğin hemen altına boş bir ` ```çıktı ` bloğu koy ve `python3 test_belgeler.py --guncelle` ile doldur. Çalıştırılmaması gereken kodu (klavye girdisi, rastgelelik, birden çok dosya) ` ```text ` bloğuna yaz.
+- Öğreticinin Rehber bölümü `docs/DIL_REHBERI.md`, `docs/YERLESIKLER.md` ve `docs/KOMUTLAR.md`'den üretilir. Bu belgeleri değiştirince `python3 ana.py ogretici --html` ile `docs/ogretici.html`'i yeniden üret; her `##` başlığı bir Rehber konusu olur.
 - Bağlantılar ve başlık çapaları da sınanır. Başlıkta `İ` varsa GitHub çapada onu `i` + birleşen nokta (U+0307) yapar; kırık çapada test doğru yazımı önerir.
 - README görselleri `python3 docs/gorseller/vitrin_uret.py` ile yeniden üretilir.
 

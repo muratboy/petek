@@ -2,6 +2,21 @@
 
 Petek'in sürümleri arasındaki önemli değişiklikler bu dosyada tutulur. Petek 1.0 sürümüne kadar küçük sürümler (`0.7` → `0.8`) geriye uyumsuz değişiklik içerebilir; ayrıntı için [sürüm politikası](docs/DIL_TANIMI.md#6-sürüm-politikası).
 
+## Yayımlanmamış
+
+### Araçlar
+
+- **Öğretici ve oyun alanında ortak sayfa seçici.** İki sayfanın en üstünde, ortada aynı şerit durur: 🍯 Oyun Alanı · 🎓 Öğretici · 📚 Rehber. Bulunduğun sayfanın düğmesi vurgulanır.
+- **Öğreticinin başvuru bölümü artık "Rehber".** Elle yazılmış yedi kısa konu yerine [Dil Rehberi](docs/DIL_REHBERI.md), [Yerleşik İşlevler](docs/YERLESIKLER.md) ve [Komut Satırı](docs/KOMUTLAR.md) belgelerinin tamamından üretilir (55 konu). Konular aranabilir, örneklerin altında gerçek çıktıları durur, "Editörde Dene" örneği düzenleyiciye aktarır. Her konunun paylaşılabilir bir adresi vardır (`docs/ogretici.html#rehber-islevler` gibi); `#rehber` Rehber'i, `#ogretici` dersleri açar.
+
+### Düzeltmeler
+
+- **Arı çiziminde yatay ve dikey çizgiler görünmüyordu.** Web oyun alanında, öğreticide ve `çizim_kaydet` ile kaydedilen SVG dosyalarında karenin kenarları, peteğin dikey kenarları gibi tam yatay ya da dikey çizgiler tarayıcıda hiç çizilmiyor, eğik çizgilerin parıltısı da kesiliyordu. Büyük çizimlerde kenar payı, çizgi kalınlığı, parıltı ve arı artık çizimle aynı oranda büyür; çizgiler ince bir tele dönmez, arı kenarda kesilmez.
+- Web oyun alanının açılış örneği aynı peteği altı kez üst üste çiziyordu; artık bir köşede buluşan üç petek gözü çizer (`sağa_dön(120)`).
+- Web oyun alanında çizim paneli çizimin boyuna göre büyüyüp konsolu ekranın dışına itmiyor. Dar ekranlarda (telefon) düğmeler alt satıra geçer, düzenleyici ve çizim kullanılabilir boyda kalır.
+- Öğreticide uzun bir ders ya da konu bütün sayfayı uzatıyordu; artık yalnız içerik bölmesi kayar, başlık ve düzenleyici yerinde kalır.
+- Sunucusuz açılan oyun alanı (GitHub Pages ya da dosyadan) her çalıştırmada olmayan sunucuya boşuna istek göndermiyor. "Adım Adım İzle" bu sayfada hata yerine, izlemenin bilgisayardaki Petek sunucusuyla (`petek --web`) çalıştığını anlatan bir not gösterir.
+
 ## 0.8.0 (2026-12-16)
 
 ### Kırıcı değişiklikler

@@ -5573,46 +5573,125 @@ class TestOneri101(unittest.TestCase):
         self.assertIn("sözdizim", res_desen_eksik["mesaj"])
 
     def test_03_dokumantasyon_yapisi_ve_tutarlilik(self):
-        """DOKUMANTASYON sözlüğünün alanlarını, arama etiketlerini ve dil anahtarlarıyla tutarlılığını doğrular."""
-        from petek.ogretici import DOKUMANTASYON
+        """Rehber docs/ belgelerinden üretilir: her '##' bölümü bir konu, örnekler sınanan örneklerle birebir,
+        bağlantılar rehberin içine ya da GitHub'a gider, anahtar kelimeler ve yerleşikler eksiksiz."""
+        import tempfile
+        from petek import ogretici
+        from petek.ogretici import DOKUMANTASYON, REHBER_BELGELERI, rehber_ornekleri, baslik_capasi
         from petek.belirtec import _TEMEL_SERT_KELIMELER
+        import test_belgeler
 
-        beklenen_bolumler = {
-            "sayma_modeli", "anahtar_kelimeler", "metin_ve_ek",
-            "kapsam_ve_turler", "kalip_ve_arilar", "moduller_ve_araclar",
-            "yerlesikler_sozlugu"
-        }
-        self.assertEqual(set(DOKUMANTASYON.keys()), beklenen_bolumler)
+        # Her belgenin '##' bölümleri (İçindekiler dışında) sırayla birer konu; kategoriler belge sırasında
+        beklenen_kategoriler = []
+        for dosya, onek, kategori in REHBER_BELGELERI:
+            beklenen_kategoriler.append(kategori)
+            yol = os.path.join(ogretici._BELGE_DIZINI, dosya)
+            with open(yol, encoding="utf-8") as f:
+                bolumler = re.findall(r"^## (.+)$", test_belgeler._citsiz(f.read()), re.MULTILINE)
+            konular = [d for d in DOKUMANTASYON.values() if d["kategori"] == kategori]
+            self.assertEqual([d["baslik"] for d in konular[1:]],
+                             [b.replace("`", "") for b in bolumler if b != "İçindekiler"], dosya)
+            self.assertTrue(konular[0]["id"].endswith("-giris"), dosya)
+        self.assertEqual(list(dict.fromkeys(d["kategori"] for d in DOKUMANTASYON.values())), beklenen_kategoriler)
 
         for dok_id, doc in DOKUMANTASYON.items():
             self.assertEqual(doc["id"], dok_id)
-            self.assertTrue(doc["baslik"])
-            self.assertTrue(doc["kategori"])
+            self.assertRegex(dok_id, r"^[a-z0-9-]+$")
+            for alan in ("baslik", "baslik_html", "kategori", "icerik_html", "kaynak_adi"):
+                self.assertTrue(doc[alan], (dok_id, alan))
+            self.assertTrue(doc["kaynak"].startswith(ogretici.DEPO_ADRESI + "/blob/main/docs/"), dok_id)
             self.assertIsInstance(doc["etiketler"], list)
             self.assertGreater(len(doc["etiketler"]), 0)
-            self.assertTrue(doc["icerik_html"])
-            self.assertTrue(doc["ornek_kod"])
+            icerik = doc["icerik_html"]
+            # Bütün kod blokları rehber kutularına çevrildi; ham HTML ve göreli adres kalmadı
+            self.assertNotIn("<pre><code", icerik, dok_id)
+            self.assertNotIn("<script", icerik.lower(), dok_id)
+            for adres in re.findall(r'(?:href|src)="([^"]*)"', icerik):
+                self.assertRegex(adres, r"^(#|https://)", (dok_id, adres))
+            # Rehber içi bağlantıların hedef konusu ve alt başlığı var
+            for hedef, capa in re.findall(r'<a href="#([^"]*)"(?: data-capa="([^"]*)")?>', icerik):
+                self.assertTrue(hedef == "ogretici" or hedef in DOKUMANTASYON, (dok_id, hedef))
+                if capa:
+                    self.assertIn(f'id="{capa}"', DOKUMANTASYON[hedef]["icerik_html"], (dok_id, capa))
+            for dis in re.findall(r'<a href="https://[^"]*"([^>]*)>', icerik):
+                self.assertIn('target="_blank" rel="noopener"', dis, dok_id)
 
-        anahtar_html = DOKUMANTASYON["anahtar_kelimeler"]["icerik_html"]
+        anahtar_html = DOKUMANTASYON["rehber-anahtar-kelimeler"]["icerik_html"]
         for kw in _TEMEL_SERT_KELIMELER:
-            self.assertIn(kw, anahtar_html, f"Sert anahtar kelime '{kw}' dokümantasyonda geçmiyor.")
+            self.assertIn(f"<code>{kw}</code>", anahtar_html, f"Sert anahtar kelime '{kw}' rehberde geçmiyor.")
+        yerlesik_html = "".join(d["icerik_html"] for d in DOKUMANTASYON.values() if d["kategori"] == "Yerleşik İşlevler")
+        for fn in ["yazdır", "sayı", "metin", "uzunluk", "sırala", "petek_çiz", "arı_başlat", "doğrula",
+                   "eşle", "süz", "kesir", "biçimle", "csv_oku", "grafik_çiz", "birleşim"]:
+            self.assertIn(fn, yerlesik_html, f"Yerleşik işlev '{fn}' rehberde geçmiyor.")
 
-        yerlesik_html = DOKUMANTASYON["yerlesikler_sozlugu"]["icerik_html"]
-        for fn in ["yazdır", "sayı", "metin", "uzunluk", "sırala", "petek_çiz", "arı_başlat", "doğrula"]:
-            self.assertIn(fn, yerlesik_html, f"Yerleşik işlev '{fn}' sözlük dokümantasyonunda geçmiyor.")
+        # 'Editörde Dene'nin aktardığı kod, test_belgeler'in çalıştırıp çıktısını sınadığı örnekle birebir aynı
+        belgedeki = [o.kod.rstrip("\n") for dosya, _, _ in REHBER_BELGELERI
+                     for o in test_belgeler.ornekleri_bul("docs/" + dosya)]
+        self.assertEqual([kod for _, kod in rehber_ornekleri()], belgedeki)
+        self.assertGreater(len(belgedeki), 70)
 
-        # Dokümantasyondaki örnek kodların her birinin başarıyla çalıştığını ve çıktı ürettiğini doğrula
-        for dok_id, doc in DOKUMANTASYON.items():
-            kod = doc["ornek_kod"]
-            cikti_yor = calistir_ve_cikti_al(kod)
-            self.assertGreater(len(cikti_yor), 0, f"'{dok_id}' dokümantasyon kodu çıktı üretmedi.")
-            if dok_id != "yerlesikler_sozlugu":
-                f = io.StringIO()
-                with redirect_stdout(f):
-                    from petek.cevirici import cevir_ve_calistir
-                    cevir_ve_calistir(kod, dosya_adi=f"<{dok_id}>", uyari_akisi=io.StringIO())
-                cikti_cev = f.getvalue().strip()
-                self.assertEqual(cikti_yor, cikti_cev, f"'{dok_id}' örneğinde yorumlayıcı ve çevirici çıktıları eşit olmalı.")
+        # Çapa kuralı test_belgeler ile aynı (belgeler arası bağlantılar doğru konuya düşsün)
+        for dosya, _, _ in REHBER_BELGELERI:
+            with open(os.path.join(ogretici._BELGE_DIZINI, dosya), encoding="utf-8") as f:
+                for baslik in re.findall(r"^#{1,6}[ \t]+(.+?)[ \t]*$", test_belgeler._citsiz(f.read()), re.MULTILINE):
+                    self.assertEqual(baslik_capasi(baslik), test_belgeler.baslik_capasi(baslik), baslik)
+
+        # Hata göstermeyen örneklerde --hızlı yorumlayıcıyla aynı çıktıyı verir (dosya örnekleri geçici dizinde)
+        from petek.cevirici import cevir_ve_calistir
+        eski_dizin = os.getcwd()
+        with tempfile.TemporaryDirectory() as gecici:
+            os.chdir(gecici)
+            try:
+                for dok_id, kod in rehber_ornekleri():
+                    if "# kip: sistem" in kod:
+                        continue
+                    try:
+                        with redirect_stderr(io.StringIO()):
+                            cikti_yor = calistir_ve_cikti_al(kod)
+                    except PetekHatasi:
+                        continue  # rehberin bilerek hata gösteren örnekleri
+                    f = io.StringIO()
+                    with redirect_stdout(f), redirect_stderr(io.StringIO()):
+                        cevir_ve_calistir(kod, dosya_adi=f"<{dok_id}>", uyari_akisi=io.StringIO())
+                    self.assertEqual(cikti_yor, f.getvalue().strip(), f"'{dok_id}' örneğinde yorumlayıcı ve --hızlı farklı")
+            finally:
+                os.chdir(eski_dizin)
+
+        # Belgeler yoksa (eksik kurulum) rehber GitHub'daki belgelere yönlendiren tek konu gösterir
+        eski = ogretici._BELGE_DIZINI
+        try:
+            ogretici._BELGE_DIZINI = os.path.join(eski, "olmayan-dizin")
+            yedek = ogretici._rehber_uret()
+        finally:
+            ogretici._BELGE_DIZINI = eski
+        self.assertEqual(list(yedek), ["rehber-yok"])
+        self.assertIn(ogretici.DEPO_ADRESI, yedek["rehber-yok"]["icerik_html"])
+
+    def test_03b_sayfa_secici_ve_rehber_gezinmesi(self):
+        """Oyun alanı ve öğreticinin en üstünde aynı seçim şeridi: Oyun Alanı · Öğretici · Rehber."""
+        from petek import web
+        from petek.ogretici import ogretici_html_uret
+        oyun = web.oyun_alani_html_uret()
+        ogr = ogretici_html_uret()
+        for sayfa, aktif, adresler in (
+                (oyun, "oyun-alani", ("#", "docs/ogretici.html#ogretici", "docs/ogretici.html#rehber")),
+                (ogr, "ogretici", ("../petek_oyun_alani.html", "#ogretici", "#rehber"))):
+            self.assertNotIn("__SAYFA_SECICI", sayfa)
+            self.assertEqual(sayfa.count('<nav class="sayfa-secici"'), 1)
+            # Şerit gövdenin ilk öğesi (başlığın üstünde)
+            self.assertLess(sayfa.index('<nav class="sayfa-secici"'), sayfa.index("<header>"))
+            dugmeler = re.findall(r'<a class="sayfa-dugmesi( aktif)?"(?: aria-current="page")? id="sayfa-([a-z-]+)" '
+                                  r'href="([^"]*)">([^<]+)</a>', sayfa)
+            self.assertEqual([(d[1], d[2], d[3]) for d in dugmeler],
+                             list(zip(("oyun-alani", "ogretici", "rehber"), adresler, ("🍯 Oyun Alanı", "🎓 Öğretici", "📚 Rehber"))))
+            self.assertEqual([d[1] for d in dugmeler if d[0]], [aktif])
+            self.assertIn("--sayfa-secici-yuksekligi", sayfa)
+        # Eski düğmeler kalktı; öğretici görünümü adresle (#ogretici, #rehber, #konu) seçer
+        self.assertNotIn("🎓 Öğretici</button>", oyun)
+        self.assertNotIn("Ayrıntılı Dokümantasyon", ogr)
+        self.assertNotIn("oyunAlaninaGit", ogr)
+        for parca in ("function adresiIzle", "addEventListener('hashchange'", "history.pushState", "function koduEditoreYaz"):
+            self.assertIn(parca, ogr)
 
     def test_04_statik_ogretici_html_ve_guvenlik(self):
         """docs/ogretici.html dosyasının şablonla birebir senkron olduğunu ve güvenlik kurallarına uyduğunu doğrular."""
@@ -5666,6 +5745,12 @@ class TestOneri101(unittest.TestCase):
             res = conn.getresponse()
             self.assertEqual(res.status, 200)
             self.assertIn("Petek Etkileşimli Öğretici", res.read().decode("utf-8"))
+
+            # Öğreticinin göreli oyun alanı bağlantısı ('../petek_oyun_alani.html') sunucuda da açılır
+            conn.request("GET", "/petek_oyun_alani.html")
+            res = conn.getresponse()
+            self.assertEqual(res.status, 200)
+            self.assertIn("Petek Canlı Oyun Alanı", res.read().decode("utf-8"))
 
             conn.request("GET", "/ogretici/veri")
             res = conn.getresponse()
@@ -10344,6 +10429,63 @@ class TestVeriYiginiParcalari(unittest.TestCase):
         self.assertEqual(f.getvalue().strip(), "18000")
         # Ölçüm (CPython 3.13, Linux): düzeltmeden önce tur başına ~11.400 küçük sayfa hatası, sonra ~30
         self.assertLess(hata_sayisi, 1000, "özyineleme veri yığını parça sınırında bellek eşliyor")
+
+
+class TestAriCizimSvg(unittest.TestCase):
+    """Arı Çizim SVG'si: parıltı süzgeci çizgi başına, çizginin sınır kutusuna göre (objectBoundingBox) verildiğinde
+    tarayıcı sınır kutusu sıfır genişlikte ya da yükseklikte olan yatay ve dikey çizgileri hiç çizmiyordu (kare
+    görünmüyor, altıgenin dikey kenarları eksik, parıltı dikdörtgene kırpılıyor). Ölçek, oyun alanı örneği ve düzen."""
+
+    def _svg(self, kod):
+        from petek.web import petek_kodu_calistir
+        sonuc = petek_kodu_calistir(kod)
+        self.assertTrue(sonuc["basarili"], sonuc["hata"])
+        return sonuc["cizim_svg"]
+
+    def test_suzgec_tek_grupta_ve_bolgesi_cizim_alani(self):
+        svg = self._svg("1 .. 4 arası her i için\n    ileri(100)\n    sağa_dön(90)")
+        kutu = re.search(r'viewBox="([^"]+)"', svg)[1].split()
+        suzgec = re.search(r'<filter id="glow" filterUnits="userSpaceOnUse" '
+                           r'x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)">', svg)
+        self.assertIsNotNone(suzgec, svg)
+        self.assertEqual(list(suzgec.groups()), kutu)
+        self.assertEqual(svg.count("filter="), 1, "süzgeç yalnız çizgileri saran grupta")
+        grup = svg[svg.index('<g filter="url(#glow)"'):svg.index("</g>")]
+        self.assertEqual(grup.count("<line"), 4)
+        self.assertEqual(svg.count("<line"), 4)
+        self.assertNotIn("%", svg.split("<style")[0].split("</defs>")[0].split("<defs>")[1])
+
+    def test_cizim_buyudukce_pay_kalinlik_parilti_ve_ari_ayni_oranda(self):
+        kucuk = self._svg("ileri(100)")
+        for parca in ('viewBox="-40.0 -40.0 200 200"', 'stdDeviation="3.00"', 'stroke-width="2.00"', 'font-size="24.00"'):
+            self.assertIn(parca, kucuk)
+        # x 0..1000, y 0..600: ölçek (1000 + 80) / 200 = 5.4, kenar payı 40 * 5.4 = 216
+        buyuk = self._svg("git(1000, 600)")
+        for parca in ('viewBox="-216.0 -216.0 1432.0 1032.0"', 'stdDeviation="16.20"', 'stroke-width="10.80"',
+                      'font-size="129.60"'):
+            self.assertIn(parca, buyuk)
+
+    def test_oyun_alani_altin_petek_ornegi_uc_goz_cizer(self):
+        from petek.web import ORNEKLER
+        svg = self._svg(ORNEKLER["altin_petek"]["kod"])
+        altin = []
+        for m in re.finditer(r'<line x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)" stroke="#FFD700"', svg):
+            a, b = (round(float(m[1])), round(float(m[2]))), (round(float(m[3])), round(float(m[4])))
+            altin.append(tuple(sorted([a, b])))
+        # 120 derece dönen üç göz bir köşede buluşur: 18 kenar, ikişer göz birer kenarı paylaşır (15 ayrı kenar).
+        # Eski örnekler aynı altıgeni üst üste çiziyordu ya da altı gözü 60 derecede bindiriyordu.
+        self.assertEqual(len(altin), 18)
+        self.assertEqual(len(set(altin)), 15)
+
+    def test_oyun_alani_duzeni_ve_sunucusuz_calisma(self):
+        from petek import web
+        html = web.HTML_SABLONU
+        # Çizim kutuyu doldurur ama boyunu belirlemez: panel çizime göre büyüyüp konsolu ekrandan itmez
+        self.assertIn("grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);", html)
+        self.assertRegex(html, r"\.canvas-container svg \{\s*position: absolute;")
+        # Sunucu yoksa (GitHub Pages) ilk başarısız denemeden sonra doğrudan gömülü motor
+        self.assertIn("window.location.protocol === 'file:' || sunucuYok", html)
+        self.assertIn("if (veri === null) sunucuYok = true;", html)
 
 
 if __name__ == "__main__":

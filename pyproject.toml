@@ -39,4 +39,6 @@ package-dir = { "petek" = "." }
 packages = ["petek"]
 
 [tool.setuptools.package-data]
-petek = ["ornekler/*.bal", "petek_oyun_alani.html", "ogretici_motor.js"]
+petek = ["ornekler/*.bal", "petek_oyun_alani.html", "ogretici_motor.js",
+         # öğreticinin Rehber görünümü bu belgelerden üretilir (ogretici.REHBER_BELGELERI)
+         "docs/DIL_REHBERI.md", "docs/YERLESIKLER.md", "docs/KOMUTLAR.md"]

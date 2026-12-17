@@ -198,10 +198,14 @@ class AriCizim:
                 tum_x = [p[0] for p in self.noktalar] + [c[0] for c in self.cizgiler] + [c[2] for c in self.cizgiler]
                 tum_y = [p[1] for p in self.noktalar] + [c[1] for c in self.cizgiler] + [c[3] for c in self.cizgiler]
 
-            min_x = min(tum_x) - 40
-            max_x = max(tum_x) + 40
-            min_y = min(tum_y) - 40
-            max_y = max(tum_y) + 40
+            # Çizim büyüdükçe kenar payı, çizgi, parıltı ve arı da aynı oranda büyür: ekranda hep aynı kalınlıkta
+            # görünürler, kenardaki arı ve parıltı kesilmez (200 birime sığan çizimde ölçek 1, pay 40)
+            olcek = max(200, max(tum_x) - min(tum_x) + 80, max(tum_y) - min(tum_y) + 80) / 200
+            pay = 40 * olcek
+            min_x = min(tum_x) - pay
+            max_x = max(tum_x) + pay
+            min_y = min(tum_y) - pay
+            max_y = max(tum_y) + pay
 
             genislik = max(200, max_x - min_x)
             yukseklik = max(200, max_y - min_y)
@@ -210,29 +214,34 @@ class AriCizim:
             def svg_y(y):
                 return max_y - (y - min_y)
 
+            # Parıltı süzgeci bütün çizgileri saran tek grupta ve bölgesi bütün çizim alanı (userSpaceOnUse). Çizgi
+            # başına, çizginin kendi sınır kutusuna göre (objectBoundingBox) verilen süzgeçte yatay ve dikey çizgilerin
+            # kutusu sıfır genişlikte ya da yükseklikte olduğundan tarayıcı onları hiç çizmiyor, parıltıyı da kırpıyordu.
             svg_satirlari = [
                 f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{min_x} {min_y} {genislik} {yukseklik}" width="100%" height="100%" style="background: #18181B; border-radius: 12px; font-family: sans-serif;">',
                 f'  <defs>',
-                f'    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">',
-                f'      <feGaussianBlur stdDeviation="3" result="glow"/>',
+                f'    <filter id="glow" filterUnits="userSpaceOnUse" x="{min_x}" y="{min_y}" width="{genislik}" height="{yukseklik}">',
+                f'      <feGaussianBlur stdDeviation="{3 * olcek:.2f}" result="glow"/>',
                 f'      <feMerge><feMergeNode in="glow"/><feMergeNode in="SourceGraphic"/></feMerge>',
                 f'    </filter>',
                 f'  </defs>',
                 f'  <!-- Petek Çizim Çizgileri -->',
+                f'  <g filter="url(#glow)" stroke-linecap="round">',
             ]
 
             for x1, y1, x2, y2, renk, kalinlik in self.cizgiler:
                 sy1 = svg_y(y1)
                 sy2 = svg_y(y2)
                 svg_satirlari.append(
-                    f'  <line x1="{x1:.2f}" y1="{sy1:.2f}" x2="{x2:.2f}" y2="{sy2:.2f}" '
-                    f'stroke="{renk}" stroke-width="{kalinlik}" stroke-linecap="round" filter="url(#glow)" />'
+                    f'    <line x1="{x1:.2f}" y1="{sy1:.2f}" x2="{x2:.2f}" y2="{sy2:.2f}" '
+                    f'stroke="{renk}" stroke-width="{kalinlik * olcek:.2f}" />'
                 )
+            svg_satirlari.append('  </g>')
 
             # Arı konumu göstergesi
             son_y = svg_y(self.y)
             svg_satirlari.append(
-                f'  <text x="{self.x:.2f}" y="{son_y:.2f}" font-size="24" text-anchor="middle" dominant-baseline="central">🐝</text>'
+                f'  <text x="{self.x:.2f}" y="{son_y:.2f}" font-size="{24 * olcek:.2f}" text-anchor="middle" dominant-baseline="central">🐝</text>'
             )
             svg_satirlari.append('</svg>')
 

@@ -8,6 +8,7 @@ import os
 import io
 import json
 import re
+import html as html_kacis
 import threading
 import webbrowser
 from urllib.parse import urlparse
@@ -59,16 +60,15 @@ için i = 1 .. 5 yap:
 çizim_temizle()
 renk("altın")
 
-# 6 yapraklı simetrik petek çiçeği
-1 .. 6 arası her dal için:
+# Üç petek gözü bir köşede buluşur: göz çiz, 120 derece dön
+1 .. 3 arası her göz için:
     petek_çiz(45)
-    ileri(45)
-    sağa_dön(60)
+    sağa_dön(120)
 
 renk("turuncu")
 petek_çiz(25)
 
-yazdır("Petek çiçeği başarıyla çizildi! Sağdaki canvas'a bak 🐝")
+yazdır("Petek başarıyla çizildi! Çizim panelinde gör 🐝")
 """
     },
     "arilar": {
@@ -239,6 +239,71 @@ def petek_kodu_calistir(kod, izle=False):
         }
 
 
+# Oyun alanının ve öğreticinin en üstündeki ortak seçim şeridi: iki sayfada da aynı yerde ve aynı görünümde.
+# Sayfaların ana alan yüksekliği bu şeridin yüksekliğini (--sayfa-secici-yuksekligi) düşerek hesaplanır.
+SAYFA_SECICI_CSS = """
+    :root { --sayfa-secici-yuksekligi: 52px; }
+
+    .sayfa-secici {
+      position: sticky;
+      top: 0;
+      z-index: 110;
+      flex-shrink: 0;
+      height: var(--sayfa-secici-yuksekligi);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 8px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--card-border);
+    }
+
+    .sayfa-secici-grup {
+      display: flex;
+      gap: 4px;
+      padding: 4px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+    }
+
+    .sayfa-dugmesi {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 18px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.2;
+      color: var(--text-muted);
+      text-decoration: none;
+      white-space: nowrap;
+      transition: background 0.15s, color 0.15s;
+    }
+    .sayfa-dugmesi:hover { color: var(--text); background: rgba(127, 127, 127, 0.14); }
+    .sayfa-dugmesi:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .sayfa-dugmesi.aktif, .sayfa-dugmesi.aktif:hover { background: var(--primary); color: #18181b; }
+
+    @media (max-width: 480px) {
+      .sayfa-dugmesi { padding: 7px 10px; font-size: 13px; gap: 4px; }
+    }
+"""
+
+SAYFA_SECICI_DUGMELERI = (("oyun-alani", "🍯 Oyun Alanı"), ("ogretici", "🎓 Öğretici"), ("rehber", "📚 Rehber"))
+
+
+def sayfa_secici_html(aktif, adresler):
+    """Üstteki seçim şeridi: Oyun Alanı · Öğretici · Rehber. 'aktif' o an açık olanın kimliğidir."""
+    dugmeler = []
+    for kimlik, etiket in SAYFA_SECICI_DUGMELERI:
+        secili = ' aktif" aria-current="page' if kimlik == aktif else ""
+        dugmeler.append(f'<a class="sayfa-dugmesi{secili}" id="sayfa-{kimlik}" '
+                        f'href="{html_kacis.escape(adresler[kimlik], quote=True)}">{etiket}</a>')
+    return ('<nav class="sayfa-secici" aria-label="Petek sayfaları">\n    <div class="sayfa-secici-grup">\n      '
+            + "\n      ".join(dugmeler) + "\n    </div>\n  </nav>")
+
+
 HTML_SABLONU = """<!DOCTYPE html>
 <html lang="tr">
 <head>
@@ -299,6 +364,7 @@ HTML_SABLONU = """<!DOCTYPE html>
       display: flex;
       align-items: center;
       gap: 10px;
+      flex-wrap: wrap;
     }
 
     select, button {
@@ -426,14 +492,18 @@ HTML_SABLONU = """<!DOCTYPE html>
     main {
       flex: 1;
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       gap: 16px;
       padding: 16px;
-      height: calc(100vh - 72px);
+      height: calc(100vh - 72px - var(--sayfa-secici-yuksekligi));
     }
 
     @media (max-width: 900px) {
-      main { grid-template-columns: 1fr; height: auto; }
+      main { grid-template-columns: minmax(0, 1fr); height: auto; }
+      .editor-container { min-height: 320px; }
+      .right-panels { grid-template-rows: auto auto; }
+      .canvas-container, #izle-kutusu { min-height: 360px; }
+      .console-container { min-height: 160px; }
     }
 
     .panel {
@@ -480,9 +550,10 @@ HTML_SABLONU = """<!DOCTYPE html>
 
     .right-panels {
       display: grid;
-      grid-template-rows: 1fr 1fr;
+      grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
       gap: 16px;
       height: 100%;
+      min-height: 0;
     }
 
     .canvas-container {
@@ -496,10 +567,10 @@ HTML_SABLONU = """<!DOCTYPE html>
     }
 
     .canvas-container svg {
+      position: absolute;
+      inset: 0;
       width: 100%;
       height: 100%;
-      max-height: 100%;
-      object-fit: contain;
     }
 
     .canvas-empty {
@@ -531,9 +602,12 @@ HTML_SABLONU = """<!DOCTYPE html>
       background: #27272a;
       color: #a1a1aa;
     }
+__SAYFA_SECICI_CSS__
   </style>
 </head>
 <body>
+
+  __SAYFA_SECICI__
 
   <header>
     <div class="brand">
@@ -556,7 +630,6 @@ HTML_SABLONU = """<!DOCTYPE html>
       <button onclick="koduTemizle()">Temizle</button>
       <button class="btn-izle" onclick="koduIzle()">🔍 Adım Adım İzle</button>
       <button class="btn-run" onclick="koduCalistir()">▶ Çalıştır (Ctrl+Enter)</button>
-      <button onclick="window.location.href = 'docs/ogretici.html'" style="background: rgba(245, 158, 11, 0.15); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.4);" title="Petek Etkileşimli Öğreticiye Git">🎓 Öğretici</button>
     </div>
   </header>
 
@@ -651,6 +724,31 @@ __PETEK_MOTOR_JS__
     let mevcutAdim = 0;
     let oynatmaZamanlayicisi = null;
     let aktifSekme = 'cizim';
+    // Sunucu yoksa (GitHub Pages gibi statik barındırma) ilk denemeden sonra her çalıştırma doğrudan gömülü motorla
+    let sunucuYok = false;
+    // Adım adım izlemenin kaydını Python yorumlayıcısı tutar: sunucusuz sayfada bu not hata gibi değil, bilgi olarak gösterilir
+    const IZLE_SUNUCU_NOTU = "Adım adım izleme bilgisayarındaki Petek sunucusuyla çalışır: her adımın bellek kaydını Python yorumlayıcısı tutar. "
+      + "Bu sayfa sunucusuz açıldı (GitHub Pages ya da dosyadan); kod çalıştırmak ve çizim burada da çalışır. "
+      + "İzlemeyi denemek için bilgisayarında 'petek --web' (ya da 'python3 ana.py web') çalıştır.";
+
+    function izleNotuHtml() {
+      return '<div style="color: #7dd3fc; text-align: center; padding: 30px 10px; font-size: 13px; line-height: 1.6;">ℹ️ ' + escapeHtml(IZLE_SUNUCU_NOTU) + '</div>';
+    }
+
+    // Petek sunucusu /ornekler adresine JSON verir; statik barındırmada bu adres yoktur
+    async function sunucuyuDenetle() {
+      if (window.location.protocol !== 'file:') {
+        try {
+          const yanit = await fetch('/ornekler');
+          if (yanit.ok) { await yanit.json(); return; }
+        } catch (e) {}
+      }
+      sunucuYok = true;
+      const izleDugmesi = document.querySelector('button.btn-izle');
+      izleDugmesi.title = IZLE_SUNUCU_NOTU;
+      izleDugmesi.style.opacity = '0.6';
+      document.getElementById('kapsam-listesi').innerHTML = izleNotuHtml();
+    }
 
     function sekmeDegistir(sekme) {
       aktifSekme = sekme;
@@ -713,18 +811,19 @@ __PETEK_MOTOR_JS__
         sagUstDurum.style.color = '#f59e0b';
       }
 
-      if (window.location.protocol === 'file:') {
+      if (window.location.protocol === 'file:' || sunucuYok) {
         calistirIstemci(kod, konsol, canvas, konsolDurum, sagUstDurum, izle);
         return;
       }
 
+      let veri = null;
       try {
         const yanit = await fetch('/calistir', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ kod: kod, izle: izle })
         });
-        const veri = await yanit.json();
+        veri = await yanit.json();
 
         if (izle) {
           izlemeAdimlari = veri.izleme || [];
@@ -777,6 +876,7 @@ __PETEK_MOTOR_JS__
         }
 
       } catch (e) {
+        if (veri === null) sunucuYok = true;
         calistirIstemci(kod, konsol, canvas, konsolDurum, sagUstDurum, izle);
       }
     }
@@ -989,7 +1089,7 @@ __PETEK_MOTOR_JS__
     function kapsamlariTemizle() {
       const k = document.getElementById('kapsam-listesi');
       if (k) {
-        k.innerHTML = '<div style="color: #71717a; text-align: center; padding: 30px 10px; font-size: 13px;">🔍 Henüz izleme başlatılmadı.<br>Yukarıdaki <b>"🔍 Adım Adım İzle"</b> butonuna basarak programın adım adım bellek haritasını çıkarabilirsin.</div>';
+        k.innerHTML = sunucuYok ? izleNotuHtml() : '<div style="color: #71717a; text-align: center; padding: 30px 10px; font-size: 13px;">🔍 Henüz izleme başlatılmadı.<br>Yukarıdaki <b>"🔍 Adım Adım İzle"</b> butonuna basarak programın adım adım bellek haritasını çıkarabilirsin.</div>';
       }
       const satirNoEl = document.getElementById('izle-satir-no');
       const satirKodEl = document.getElementById('izle-satir-kod');
@@ -1000,12 +1100,11 @@ __PETEK_MOTOR_JS__
 
     function calistirIstemci(kod, konsol, canvas, konsolDurum, sagUstDurum, izle = false) {
       if (izle) {
-        const DESTEKLENMIYOR_MESAJI = "Adım adım izleme çevrimdışı motorda desteklenmiyor. Tam Petek için bilgisayarında 'python3 ana.py web' (ya da 'petek --web') çalıştır.";
-        konsol.innerHTML = `<div style="color: #fca5a5; font-weight: 500;">⚠️ ${DESTEKLENMIYOR_MESAJI}</div>`;
-        konsolDurum.innerText = 'Desteklenmiyor (Çevrimdışı)';
-        konsolDurum.style.color = '#fca5a5';
-        sagUstDurum.innerText = 'Desteklenmiyor (Çevrimdışı)';
-        sagUstDurum.style.color = '#fca5a5';
+        document.getElementById('kapsam-listesi').innerHTML = izleNotuHtml();
+        konsolDurum.innerText = 'Hazır';
+        konsolDurum.style.color = '';
+        sagUstDurum.innerText = 'Sunucu gerekir';
+        sagUstDurum.style.color = '#7dd3fc';
         return;
       }
 
@@ -1063,7 +1162,8 @@ __PETEK_MOTOR_JS__
     });
 
     // Başlangıçta ilk örneği yükle
-    window.onload = function() {
+    window.onload = async function() {
+      await sunucuyuDenetle();
       ornekYukle('altin_petek');
     };
   </script>
@@ -1181,7 +1281,7 @@ class PetekHttpIsleyici(BaseHTTPRequestHandler):
 
     def do_GET(self):
         yol = urlparse(self.path).path
-        if yol in ("/", "/index.html"):
+        if yol in ("/", "/index.html", "/petek_oyun_alani.html"):
             html = oyun_alani_html_uret()
             html_bayt = html.encode("utf-8")
             self.send_response(200)
@@ -1296,7 +1396,10 @@ def oyun_alani_html_uret():
     """Canlı Oyun Alanı HTML metnini örnekler ve çevrimdışı güvenli motorla birlikte üretir."""
     from petek.ogretici import motor_js_uret
     ornekler_json = json.dumps(ORNEKLER, ensure_ascii=False).replace("</", "<\\/")
-    return HTML_SABLONU.replace("__ORNEKLER_JSON__", ornekler_json).replace("__PETEK_MOTOR_JS__", motor_js_uret())
+    secici = sayfa_secici_html("oyun-alani", {
+        "oyun-alani": "#", "ogretici": "docs/ogretici.html#ogretici", "rehber": "docs/ogretici.html#rehber"})
+    return (HTML_SABLONU.replace("__SAYFA_SECICI_CSS__", SAYFA_SECICI_CSS).replace("__SAYFA_SECICI__", secici)
+            .replace("__ORNEKLER_JSON__", ornekler_json).replace("__PETEK_MOTOR_JS__", motor_js_uret()))
 
 
 def statik_oyun_alani_olustur(hedef_yol="petek_oyun_alani.html"):
