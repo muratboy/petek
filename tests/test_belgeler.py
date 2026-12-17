@@ -37,6 +37,7 @@ BELGELER = [
     "docs/YERLESIKLER.md",
     "docs/KOMUTLAR.md",
     "docs/MIMARI.md",
+    "docs/OGRETICI.md",
 ]
 
 _CIT_ACILIS = re.compile(r"^(?P<girinti>[ ]*)(?P<cit>`{3,})(?P<bilgi>[^`]*)$")

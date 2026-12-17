@@ -47,7 +47,7 @@ Belgede kullanılan Genişletilmiş Backus-Naur Formu (EBNF) gösterimi aşağı
 
 ### 2.2 Satırlar, Boşluklar ve Girinti Kuralları
 - **Satır Sonu:** Kaynak kod satır sonu karakterleriyle (`\n`) bölünür. Arka arkaya gelen boş satırlar tek bir `YENİ_SATIR` belirtecine indirgenir.
-- **Noktalı Virgül (`;`):** Petek'te `;` karakteri sözcük çözümleyici düzeyinde `YENİ_SATIR` gibi işlem görür. Bu sayede tek satırda birden fazla deyim yazılabilir (örn. `a = 1; b = 2`). `;` satır başı girintisi başlatmaz; girintili bir bloğun içinde de kullanılabilir (`    x = 1; y = 2`), satır sonundaki `;` zararsızdır. Tek satırlık blok gövdesini bitirir: `eğer k ise yazdır(1); yazdır(2)` satırında yalnız `yazdır(1)` koşula bağlıdır, `yazdır(2)` her durumda çalışır (Python'dan farklı).
+- **Noktalı Virgül (`;`):** Petek'te `;` karakteri sözcük çözümleyici düzeyinde `YENİ_SATIR` gibi işlem görür. Bu sayede tek satırda birden fazla deyim yazılabilir (örn. `a = 1; b = 2`). `;` satır başı girintisi başlatmaz; girintili bir bloğun içinde de kullanılabilir (`    x = 1; y = 2`), satır sonundaki `;` zararsızdır. Tek satırlık blok gövdesini bitirir: `eğer k ise yaz(1); yaz(2)` satırında yalnız `yaz(1)` koşula bağlıdır, `yaz(2)` her durumda çalışır (Python'dan farklı).
 - **Sekme Karakteri (`\t`):** Sekme karakteri, bir sonraki 4 sütunluk durağa hizalanacak şekilde dinamik sütun genişliği hesaplar: `sutun += 4 - ((sutun - 1) % 4)`. Kod bloklarında tutarlı olarak 4 boşluk kullanılması önerilir.
 - **Bloklar yalnız girintiyle biter:** `son` blok kapatıcısı dilden kaldırıldı (2026-11-27). Satırda tek başına `son` ya da blok başlığından hemen sonra gelen `son` sözdizimi hatası verir (ipucu: satırı sil, girintiyi geri al). Boş bir blok için içine `boş` yazılır. `son` yumuşak anahtar kelime olarak değişken adı olabilir (`son = l[-1]`).
 - **Girinti Yığını (INDENT / DEDENT):** Petek Python benzeri girinti tabanlı bir dildir. Bir satırın başındaki boşluk miktarı önceki satırdan fazlaysa `GİRİNTİ`, azaldıysa önceki seviyelere kadar `ÇIKINTI` belirteçleri üretilir. Eğer çıkıntı miktarı yığındaki hiçbir önceki girinti seviyesiyle örtüşmüyorsa sözcük hatası (`SozcukHatasi`) verilir.
@@ -539,8 +539,8 @@ işlev kare(x)
 ```petek
 A = {1, 2, 3}
 B = küme([3, 4])
-yazdır(birleşim(A, B), kesişim(A, B), fark(A, B))   # {1, 2, 3, 4} {3} {1, 2}
-yazdır(2 içinde A, alt_küme_mi({1, 2}, A))          # doğru doğru
+yaz(birleşim(A, B), kesişim(A, B), fark(A, B))   # {1, 2, 3, 4} {3} {1, 2}
+yaz(2 içinde A, alt_küme_mi({1, 2}, A))          # doğru doğru
 ```
 
 ---
@@ -548,13 +548,13 @@ yazdır(2 içinde A, alt_küme_mi({1, 2}, A))          # doğru doğru
 ## 5. Yerleşik İşlevler (Standart Kütüphane)
 
 ### 5.1 Çıktı ve Girdi
-- `yazdır(*argümanlar)`: Verilen değerleri boşlukla ayırarak ekrana yazar ve yeni satıra geçer.
+- `yaz(*argümanlar)`: Verilen değerleri boşlukla ayırarak ekrana yazar ve yeni satıra geçer; `boş` döndürür. `yazdır` ve `yazdir` aynı işlevin kalıcı eş adlarıdır (karar: 2026-12-17; `yaz` asıl ad, dosyaya yazma `dosya_yaz`/`dosya_ekle` ile). Kullanıcının `yaz` adlı işlevi ya da değişkeni yerleşiği gölgeler; değişken için `petek denetle` uyarır. Sistem kipinde (§10) yalnız `yazdır` vardır.
 - `oku(mesaj="")`: Kullanıcıdan metin girdisi alır.
 - `sayı_oku(mesaj="")`: Kullanıcıdan girdi alır ve doğrudan sayıya (`int`/`Decimal`) dönüştürür; geçersizse tekrar sorar.
 
 ### 5.2 Tip Dönüşümleri, Tür Sorguları ve Türkçe Sayı Okuma/Yazma
 - `sayı(değer)`: Rakam dizisini, Türkçe sayı okunuşunu (`sayı("kırk iki")` → `42`) veya mantık değerini sayıya (`int` veya `Decimal`) dönüştürür.
-- `sayı_yaz(sayı)` / `sayı_okunuşu(sayı)`: Tam veya ondalıklı sayıyı kurallı Türkçe okunuş metnine çevirir (`42` → `"kırk iki"`, `3.14` → `"üç tam yüzde on dört"`).
+- `sayı_okunuşu(sayı)` / `sayı_yaz(sayı)`: Tam veya ondalıklı sayıyı kurallı Türkçe okunuş metnine çevirir (ekrana yazmaz) (`42` → `"kırk iki"`, `3.14` → `"üç tam yüzde on dört"`).
 - `yazıdan_sayı(metin)`: Türkçe sayı okunuş metnini sayıya (`int` veya `Decimal`) çözümler (`"eksi bin iki yüz beş"` → `-1205`).
 - `metin(değer)`: Herhangi bir Petek değerini ekranda gösterilecek metin temsiline dönüştürür.
 - `mantık(değer)`: Verilen değerin doğruluk değerini (`doğru`/`yanlış`) döndürür.

@@ -236,6 +236,7 @@ _TEMEL_YERLESIK_DONUS_TURLERI = {
     "ekli": "dizi",
     "sözlük": "sözlük",
     "grupla": "sözlük",
+    "yaz": "boş",
     "yazdır": "boş",
     "kopya": "herhangi",
     "al": "herhangi",
@@ -2091,7 +2092,8 @@ def yerlesik_tavan(sayi):
 def varsayilan_ortami_olustur():
     """Başlangıçta mevcut olan tüm dahili fonksiyon ve değişkenleri içeren sözlüğü döndürür."""
     temel_ortam = {
-        # Çıktı / Girdi
+        # Çıktı / Girdi ('yaz' asıl ad; 'yazdır' kalıcı eş ad)
+        "yaz": yerlesik_yazdir,
         "yazdır": yerlesik_yazdir,
         "oku": yerlesik_oku,
         "girdi": yerlesik_oku,

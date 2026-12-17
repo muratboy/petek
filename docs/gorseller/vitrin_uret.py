@@ -30,24 +30,24 @@ HEDEF = os.path.join(KOK, "docs", "gorseller")
 
 VITRIN = '''# Petek'e hoş geldin!
 işlev selamla(ad, şehir)
-    yazdır("Merhaba {ad}, {şehir:den} sevgiler!")
+    yaz("Merhaba {ad}, {şehir:den} sevgiler!")
 
 selamla("Ayşe", "İzmir")
 selamla("Can", "Ankara")
 
 notlar = [72, 95, 58, 88]
 geçenler = notlar -> süz(n => n >= 60) -> sırala
-yazdır("Geçenler: {geçenler}")
+yaz("Geçenler: {geçenler}")
 
 1 .. 3 arası her tur için
-    yazdır("{tur}. tur tamam")
+    yaz("{tur}. tur tamam")
 
-yazdır(0.1 + 0.2 == 0.3)
+yaz(0.1 + 0.2 == 0.3)
 '''
 
 HATALI_AD = "yaş.bal"
 HATALI = '''yaş = 12
-yazdır("Yaşın: " + yaş)
+yaz("Yaşın: " + yaş)
 '''
 
 # "Petek Koyu" teması (editor/vscode-petek/themes/petek-koyu-tema.json)

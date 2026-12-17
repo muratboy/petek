@@ -44,6 +44,11 @@ from petek.yerlesik import varsayilan_ortami_olustur, YERLESIK_PARAMETRELERI
 # 1. ETKİLEŞİMLİ DERSLER MÜFREDATI (12 DERS)
 # -----------------------------------------------------------------------------
 
+# Ders doğrulamasındaki kod desenleri tarayıcıda bayraksız 'new RegExp' ile de sınanır: orada \w ve \b yalnız ASCII
+# harfleri tanır, bu yüzden Türkçe harfli adlar için \S kullanılır. Eş anlamlı yazımların hepsi kabul edilir.
+_YAZ_DESENI = r"(?:yazdır|yazdir|yaz)"
+_ISLEV_DESENI = r"(?:işlev|islev|görev|gorev|eylem|işlem|islem|fonksiyon)"
+
 DERSLER = [
     {
         "id": "ders_01",
@@ -51,28 +56,28 @@ DERSLER = [
         "kategori": "Temel Kavramlar",
         "sure_tahmini": "3 dk",
         "seviye": "Başlangıç",
-        "ozet": "yazdır() işlevi ile ekrana metin basma ve # ile /* ... */ yorum satırları.",
+        "ozet": "yaz() işlevi ile ekrana metin yazma ve # ile /* ... */ yorum satırları.",
         "aciklama_html": """
-<p><strong>Petek</strong> dünyasına hoş geldin! İlk programında ekrana bir mesaj yazdıracağız ve kodumuzu açıklayan yorum satırları ekleyeceğiz.</p>
+<p><strong>Petek</strong> dünyasına hoş geldin! İlk programında ekrana bir mesaj yazacağız ve kodumuzu açıklayan yorum satırları ekleyeceğiz.</p>
 <h4>Temel Sözdizim:</h4>
 <ul>
-  <li><code>yazdır("Merhaba!")</code>: Ekrana (konsola) metin yazar. Birden çok değeri virgülle ayırarak yazdırabilirsin: <code>yazdır("Bal", 100)</code>.</li>
+  <li><code>yaz("Merhaba!")</code>: Ekrana (konsola) metin yazar. Birden çok değeri virgülle ayırarak yazabilirsin: <code>yaz("Bal", 100)</code>. Aynı işi yapan <code>yazdır</code> adı da çalışır.</li>
   <li><code># Tek satırlı yorum</code>: <code>#</code> işaretinden satır sonuna kadar olan kısımlar yorumdur, bilgisayar tarafından çalıştırılmaz.</li>
   <li><code>/* Çok satırlı yorum */</code>: Birden fazla satıra yayılan açıklama blokları için kullanılır.</li>
 </ul>
 """,
-        "gorev": "Ekrana tam olarak <code>Merhaba Petek!</code> metnini yazdır ve altına en az bir yorum satırı (<code># ...</code> veya <code>/* ... */</code>) ekle.",
-        "ipucu": "<code>yazdır(\"Merhaba Petek!\")</code> yazdıktan sonra bir alt satıra <code># İlk Petek programım</code> ekleyebilirsin.",
+        "gorev": "Ekrana tam olarak <code>Merhaba Petek!</code> metnini yaz ve altına en az bir yorum satırı (<code># ...</code> veya <code>/* ... */</code>) ekle.",
+        "ipucu": "<code>yaz(\"Merhaba Petek!\")</code> yazdıktan sonra bir alt satıra <code># İlk Petek programım</code> ekleyebilirsin.",
         "baslangic_kodu": """# Petek Dünyasına Hoş Geldin!
 # Aşağıya kodunu yaz:
 """,
         "cozum_kodu": """# İlk Petek Programı
-yazdır("Merhaba Petek!")
+yaz("Merhaba Petek!")
 # Program başarıyla tamamlandı!
 """,
         "dogrulama": {
             "cikti_satirlari_icerir": ["Merhaba Petek!"],
-            "kod_desenleri": [r"yazdır\s*\(", r"(?:#|/\*)"]
+            "kod_desenleri": [_YAZ_DESENI + r"\s*\(", r"(?:#|/\*)"]
         },
         "ilgili_dok_anahtarlari": ["rehber-program-yapisi", "yerlesikler-girdi-ve-cikti", "rehber-anahtar-kelimeler"]
     },
@@ -96,14 +101,14 @@ yazdır("Merhaba Petek!")
 <h4>Çoklu Atama:</h4>
 <p>Birden çok ada tek satırda değer verilebilir; geçici değişken olmadan takas yapılır: <code>a, b = 1, 2</code> ve <code>a, b = b, a</code>. Sağda tek bir liste varsa öğelerine çözülür: <code>ilk, ikinci = [10, 20]</code>.</p>
 """,
-        "gorev": "<code>değişken kovan_adi = \"Altın Petek\"</code> ve <code>sabit petek_sayisi = 24</code> tanımla. Her iki değişkeni ve <code>tür(...)</code> işleviyle türlerini ekrana yazdır.",
-        "ipucu": "<code>yazdır(kovan_adi, tür(kovan_adi))</code> ve <code>yazdır(petek_sayisi, tür(petek_sayisi))</code> kullanabilirsin.",
-        "baslangic_kodu": """# Değişken ve sabitleri tanımla ve türlerini yazdır:
+        "gorev": "<code>değişken kovan_adi = \"Altın Petek\"</code> ve <code>sabit petek_sayisi = 24</code> tanımla. Her iki değişkeni ve <code>tür(...)</code> işleviyle türlerini ekrana yaz.",
+        "ipucu": "<code>yaz(kovan_adi, tür(kovan_adi))</code> ve <code>yaz(petek_sayisi, tür(petek_sayisi))</code> kullanabilirsin.",
+        "baslangic_kodu": """# Değişken ve sabitleri tanımla ve türlerini yaz:
 """,
         "cozum_kodu": """değişken kovan_adi = "Altın Petek"
 sabit petek_sayisi = 24
-yazdır(kovan_adi, tür(kovan_adi))
-yazdır(petek_sayisi, tür(petek_sayisi))
+yaz(kovan_adi, tür(kovan_adi))
+yaz(petek_sayisi, tür(petek_sayisi))
 """,
         "dogrulama": {
             "cikti_satirlari_icerir": ["Altın Petek", "24", "metin", "sayı"],
@@ -129,14 +134,14 @@ yazdır(petek_sayisi, tür(petek_sayisi))
   <li><code>büyük_harf(\"petek\")</code> -> <code>\"PETEK\"</code>, <code>küçük_harf(\"IŞIK\")</code> -> <code>\"ışık\"</code>.</li>
 </ul>
 """,
-        "gorev": "<code>arı = 15</code> olsun. <code>yazdır(\"{arı:den} fazla bal arısı kovanda çalışıyor.\")</code> ve <code>yazdır(büyük_harf(\"petek\"))</code> çalıştırarak Türkçe ek uyumunu gözlemle.",
-        "ipucu": "<code>değişken arı = 15</code> yazıp ardından iki <code>yazdır(...)</code> çağrısını ekle.",
+        "gorev": "<code>arı = 15</code> olsun. <code>yaz(\"{arı:den} fazla bal arısı kovanda çalışıyor.\")</code> ve <code>yaz(büyük_harf(\"petek\"))</code> çalıştırarak Türkçe ek uyumunu gözlemle.",
+        "ipucu": "<code>değişken arı = 15</code> yazıp ardından iki <code>yaz(...)</code> çağrısını ekle.",
         "baslangic_kodu": """değişken arı = 15
-# Metin içi ifade ve ek uyumunu yazdır:
+# Metin içi ifade ve ek uyumunu yaz:
 """,
         "cozum_kodu": """değişken arı = 15
-yazdır("{arı:den} fazla bal arısı kovanda çalışıyor.")
-yazdır(büyük_harf("petek"))
+yaz("{arı:den} fazla bal arısı kovanda çalışıyor.")
+yaz(büyük_harf("petek"))
 """,
         "dogrulama": {
             "cikti_satirlari_icerir": ["15'ten fazla bal arısı kovanda çalışıyor.", "PETEK"],
@@ -153,16 +158,15 @@ yazdır(büyük_harf("petek"))
         "ozet": "eğer ... ise ... değilse, ve / veya / değil işleçleri ve değerine göre seçim yapısı.",
         "aciklama_html": """
 <p>Petek'te program akışını yönlendirmek için doğal Türkçe koşul ve seçim kalıpları kullanılır:</p>
-<pre><code>eğer sicaklik &gt; 25 ise:
-    yazdır("Kovan havalandırılmalı")
-değilse:
-    yazdır("Sıcaklık normal")</code></pre>
+<pre><code>eğer sicaklik &gt; 25 ise
+    yaz("Kovan havalandırılmalı")
+değilse
+    yaz("Sıcaklık normal")</code></pre>
+<p>Bloklar girintiyle belirlenir: koşulun gövdesi 4 boşluk içeride yazılır, girinti geri alınınca blok biter. <code>eğer</code> sözcüğü isteğe bağlıdır (<code>sicaklik &gt; 25 ise</code> da olur); ara dallar <code>değilse eğer ... ise</code> ile eklenir.</p>
 <h4>Seçim (Eşleme) Yapısı:</h4>
-<pre><code>durum değerine göre:
-    "aktif" ise:
-        yazdır("Kovan faal")
-    değilse:
-        yazdır("Dinlenmede")</code></pre>
+<pre><code>durum değerine göre
+    "aktif" ise yaz("Kovan faal")
+    değilse yaz("Dinlenmede")</code></pre>
 <p>Mantıksal işleçler olarak Türkçe <code>ve</code>, <code>veya</code> ve <code>değil</code> kelimeleri kullanılır.</p>
 <h4>Aralık, Çoklu Seçenek ve Değer Üreten Seçim:</h4>
 <p>Bir dal kapalı aralık (<code>85 .. 100</code>) ya da virgülle ayrılmış seçenekler (<code>"muaf", "izinli"</code>) içerebilir. Seçim bir değer de üretebilir; o zaman <code>değilse</code> dalı zorunludur:</p>
@@ -172,8 +176,8 @@ değilse:
     "muaf", "izinli" ise "Geçti"
     değilse              "Kaldı"</code></pre>
 """,
-        "gorev": "<code>sicaklik = 28</code> ve <code>durum = \"aktif\"</code> tanımla. Sıcaklık 25'ten büyükse \"Kovan havalandırılmalı\", değilse \"Kovan sıcaklığı normal\" yazdır. Durum içinse <code>değerine göre</code> yapısıyla \"aktif\" ise \"Kovan faal durumda\" yazdır.",
-        "ipucu": "<code>eğer sicaklik > 25 ise:</code> bloğu ve <code>durum değerine göre:</code> bloğunu art arda kur.",
+        "gorev": "<code>sicaklik = 28</code> ve <code>durum = \"aktif\"</code> tanımla. Sıcaklık 25'ten büyükse \"Kovan havalandırılmalı\", değilse \"Kovan sıcaklığı normal\" yaz. Durum içinse <code>değerine göre</code> yapısıyla \"aktif\" ise \"Kovan faal durumda\" yaz.",
+        "ipucu": "<code>eğer sicaklik > 25 ise</code> bloğu ve <code>durum değerine göre</code> bloğunu art arda kur.",
         "baslangic_kodu": """değişken sicaklik = 28
 değişken durum = "aktif"
 
@@ -181,20 +185,18 @@ değişken durum = "aktif"
 """,
         "cozum_kodu": """değişken sicaklik = 28
 değişken durum = "aktif"
-eğer sicaklik > 25 ise:
-    yazdır("Kovan havalandırılmalı")
-değilse:
-    yazdır("Kovan sıcaklığı normal")
+eğer sicaklik > 25 ise
+    yaz("Kovan havalandırılmalı")
+değilse
+    yaz("Kovan sıcaklığı normal")
 
-durum değerine göre:
-    "aktif" ise:
-        yazdır("Kovan faal durumda")
-    değilse:
-        yazdır("Kovan dinleniyor")
+durum değerine göre
+    "aktif" ise yaz("Kovan faal durumda")
+    değilse yaz("Kovan dinleniyor")
 """,
         "dogrulama": {
             "cikti_satirlari_icerir": ["Kovan havalandırılmalı", "Kovan faal durumda"],
-            "kod_desenleri": [r"eğer\s+.*ise:", r"değerine\s+göre:"]
+            "kod_desenleri": [r"\sise\b", r"değerine\s+göre"]
         },
         "ilgili_dok_anahtarlari": ["rehber-kosullar", "rehber-secim-degerine-gore", "rehber-karsilastirma-ve-mantik"]
     },
@@ -208,26 +210,26 @@ durum değerine göre:
         "aciklama_html": """
 <p>Petek'te aralıklar günlük dildeki gibi <strong>iki ucu dahil</strong> sayılır: <code>1 .. 5</code> "1'den 5'e kadar" demektir ve 5 de dahildir.</p>
 <ul>
-  <li><code>1 .. 5 arası her i için:</code> döngüsü sırasıyla <code>1, 2, 3, 4, 5</code> değerlerini alır (5 dahildir).</li>
-  <li><code>1 .. 10 arası 2 adım her i için:</code> ikişer ikişer atlayarak çalışır (kısaca <code>1 .. 10 arası ikişer her i için:</code>).</li>
-  <li><code>3 kez tekrarla:</code> sayaç değişkenine ihtiyaç duyulmayan durumlar için en temiz tekrarlama yapısıdır.</li>
-  <li><code>iken koşul yap:</code> koşul doğru olduğu sürece çalışmaya devam eder. Döngüyü kırmak için <code>kır</code>, sıradaki tura geçmek için <code>devam</code> kullanılır.</li>
+  <li><code>1 .. 5 arası her i için</code> döngüsü sırasıyla <code>1, 2, 3, 4, 5</code> değerlerini alır (5 dahildir).</li>
+  <li><code>1 .. 10 arası 2 adım her i için</code> ikişer ikişer atlayarak çalışır (kısaca <code>1 .. 10 arası ikişer her i için</code>).</li>
+  <li><code>3 kez tekrarla</code> sayaç değişkenine ihtiyaç duyulmayan durumlar için en temiz tekrarlama yapısıdır.</li>
+  <li><code>sayaç &lt; 10 iken</code> koşul doğru olduğu sürece çalışmaya devam eder; <code>koşul olana kadar tekrarla</code> ise koşul doğru olana kadar. Döngüyü kırmak için <code>kır</code>, sıradaki tura geçmek için <code>devam</code> kullanılır.</li>
   <li>Bir listenin indeksleri <code>0</code>'dan başlar (6. ders); listeyi gezmek için çoğu zaman indekse gerek yoktur: <code>her x içinde liste</code> ya da indeksle birlikte <code>her i, x içinde liste</code>.</li>
 </ul>
 """,
-        "gorev": "<code>1 .. 5 arası her i için:</code> döngüsüyle her adımda <code>i * 2</code> yazdır. Ardından <code>3 kez tekrarla:</code> bloğu ile ekrana <code>\"Vızzz!\"</code> yazdır.",
+        "gorev": "<code>1 .. 5 arası her i için</code> döngüsüyle her adımda <code>i * 2</code> yaz. Ardından <code>3 kez tekrarla</code> bloğu ile ekrana <code>\"Vızzz!\"</code> yaz.",
         "ipucu": "Girintiye (4 boşluk) dikkat et: döngü gövdesi girintili olmalıdır.",
         "baslangic_kodu": """# 1..5 arası döngü ve 3 kez tekrarla:
 """,
-        "cozum_kodu": """1 .. 5 arası her i için:
-    yazdır(i * 2)
+        "cozum_kodu": """1 .. 5 arası her i için
+    yaz(i * 2)
 
-3 kez tekrarla:
-    yazdır("Vızzz!")
+3 kez tekrarla
+    yaz("Vızzz!")
 """,
         "dogrulama": {
             "cikti_satirlari_icerir": ["2", "4", "6", "8", "10", "Vızzz!"],
-            "kod_desenleri": [r"1\s*\.\.\s*5\s+arası\s+her\s+\w+\s+için:", r"3\s+kez\s+tekrarla:"]
+            "kod_desenleri": [r"1\s*\.\.\s*5\s+arası\s+her\s+\S+\s+için", r"3\s+kez\s+tekrarla"]
         },
         "ilgili_dok_anahtarlari": ["rehber-donguler"]
     },
@@ -248,16 +250,16 @@ durum değerine göre:
   <li>Yerleşik işlevler: <code>ekle(liste, eleman)</code>, <code>çıkar(liste, indeks)</code>, <code>sırala(liste)</code>, <code>uzunluk(liste)</code>.</li>
 </ul>
 """,
-        "gorev": "<code>petekler = [\"Lavanta\", \"Kekik\", \"Kestane\"]</code> listesi oluştur. İlk çiçeği (<code>petekler[0]</code>) yazdır, <code>ekle(petekler, \"Akasya\")</code> ile yeni çiçek ekle ve <code>sırala(petekler)</code> ile sıralayarak ekrana yazdır.",
-        "ipucu": "<code>yazdır(\"İlk çiçek:\", petekler[0])</code> ardından <code>ekle</code> ve <code>sırala</code> çağrılarını yap.",
+        "gorev": "<code>petekler = [\"Lavanta\", \"Kekik\", \"Kestane\"]</code> listesi oluştur. İlk çiçeği (<code>petekler[0]</code>) yaz, <code>ekle(petekler, \"Akasya\")</code> ile yeni çiçek ekle ve <code>sırala(petekler)</code> ile sıralayarak ekrana yaz.",
+        "ipucu": "<code>yaz(\"İlk çiçek:\", petekler[0])</code> ardından <code>ekle</code> ve <code>sırala</code> çağrılarını yap.",
         "baslangic_kodu": """petekler = ["Lavanta", "Kekik", "Kestane"]
-# İlk elemanı yazdır, Akasya ekle ve sırala:
+# İlk elemanı yaz, Akasya ekle ve sırala:
 """,
         "cozum_kodu": """petekler = ["Lavanta", "Kekik", "Kestane"]
-yazdır("İlk çiçek:", petekler[0])
+yaz("İlk çiçek:", petekler[0])
 ekle(petekler, "Akasya")
 sirali = sırala(petekler)
-yazdır("Sıralı liste:", sirali)
+yaz("Sıralı liste:", sirali)
 """,
         "dogrulama": {
             "cikti_satirlari_icerir": ["İlk çiçek: Lavanta", "Akasya"],
@@ -271,30 +273,38 @@ yazdır("Sıralı liste:", sirali)
         "kategori": "İşlevsel Programlama",
         "sure_tahmini": "6 dk",
         "seviye": "Orta",
-        "ozet": "işlev/görev tanımlama, döndür/ver, adlandırılmış parametreler ve -> akış işleci.",
+        "ozet": "işlev tanımlama, döndür, varsayılan değerler, adlı argümanlar ve -> akış işleci.",
         "aciklama_html": """
-<p>İşlevler <code>görev</code> veya <code>işlev</code> anahtar kelimesiyle tanımlanır. Değer döndürmek için <code>ver</code> veya <code>döndür</code> kullanılır:</p>
-<pre><code>görev ucle_carp(n):
-    ver n * 3</code></pre>
+<p>İşlevler <code>işlev</code> anahtar kelimesiyle tanımlanır; değer döndürmek için <code>döndür</code> kullanılır. Gövde 4 boşluk içeride yazılır; tek ifadelik işlev tek satırda da yazılabilir. (<code>işlev</code> yerine <code>görev</code>, <code>döndür</code> yerine <code>ver</code> da olur.)</p>
+<pre><code>işlev ucle_carp(n)
+    döndür n * 3
+
+işlev bir_ekle(n) = n + 1</code></pre>
+<p>Parametreye varsayılan değer verilebilir; argüman, parametrenin adıyla da verilebilir:</p>
+<pre><code>işlev selamla(isim, ünvan = "Arıcı")
+    yaz(ünvan, isim)
+
+selamla("Ahmet")                     # Arıcı Ahmet
+selamla("Ayşe", ünvan: "Mühendis")   # Mühendis Ayşe</code></pre>
 <h4>Boru Hattı (Akış) İşleci (<code>-></code>):</h4>
-<p>Verilerin işlevden işleve doğal bir sırayla akmasını sağlar. Örneğin <code>x -> f -> g -> yazdır</code> ifadesi, <code>yazdır(g(f(x)))</code> anlamına gelir.</p>
-<p>Sol değer sağdaki çağrının ilk argümanı olur; başka bir yere gitmesi gerekiyorsa o yere <code>_</code> yazılır: <code>10 -> çıkar(3, _)</code> = <code>çıkar(3, 10)</code>.</p>
+<p>Verilerin işlevden işleve doğal bir sırayla akmasını sağlar. Örneğin <code>x -> f -> g -> yaz</code> ifadesi, <code>yaz(g(f(x)))</code> anlamına gelir.</p>
+<p>Sol değer sağdaki çağrının ilk argümanı olur (<code>10 -> eksilt(3)</code> = <code>eksilt(10, 3)</code>); başka bir yere gitmesi gerekiyorsa o yere <code>_</code> yazılır: <code>10 -> eksilt(3, _)</code> = <code>eksilt(3, 10)</code>.</p>
 """,
-        "gorev": "<code>görev ucle_carp(n): ver n * 3</code> ve <code>görev bir_ekle(n): ver n + 1</code> işlevlerini tanımla. <code>5 -> ucle_carp -> bir_ekle -> yazdır</code> boru hattını çalıştırarak 16 sonucunu al.",
-        "ipucu": "Her iki işlevi girintili olarak tanımla, ardından <code>-></code> ile zincirleme çağrıyı yap.",
+        "gorev": "<code>n * 3</code> döndüren <code>ucle_carp(n)</code> ve <code>n + 1</code> döndüren <code>bir_ekle(n)</code> işlevlerini tanımla. <code>5 -> ucle_carp -> bir_ekle -> yaz</code> boru hattını çalıştırarak 16 sonucunu al.",
+        "ipucu": "Her iki işlevi tanımla (gövde 4 boşluk içeride ya da tek satırda <code>işlev bir_ekle(n) = n + 1</code>), ardından <code>-></code> ile zincirleme çağrıyı yap.",
         "baslangic_kodu": """# İşlevleri tanımla ve -> boru hattı ile çalıştır:
 """,
-        "cozum_kodu": """görev ucle_carp(n):
-    ver n * 3
+        "cozum_kodu": """işlev ucle_carp(n)
+    döndür n * 3
 
-görev bir_ekle(n):
-    ver n + 1
+işlev bir_ekle(n) = n + 1
 
-5 -> ucle_carp -> bir_ekle -> yazdır
+5 -> ucle_carp -> bir_ekle -> yaz
 """,
         "dogrulama": {
             "cikti_satirlari_icerir": ["16"],
-            "kod_desenleri": [r"(?:görev|işlev)\s+ucle_carp", r"(?:görev|işlev)\s+bir_ekle", r"->\s*ucle_carp\s*->\s*bir_ekle\s*->\s*yazdır"]
+            "kod_desenleri": [_ISLEV_DESENI + r"\s+ucle_carp", _ISLEV_DESENI + r"\s+bir_ekle",
+                              r"->\s*ucle_carp\s*->\s*bir_ekle\s*->\s*" + _YAZ_DESENI]
         },
         "ilgili_dok_anahtarlari": ["rehber-islevler", "rehber-boru-hatti-ve-zincirleme-cagri"]
     },
@@ -304,43 +314,44 @@ görev bir_ekle(n):
         "kategori": "Nesne Yönelimli",
         "sure_tahmini": "8 dk",
         "seviye": "İleri",
-        "ozet": "kalıp/hücre tanımı, kur yapıcı metodu, bu/kendisi başvurusu ve metotlar.",
+        "ozet": "kalıp/hücre tanımı, alanlar, kur kurucusu, bu/kendisi başvurusu ve metotlar.",
         "aciklama_html": """
 <p>Petek'te nesne yönelimli yapılar <code>kalıp</code> (veya <code>hücre</code>) ile kurulur:</p>
 <pre><code>kalıp Petek:
     tip = "Genel"
     doluluk = 0
 
-    görev kur(bu, tip):
+    işlev kur(tip)
         bu.tip = tip
-        bu.doluluk = 0
 
-    görev doldur(bu, miktar):
+    işlev doldur(miktar)
         bu.doluluk += miktar
-        ver bu.doluluk</code></pre>
-<p>Metotların ilk parametresi nesnenin kendisini temsil eden <code>bu</code> (veya <code>kendisi</code>) kelimesidir. Nesne <code>p = Petek(\"Süzme\")</code> şeklinde üretilir ve metotları <code>p.doldur(30)</code> ile çağrılır.</p>
+        döndür bu.doluluk</code></pre>
+<p>Alanlar varsayılan değerleriyle yazılır. Metotlar nesnenin kendisine <code>bu</code> (veya <code>kendisi</code>) ile erişir; parametre listesine <code>bu</code> yazmak isteğe bağlıdır. <code>kur</code> (ya da <code>başlat</code>) adlı işlev kurucudur. Nesne <code>p = Petek(\"Süzme\")</code> şeklinde üretilir ve metotları <code>p.doldur(30)</code> ile çağrılır.</p>
+<p>Kurucu yazmak zorunlu değildir: yazılmazsa alanlar tanım sırasıyla kurucu parametresi olur, konumla ya da adla verilir (<code>Petek(\"Süzme\", 10)</code>, <code>Petek(doluluk: 10)</code>).</p>
 """,
-        "gorev": "Yukarıdaki gibi <code>kalıp Petek</code> tanımla. <code>p = Petek(\"Süzme\")</code> nesnesi oluştur, <code>p.doldur(30)</code> çağır ve <code>yazdır(\"Petek tipi:\", p.tip, \"Doluluk:\", p.doluluk)</code> ile çıktıyı yazdır.",
-        "ipucu": "<code>kur(bu, tip)</code> yapıcısında <code>bu.tip = tip</code> atamasını yapmayı unutma.",
+        "gorev": "Yukarıdaki gibi <code>kalıp Petek</code> tanımla. <code>p = Petek(\"Süzme\")</code> nesnesi oluştur, <code>p.doldur(30)</code> çağır ve <code>yaz(\"Petek tipi:\", p.tip, \"Doluluk:\", p.doluluk)</code> ile çıktıyı yaz.",
+        "ipucu": "<code>kur(tip)</code> kurucusunda <code>bu.tip = tip</code> atamasını yapmayı unutma.",
         "baslangic_kodu": """# Kalıp Petek yapısını tanımla ve bir örnek oluştur:
 """,
         "cozum_kodu": """kalıp Petek:
     tip = "Genel"
     doluluk = 0
-    görev kur(bu, tip):
+
+    işlev kur(tip)
         bu.tip = tip
-        bu.doluluk = 0
-    görev doldur(bu, miktar):
+
+    işlev doldur(miktar)
         bu.doluluk += miktar
-        ver bu.doluluk
+        döndür bu.doluluk
 
 p = Petek("Süzme")
 p.doldur(30)
-yazdır("Petek tipi:", p.tip, "Doluluk:", p.doluluk)
+yaz("Petek tipi:", p.tip, "Doluluk:", p.doluluk)
 """,
         "dogrulama": {
             "cikti_satirlari_icerir": ["Petek tipi: Süzme", "30"],
-            "kod_desenleri": [r"kalıp\s+Petek:", r"görev\s+kur\s*\(bu", r"p\.doldur\(30\)"]
+            "kod_desenleri": [r"(?:kalıp|kalip|hücre|hucre)\s+Petek", _ISLEV_DESENI + r"\s+doldur\s*\(", r"p\.doldur\(30\)"]
         },
         "ilgili_dok_anahtarlari": ["rehber-kaliplar-nesneler"]
     },
@@ -361,14 +372,14 @@ yazdır("Petek tipi:", p.tip, "Doluluk:", p.doluluk)
 </ul>
 <p>Çizilen tüm çizgiler web arayüzünde canlı SVG olarak sağ panelde anında görüntülenir!</p>
 """,
-        "gorev": "<code>çizim_temizle()</code> çağır, rengi <code>\"altın\"</code> yap, <code>petek_çiz(40)</code> ile altıgen petek çiz ve konsola <code>yazdır(\"Çizim tamamlandı!\")</code> yazdır.",
+        "gorev": "<code>çizim_temizle()</code> çağır, rengi <code>\"altın\"</code> yap, <code>petek_çiz(40)</code> ile altıgen petek çiz ve konsola <code>yaz(\"Çizim tamamlandı!\")</code> yaz.",
         "ipucu": "Sırasıyla <code>çizim_temizle()</code>, <code>renk(\"altın\")</code> ve <code>petek_çiz(40)</code> çağır.",
         "baslangic_kodu": """# Arı Çizim motoruyla altın petek çiz:
 """,
         "cozum_kodu": """çizim_temizle()
 renk("altın")
 petek_çiz(40)
-yazdır("Çizim tamamlandı!")
+yaz("Çizim tamamlandı!")
 """,
         "dogrulama": {
             "cizim_sekil_en_az": 1,
@@ -393,7 +404,7 @@ cz.renk("mavi")
 cz.ileri(50)</code></pre>
 <p><code>olarak takma_ad</code> kullanımı, modüldeki işlevleri ad alanı (namespace) altında toplayarak küresel kapsamın kirlenmesini önler ve kodun hangi kütüphaneden geldiğini açıkça gösterir.</p>
 """,
-        "gorev": "<code>kullan \"cizim\" olarak cz</code> ile çizim modülünü ad alanıyla içe aktar. <code>cz.çizim_temizle()</code>, <code>cz.renk(\"mavi\")</code> ve <code>cz.ileri(50)</code> çalıştırarak <code>yazdır(\"Modül başarıyla kullanıldı\")</code> yazdır.",
+        "gorev": "<code>kullan \"cizim\" olarak cz</code> ile çizim modülünü ad alanıyla içe aktar. <code>cz.çizim_temizle()</code>, <code>cz.renk(\"mavi\")</code> ve <code>cz.ileri(50)</code> çalıştırarak <code>yaz(\"Modül başarıyla kullanıldı\")</code> yaz.",
         "ipucu": "Tüm çizim işlevlerinin başına <code>cz.</code> eklemeyi unutma.",
         "baslangic_kodu": """# Modül içe aktarımı ve ad alanı kullanımı:
 """,
@@ -401,7 +412,7 @@ cz.ileri(50)</code></pre>
 cz.çizim_temizle()
 cz.renk("mavi")
 cz.ileri(50)
-yazdır("Modül başarıyla kullanıldı")
+yaz("Modül başarıyla kullanıldı")
 """,
         "dogrulama": {
             "cizim_sekil_en_az": 1,
@@ -419,31 +430,32 @@ yazdır("Modül başarıyla kullanıldı")
         "ozet": "dene ... yakala, aksilik olursa, arı başlat iş parçacığı ve petek_kuyruğu iletişimi.",
         "aciklama_html": """
 <p>Petek'te program hatalarını zarifçe yakalamak için <code>dene ... yakala hata</code> veya <code>aksilik olursa</code> kalıbı kullanılır:</p>
-<pre><code>dene:
+<pre><code>dene
     x = sayı("gecersiz")
-yakala hata:
-    yazdır("Hata yakalandı!")</code></pre>
+yakala hata
+    yaz("Hata yakalandı!")</code></pre>
+<p>Tek satırlık kısa yolu <code>olmazsa</code>dır: <code>x = sayı("gecersiz") olmazsa 0</code> hata olursa <code>0</code> verir.</p>
 <h4>Eşzamanlı İşçi Arılar:</h4>
 <p>Arka planda çalışan eşzamanlı iş parçacıkları <code>arı başlat işlev()</code> ile oluşturulur. Görevin tamamlanmasını beklemek ve dönüş değerini almak için <code>arı_nesnesi.bekle()</code> çağrılır. Arılar arasında veri aktarımı için <code>petek_kuyruğu()</code> kullanılır.</p>
 """,
-        "gorev": "Bir <code>dene ... yakala hata</code> bloğunda <code>sayı(\"gecersiz\")</code> çağrısını yakalayarak \"Hata yakalandı!\" yazdır. Ardından <code>görev nektar(): ver \"Bal hazır\"</code> tanımlayıp <code>a = arı başlat nektar()</code> ile çalıştır ve <code>yazdır(a.bekle())</code> sonucunu al.",
-        "ipucu": "<code>dene:</code> altında hatalı işlemi, <code>yakala hata:</code> altında mesajı yazdır.",
+        "gorev": "Bir <code>dene ... yakala hata</code> bloğunda <code>sayı(\"gecersiz\")</code> çağrısını yakalayarak \"Hata yakalandı!\" yaz. Ardından <code>\"Bal hazır\"</code> döndüren bir <code>nektar()</code> işlevi tanımlayıp <code>a = arı başlat nektar()</code> ile çalıştır ve sonucunu <code>yaz(a.bekle())</code> ile yaz.",
+        "ipucu": "<code>dene</code> altında hatalı işlemi, <code>yakala hata</code> altında mesajı yaz.",
         "baslangic_kodu": """# Hata yakalama ve arı eşzamanlılığı:
 """,
-        "cozum_kodu": """dene:
+        "cozum_kodu": """dene
     x = sayı("gecersiz")
-yakala hata:
-    yazdır("Hata yakalandı!")
+yakala hata
+    yaz("Hata yakalandı!")
 
-görev nektar():
-    ver "Bal hazır"
+işlev nektar()
+    döndür "Bal hazır"
 
 a = arı başlat nektar()
-yazdır(a.bekle())
+yaz(a.bekle())
 """,
         "dogrulama": {
             "cikti_satirlari_icerir": ["Hata yakalandı!", "Bal hazır"],
-            "kod_desenleri": [r"dene:", r"yakala\s+\w+:", r"arı\s+başlat"]
+            "kod_desenleri": [r"\bdene\b", r"(?:yakala|aksilik\s+olursa)", r"(?:arı|ari)\s+(?:başlat|baslat)"]
         },
         "ilgili_dok_anahtarlari": ["rehber-hatalar-ve-hata-yakalama", "rehber-isci-arilar"]
     },
@@ -453,26 +465,27 @@ yazdır(a.bekle())
         "kategori": "Test ve Araçlar",
         "sure_tahmini": "6 dk",
         "seviye": "İleri",
-        "ozet": "doğrula() yerleşik işlevi, DogrulamaHatasi, petek test, --hızlı, petek derle ve petek lsp araçları.",
+        "ozet": "doğrula() yerleşik işlevi, örnekler: blokları, petek test, --hızlı, petek derle ve petek lsp araçları.",
         "aciklama_html": """
 <p>Petek ekosistemi, profesyonel yazılım geliştirme pratiklerini ana dilde sunan araçlarla donatılmıştır:</p>
 <ul>
-  <li><code>doğrula(koşul, "Hata mesajı")</code>: Bir koşulun doğruluğunu denetler. Yanlışsa <code>DogrulamaHatasi</code> fırlatır. Birim testlerde sav (assert) olarak kullanılır.</li>
-  <li><code>petek test [dizin]</code>: Kaynak dosyalarındaki test işlevlerini (<code>sinav_...</code> veya <code>test_...</code>) otomatik bulur, çalıştırır ve <code>.beklenen</code> dosyalarıyla karşılaştırır.</li>
-  <li><code>petek --hızlı program.bal</code>: Kodu saf Python'a derleyerek ~10 kat daha hızlı çalıştırır.</li>
+  <li><code>doğrula(koşul, "Hata mesajı")</code>: Bir koşulun doğruluğunu denetler. Yanlışsa program verilen iletiyle bir doğrulama hatası verip durur (<code>dene</code> ile yakalanabilir). Sınamalarda sav (assert) olarak kullanılır.</li>
+  <li><code>örnekler:</code> bloğu: Bir işlevin hemen altına <code>kare(3) == 9</code> gibi satırlar yazılır. Program normal çalışırken atlanır; <code>petek test</code> her satırı ayrı bir sınav olarak çalıştırır.</li>
+  <li><code>petek test [dizin]</code>: Adı <code>test_</code> ya da <code>sına_</code> ile başlayan sınav işlevlerini ve <code>örnekler:</code> bloklarını kendiliğinden bulup çalıştırır; yanında <code>.beklenen</code> dosyası olan programların çıktısını o dosyayla karşılaştırır.</li>
+  <li><code>petek --hızlı program.bal</code>: Kodu Python'a çevirip çalıştırır; çıktı aynıdır, döngü ve hesap ağırlıklı programlarda belirgin biçimde hızlıdır.</li>
   <li><code>petek derle program.bal</code>: Hiç tür yazmadan yazdığın programı yerel makine koduna derler (türleri derleyici çıkarır, arka planda C kullanılır). Derlenmiş program yorumlayıcıyla <strong>aynı çıktıyı</strong> verir ve yüzlerce kat hızlı çalışabilir; güvenle derleyemediği bir yapıyı ise satırını göstererek açıkça reddeder.</li>
   <li><code>petek derle program.bal --hızlı-gerçek</code>: Ondalıklı sayıları donanımın <code>double</code> türüyle hesaplar; çok daha hızlıdır ama son basamaklar yorumlayıcıdan ayrılabilir.</li>
   <li><code>petek lsp</code>: VS Code ve modern editörler için anlık sözdizim denetimi, tamamlama ve yardım sağlayan Dil Sunucusunu başlatır.</li>
 </ul>
 """,
-        "gorev": "<code>değişken kovan_sayisi = 10</code> tanımla. <code>doğrula(kovan_sayisi == 10, \"Kovan sayısı 10 olmalı\")</code> ile doğrula ve başarılı olunca <code>yazdır(\"Tüm testler başarılı!\")</code> yazdır.",
+        "gorev": "<code>değişken kovan_sayisi = 10</code> tanımla. <code>doğrula(kovan_sayisi == 10, \"Kovan sayısı 10 olmalı\")</code> ile doğrula ve başarılı olunca <code>yaz(\"Tüm testler başarılı!\")</code> yaz.",
         "ipucu": "<code>doğrula</code> işlevinde koşul doğru olduğu sürece hata verilmez ve program akışı devam eder.",
         "baslangic_kodu": """değişken kovan_sayisi = 10
 # doğrula() ile kovan_sayisi'nin 10 olduğunu denetle:
 """,
         "cozum_kodu": """değişken kovan_sayisi = 10
 doğrula(kovan_sayisi == 10, "Kovan sayısı 10 olmalı")
-yazdır("Tüm testler başarılı!")
+yaz("Tüm testler başarılı!")
 """,
         "dogrulama": {
             "cikti_satirlari_icerir": ["Tüm testler başarılı!"],

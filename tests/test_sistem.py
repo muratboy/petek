@@ -530,6 +530,16 @@ class TestSistemYasaklariKatilik(unittest.TestCase):
         self.assertGreaterEqual(len(hatalar), 1)
         self.assertTrue(any("dizisi" in h.ipucu for h in hatalar))
 
+    def test_55b_yaz_sistem_kipinde_yok_yazdir_ipucu(self):
+        # Eğitim kipinin asıl çıktı adı 'yaz' dondurulmuş sistem kipine eklenmedi; ipucu 'yazdır'a yönlendirir
+        kod = """# kip: sistem
+        yaz("x")
+        """
+        hatalar, _ = denetle(kod)
+        self.assertEqual(len(hatalar), 1)
+        self.assertIn("'yaz' yerleşiği sistem kipinde desteklenmiyor.", hatalar[0].mesaj)
+        self.assertEqual(hatalar[0].ipucu, "Sistem kipinde ekrana yazmak için yazdır(...) kullan.")
+
     def test_56_tursuz_parametre_hatasi(self):
         kod = """# kip: sistem
         işlev topla(a, b: tam32) tam32 döndürür:

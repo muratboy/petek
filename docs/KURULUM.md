@@ -91,7 +91,7 @@ macOS'ta C derleyicisi `xcode-select --install`, kütüphaneler Homebrew ile gel
 Derlemeyi denemek için:
 
 ```bash
-echo 'yazdır(0.1 + 0.2)' > deneme.bal
+echo 'yaz(0.1 + 0.2)' > deneme.bal
 petek derle deneme.bal && ./deneme      # 0.3
 ```
 

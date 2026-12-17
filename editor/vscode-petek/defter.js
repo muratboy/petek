@@ -389,7 +389,7 @@ class PetekDefterDenetleyicisi {
 
 const YENI_DEFTER_ANLATIMI = '# Yeni defter\n\nAnlatımı Markdown gözlerine, kodu Petek gözlerine yaz. Bir gözü çalıştırmak '
     + 'üstündeki bütün kod gözlerini de sırayla yeniden çalıştırır.';
-const YENI_DEFTER_KODU = 'yazdır("Merhaba, defter!")';
+const YENI_DEFTER_KODU = 'yaz("Merhaba, defter!")';
 
 /** Yeni, adsız bir Petek defteri açar. */
 async function yeniDefterAc(api) {

@@ -47,11 +47,11 @@ ORNEKLER = {
 değişken mesaj = "Merhaba Dünya!"
 değişken arı_sayısı = 1200
 
-yazdır(mesaj)
-yazdır("Kovanımızda tam {arı_sayısı} işçi arı nektar üretiyor!")
+yaz(mesaj)
+yaz("Kovanımızda tam {arı_sayısı} işçi arı nektar üretiyor!")
 
 için i = 1 .. 5 yap:
-    yazdır("Petek gözü #{i} balla dolduruldu 🍯")
+    yaz("Petek gözü #{i} balla dolduruldu 🍯")
 """
     },
     "altin_petek": {
@@ -68,7 +68,7 @@ sağa_dön(60)
     petek_çiz(50)
     sola_dön(120)
 
-yazdır("Petek çiçeği başarıyla çizildi! Çizim panelinde gör 🐝")
+yaz("Petek çiçeği başarıyla çizildi! Çizim panelinde gör 🐝")
 """
     },
     "arilar": {
@@ -77,7 +77,7 @@ yazdır("Petek çiçeği başarıyla çizildi! Çizim panelinde gör 🐝")
 değişken kuyruk = petek_kuyruğu()
 
 görev nektar_topla(arı_adı, cicek, miktar):
-    yazdır("🐝 {arı_adı} {cicek} çiçeğine uçtu...")
+    yaz("🐝 {arı_adı} {cicek} çiçeğine uçtu...")
     bekle(0.1)
     kuyruk.koy("{arı_adı} -> {miktar} gr {cicek} nektarı")
     ver miktar
@@ -86,11 +86,11 @@ arı1 = arı başlat nektar_topla("Maya", "Lavanta", 40)
 arı2 = arı başlat nektar_topla("Vızvız", "Ihlamur", 65)
 
 toplam = arı1.bekle() + arı2.bekle()
-yazdır("✅ Tüm arılar kovana döndü! Toplam nektar: {toplam} gr")
+yaz("✅ Tüm arılar kovana döndü! Toplam nektar: {toplam} gr")
 
-yazdır("\n--- 🍯 Petek Teslimatları ---")
+yaz("\n--- 🍯 Petek Teslimatları ---")
 iken değil kuyruk.bos_mu() yap:
-    yazdır("📦 " + kuyruk.al())
+    yaz("📦 " + kuyruk.al())
 """
     },
     "kalip": {
@@ -113,7 +113,7 @@ kalıp Kovan:
 
 k1 = Kovan("Kaçkar Yaylası", 85)
 k1.bal_ekle(45)
-yazdır(k1.rapor())
+yaz(k1.rapor())
 """
     },
     "akis": {
@@ -125,15 +125,15 @@ görev iki_katı(x):
 görev beş_ekle(x):
     ver x + 5
 
-10 -> iki_katı -> beş_ekle -> yazdır
+10 -> iki_katı -> beş_ekle -> yaz
 
 değişken mevsim = "ilkbahar"
 
 mevsim değerine göre:
-    "kış"       ise yazdır("❄️ Arılar kış salkımında dinleniyor.")
-    "ilkbahar"  ise yazdır("🌸 Çiçekler açtı, arılar uçuşa geçti!")
-    "yaz"       ise yazdır("☀️ Yoğun bal hasadı dönemi!")
-    değilse         yazdır("🍂 Kovan bakımı zamanı.")
+    "kış"       ise yaz("❄️ Arılar kış salkımında dinleniyor.")
+    "ilkbahar"  ise yaz("🌸 Çiçekler açtı, arılar uçuşa geçti!")
+    "yaz"       ise yaz("☀️ Yoğun bal hasadı dönemi!")
+    değilse         yaz("🍂 Kovan bakımı zamanı.")
 """
     },
     "dosya_json": {
@@ -146,14 +146,14 @@ veri = {
 }
 
 json_metni = json_metin(veri, 2)
-yazdır("Oluşturulan JSON:")
-yazdır(json_metni)
+yaz("Oluşturulan JSON:")
+yaz(json_metni)
 
 cozulen = json_çöz(json_metni)
-yazdır("Okunan Kovan:", cozulen["kovan"])
+yaz("Okunan Kovan:", cozulen["kovan"])
 
 kelimeler = böl("petek,ari,bal,cicek", ",")
-yazdır("Birleştirilmiş:", birleştir(kelimeler, " ✦ "))
+yaz("Birleştirilmiş:", birleştir(kelimeler, " ✦ "))
 """
     }
 }

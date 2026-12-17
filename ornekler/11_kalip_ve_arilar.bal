@@ -2,7 +2,7 @@
 # Petek (.bal) Dili - Kalıplar (Sınıflar), İşçi Arılar ve Eşzamanlılık
 # =============================================================
 
-yazdır("=== 🐝 PETEK DİLİ: KALIPLAR VE EŞZAMANLI İŞÇİ ARILAR ===")
+yaz("=== 🐝 PETEK DİLİ: KALIPLAR VE EŞZAMANLI İŞÇİ ARILAR ===")
 
 # 1. Kalıp (Sınıf / Veri Modeli) Tanımlama
 kalıp Kovan:
@@ -38,18 +38,18 @@ hücre PetekGozesi:
 
 # Kovan nesnesi oluşturalım
 ana_kovan = Kovan("Altın Petek", 150, 4)
-yazdır(ana_kovan.durum_raporu())
+yaz(ana_kovan.durum_raporu())
 
 goze = PetekGozesi(1, 3)
-yazdır(goze.doldur())
+yaz(goze.doldur())
 
 # 3. İşçi Arılar ile Eşzamanlı Çalışma ve Petek Kuyruğu
-yazdır("\n--- 🌸 İŞÇİ ARILAR NEKTAR TOPLAMAYA ÇIKIYOR ---")
+yaz("\n--- 🌸 İŞÇİ ARILAR NEKTAR TOPLAMAYA ÇIKIYOR ---")
 
 nektar_peteği = petek_kuyruğu()
 
 görev nektar_topla(ari_adi, cicek_turu, miktar):
-    yazdır("🐝 {ari_adi} {cicek_turu} çiçeğine uçtu...")
+    yaz("🐝 {ari_adi} {cicek_turu} çiçeğine uçtu...")
     bekle(0.1)
     nektar_peteği.koy("{ari_adi} -> {miktar} gr {cicek_turu} nektarı")
     ver miktar
@@ -62,15 +62,15 @@ ari2 = arı_başlat(nektar_topla, "Vızvız", "Ihlamur", 60)
 toplanan1 = ari1.bekle()
 toplanan2 = ari2.bekle()
 
-yazdır("✅ Maya döndü, getirilen: {toplanan1} gr")
-yazdır("✅ Vızvız döndü, getirilen: {toplanan2} gr")
+yaz("✅ Maya döndü, getirilen: {toplanan1} gr")
+yaz("✅ Vızvız döndü, getirilen: {toplanan2} gr")
 
 # Kovana getirilen nektarları ekleyelim
 ana_kovan.bal_ekle(toplanan1 + toplanan2)
 
-yazdır("\n--- 🍯 PETEK KUYRUĞUNDAKİ TESLİMATLAR ({nektar_peteği.boyut()} adet) ---")
+yaz("\n--- 🍯 PETEK KUYRUĞUNDAKİ TESLİMATLAR ({nektar_peteği.boyut()} adet) ---")
 nektar_peteği.bos_mu() değil iken
-    yazdır("📦 " + nektar_peteği.al())
+    yaz("📦 " + nektar_peteği.al())
 
-yazdır("\n" + ana_kovan.durum_raporu())
-yazdır("✨ İşlem başarıyla tamamlandı!")
+yaz("\n" + ana_kovan.durum_raporu())
+yaz("✨ İşlem başarıyla tamamlandı!")

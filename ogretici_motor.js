@@ -2119,7 +2119,7 @@ class SozdizimCozumleyici {
     if (this.es("GIRINTI")) { this.ilerle(); girintili = true; }
     if (!girintili && this.es("SON")) throw this.sonHatasi(this.mevcut());
     if (!girintili && !this.es("DOSYA_SONU")) {
-      throw this.hata("'değerine göre' durumları girintili yazılmalı.", this.mevcut(), "Bloklar girintiyle biter; durumları 4 boşluk içeride yaz (örnek: x değerine göre / 4 boşluk içeride: 1 ise yazdır(\"bir\")).");
+      throw this.hata("'değerine göre' durumları girintili yazılmalı.", this.mevcut(), "Bloklar girintiyle biter; durumları 4 boşluk içeride yaz (örnek: x değerine göre / 4 boşluk içeride: 1 ise yaz(\"bir\")).");
     }
     const durumlar = [];
     let varsayilan = [];
@@ -2504,7 +2504,7 @@ class SozdizimCozumleyici {
         dugum = D.Cagri(sag, [dugum], islecB.satir, islecB.sutun);
       } else {
         throw this.hata("Akış operatörünün (->) sağ tarafında bir işlev veya işlev çağrısı bekleniyordu.", islecB,
-          "Örnek: veri -> karekök() veya veri -> yazdır");
+          "Örnek: veri -> karekök() veya veri -> yaz");
       }
     }
     return dugum;

@@ -330,6 +330,24 @@ class TestEditorVSCode(unittest.TestCase):
             self.assertIn("prefix", icerik, ad)
             self.assertIn("body", icerik, ad)
 
+        # Her parçacık varsayılan değerleriyle açılınca geçerli Petek kodu olmalı (boş yer tutucuya 'boş' yazılır)
+        import re
+        from petek.belirtec import SozcukCozumleyici
+        from petek.ayristirici import SozdizimCozumleyici
+
+        def ac(metin):
+            onceki = None
+            while onceki != metin:
+                onceki = metin
+                metin = re.sub(r"\$\{\d+:([^${}]*)\}", r"\1", metin)
+            return re.sub(r"\$\{\d+\}|\$\d+", "boş", metin)
+
+        for ad, icerik in snippets.items():
+            with self.subTest(parcacik=ad):
+                kod = ac("\n".join(icerik["body"])).replace("\t", "    ") + "\n"
+                belirtecler = SozcukCozumleyici(kod).belirtecleri_al()
+                SozdizimCozumleyici(belirtecler, kaynak_kod=kod).ayristir()
+
         komut_adlari = {c["command"] for c in contributes.get("commands", [])}
         for beklenen in (
             "petek.dosyaCalistir",
@@ -813,7 +831,7 @@ class TestEditorVSCode(unittest.TestCase):
             },
             {
                 "range": {"start": {"line": 2, "character": 0}, "end": {"line": 2, "character": 5}},
-                "message": "İngilizce 'print' yerine Türkçe 'yazdır' kullanmalısın.",
+                "message": "İngilizce 'print' yerine Türkçe 'yaz' kullanmalısın.",
             },
             {
                 "range": {"start": {"line": 3, "character": 0}, "end": {"line": 3, "character": 7}},
@@ -832,6 +850,7 @@ class TestEditorVSCode(unittest.TestCase):
         self.assertIn("ekle", yeni_metinler)
         self.assertIn("ekli", yeni_metinler)
         self.assertIn('s["a"]', yeni_metinler)
+        self.assertIn("yaz", yeni_metinler)
         self.assertIn("yazdır", yeni_metinler)
         self.assertEqual(len(eylemler), 5)
 

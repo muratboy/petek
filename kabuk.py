@@ -48,27 +48,27 @@ YARDIM_METNI = """\033[1mKullanılabilir Kabuk Komutları:\033[0m
 \033[1mTemel Sözdizimi İpuçları (Girinti Tabanlı):\033[0m
   • Değişken atama:  \033[32mx = 10\033[0m veya \033[32mdeğişken isim = "Deniz"\033[0m
   • Dizi ve Sözlük:  \033[32mnotlar = [85, 90]\033[0m, \033[32mbilgi = {"ad": "Ali"}\033[0m
-  • Ekrana yazdırma: \033[32myazdır("Merhaba", isim)\033[0m
-  • Koşul:           \033[32meğer x > 5:\033[0m
-  • Döngü:           \033[32m1 .. 5 arası her i için:\033[0m
-  • Dizi Gezinme:    \033[32mdizi içinden her eleman için:\033[0m
+  • Ekrana yazma:    \033[32myaz("Merhaba", isim)\033[0m
+  • Koşul:           \033[32meğer x > 5 ise\033[0m (\033[32meğer\033[0m yazmak isteğe bağlı)
+  • Döngü:           \033[32m1 .. 5 arası her i için\033[0m
+  • Dizi Gezinme:    \033[32mher eleman içinde dizi\033[0m
 """
 
 ORNEKLER_METNI = """\033[1mHızlı Kod Örnekleri (.bal):\033[0m
 
 1) \033[36mKoşul Yapısı (Girinti ile):\033[0m
-   eğer puan >= 70:
-       yazdır("Başarılı!")
-   değilse:
-       yazdır("Daha çok çalışmalısın.")
+   eğer puan >= 70 ise
+       yaz("Başarılı!")
+   değilse
+       yaz("Daha çok çalışmalısın.")
 
 2) \033[36mAralık Döngüsü:\033[0m
-   1 .. 5 arası her i için:
-       yazdır("Petek gözü:", i)
+   1 .. 5 arası her i için
+       yaz("Petek gözü:", i)
 
 3) \033[36mSözlük ve Gezinme:\033[0m
    değişken kisi = {"ad": "Zeynep", "yaş": 16}
-   yazdır(kisi["ad"], kisi["yaş"])
+   yaz(kisi["ad"], kisi["yaş"])
 """
 
 

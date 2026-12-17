@@ -44,7 +44,7 @@ $ petek --izle izle.bal
       ⟶ x = 7
 🔍   3 │ l = [x, x * 2]
       ⟶ l = [7, 14]
-🔍   4 │ yazdır(l)
+🔍   4 │ yaz(l)
 [7, 14]
 ```
 
@@ -71,7 +71,7 @@ Argümansız `petek` etkileşimli kabuğu açar. Yazdığın her satır hemen ç
 ```text
 petek> kovan = {"ad": "Altın Petek", "arı": 1200}
 petek> kovan["arı"] += 300
-petek> yazdır("{kovan['ad']} kovanında {kovan['arı']} arı var.")
+petek> yaz("{kovan['ad']} kovanında {kovan['arı']} arı var.")
 Altın Petek kovanında 1500 arı var.
 ```
 
@@ -134,14 +134,14 @@ $ petek denetle denet.bal
   1 | değişken yaş: tam = "on iki"
       ^
 🐝 [Petek Denetim Hatası] denet.bal - Satır 2, Sütun 1
-  'yazdr' adında bir değişken ya da işlev tanımlanmamış.
-  2 | yazdr(yaş)
+  'yazz' adında bir değişken ya da işlev tanımlanmamış.
+  2 | yazz(yaş)
       ^
-  🍯 Petek İpucu: Bunu mu demek istedin: 'yazdır'
-🐝 [Petek Denetim Hatası] denet.bal - Satır 5, Sütun 13
+  🍯 Petek İpucu: Bunu mu demek istedin: 'yaz'
+🐝 [Petek Denetim Hatası] denet.bal - Satır 5, Sütun 10
   'topla' işlevi en az 2 argüman bekliyor, ancak 1 argüman verdin.
-  5 | yazdır(topla(1))
-                  ^
+  5 | yaz(topla(1))
+               ^
   🍯 Petek İpucu: İşlev parametreleri: (a, b)
 ✗ 3 hata
 ```

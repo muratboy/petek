@@ -4,8 +4,13 @@ Petek'in sürümleri arasındaki önemli değişiklikler bu dosyada tutulur. Pet
 
 ## Yayımlanmamış
 
+### Yeni dil özellikleri
+
+- **Ekrana yazmanın asıl adı `yaz`.** `yaz("Merhaba", ad)` değerleri aralarına boşluk koyarak ekrana yazar ve satır atlar. `yazdır` (ve `yazdir`) aynı işlevin kalıcı eş adıdır; eski programlar değişmeden çalışır. Böylece ekranda `oku` / `yaz`, dosyada `dosya_oku` / `dosya_yaz` çifti oluşur. Belgeler, öğretici, örnek programlar ve editör parçacıkları `yaz` kullanır. Programında `yaz` adlı bir işlev ya da değişken varsa o kullanılır; `petek denetle` ve editör, ekrana yazan işlevin üstünü örten `yaz = ...` gibi bir değişkende uyarır. Dondurulmuş sistem kipinde yalnız `yazdır` vardır; orada `yaz` yazılırsa ipucu `yazdır`'ı gösterir. Python'dan gelenlere `print` yerine artık `yaz` önerilir.
+
 ### Araçlar
 
+- **Öğretici dilin bugünkü yazımına geçti.** Dersler belgelerle aynı yazımı kullanır: blok başlıklarında `:` yok, `eğer` isteğe bağlı, `işlev` / `döndür` (`görev` / `ver` eş anlamlı olarak anılır), parametre listesinde `bu` yazmadan metotlar, varsayılan değer ve adlı argüman, `olmazsa`, `örnekler:` blokları. Ders denetimi eş anlamlı ve isteğe bağlı yazımların hepsini kabul eder (`yazdır`, `görev`, `:` ile ya da `eğer`siz koşul). [Öğretici](docs/OGRETICI.md) belgesindeki örnekler artık sınanır ve çıktıları gerçek çıktılardır. Etkileşimli kabuğun yardımı da güncellendi.
 - **Öğretici ve oyun alanında ortak sayfa seçici.** İki sayfanın en üstünde, ortada aynı şerit durur: 🍯 Oyun Alanı · 🎓 Öğretici · 📚 Rehber. Bulunduğun sayfanın düğmesi vurgulanır.
 - **Öğreticinin başvuru bölümü artık "Rehber".** Elle yazılmış yedi kısa konu yerine [Dil Rehberi](docs/DIL_REHBERI.md), [Yerleşik İşlevler](docs/YERLESIKLER.md) ve [Komut Satırı](docs/KOMUTLAR.md) belgelerinin tamamından üretilir (55 konu). Konular aranabilir, örneklerin altında gerçek çıktıları durur, "Editörde Dene" örneği düzenleyiciye aktarır. Her konunun paylaşılabilir bir adresi vardır (`docs/ogretici.html#rehber-islevler` gibi); `#rehber` Rehber'i, `#ogretici` dersleri açar.
 - **Dil sunucusu ve `petek denetle` yazım yanlışı çok olan dosyada hızlandı.** "Acaba … mı demek istedin?" önerisi her tanımsız ad için bütün adayları baştan hazırlıyordu. 92 tanımsız adlı 50 satırlık bir programın denetimi 553 ms'den 66 ms'ye, aynı dosyanın yeniden denetimi (editörde her değişiklik) 10 ms'ye indi. Öneriler değişmedi.
@@ -21,11 +26,12 @@ Petek'in sürümleri arasındaki önemli değişiklikler bu dosyada tutulur. Pet
   - Özel adlarda çokluk eki kesmesiz: `Ahmetler`, `Ispartalar`.
   - Kurallar sözlüksüzdür; sınırları [Dil Rehberi](docs/DIL_REHBERI.md#6-metinler)'nde (ünsüz ikizleşmesi, listede olmayan sözcükte ünlü düşmesi, bazı alıntılar). Yorumlayıcı, `--hızlı`, derlenmiş program ve tarayıcı aynı sonucu verir.
 - **`dene` ve `olmazsa` Petek'in kendi iç hatalarını yakalamıyor.** Yorumlayıcıda ya da `--hızlı`'da bir iç hata (`Beklenmeyen iç hata (...)` iletisi) programın `yakala` bloğuna düşüp gizlenebiliyordu. Artık program durur ve hata görünür; bildirebilirsin. Sıfıra bölme, dosya, dönüşüm gibi bilinen hatalar eskisi gibi yakalanır. Tarayıcıdaki motor ve derlenmiş program zaten böyle davranıyordu.
-- **Aynı anda yazan arıların satırları birbirine karışmıyor.** `yazdır` metni ve satır sonunu ayrı ayrı yazıyordu; iki arı aynı anda yazınca bir satır ötekinin ortasına girebiliyordu (`B satır 987C satır 1`). Artık her satır tek seferde yazılır.
+- **Aynı anda yazan arıların satırları birbirine karışmıyor.** `yaz` metni ve satır sonunu ayrı ayrı yazıyordu; iki arı aynı anda yazınca bir satır ötekinin ortasına girebiliyordu (`B satır 987C satır 1`). Artık her satır tek seferde yazılır.
 - **Arı çiziminde yatay ve dikey çizgiler görünmüyordu.** Web oyun alanında, öğreticide ve `çizim_kaydet` ile kaydedilen SVG dosyalarında karenin kenarları, peteğin dikey kenarları gibi tam yatay ya da dikey çizgiler tarayıcıda hiç çizilmiyor, eğik çizgilerin parıltısı da kesiliyordu. Büyük çizimlerde kenar payı, çizgi kalınlığı, parıltı ve arı artık çizimle aynı oranda büyür; çizgiler ince bir tele dönmez, arı kenarda kesilmez.
 - Web oyun alanının açılış örneği aynı peteği altı kez üst üste çiziyordu; artık Petek simgesindeki gibi bir köşede buluşan üç petek gözü çizer.
 - Web oyun alanında çizim paneli çizimin boyuna göre büyüyüp konsolu ekranın dışına itmiyor. Dar ekranlarda (telefon) düğmeler alt satıra geçer, düzenleyici ve çizim kullanılabilir boyda kalır.
 - Öğreticide uzun bir ders ya da konu bütün sayfayı uzatıyordu; artık yalnız içerik bölmesi kayar, başlık ve düzenleyici yerinde kalır.
+- Tarayıcıdaki öğretici, döngü değişkeni Türkçe harfli (`her sayı için`) doğru çözümleri reddediyordu; ders denetimi artık tarayıcıda ve sunucuda aynı sonucu verir. [Öğretici](docs/OGRETICI.md) belgesinin içindekiler tablosundaki dört bağlantı (`İ` harfli başlıklar) GitHub'da yanlış yere gidiyordu.
 - Sunucusuz açılan oyun alanı (GitHub Pages ya da dosyadan) her çalıştırmada olmayan sunucuya boşuna istek göndermiyor. "Adım Adım İzle" bu sayfada hata yerine, izlemenin bilgisayardaki Petek sunucusuyla (`petek --web`) çalıştığını anlatan bir not gösterir.
 
 ## 0.8.0 (2026-12-16)

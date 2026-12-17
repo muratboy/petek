@@ -10,11 +10,11 @@ alan = PI * (yarıçap ** 2)
 # Daire çevresi = 2 * PI * r
 çevre = 2 * PI * yarıçap
 
-yazdır("Yarıçap:", yarıçap)
-yazdır("Dairenin Alanı:", alan)
-yazdır("Dairenin Çevresi:", çevre)
+yaz("Yarıçap:", yarıçap)
+yaz("Dairenin Alanı:", alan)
+yaz("Dairenin Çevresi:", çevre)
 
 # Kalan ve tam bölme
-yazdır("17'nin 5'e bölümünden kalan:", 17 % 5)
-yazdır("17'nin 5'e tam bölümü:", 17 // 5)
-yazdır("Karekök(144):", karekök(144))
+yaz("17'nin 5'e bölümünden kalan:", 17 % 5)
+yaz("17'nin 5'e tam bölümü:", 17 // 5)
+yaz("Karekök(144):", karekök(144))

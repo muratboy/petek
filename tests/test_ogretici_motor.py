@@ -1144,5 +1144,55 @@ process.stdout.write(JSON.stringify(s.map(r => [r.cikti, !!r.zaman_asimi])));
         m = re.search(r"const HARF_ADI_OZEL = \{(.*?)\};", kaynak)
         self.assertEqual(dict(re.findall(r'(\w+): "([^"]*)"', m.group(1))), y._HARF_ADI_OZEL)
 
+    def test_42_yaz_ve_yazdir_ayni_islev(self):
+        """'yaz' ekrana yazmanın asıl adı, 'yazdır'/'yazdir' eş adı: iki motor birebir; kullanıcının 'yaz' tanımı
+        yerleşiği gölgeler."""
+        self._denklik_dogrula([
+            ("yaz_temel", 'yaz("bal", 1, 2.5, doğru, boş, [1, 2])\nyaz()\nyazdır("eş")\nyazdir("ascii")\n'
+                          '10 -> yaz\n"nokta".yaz()\nf = yaz\nf("değer")\nyaz(yaz("iç"))\n'),
+            ("yaz_kullanici", 'işlev yaz(x)\n    yazdır("<" + metin(x) + ">")\nyaz(5)\n5 -> yaz\n'),
+            ("yaz_degisken", 'yaz = 30\nyazdır(yaz)\n'),
+        ], red_yasak=True)
+
+    def test_43_ders_desenleri_tarayicida_da_gecer(self):
+        """Ders doğrulamasının kod desenleri tarayıcıda bayraksız 'new RegExp' ile de sınanır (orada \\w ve \\b
+        yalnız ASCII). Her çözüm ve güncel ya da eş anlamlı yazımla yazılmış çözümler iki tarafta da geçer."""
+        secenekler = [
+            ("ders_01", 'yazdır("Merhaba Petek!")\n# yorum\n'),
+            ("ders_04", 'sicaklik = 28\ndurum = "aktif"\nsicaklik > 25 ise:\n    yazdır("Kovan havalandırılmalı")\n'
+                        'değilse:\n    yazdır("Kovan sıcaklığı normal")\ndurum değerine göre:\n'
+                        '    "aktif" ise:\n        yazdır("Kovan faal durumda")\n    değilse:\n        yazdır("Kovan dinleniyor")\n'),
+            ("ders_05", '1 .. 5 arası her sayı için:\n    yaz(sayı * 2)\n3 kez tekrarla:\n    yaz("Vızzz!")\n'),
+            ("ders_07", 'görev ucle_carp(n):\n    ver n * 3\ngörev bir_ekle(n):\n    ver n + 1\n'
+                        '5 -> ucle_carp -> bir_ekle -> yazdır\n'),
+            ("ders_08", 'kalıp Petek:\n    tip = "Genel"\n    doluluk = 0\n    işlev doldur(miktar)\n'
+                        '        bu.doluluk += miktar\n        döndür bu.doluluk\np = Petek("Süzme")\np.doldur(30)\n'
+                        'yaz("Petek tipi:", p.tip, "Doluluk:", p.doluluk)\n'),
+            ("ders_08", 'kalıp Petek:\n    tip = "Genel"\n    doluluk = 0\n    görev kur(bu, tip):\n        bu.tip = tip\n'
+                        '    görev doldur(bu, miktar):\n        bu.doluluk += miktar\n        ver bu.doluluk\n'
+                        'p = Petek("Süzme")\np.doldur(30)\nyazdır("Petek tipi:", p.tip, "Doluluk:", p.doluluk)\n'),
+            ("ders_11", 'dene\n    x = sayı("gecersiz")\naksilik olursa h\n    yaz("Hata yakalandı!")\n'
+                        'işlev nektar() = "Bal hazır"\na = arı başlat nektar()\nyaz(a.bekle())\n'),
+        ]
+        dersler = {d["id"]: d for d in ogretici.DERSLER}
+        vakalar = [(d["id"], d["cozum_kodu"]) for d in ogretici.DERSLER] + secenekler
+        for ders_id, kod in vakalar:
+            with self.subTest(ders=ders_id, kod=kod[:40]):
+                sonuc = ogretici.ogretici_kodu_dogrula(ders_id, kod)
+                self.assertTrue(sonuc["gecti"], sonuc["mesaj"])
+        if not NODE:
+            self.skipTest("node yok")
+        girdiler = [[dersler[i]["dogrulama"].get("kod_desenleri", []), kod] for i, kod in vakalar]
+        betik = """
+const fs = require("fs");
+const girdiler = JSON.parse(fs.readFileSync(0, "utf8"));
+process.stdout.write(JSON.stringify(girdiler.map(([desenler, kod]) => desenler.filter(d => !new RegExp(d).test(kod)))));
+"""
+        proc = subprocess.run([NODE, "-e", betik], input=json.dumps(girdiler, ensure_ascii=False), text=True,
+                              capture_output=True, timeout=60)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        for (ders_id, kod), tutmayan in zip(vakalar, json.loads(proc.stdout)):
+            self.assertEqual(tutmayan, [], f"{ders_id}: tarayıcıda tutmayan desen\n{kod}")
+
 if __name__ == "__main__":
     unittest.main()

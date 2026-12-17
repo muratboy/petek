@@ -5169,7 +5169,7 @@ class TurCikarici:
         if kume_listesi:
             arg_turleri = [ListeTur(arg_turleri[0].hucre)] + list(arg_turleri[1:])
 
-        if norm_ad == "yazdir":
+        if norm_ad in ("yaz", "yazdir"):
             self._not(dugum, "cagri_turu", "yerlesik_yazdir")
             return BosDegerTur()
 

@@ -27,7 +27,7 @@ Bir sayının karesi kendisiyle çarpımıdır.
 işlev kare(x)
     döndür x * x
 
-yazdır(kare(12))
+yaz(kare(12))
 ```
 
 ```çıktı

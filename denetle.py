@@ -692,6 +692,19 @@ class Denetleyici:
         )
         self.notlar.append(n)
 
+    # Ekrana yazan işlevin adları: bu adla değişken tanımlamak işlevin üstünü örter ('yaz = 30' sonrası yaz("x") çalışmaz)
+    _YAZ_ADLARI = ("yaz", "yazdır", "yazdir")
+
+    def _yaz_golgesi_uyar(self, ad, d):
+        if ad in self._YAZ_ADLARI:
+            self.not_ekle(
+                f"'{ad}' adlı değişken, ekrana yazan '{ad}' işlevinin üstünü örtüyor; bu kapsamda {ad}(...) artık ekrana yazmaz.",
+                satir=d.satir,
+                sutun=d.sutun,
+                ipucu=f"Değişkene başka bir ad ver; örneğin '{ad}_değeri'.",
+                seviye="uyarı",
+            )
+
     # -------------------------------------------------------------------------
     # Tür Uyumluluk ve Aralık Kontrolü
     # -------------------------------------------------------------------------
@@ -1382,6 +1395,11 @@ class Denetleyici:
             )
             return
 
+        # Ön tarama üst düzey bildirimi yerleşiğin yerine önceden koyar; o durumda sembolün düğümü bu bildirimdir
+        onceki = kapsam.bul(d.ad)
+        if onceki is not None and (getattr(onceki, "tur", None) == "yerleşik"
+                                   or (getattr(onceki, "dugum", None) is d and d.ad in _YERLESIK_ADLAR)):
+            self._yaz_golgesi_uyar(d.ad, d)
         sembol = Sembol(d.ad, tur=d.tur, sabit=d.sabit, dugum=d, satir=d.satir, sutun=d.sutun)
         if d.tur is None and d.deger is not None:
             t_tur, _ = self.ifade_turu_ve_degeri_cikar(d.deger, kapsam)
@@ -1427,6 +1445,7 @@ class Denetleyici:
             else:
                 if sembol.tur == "yerleşik":
                     # Yerleşik gölgeleme (shadowing)
+                    self._yaz_golgesi_uyar(ad, d)
                     yeni_sem = Sembol(ad, tur=None, sabit=False, dugum=d, satir=d.satir, sutun=d.sutun)
                     t_tur, _ = self.ifade_turu_ve_degeri_cikar(d.deger, kapsam)
                     yeni_sem.tahmini_tur = t_tur if t_tur != "herhangi" else None
@@ -6338,7 +6357,9 @@ class SistemDenetleyici(Denetleyici):
         if islev_adi in _YERLESIK_ADLAR or islev_norm in _YERLESIK_ADLAR:
             self.hata_ekle(
                 f"'{islev_adi}' yerleşiği sistem kipinde desteklenmiyor.",
-                satir=dugum.satir, sutun=dugum.sutun
+                satir=dugum.satir, sutun=dugum.sutun,
+                # Eğitim kipindeki 'yaz' sistem kipinde yok (sistem kipi donduruldu; orada ekrana yalnız 'yazdır' yazar)
+                ipucu="Sistem kipinde ekrana yazmak için yazdır(...) kullan." if islev_norm == "yaz" else None,
             )
             dugum.statik_tur = "hata"
             return "hata"

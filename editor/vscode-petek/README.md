@@ -12,7 +12,7 @@ Petek programlama dili (`.bal`) için Visual Studio Code ve VSCodium sözdizimi 
   - **Anlamsal Renklendirme (Semantic Tokens):** `petek lsp` üzerinden gerçek kapsam analiziyle sabit (`readonly`), parametre, tür, kalıp sınıfı, alan, metot, kullanıcı işlevi, modül ve yerleşik ayrımı (`semanticTokenScopes` sayesinde tüm VS Code temalarıyla uyumlu).
 - **Akıllı Editör Deneyimi:**
   - Türkçe harf destekli sözcük seçimi (`çğıöşüÇĞİÖŞÜ`) ve girinti tabanlı kod katlama (folding) + `# bölge` / `# son_bölge` işaretleri.
-  - 17 hazır Türkçe kod parçacığı (`islev`, `kalip`, `eger`, `egerd`, `her`, `her2`, `icin`, `iken`, `kez`, `sec`, `dene`, `sabit`, `yazdir`, `kisa`, `uretici`, `dogrula`, `kullan`).
+  - 17 hazır Türkçe kod parçacığı (`islev`, `kalip`, `eger`, `egerd`, `her`, `her2`, `icin`, `iken`, `kez`, `sec`, `dene`, `sabit`, `yaz`, `kisa`, `uretici`, `dogrula`, `kullan`).
   - Editör başlık çubuğundan tek tıkla çalıştırma (`▶`), `--hızlı` çalıştırma, `petek denetle` ve `petek derle` komutları.
 - **Yerleşik Dil Sunucusu (`petek lsp`):**
   - Canlı `petek denetle` tanılamaları, akıllı tamamlama (`.`, `kalıp` örnekleri dahil), üst yorumlu (`##`/`#`) ve tür çıkarımlı bilgi balonu (**Hover**), Belge Sembolleri (**Outline**), **Tanıma Git (`F12`)** ve **İmza Yardımı (`(` / `,`)**.
@@ -25,7 +25,7 @@ Petek programlama dili (`.bal`) için Visual Studio Code ve VSCodium sözdizimi 
   - **Petek güncellenince kendiliğinden yeniden başlar:** Sunucu, Python kaynak dizinini bildirir; oradaki bir `.py` dosyası değişince (depoda geliştirme, `git pull`, `pipx upgrade`) eklenti sunucuyu yeniden başlatır. Böylece eski sunucu süreci yeni sözdizimine yanlış hata çizmez. Elle yeniden başlatmak için durum çubuğundaki **Petek** öğesine tıklayın ya da **Petek: Dil Sunucusunu Yeniden Başlat** komutunu çalıştırın.
 - **Test Gezgini (Sınavlar):**
   - Çalışma alanındaki sınav dosyaları (`sinav_*.bal`, `test_*.bal`, `*_sınav.bal` ..., yanında `.beklenen` olan dosyalar ya da üst düzeyde `test_`/`sına_`/`sina_` işlevi ya da işlev `örnekler:` bloğu tanımlayanlar), içlerindeki sınav işlevleri ve işlev örnekleri (`kare örneği 1`, `kare örneği 2` ...; her örnek kendi satırında) **Test** görünümünde listelenir.
-  - Satır başındaki `▶` ile tek işlev, dosya ya da hepsi çalışır (**Çalıştır** ya da **Hızlı çalıştır (`--hızlı`)**); kalan sınavın hata iletisi hata satırında gösterilir, `.beklenen` farkı yan yana karşılaştırma olarak açılır, sınavın `yazdır` çıktısı sınav çıktı panelindedir.
+  - Satır başındaki `▶` ile tek işlev, dosya ya da hepsi çalışır (**Çalıştır** ya da **Hızlı çalıştır (`--hızlı`)**); kalan sınavın hata iletisi hata satırında gösterilir, `.beklenen` farkı yan yana karşılaştırma olarak açılır, sınavın ekran çıktısı sınav çıktı panelindedir.
   - Arka planda `petek test --json dosya.bal::test_ad` (örnek için `dosya.bal::kare örneği 2`) kullanılır; kaydedilmemiş sınav dosyası önce kaydedilir.
 - **Petek Defteri (`.defter`):**
   - `.defter` dosyaları defter görünümünde açılır: Markdown anlatım gözleri ve Petek kod gözleri, her gözün çıktısı altında. Dosya düz Markdown'dur (` ```petek ` kod gözü, ardından ` ```çıktı `); kaydedince çıktılar dosyaya yazılır.

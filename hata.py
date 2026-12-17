@@ -141,7 +141,7 @@ class DevamKontrolu(Exception):
 
 # İngilizce/Python alışkanlıkları sözlüğü (A4a)
 INGILIZCE_SOZLUK = {
-    "print": "yazdır",
+    "print": "yaz",
     "input": "oku",
     "len": "uzunluk",
     "range": "aralık",

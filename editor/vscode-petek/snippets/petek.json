@@ -2,7 +2,7 @@
   "İşlev Tanımı": {
     "prefix": ["islev", "işlev"],
     "body": [
-      "işlev ${1:ad}(${2:param}):",
+      "işlev ${1:ad}(${2:param})",
       "\t${0:döndür }"
     ],
     "description": "Yeni bir Petek işlevi tanımlar."
@@ -13,7 +13,7 @@
       "kalıp ${1:Ad}:",
       "\t${2:alan} = ${3:0}",
       "",
-      "\tişlev ${4:metot}():",
+      "\tişlev ${4:metot}()",
       "\t\t${0:döndür bu.${2:alan}}"
     ],
     "description": "Alan ve metot içeren bir Petek kalıbı tanımlar."
@@ -21,7 +21,7 @@
   "Eğer Koşulu": {
     "prefix": ["eger", "eğer"],
     "body": [
-      "eğer ${1:koşul} ise:",
+      "eğer ${1:koşul} ise",
       "\t${0}"
     ],
     "description": "Tek dallı eğer koşulu."
@@ -29,9 +29,9 @@
   "Eğer / Değilse": {
     "prefix": ["egerd", "eğerd"],
     "body": [
-      "eğer ${1:koşul} ise:",
+      "eğer ${1:koşul} ise",
       "\t${2}",
-      "değilse:",
+      "değilse",
       "\t${0}"
     ],
     "description": "İki dallı eğer / değilse koşulu."
@@ -39,7 +39,7 @@
   "Her Döngüsü": {
     "prefix": ["her"],
     "body": [
-      "her ${1:öğe} içinde ${2:liste}:",
+      "her ${1:öğe} içinde ${2:liste}",
       "\t${0}"
     ],
     "description": "Koleksiyon üzerinde her döngüsü."
@@ -47,7 +47,7 @@
   "Her İkili (Sözlük / Sıra)": {
     "prefix": ["her2", "hers"],
     "body": [
-      "her ${1:anahtar}, ${2:değer} içinde ${3:sözlük}:",
+      "her ${1:anahtar}, ${2:değer} içinde ${3:sözlük}",
       "\t${0}"
     ],
     "description": "Sözlük anahtar-değer veya sıra-öğe ikili döngüsü."
@@ -55,7 +55,7 @@
   "Aralık Döngüsü (için)": {
     "prefix": ["icin", "için"],
     "body": [
-      "${1:1} .. ${2:10} arası her ${3:i} için:",
+      "${1:1} .. ${2:10} arası her ${3:i} için",
       "\t${0}"
     ],
     "description": "İki ucu dahil aralık döngüsü."
@@ -63,7 +63,7 @@
   "İken Döngüsü": {
     "prefix": ["iken"],
     "body": [
-      "${1:koşul} iken:",
+      "${1:koşul} iken",
       "\t${0}"
     ],
     "description": "Koşul doğru olduğu sürece çalışan döngü."
@@ -71,7 +71,7 @@
   "Kez Tekrarla": {
     "prefix": ["kez", "tekrarla"],
     "body": [
-      "${1:5} kez tekrarla:",
+      "${1:5} kez tekrarla",
       "\t${0}"
     ],
     "description": "Belirli sayıda tekrarlayan döngü."
@@ -79,19 +79,19 @@
   "Seçim (Değerine Göre)": {
     "prefix": ["sec", "seç"],
     "body": [
-      "${1:değer} değerine göre:",
-      "\t${2:\"durum1\"} ise ${3:yazdır(\"bir\")}",
-      "\tdeğilse ${0:yazdır(\"diğer\")}"
+      "${1:değer} değerine göre",
+      "\t${2:\"durum1\"} ise ${3:yaz(\"bir\")}",
+      "\tdeğilse ${0:yaz(\"diğer\")}"
     ],
     "description": "Çoklu dal seçimi (değerine göre)."
   },
   "Dene / Yakala": {
     "prefix": ["dene"],
     "body": [
-      "dene:",
+      "dene",
       "\t${1}",
-      "yakala ${2:hata}:",
-      "\t${0:yazdır(\"Hata:\", ${2:hata})}"
+      "yakala ${2:hata}",
+      "\t${0:yaz(\"Hata:\", ${2:hata})}"
     ],
     "description": "Hata yakalama bloğu."
   },
@@ -102,12 +102,12 @@
     ],
     "description": "Değiştirilemez sabit tanımlar."
   },
-  "Yazdır": {
-    "prefix": ["yazdir", "yazdır"],
+  "Yaz": {
+    "prefix": ["yaz"],
     "body": [
-      "yazdır(${0})"
+      "yaz(${0})"
     ],
-    "description": "Ekrana çıktı yazar."
+    "description": "Ekrana çıktı yazar ('yazdır' da aynı işi yapar)."
   },
   "Kısa İşlev (=>)": {
     "prefix": ["kisa", "kısa", "ok"],

@@ -58,7 +58,29 @@ class TestDenetleTemel(unittest.TestCase):
         """
         hatalar, notlar = denetle_kaynak(kod)
         self.assertGreaterEqual(len(hatalar), 1)
-        self.assertIn("İngilizce 'print' yerine Türkçe 'yazdır' kullanmalısın.", hatalar[0].ipucu)
+        self.assertIn("İngilizce 'print' yerine Türkçe 'yaz' kullanmalısın.", hatalar[0].ipucu)
+
+    def test_03b_yaz_adli_degisken_uyarisi(self):
+        # 'yaz' (ve eş adları) adlı değişken ekrana yazan işlevin üstünü örter: hata değil, uyarı
+        for kod, ad, satir in (
+            ("yaz = 30\nyazdır(yaz)\n", "yaz", 1),
+            ('değişken yaz = "Haziran"\n', "yaz", 1),
+            ("sabit yaz = 3\n", "yaz", 1),
+            ("işlev f()\n    yaz = 3\n    döndür yaz\nyaz(f())\n", "yaz", 2),
+            ("yaz, kış = 30, 5\n", "yaz", 1),
+            ("yazdır = 5\n", "yazdır", 1),
+        ):
+            with self.subTest(kod=kod):
+                hatalar, notlar = denetle_kaynak(kod)
+                self.assertEqual(hatalar, [])
+                self.assertEqual([(n.seviye, n.satir) for n in notlar], [("uyarı", satir)])
+                self.assertIn(f"'{ad}' adlı değişken, ekrana yazan '{ad}' işlevinin üstünü örtüyor", notlar[0].mesaj)
+                self.assertIn("başka bir ad", notlar[0].ipucu)
+        # Kullanıcının kendi 'yaz' işlevi bilinçli bir tanımdır; sıradan kullanım ve öteki yerleşik adları uyarı vermez
+        for kod in ('işlev yaz(x)\n    yazdır("<", x, ">")\nyaz(5)\n', 'yaz("a")\nyazdır("b")\n10 -> yaz\n',
+                    "toplam = 0\nuzunluk = 3\n"):
+            with self.subTest(kod=kod):
+                self.assertEqual(denetle_kaynak(kod), ([], []))
 
     def test_04_tanimsiz_ad_benzer_onerisi(self):
         kod = """

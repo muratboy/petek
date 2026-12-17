@@ -93,7 +93,7 @@ Her klasörden `petek` diye çalıştırmak için `pipx install .` yeterli. Öte
 ```petek
 hello = "Esenlikler"
 world = "Yeryüzü"
-yazdır("{hello}, {world}!")
+yaz("{hello}, {world}!")
 ```
 
 ```çıktı
@@ -107,10 +107,10 @@ Kodu satır satır denemek için etkileşimli kabuğu aç: `python3 ana.py`. Son
 Petek bir hata bulduğunda ne olduğunu, nerede olduğunu ve nasıl düzeltileceğini Türkçe söyler:
 
 <p align="center">
-  <img src="docs/gorseller/hata-iletisi.svg" alt="Petek hata iletisi: Çalışma Zamanı Hatası, yaş.bal, satır 2, sütun 18. Metin ile sayı doğrudan toplanamaz. Hatalı satır gösterilir ve artı işaretinin altına bir ok konur. Petek İpucu: metne çevirmek için metin(...) kullan ya da değeri metnin içine yaz.">
+  <img src="docs/gorseller/hata-iletisi.svg" alt="Petek hata iletisi: Çalışma Zamanı Hatası, yaş.bal, satır 2, sütun 15. Metin ile sayı doğrudan toplanamaz. Hatalı satır gösterilir ve artı işaretinin altına bir ok konur. Petek İpucu: metne çevirmek için metin(...) kullan ya da değeri metnin içine yaz.">
 </p>
 
-Öneriler yazdığın koddan üretilir. Başka dillerden gelen alışkanlıklarda doğru yazımı gösterir (`2 ^ 3` yerine `2 ** 3`, `l[1 .. 3]` yerine `l[1:4]`), yanlış yazılmış adlarda en yakın adı bulur (`yazdr` yerine `yazdır`).
+Öneriler yazdığın koddan üretilir. Başka dillerden gelen alışkanlıklarda doğru yazımı gösterir (`2 ^ 3` yerine `2 ** 3`, `l[1 .. 3]` yerine `l[1:4]`), yanlış yazılmış adlarda en yakın adı bulur (`uzunlk` yerine `uzunluk`).
 
 ## Dile hızlı bakış
 
@@ -130,16 +130,16 @@ her kovan içinde kovanlar
     durum = kovan.bal değerine göre:
         100 .. 1000 ise "bereketli"
         değilse "idareli"
-    yazdır("{kovan.ad}: {kovan.bal} kg, {durum}")
+    yaz("{kovan.ad}: {kovan.bal} kg, {durum}")
 
 dene
     kovanlar[1].hasat(60)
 yakala hata
-    yazdır("Hasat olmadı:", hata)
+    yaz("Hasat olmadı:", hata)
 
 stok = {"çiçek": 12, "kestane": 5, "çam": 8}
 stok içinden her çeşit, kg için
-    yazdır(biçimle(çeşit, genişlik: 8) + "▮" * kg)
+    yaz(biçimle(çeşit, genişlik: 8) + "▮" * kg)
 ```
 
 ```çıktı
@@ -155,8 +155,8 @@ Türkçenin ekleri dilin parçasıdır: ek, sayının ve adın okunuşuna uyar. 
 
 ```petek
 şehir = "Rize"
-yazdır("{3:inci} kovan {şehir:den} geldi; her kovana {6:şer} çerçeve kondu.")
-yazdır(sayı("on iki") olmazsa 0, sayı("bal") olmazsa 0)
+yaz("{3:inci} kovan {şehir:den} geldi; her kovana {6:şer} çerçeve kondu.")
+yaz(sayı("on iki") olmazsa 0, sayı("bal") olmazsa 0)
 ```
 
 ```çıktı
@@ -211,7 +211,7 @@ Bütün belgeler ve kime hangi sırayla önerildiği: [Belgeler dizini](docs/REA
 |---|---|
 | [01_merhaba.bal](ornekler/01_merhaba.bal) | İlk program ve değişkenler |
 | [02_hesaplamalar.bal](ornekler/02_hesaplamalar.bal) | Hesaplamalar ve sabitler |
-| [03_kosullar.bal](ornekler/03_kosullar.bal) | Koşullar: `eğer`, `değilse eğer`, `değilse` |
+| [03_kosullar.bal](ornekler/03_kosullar.bal) | Koşullar: `... ise`, `değilse ... ise`, `değilse` (`eğer` isteğe bağlı), `ve` / `veya` |
 | [04_donguler.bal](ornekler/04_donguler.bal) | Döngüler: aralık, `iken`, `kır`, `devam` |
 | [05_listeler.bal](ornekler/05_listeler.bal) | Listeler ve liste işlemleri |
 | [06_islevler.bal](ornekler/06_islevler.bal) | İşlevler ve özyineleme |

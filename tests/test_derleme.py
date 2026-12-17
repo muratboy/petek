@@ -705,6 +705,10 @@ AYNI_PROGRAMLAR = [
     # Eğitim kipinde 'ad[i](...)' her zaman indeks + çağrıdır (genel tür argümanı yalnız sistem kipinde)
     ("indeks_sonrasi_cagri", "islevler = [(x) => x + 1, (x) => x * 2]\ni = 1\nyazdır(islevler[i](5))\ns = {\"a\": (x) => x - 1}\nk = \"a\"\nyazdır(s[k](5), islevler[0](5))\n"),
     ("boru_yer_tutucu", "işlev çıkar2(a, b)\n    döndür a - b\nişlev f(a, b)\n    döndür a * 10 + b\nyazdır(10 -> çıkar2(_, 3), 10 -> çıkar2(3, _), 10 -> çıkar2(3), 7 -> f(b: _, a: 1), 7 |> f(2, _))\n"),
+    # 2026-12-17: 'yaz' ekrana yazmanın asıl adı, 'yazdır'/'yazdir' eş adı; kullanıcının 'yaz' tanımı yerleşiği gölgeler
+    ("yaz_es_adlari", "yaz(\"bal\", 1, 2.5, doğru, boş, [1, 2])\nyaz()\nyazdır(\"eş\")\nyazdir(\"ascii\")\n10 -> yaz\n\"nokta\".yaz()\nişlev f()\n    yaz(\"iç\")\n    döndür 1\nyaz(f(), \"{f()}\")\n"),
+    ("yaz_kullanici_tanimi", "işlev yaz(x)\n    yazdır(\"<\" + metin(x) + \">\")\nyaz(5)\n5 -> yaz\n"),
+    ("yaz_degisken", "yaz = 30\nyazdır(yaz + 1)\n"),
 ]
 
 # Girdi okuyan programlar: (ad, kod, stdin). Yorumlayıcı ile derlenmiş ikili aynı girdiyle çalışır.

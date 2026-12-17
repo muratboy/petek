@@ -3174,7 +3174,7 @@ class SozdizimCozumleyici:
                 sutun=self._mevcut().sutun,
                 dosya_adi=self.dosya_adi,
                 kaynak_kod=self.kaynak_kod,
-                ipucu="Bloklar girintiyle biter; durumları 4 boşluk içeride yaz (örnek: x değerine göre / 4 boşluk içeride: 1 ise yazdır(\"bir\"))."
+                ipucu="Bloklar girintiyle biter; durumları 4 boşluk içeride yaz (örnek: x değerine göre / 4 boşluk içeride: 1 ise yaz(\"bir\"))."
             )
 
         durumlar = []
@@ -3741,7 +3741,7 @@ class SozdizimCozumleyici:
                     sutun=islec_b.sutun,
                     dosya_adi=self.dosya_adi,
                     kaynak_kod=self.kaynak_kod,
-                    ipucu="Örnek: veri -> karekök() veya veri -> yazdır"
+                    ipucu="Örnek: veri -> karekök() veya veri -> yaz"
                 )
 
         return dugum

@@ -2,7 +2,7 @@
 
 Petek'te hazır gelen işlevlerin konulara göre hızlı başvurusu. Hiçbiri için `kullan` gerekmez. Anlamın kesin kuralları [Dil Tanımı §5](DIL_TANIMI.md#5-yerleşik-i̇şlevler-standart-kütüphane)'tedir, dilin genel anlatımı [Dil Rehberi](DIL_REHBERI.md)'ndedir.
 
-- **Türkçe harfsiz yazım:** Her işlevin Türkçe harfsiz yazımı da çalışır: `yazdır` / `yazdir`, `sırala` / `sirala`.
+- **Türkçe harfsiz yazım:** Her işlevin Türkçe harfsiz yazımı da çalışır: `sırala` / `sirala`, `büyük_harf` / `buyuk_harf`.
 - **Nokta ile çağrı:** `x.işlev(a)` yazımı `işlev(x, a)` ile aynıdır: `l.sırala()`, `17.asal_mı()`.
 - **Adlı argüman:** Çoğu işlev parametre adıyla çağrılabilir: `sırala(l, ters: doğru)`, `biçimle(x, basamak: 2)`.
 - **Saf ve yerinde:** Yalın fiil yeni bir değer döndürür (`sırala`, `ters`, `süz`, `tekil`); dönüşlü biçim listeyi yerinde değiştirir (`sıralan`, `terslen`, `süzül`, `tekilleş`).
@@ -30,7 +30,7 @@ Aşağıdaki imzalarda `=` sonrası parametrenin varsayılan değeridir. Her bö
 
 | İşlev | Ne yapar |
 |---|---|
-| `yazdır(değer, ...)` | Değerleri aralarına boşluk koyarak yazar ve satır atlar. |
+| `yaz(değer, ...)` | Değerleri aralarına boşluk koyarak ekrana yazar ve satır atlar. Eş anlamlısı: `yazdır`. |
 | `oku(ileti="")` | İletiyi gösterir, klavyeden bir satır okur ve metin olarak döndürür. Eş anlamlısı: `girdi`. |
 | `sayı_oku(ileti="")` | Geçerli bir sayı girilene kadar sorar; `3,5` gibi virgüllü yazımı kabul eder. |
 
@@ -45,18 +45,18 @@ Web oyun alanında ve defterde klavyeden okunamaz; `oku` ve `sayı_oku` orada a�
 | `mantık(değer)` | Değerin doğruluk karşılığını verir (`0`, `""`, `[]`, `boş` ... yanlış). |
 | `tür(değer)` | Tür adı: `"sayı"`, `"metin"`, `"mantık"`, `"boş"`, `"dizi"`, `"sözlük"`, `"küme"`, `"kesir"`, `"işlev"`, `"hücre<Ad>"`. |
 | `kopya(değer)` | İç içe listeler ve sözlükler dahil bağımsız (derin) bir kopya. |
-| `sayı_yaz(sayı)` | Sayının Türkçe okunuşu: `1453` → `"bin dört yüz elli üç"`. Eş anlamlısı: `sayı_okunuşu`. |
+| `sayı_okunuşu(sayı)` | Sayının Türkçe okunuşunu metin olarak verir (ekrana yazmaz): `1453` → `"bin dört yüz elli üç"`. Eş anlamlısı: `sayı_yaz`. |
 | `yazıdan_sayı(metin)` | Türkçe okunuştan sayıya: `"eksi bin iki yüz beş"` → `-1205`. |
 | `sayı_mı`, `tam_mı`, `metin_mi`, `mantık_mı`, `dizi_mi`, `sözlük_mü`, `küme_mi`, `kesir_mi`, `boş_mu` | Değer o türden mi? (`doğru` / `yanlış`) |
 
 ```petek
-yazdır(sayı("3,5") * 2, metin(42) + "!", mantık([]), tür({"a": 1}))
-yazdır(sayı_yaz(1453), yazıdan_sayı("yüz on"))
-yazdır(tam_mı(3), tam_mı(3.5), metin_mi("bal"), boş_mu(boş))
+yaz(sayı("3,5") * 2, metin(42) + "!", mantık([]), tür({"a": 1}))
+yaz(sayı_okunuşu(1453), yazıdan_sayı("yüz on"))
+yaz(tam_mı(3), tam_mı(3.5), metin_mi("bal"), boş_mu(boş))
 a = [1, [2, 3]]
 b = kopya(a)
 b[1][0] = 99
-yazdır(a, b)
+yaz(a, b)
 ```
 
 ```çıktı
@@ -83,11 +83,11 @@ doğru yanlış doğru doğru
 `toplam`, `çarpım`, `ortalama`, `en_büyük`, `en_küçük` için bkz. [Listeler](#listeler).
 
 ```petek
-yazdır(mutlak(-7), yuvarla(2.5), yuvarla(3.14159, 2), taban(-2.5), tavan(2.1))
-yazdır(karekök(81), sinüs(30), tanjant(45), yuvarla(PI, 4))
-yazdır(çift_mi(10), asal_mı(97), 15.tek_mi(), yakın_mı(0.1 + 0.2, 0.3))
+yaz(mutlak(-7), yuvarla(2.5), yuvarla(3.14159, 2), taban(-2.5), tavan(2.1))
+yaz(karekök(81), sinüs(30), tanjant(45), yuvarla(PI, 4))
+yaz(çift_mi(10), asal_mı(97), 15.tek_mi(), yakın_mı(0.1 + 0.2, 0.3))
 zar = rastgele(1, 6)
-yazdır(1 <= zar <= 6)
+yaz(1 <= zar <= 6)
 ```
 
 ```çıktı
@@ -109,9 +109,9 @@ Kesirle kesir ya da tam sayı işlemleri kesin kalır; gerçek (ondalıklı) say
 
 ```petek
 k = kesir(1, 3) + kesir(1, 6)
-yazdır(k, pay(k), payda(k), sayı(k))
-yazdır(kesir(3, 4) * 2, kesir("6/8"), kesir(0.25), kesir(1, 2) + 0.25)
-yazdır(sayı_yaz(kesir(3, 4)), ek(kesir(3, 4), "i"))
+yaz(k, pay(k), payda(k), sayı(k))
+yaz(kesir(3, 4) * 2, kesir("6/8"), kesir(0.25), kesir(1, 2) + 0.25)
+yaz(sayı_okunuşu(kesir(3, 4)), ek(kesir(3, 4), "i"))
 ```
 
 ```çıktı
@@ -145,13 +145,13 @@ dörtte üç 3/4'ü
 
 ```petek
 l = [4, 8, 15, 16, 23, 42]
-yazdır(uzunluk(l), toplam(l), ortalama(l), en_büyük(l), en_küçük(3, 1))
-yazdır(eşle(l, x => x * 2), süz(l, x => x > 15))
-yazdır(sırala(["çilek", "armut", "elma"]), sırala(l, ters: doğru))
-yazdır(en_büyük(["elma", "karpuz", "üzüm"], anahtar: m => uzunluk(m)))
-yazdır(say([1, 2, 2, 3], 2), say(l, x => x.çift_mi()), tekil([1, 2, 2, 1]))
-yazdır(grupla(["elma", "armut", "erik"], m => m[0]))
-yazdır(hepsi_mi(l, x => x > 0), herhangi_mi(l, x => x > 40), aralık(10, 1, -3))
+yaz(uzunluk(l), toplam(l), ortalama(l), en_büyük(l), en_küçük(3, 1))
+yaz(eşle(l, x => x * 2), süz(l, x => x > 15))
+yaz(sırala(["çilek", "armut", "elma"]), sırala(l, ters: doğru))
+yaz(en_büyük(["elma", "karpuz", "üzüm"], anahtar: m => uzunluk(m)))
+yaz(say([1, 2, 2, 3], 2), say(l, x => x.çift_mi()), tekil([1, 2, 2, 1]))
+yaz(grupla(["elma", "armut", "erik"], m => m[0]))
+yaz(hepsi_mi(l, x => x > 0), herhangi_mi(l, x => x > 40), aralık(10, 1, -3))
 ```
 
 ```çıktı
@@ -178,9 +178,9 @@ doğru doğru [10, 7, 4, 1]
 ```petek
 stok = {"çiçek": 24, "kestane": 12}
 stok["polen"] = 5
-yazdır(al(stok, "çiçek", 0), al(stok, "çam", 0), stok.al("çam"))
-yazdır(anahtarlar(stok), değerler(stok), uzunluk(stok))
-yazdır(çıkar(stok, "polen"), stok, "çiçek" stok içinde)
+yaz(al(stok, "çiçek", 0), al(stok, "çam", 0), stok.al("çam"))
+yaz(anahtarlar(stok), değerler(stok), uzunluk(stok))
+yaz(çıkar(stok, "polen"), stok, "çiçek" stok içinde)
 ```
 
 ```çıktı
@@ -200,7 +200,7 @@ yazdır(çıkar(stok, "polen"), stok, "çiçek" stok içinde)
 ```petek
 A = {1, 2, 3}
 B = küme([3, 4, 4])
-yazdır(birleşim(A, B), kesişim(A, B), fark(A, B), alt_küme_mi({1, 2}, A))
+yaz(birleşim(A, B), kesişim(A, B), fark(A, B), alt_küme_mi({1, 2}, A))
 ```
 
 ```çıktı
@@ -223,11 +223,11 @@ yazdır(birleşim(A, B), kesişim(A, B), fark(A, B), alt_küme_mi({1, 2}, A))
 | `bayt_sayısı(metin)`, `baytlar(metin)` | UTF-8 bayt sayısı ve baytlar. |
 
 ```petek
-yazdır(ek("Ankara", "e"), ek("kitap", "i"), ek(40, "den"), "{'İzmir':de}", "{2:inci}", ek("Ankara", "lı"), ek(3, "şer"))
-yazdır(böl("a,b,c", ","), birleştir(["a", "b"], " + "), değiştir("bal", "b", "d"))
-yazdır("[" + kırp("  arı ") + "]", büyük_harf("ılık"), küçük_harf("IŞIK"))
-yazdır("[" + biçimle(3.5, basamak: 2, genişlik: 7) + "]", "[" + biçimle("orta", genişlik: 8, hizala: "orta") + "]")
-yazdır(karakterler("bal"), karakter_sayısı("çiçek"), bayt_sayısı("çiçek"))
+yaz(ek("Ankara", "e"), ek("kitap", "i"), ek(40, "den"), "{'İzmir':de}", "{2:inci}", ek("Ankara", "lı"), ek(3, "şer"))
+yaz(böl("a,b,c", ","), birleştir(["a", "b"], " + "), değiştir("bal", "b", "d"))
+yaz("[" + kırp("  arı ") + "]", büyük_harf("ılık"), küçük_harf("IŞIK"))
+yaz("[" + biçimle(3.5, basamak: 2, genişlik: 7) + "]", "[" + biçimle("orta", genişlik: 8, hizala: "orta") + "]")
+yaz(karakterler("bal"), karakter_sayısı("çiçek"), bayt_sayısı("çiçek"))
 ```
 
 ```çıktı
@@ -257,8 +257,8 @@ Ankara'ya kitabı 40'tan İzmir'de 2'nci Ankaralı 3'er
 ```petek
 dosya_yaz("notlar.csv", "ad,not\nAyşe,92\nCan,78\n")
 notlar = csv_oku("notlar.csv")
-yazdır(notlar[0]["ad"], notlar[0]["not"] + 1)
-yazdır(json_metin(notlar))
+yaz(notlar[0]["ad"], notlar[0]["not"] + 1)
+yaz(json_metin(notlar))
 grafik_çiz({"Ayşe": 92, "Can": 78}, genişlik: 10)
 dosya_sil("notlar.csv")
 ```
@@ -281,9 +281,9 @@ Can  │████████▌ 78
 dene
     hata_fırlat("Kovan boş")
 yakala hata
-    yazdır("Yakalandı:", hata)
+    yaz("Yakalandı:", hata)
 doğrula(1 + 1 == 2, "matematik bozuk")
-yazdır("Doğrulama geçti.")
+yaz("Doğrulama geçti.")
 ```
 
 ```çıktı
@@ -322,7 +322,7 @@ Arının ardında iz bırakarak yürüdüğü eğitici çizim motoru. Ayrıntı 
 ileri(30)
 sağa_dön(90)
 ileri(30)
-yazdır(konum(), açı())
+yaz(konum(), açı())
 ekrana_çiz(20, 6)
 ```
 
@@ -359,8 +359,8 @@ Bunlar daha çok [sistem kipi](DIL_REHBERI.md#26-sistem-kipi) içindir ama eğit
 | `hatalı_mı(sonuç)`, `hata_al(sonuç)`, `değer_al(değer)` | Sistem kipindeki `Sonuç` ve `belki` türlerinin yardımcıları. |
 
 ```petek
-yazdır(bit_ve(12, 10), bit_veya(12, 10), bit_özel_veya(12, 10), sola_kaydır(1, 4))
-yazdır(kes_böl(-7, 2), kes_kalan(-7, 2), -7 // 2, -7 % 2)
+yaz(bit_ve(12, 10), bit_veya(12, 10), bit_özel_veya(12, 10), sola_kaydır(1, 4))
+yaz(kes_böl(-7, 2), kes_kalan(-7, 2), -7 // 2, -7 % 2)
 ```
 
 ```çıktı

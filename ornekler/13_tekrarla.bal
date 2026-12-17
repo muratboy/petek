@@ -2,27 +2,27 @@
 # Örnek 13: Döngü Ailesi (kez, olana kadar, sürekli, iken)
 # --------------------------------------------------
 
-yazdır("--- 1. N kez tekrarla ---")
+yaz("--- 1. N kez tekrarla ---")
 3 kez tekrarla:
-    yazdır("Bal peteği hücresi örülüyor 🐝")
+    yaz("Bal peteği hücresi örülüyor 🐝")
 
-yazdır("\n--- 2. olana kadar tekrarla ---")
+yaz("\n--- 2. olana kadar tekrarla ---")
 nektar = 0
 nektar == 3 olana kadar tekrarla:
     nektar += 1
-    yazdır("Nektar seviyesi:", nektar)
+    yaz("Nektar seviyesi:", nektar)
 
-yazdır("\n--- 3. sürekli tekrarla (kır ile çıkış) ---")
+yaz("\n--- 3. sürekli tekrarla (kır ile çıkış) ---")
 adım = 1
 sürekli tekrarla:
-    yazdır("Döngü adımı:", adım)
+    yaz("Döngü adımı:", adım)
     adım += 1
     eğer adım > 3 ise:
         kır
 
-yazdır("\n--- 4. <koşul> iken döngüsü ---")
+yaz("\n--- 4. <koşul> iken döngüsü ---")
 geri = 3
 geri > 0 iken:
-    yazdır("Kalkışa kalan:", geri)
+    yaz("Kalkışa kalan:", geri)
     geri -= 1
-yazdır("Uçuş başladı! 🚀")
+yaz("Uçuş başladı! 🚀")

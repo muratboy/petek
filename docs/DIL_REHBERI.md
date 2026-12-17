@@ -39,12 +39,12 @@ Python biliyorsan önce [Python bilenler için](#25-python-bilenler-için) tablo
 
 ## 1. Program yapısı
 
-Bir Petek programı yukarıdan aşağıya, satır satır çalışır. `yazdır` verilen değerleri aralarına boşluk koyarak yazar ve satır atlar.
+Bir Petek programı yukarıdan aşağıya, satır satır çalışır. `yaz` verilen değerleri aralarına boşluk koyarak ekrana yazar ve satır atlar; aynı işi yapan `yazdır` adı da çalışır.
 
 ```petek
 # Bu bir yorumdur; çalışmaz.
-yazdır("Merhaba, Petek!")
-yazdır("Toplam:", 2 + 3)   # satırın sonuna da yorum yazılabilir
+yaz("Merhaba, Petek!")
+yaz("Toplam:", 2 + 3)   # satırın sonuna da yorum yazılabilir
 /* Birden çok satıra yayılan
    yorum böyle yazılır. */
 ```
@@ -59,9 +59,9 @@ Toplam: 5
 ```petek
 sıcaklık = 31
 eğer sıcaklık > 30 ise
-    yazdır("Hava sıcak.")
-    yazdır("Arılar suya gidiyor.")
-yazdır("Bu satır her durumda çalışır.")
+    yaz("Hava sıcak.")
+    yaz("Arılar suya gidiyor.")
+yaz("Bu satır her durumda çalışır.")
 ```
 
 ```çıktı
@@ -79,7 +79,7 @@ renkler = [
     "kırmızı",
     "sarı",
 ]
-yazdır(renkler)
+yaz(renkler)
 ```
 
 ```çıktı
@@ -102,8 +102,8 @@ yazdır(renkler)
 | Kalıp örneği | `Nokta(3, 4)` | `"hücre<Nokta>"` |
 
 ```petek
-yazdır(tür(42), tür(3.5), tür("bal"), tür(doğru), tür(boş))
-yazdır(tür([1, 2]), tür({"a": 1}), tür({1, 2}), tür(kesir(1, 2)))
+yaz(tür(42), tür(3.5), tür("bal"), tür(doğru), tür(boş))
+yaz(tür([1, 2]), tür({"a": 1}), tür({1, 2}), tür(kesir(1, 2)))
 ```
 
 ```çıktı
@@ -114,7 +114,7 @@ dizi sözlük küme kesir
 Koşullarda `yanlış`, `boş`, `0`, boş metin `""`, boş dizi `[]`, boş sözlük `{}` ve boş küme **yanlış** sayılır; geri kalan her değer **doğrudur**. Türler arasında dönüşüm için `sayı(...)`, `metin(...)`, `mantık(...)` kullanılır:
 
 ```petek
-yazdır(sayı("42") + 1, sayı("3,5"), metin(12) + "!", mantık(0), mantık("bal"))
+yaz(sayı("42") + 1, sayı("3,5"), metin(12) + "!", mantık(0), mantık("bal"))
 ```
 
 ```çıktı
@@ -131,7 +131,7 @@ yaş = 12
 yaş += 1
 değişken şehir = "Rize"
 sabit KOVAN_SAYISI = 8
-yazdır(ad, yaş, şehir, KOVAN_SAYISI)
+yaz(ad, yaş, şehir, KOVAN_SAYISI)
 ```
 
 ```çıktı
@@ -144,7 +144,7 @@ Bileşik atamalar: `+=`, `-=`, `*=`, `/=`. Birden çok değişkene aynı anda at
 a, b = 1, 2
 a, b = b, a
 ilk, ikinci = [10, 20]
-yazdır(a, b, ilk, ikinci)
+yaz(a, b, ilk, ikinci)
 ```
 
 ```çıktı
@@ -179,9 +179,9 @@ Adlarda Türkçe harfler serbestçe kullanılabilir (`öğrenci_sayısı`). Büy
 | `**` | üs alma (sağdan birleşir) | `2 ** 10` | `1024` |
 
 ```petek
-yazdır(7 + 2, 7 - 2, 7 * 2, 7 / 2)
-yazdır(10 / 2, 7 // 2, 7 % 2, 2 ** 10)
-yazdır(-7 // 2, -2 ** 2, 2 ** 100)
+yaz(7 + 2, 7 - 2, 7 * 2, 7 / 2)
+yaz(10 / 2, 7 // 2, 7 % 2, 2 ** 10)
+yaz(-7 // 2, -2 ** 2, 2 ** 100)
 ```
 
 ```çıktı
@@ -193,10 +193,10 @@ yazdır(-7 // 2, -2 ** 2, 2 ** 100)
 **Okul matematiği gibi:** Ondalıklı sayılar ikili kayan nokta değil, ondalık olarak tutulur; bu yüzden `0.1 + 0.2` tam olarak `0.3` eder. Hesap 28 anlamlı basamakla yapılır, ekrana en çok 15 anlamlı basamak yazılır. Tam sayıların büyüklük sınırı yoktur. Uzun sayılar okunaklı olsun diye rakamlar alt çizgiyle gruplanabilir.
 
 ```petek
-yazdır(0.1 + 0.2, 0.1 + 0.2 == 0.3)
-yazdır(1 / 3)
+yaz(0.1 + 0.2, 0.1 + 0.2 == 0.3)
+yaz(1 / 3)
 nüfus = 85_000_000
-yazdır(nüfus * 2)
+yaz(nüfus * 2)
 ```
 
 ```çıktı
@@ -210,9 +210,9 @@ Ondalık ayırıcı noktadır; `3,14` yazarsan Petek seni uyarır. Metinden say�
 **Yuvarlama ve matematik işlevleri.** `yuvarla` okulda öğretildiği gibi yarımları yukarı yuvarlar:
 
 ```petek
-yazdır(yuvarla(2.5), yuvarla(-2.5), yuvarla(3.14159, 2))
-yazdır(taban(2.7), tavan(2.1), mutlak(-3), karekök(16), karekök(2))
-yazdır(sinüs(30), kosinüs(60), PI)
+yaz(yuvarla(2.5), yuvarla(-2.5), yuvarla(3.14159, 2))
+yaz(taban(2.7), tavan(2.1), mutlak(-3), karekök(16), karekök(2))
+yaz(sinüs(30), kosinüs(60), PI)
 ```
 
 ```çıktı
@@ -226,7 +226,7 @@ Açı alan işlevler (`sinüs`, `kosinüs`, `tanjant`) dereceyle çalışır.
 Büyük veya çok küçük sayılar **bilimsel gösterimle** (`1e3`, `2.5e-3`, `1E+5`) yazılabilir; değerler yine 28 basamaklı ondalık olarak saklanır:
 
 ```petek
-yazdır(1e3 + 1, 2.5e-3, 1E+5, 1_000e-2, 1e3 == 1000)
+yaz(1e3 + 1, 2.5e-3, 1E+5, 1_000e-2, 1e3 == 1000)
 ```
 
 ```çıktı
@@ -237,8 +237,8 @@ yazdır(1e3 + 1, 2.5e-3, 1E+5, 1_000e-2, 1e3 == 1000)
 
 ```petek
 k = kesir(1, 3) + kesir(1, 6)
-yazdır(k, pay(k), payda(k))
-yazdır(kesir(3, 4) * 2, sayı(kesir(1, 4)), kesir(4, 2) == 2)
+yaz(k, pay(k), payda(k))
+yaz(kesir(3, 4) * 2, sayı(kesir(1, 4)), kesir(4, 2) == 2)
 ```
 
 ```çıktı
@@ -246,12 +246,12 @@ yazdır(kesir(3, 4) * 2, sayı(kesir(1, 4)), kesir(4, 2) == 2)
 3/2 0.25 doğru
 ```
 
-**Türkçe okunuş.** `sayı_yaz` bir sayıyı yazıyla yazar, `yazıdan_sayı` (ya da `sayı`) okunuştan sayıya çevirir:
+**Türkçe okunuş.** `sayı_okunuşu` bir sayının okunuşunu metin olarak verir (ekrana yazmaz; eş anlamlısı `sayı_yaz`), `yazıdan_sayı` (ya da `sayı`) okunuştan sayıya çevirir:
 
 ```petek
-yazdır(sayı_yaz(1453))
-yazdır(sayı_yaz(3.14))
-yazdır(yazıdan_sayı("eksi bin iki yüz beş"), sayı("kırk iki"))
+yaz(sayı_okunuşu(1453))
+yaz(sayı_okunuşu(3.14))
+yaz(yazıdan_sayı("eksi bin iki yüz beş"), sayı("kırk iki"))
 ```
 
 ```çıktı
@@ -266,9 +266,9 @@ Karşılaştırma işleçleri `==`, `!=`, `<`, `<=`, `>`, `>=`; mantık işleçl
 
 ```petek
 x = 7
-yazdır(x > 5 ve x < 10, x == 3 veya x == 7, değil (x > 5))
-yazdır(0 < x < 10, 1 < x < 5)
-yazdır(1 == "1", 1 == 1.0, [1, 2] == [1, 2])
+yaz(x > 5 ve x < 10, x == 3 veya x == 7, değil (x > 5))
+yaz(0 < x < 10, 1 < x < 5)
+yaz(1 == "1", 1 == 1.0, [1, 2] == [1, 2])
 ```
 
 ```çıktı
@@ -282,7 +282,7 @@ yanlış doğru doğru
 ```petek
 hazır = yanlış
 eğer hazır değil ise
-    yazdır("Henüz hazır değil.")
+    yaz("Henüz hazır değil.")
 ```
 
 ```çıktı
@@ -292,8 +292,8 @@ Henüz hazır değil.
 Metinler Türk alfabesinin sırasıyla karşılaştırılır (`c` < `ç`, `ı` < `i`); büyük/küçük harf sırayı değiştirmez:
 
 ```petek
-yazdır("ceviz" < "çilek", "ılık" < "ince")
-yazdır(sırala(["çilek", "ceviz", "ılgın", "incir", "Zerdali", "armut"]))
+yaz("ceviz" < "çilek", "ılık" < "ince")
+yaz(sırala(["çilek", "ceviz", "ılgın", "incir", "Zerdali", "armut"]))
 ```
 
 ```çıktı
@@ -309,7 +309,7 @@ Metinler çift (`"..."`) ya da tek (`'...'`) tırnak içine yazılır. Kaçış 
 ad = "Petek"
 şiir = """Birinci satır
 İkinci satır: {ad}"""
-yazdır(şiir)
+yaz(şiir)
 ```
 
 ```çıktı
@@ -322,8 +322,8 @@ Birinci satır
 ```petek
 ad = "Ece"
 yaş = 11
-yazdır("Merhaba {ad}! Seneye {yaş + 1} yaşında olacaksın.")
-yazdır("{{ad}} yazısı aynen görünür, \{bu\} da.")
+yaz("Merhaba {ad}! Seneye {yaş + 1} yaşında olacaksın.")
+yaz("{{ad}} yazısı aynen görünür, \{bu\} da.")
 ```
 
 ```çıktı
@@ -335,14 +335,14 @@ Merhaba Ece! Seneye 12 yaşında olacaksın.
 
 ```petek
 yaş = 12
-yazdır("Yaş: " + yaş)
+yaz("Yaş: " + yaş)
 ```
 
 ```çıktı
-🐝 [Petek Çalışma Zamanı Hatası] program.bal - Satır 2, Sütun 16
+🐝 [Petek Çalışma Zamanı Hatası] program.bal - Satır 2, Sütun 13
   Metin ile sayı doğrudan toplanamaz.
-  2 | yazdır("Yaş: " + yaş)
-                     ^
+  2 | yaz("Yaş: " + yaş)
+                  ^
   🍯 Petek İpucu: Metne çevirmek için metin(...) kullan ya da değeri metnin içine yaz: "Yaş: {yaş}"
 ```
 
@@ -350,12 +350,12 @@ yazdır("Yaş: " + yaş)
 
 ```petek
 şehir = "Ankara"
-yazdır("{şehir:de} yaşıyorum, {şehir:den} geldim, {şehir:e} dönüyorum.")
+yaz("{şehir:de} yaşıyorum, {şehir:den} geldim, {şehir:e} dönüyorum.")
 n = 5
-yazdır("{n:den} büyük, {10:a} kadar, {3.5:ten} fazla")
-yazdır(ek("kitap", "i"), ek("elma", "den"), ek("Ahmet", "e"), ek("çiçek", "ler"), ek(kesir(3, 4), "i"))
-yazdır("{2:inci}", "{3:şer}", ek("dört", "üncü"), ek("Ankara", "lı"), ek(2, "li"), ek("tuz", "suz"))
-yazdır(ek("top", "a"), ek("şehir", "e"), ek("Ahmet", "ler"), ek("TDK", "e"), ek("ABD", "li"), ek("NATO", "ya"))
+yaz("{n:den} büyük, {10:a} kadar, {3.5:ten} fazla")
+yaz(ek("kitap", "i"), ek("elma", "den"), ek("Ahmet", "e"), ek("çiçek", "ler"), ek(kesir(3, 4), "i"))
+yaz("{2:inci}", "{3:şer}", ek("dört", "üncü"), ek("Ankara", "lı"), ek(2, "li"), ek("tuz", "suz"))
+yaz(ek("top", "a"), ek("şehir", "e"), ek("Ahmet", "ler"), ek("TDK", "e"), ek("ABD", "li"), ek("NATO", "ya"))
 ```
 
 ```çıktı
@@ -379,11 +379,11 @@ Kurallar sözlüksüz çalışır; Türkçenin kuralları ve elle seçilmiş ist
 
 ```petek
 söz = "Bal peteği"
-yazdır(uzunluk(söz), söz[0], söz[-1], söz[0:3], ters("kovan"))
-yazdır(büyük_harf("ışık istanbul"), küçük_harf("İZMİR IĞDIR"))
-yazdır(böl("elma,armut,erik", ","), birleştir(["a", "b", "c"], "-"))
-yazdır(değiştir("bal kabağı", "bal", "su"), "[" + kırp("  arı  ") + "]", "ab" * 3)
-yazdır(başlar_mı("petek", "pe"), biter_mi("petek", "ek"), içerir_mi("petek", "te"))
+yaz(uzunluk(söz), söz[0], söz[-1], söz[0:3], ters("kovan"))
+yaz(büyük_harf("ışık istanbul"), küçük_harf("İZMİR IĞDIR"))
+yaz(böl("elma,armut,erik", ","), birleştir(["a", "b", "c"], "-"))
+yaz(değiştir("bal kabağı", "bal", "su"), "[" + kırp("  arı  ") + "]", "ab" * 3)
+yaz(başlar_mı("petek", "pe"), biter_mi("petek", "ek"), içerir_mi("petek", "te"))
 ```
 
 ```çıktı
@@ -399,7 +399,7 @@ doğru doğru doğru
 ```petek
 fiyatlar = {"Çiçek balı": 240, "Kestane balı": 385.5, "Polen": 90.25}
 fiyatlar içinden her ürün, fiyat için
-    yazdır(biçimle(ürün, genişlik: 14) + biçimle(fiyat, basamak: 2, genişlik: 8) + " TL")
+    yaz(biçimle(ürün, genişlik: 14) + biçimle(fiyat, basamak: 2, genişlik: 8) + " TL")
 ```
 
 ```çıktı
@@ -414,21 +414,21 @@ Liste (dizi) köşeli parantezle kurulur. **İndeksler 0'dan başlar:** `l[0]` i
 
 ```petek
 meyveler = ["elma", "armut", "erik"]
-yazdır(meyveler[0], meyveler[-1], uzunluk(meyveler))
+yaz(meyveler[0], meyveler[-1], uzunluk(meyveler))
 meyveler[1] = "kiraz"
-yazdır(meyveler)
-yazdır("erik" meyveler içinde, "muz" meyveler içinde değil)
-yazdır(meyveler[3])
+yaz(meyveler)
+yaz("erik" meyveler içinde, "muz" meyveler içinde değil)
+yaz(meyveler[3])
 ```
 
 ```çıktı
 elma erik 3
 ["elma", "kiraz", "erik"]
 doğru doğru
-🐝 [Petek Çalışma Zamanı Hatası] program.bal - Satır 6, Sütun 16
+🐝 [Petek Çalışma Zamanı Hatası] program.bal - Satır 6, Sütun 13
   İndeks sınırların dışında: 3
-  6 | yazdır(meyveler[3])
-                     ^
+  6 | yaz(meyveler[3])
+                  ^
   🍯 Petek İpucu: Uzunluk 3; geçerli indeksler 0 ile 2 arası (sondan: -1 ile -3).
 ```
 
@@ -436,8 +436,8 @@ doğru doğru
 
 ```petek
 m = [10, 20, 30, 40, 50]
-yazdır(m[1:4], m[:2], m[2:], m[-3:])
-yazdır(m[1:-1], m[::2], m[::-1])
+yaz(m[1:4], m[:2], m[2:], m[-3:])
+yaz(m[1:-1], m[::2], m[::-1])
 ```
 
 ```çıktı
@@ -449,10 +449,10 @@ yazdır(m[1:-1], m[::2], m[::-1])
 
 ```petek
 l = [3, 1, 2]
-yazdır(ekli(l, 9), l)
+yaz(ekli(l, 9), l)
 ekle(l, 4)
-yazdır(l)
-yazdır(çıkar(l), çıkar(l, 0), l)
+yaz(l)
+yaz(çıkar(l), çıkar(l, 0), l)
 ```
 
 ```çıktı
@@ -465,9 +465,9 @@ yazdır(çıkar(l), çıkar(l, 0), l)
 
 ```petek
 notlar = [72, 95, 58]
-yazdır(sırala(notlar), notlar)
+yaz(sırala(notlar), notlar)
 sıralan(notlar)
-yazdır(notlar)
+yaz(notlar)
 ```
 
 ```çıktı
@@ -479,11 +479,11 @@ yazdır(notlar)
 
 ```petek
 l = [4, 8, 15, 16, 23, 42]
-yazdır(toplam(l), ortalama(l), en_büyük(l), en_küçük(l))
-yazdır(eşle(l, x => x * 2))
-yazdır(süz(l, x => x % 2 == 0))
-yazdır(sırala(l, ters: doğru), tekil([1, 2, 2, 3, 1]))
-yazdır(say(l, x => x > 10), hepsi_mi(l, x => x > 0), herhangi_mi(l, x => x > 40))
+yaz(toplam(l), ortalama(l), en_büyük(l), en_küçük(l))
+yaz(eşle(l, x => x * 2))
+yaz(süz(l, x => x % 2 == 0))
+yaz(sırala(l, ters: doğru), tekil([1, 2, 2, 3, 1]))
+yaz(say(l, x => x > 10), hepsi_mi(l, x => x > 0), herhangi_mi(l, x => x > 40))
 ```
 
 ```çıktı
@@ -497,7 +497,7 @@ yazdır(say(l, x => x > 10), hepsi_mi(l, x => x > 0), herhangi_mi(l, x => x > 40
 **Aralıklar.** `a .. b` iki ucu da dahil bir sayı listesi üretir; `ikişer` ya da `aralık(baş, bitiş, adım)` ile adım verilir.
 
 ```petek
-yazdır(1 .. 5, 1 .. 9 ikişer, aralık(10, 1, -3), ters(1 .. 4))
+yaz(1 .. 5, 1 .. 9 ikişer, aralık(10, 1, -3), ters(1 .. 4))
 ```
 
 ```çıktı
@@ -507,10 +507,10 @@ yazdır(1 .. 5, 1 .. 9 ikişer, aralık(10, 1, -3), ters(1 .. 4))
 **Küme kurucu** (liste üreteci) bir listeyi tek satırda üretir; iki yazımı vardır:
 
 ```petek
-yazdır([x ** 2 her x için 1 .. 5 arası])
-yazdır([x * 10 her x için [1, 2, 3] içinde eğer x > 1])
+yaz([x ** 2 her x için 1 .. 5 arası])
+yaz([x * 10 her x için [1, 2, 3] içinde eğer x > 1])
 sayılar = [3, -1, 4]
-yazdır([sayılar içindeki her x için eğer x > 0 ise x * 10])
+yaz([sayılar içindeki her x için eğer x > 0 ise x * 10])
 ```
 
 ```çıktı
@@ -541,10 +541,10 @@ Sözlük, anahtar → değer çiftlerini tutar ve ekleme sırasını korur. Değ
 kovan = {"ad": "Kaçkar", "arı": 1200}
 kovan["arı"] += 300
 kovan["bal"] = 45
-yazdır(kovan)
-yazdır(kovan["arı"], "bal" kovan içinde, uzunluk(kovan))
-yazdır(anahtarlar(kovan), değerler(kovan))
-yazdır(çıkar(kovan, "bal"), kovan)
+yaz(kovan)
+yaz(kovan["arı"], "bal" kovan içinde, uzunluk(kovan))
+yaz(anahtarlar(kovan), değerler(kovan))
+yaz(çıkar(kovan, "bal"), kovan)
 ```
 
 ```çıktı
@@ -559,7 +559,7 @@ Sözlükte dolaşmak için anahtar ve değer birlikte alınabilir:
 ```petek
 stok = {"çiçek balı": 24, "kestane balı": 12}
 stok içinden her çeşit, kavanoz için
-    yazdır("{çeşit}: {kavanoz} kavanoz")
+    yaz("{çeşit}: {kavanoz} kavanoz")
 ```
 
 ```çıktı
@@ -571,10 +571,10 @@ Olmayan bir anahtarı hata almadan varsayılan değerle okumak için `al(sözlü
 
 ```petek
 notlar = {"Ali": 85, "Ece": boş}
-yazdır(al(notlar, "Ali", 0), al(notlar, "Can", 0), al(notlar, "Can"), notlar.al("Ece", 50))
+yaz(al(notlar, "Ali", 0), al(notlar, "Can", 0), al(notlar, "Can"), notlar.al("Ece", 50))
 kareler = {k: k * k her k için 1 .. 4 arası}
 tekler = {1 .. 5 arası her k için eğer k % 2 == 1 ise k: k * 10}
-yazdır(kareler, tekler)
+yaz(kareler, tekler)
 ```
 
 ```çıktı
@@ -586,14 +586,14 @@ Doğrudan `s["anahtar"]` ile olmayan bir anahtar okunursa Petek var olan anahtar
 
 ```petek
 kovan = {"ad": "Kaçkar", "arı": 1200}
-yazdır(kovan["bal"])
+yaz(kovan["bal"])
 ```
 
 ```çıktı
-🐝 [Petek Çalışma Zamanı Hatası] program.bal - Satır 2, Sütun 13
+🐝 [Petek Çalışma Zamanı Hatası] program.bal - Satır 2, Sütun 10
   Sözlükte 'bal' anahtarı bulunamadı.
-  2 | yazdır(kovan["bal"])
-                  ^
+  2 | yaz(kovan["bal"])
+               ^
   🍯 Petek İpucu: Mevcut anahtarlar: ["ad", "arı"]
 ```
 
@@ -604,9 +604,9 @@ Küme, her elemanı bir kez tutar ve ekleme sırasını korur. Boş küme `küme
 ```petek
 A = {1, 2, 3}
 B = küme([3, 4, 4])
-yazdır(B, birleşim(A, B), kesişim(A, B), fark(A, B))
-yazdır(2 içinde A, alt_küme_mi({1, 2}, A), küme())
-yazdır({x % 3 her x için 1 .. 10 arası})
+yaz(B, birleşim(A, B), kesişim(A, B), fark(A, B))
+yaz(2 içinde A, alt_küme_mi({1, 2}, A), küme())
+yaz({x % 3 her x için 1 .. 10 arası})
 ```
 
 ```çıktı
@@ -620,11 +620,11 @@ doğru doğru küme()
 ```petek
 not = 75
 eğer not >= 85 ise
-    yazdır("Pekiyi")
+    yaz("Pekiyi")
 değilse eğer not >= 70 ise
-    yazdır("İyi")
+    yaz("İyi")
 değilse
-    yazdır("Çalışmaya devam")
+    yaz("Çalışmaya devam")
 ```
 
 ```çıktı
@@ -640,9 +640,9 @@ değilse
 ```petek
 puan = 64
 durum = puan >= 50 ise "Geçti" yoksa "Kaldı"
-yazdır(durum)
+yaz(durum)
 takma_ad = boş
-yazdır(takma_ad boşsa "isimsiz")
+yaz(takma_ad boşsa "isimsiz")
 ```
 
 ```çıktı
@@ -657,9 +657,9 @@ Uzun `eğer` zincirleri yerine bir değeri durumlarla karşılaştırır. Bir du
 ```petek
 hava = "rüzgarlı"
 hava değerine göre
-    "güneşli" ise yazdır("Arılar bal toplamaya çıktı.")
-    "yağmurlu", "rüzgarlı" ise yazdır("Arılar kovanda kalıyor.")
-    değilse yazdır("Hava gözleniyor.")
+    "güneşli" ise yaz("Arılar bal toplamaya çıktı.")
+    "yağmurlu", "rüzgarlı" ise yaz("Arılar kovanda kalıyor.")
+    değilse yaz("Hava gözleniyor.")
 ```
 
 ```çıktı
@@ -674,11 +674,11 @@ harf = puan değerine göre:
     85 .. 100 ise "Pekiyi"
     70 .. 84 ise "İyi"
     değilse "Geçer"
-yazdır(harf)
+yaz(harf)
 kısa = seç puan:
     90 .. 100 ise "AA"
     değilse "BB"
-yazdır(kısa)
+yaz(kısa)
 ```
 
 ```çıktı
@@ -692,9 +692,9 @@ BB
 
 ```petek
 1 .. 3 arası her i için
-    yazdır("{i}. tur")
+    yaz("{i}. tur")
 0 .. 10 arası 5 adım her i için
-    yazdır(i)
+    yaz(i)
 ```
 
 ```çıktı
@@ -713,9 +713,9 @@ Geri saymak için `aralık(10, 1, -1)` ya da `ters(1 .. 10)` kullan; `10 .. 1` b
 ```petek
 çiçekler = ["lavanta", "kekik", "akasya"]
 her çiçek içinde çiçekler
-    yazdır(çiçek)
+    yaz(çiçek)
 çiçekler içinden her sıra, çiçek için
-    yazdır("{sıra + 1}. durak: {çiçek}")
+    yaz("{sıra + 1}. durak: {çiçek}")
 ```
 
 ```çıktı
@@ -731,17 +731,17 @@ akasya
 
 ```petek
 3 kez tekrarla
-    yazdır("vız")
+    yaz("vız")
 
 geri = 3
 geri > 0 iken
-    yazdır("Geri sayım:", geri)
+    yaz("Geri sayım:", geri)
     geri -= 1
 
 enerji = 0
 enerji >= 100 olana kadar tekrarla
     enerji += 40
-yazdır("Enerji:", enerji)
+yaz("Enerji:", enerji)
 ```
 
 ```çıktı
@@ -769,7 +769,7 @@ sürekli tekrarla
     sayaç += 1
     sayaç % 2 == 0 ise devam
     sayaç > 7 ise kır
-    yazdır(sayaç)
+    yaz(sayaç)
 ```
 
 ```çıktı
@@ -787,7 +787,7 @@ işlev alan(en, boy)
 
 işlev kare(x) = x * x
 
-yazdır(alan(3, 4), kare(9))
+yaz(alan(3, 4), kare(9))
 ```
 
 ```çıktı
@@ -800,7 +800,7 @@ yazdır(alan(3, 4), kare(9))
 
 ```petek
 işlev selamla(isim, ünvan = "Arıcı")
-    yazdır(ünvan, isim)
+    yaz(ünvan, isim)
 
 selamla("Ahmet")
 selamla("Ayşe", ünvan: "Mühendis")
@@ -817,7 +817,7 @@ Doktor Mehmet
 
 ```petek
 topla = (a, b) => a + b
-yazdır(topla(2, 3))
+yaz(topla(2, 3))
 
 işlev sayaç_yap()
     değişken n = 0
@@ -829,7 +829,7 @@ işlev sayaç_yap()
 say = sayaç_yap()
 say()
 say()
-yazdır(say())
+yaz(say())
 ```
 
 ```çıktı
@@ -847,7 +847,7 @@ işlev yerel_kullan()
     değişken x = 99
     döndür x
 dışı_değiştir()
-yazdır(x, yerel_kullan(), x)
+yaz(x, yerel_kullan(), x)
 ```
 
 ```çıktı
@@ -864,7 +864,7 @@ işlev faktöriyel(n)
     eğer n <= 1 ise
         döndür 1
     döndür n * faktöriyel(n - 1)
-yazdır(faktöriyel(20))
+yaz(faktöriyel(20))
 ```
 
 ```çıktı
@@ -875,7 +875,7 @@ yazdır(faktöriyel(20))
 
 ```petek
 l = [5, 1, 4]
-yazdır(l.uzunluk(), l.sırala(), 17.asal_mı(), "bal".büyük_harf())
+yaz(l.uzunluk(), l.sırala(), 17.asal_mı(), "bal".büyük_harf())
 ```
 
 ```çıktı
@@ -890,9 +890,9 @@ yazdır(l.uzunluk(), l.sırala(), 17.asal_mı(), "bal".büyük_harf())
 işlev iki_katı(x) = x * 2
 işlev eksilt(a, b) = a - b
 
-10 -> iki_katı -> yazdır
-[45, 90, 72, 30, 88] -> süz(n => n >= 50) -> sırala(ters: doğru) -> yazdır
-yazdır(10 -> eksilt(3), 10 -> eksilt(3, _))
+10 -> iki_katı -> yaz
+[45, 90, 72, 30, 88] -> süz(n => n >= 50) -> sırala(ters: doğru) -> yaz
+yaz(10 -> eksilt(3), 10 -> eksilt(3, _))
 ```
 
 ```çıktı
@@ -905,7 +905,7 @@ yazdır(10 -> eksilt(3), 10 -> eksilt(3, _))
 
 ```petek
 işlev bildir(ileti)
-    yazdır("Bildirim:", ileti)
+    yaz("Bildirim:", ileti)
 
 sessiz = doğru
 bildir("bu yazılmaz")me(sessiz)
@@ -920,7 +920,7 @@ Bildirim: bu yazılır
 
 ```petek
 liste = [1, 2].ekle(3)yip.ekle(4)yip
-yazdır(liste)
+yaz(liste)
 
 işlev kullanıcı_bul(id)
     eğer id == 1 ise
@@ -928,7 +928,7 @@ işlev kullanıcı_bul(id)
     döndür boş
 
 işlev selamla(ad) = "Merhaba " + ad
-yazdır(kullanıcı_bul(1)unca(selamla), kullanıcı_bul(9)unca(selamla) boşsa "Yok")
+yaz(kullanıcı_bul(1)unca(selamla), kullanıcı_bul(9)unca(selamla) boşsa "Yok")
 ```
 
 ```çıktı
@@ -945,8 +945,8 @@ kalıp Kutu:
 k1 = Kutu("mavi")
 k2 = Kutu("mavi")
 k3 = Kutu("yeşil")
-yazdır(k1.ton_daş(k2), k1.ton_daş(k2, k3))
-yazdır(uzunluk_daş("elma", "erik", "ayva"), yuvarla_daş(1.234, 1.231, basamak: 2))
+yaz(k1.ton_daş(k2), k1.ton_daş(k2, k3))
+yaz(uzunluk_daş("elma", "erik", "ayva"), yuvarla_daş(1.234, 1.231, basamak: 2))
 ```
 
 ```çıktı
@@ -972,9 +972,9 @@ kalıp Kovan:
 
 k = Kovan("Kaçkar", 120)
 k.bal_ekle(30)
-yazdır(k.rapor())
-yazdır(k, tür(k))
-yazdır(Kovan(bal: 5).rapor())
+yaz(k.rapor())
+yaz(k, tür(k))
+yaz(Kovan(bal: 5).rapor())
 ```
 
 ```çıktı
@@ -994,7 +994,7 @@ kalıp Nokta:
     x = 0
     y = 0
 
-yazdır(Nokta(1, 2) == Nokta(1, 2), Nokta(1, 2) == Nokta(1, 3))
+yaz(Nokta(1, 2) == Nokta(1, 2), Nokta(1, 2) == Nokta(1, 3))
 ```
 
 ```çıktı
@@ -1013,7 +1013,7 @@ kalıp Sayaç:
 
 s = Sayaç(2)
 s.artır()
-yazdır(s.değer)
+yaz(s.değer)
 ```
 
 ```çıktı
@@ -1026,15 +1026,15 @@ Petek'in hata iletileri dört parçadan oluşur: ne olduğu ve nerede olduğu (d
 
 ```petek
 sayılar = [3, 8, 5]
-yazdr(sayılar)
+yazz(sayılar)
 ```
 
 ```çıktı
 🐝 [Petek Çalışma Zamanı Hatası] program.bal - Satır 2, Sütun 1
-  'yazdr' adında bir değişken veya işlev tanımlanmamış.
-  2 | yazdr(sayılar)
+  'yazz' adında bir değişken veya işlev tanımlanmamış.
+  2 | yazz(sayılar)
       ^
-  🍯 Petek İpucu: 'yazdr' tanımlı değil. Acaba 'yazdır' mı demek istedin?
+  🍯 Petek İpucu: 'yazz' tanımlı değil. Acaba 'yaz' mı demek istedin?
 ```
 
 Bir kalıp örneğinde olmayan bir alana ya da metoda erişildiğinde de kalıbın alanları ve metotları arasından en yakını önerilir:
@@ -1045,14 +1045,14 @@ kalıp Öğrenci:
     yaş = 0
 
 ö = Öğrenci("Ece", 12)
-yazdır(ö.yass)
+yaz(ö.yass)
 ```
 
 ```çıktı
-🐝 [Petek Çalışma Zamanı Hatası] program.bal - Satır 6, Sütun 9
+🐝 [Petek Çalışma Zamanı Hatası] program.bal - Satır 6, Sütun 6
   'Öğrenci' nesnesinde 'yass' adında bir özellik veya metot bulunamadı.
-  6 | yazdır(ö.yass)
-              ^
+  6 | yaz(ö.yass)
+           ^
   🍯 Petek İpucu: Acaba 'yaş' mı demek istedin? Mevcut özellikler: ["ad", "yaş"]
 ```
 
@@ -1067,12 +1067,12 @@ işlev not_gir(n)
 dene
     not_gir(120)
 yakala hata
-    yazdır("Yakalandı:", hata)
+    yaz("Yakalandı:", hata)
 
 dene
-    yazdır(1 / 0)
+    yaz(1 / 0)
 aksilik olursa aksilik
-    yazdır("Aksilik:", aksilik)
+    yaz("Aksilik:", aksilik)
 ```
 
 ```çıktı
@@ -1085,10 +1085,10 @@ Hata değişkeni (`yakala hata` ile `hata`) yalnız kendi bloğunda görünür; 
 ```petek
 hata = "önceki değer"
 dene
-    yazdır(1 / 0)
+    yaz(1 / 0)
 yakala hata
-    yazdır("Blokta:", hata)
-yazdır("Bloktan sonra:", hata)
+    yaz("Blokta:", hata)
+yaz("Bloktan sonra:", hata)
 ```
 
 ```çıktı
@@ -1099,14 +1099,14 @@ Bloktan sonra: önceki değer
 **Tek satır hata ele alma (`olmazsa`).** Kısa kurtarma işlemleri için `dene/yakala` bloğu açmadan `ifade olmazsa varsayılan`, `ifade olmazsa h => kurtarma` veya işlev içinde `ifade olmazsa döndür` (işlevden `boş` döndürür) yazılabilir. `h` yalnızca sağ ifadenin çocuk kapsamında sabit olarak bağlanır.
 
 ```petek
-yazdır(sayı("42") olmazsa 0, sayı("abc") olmazsa 0)
-yazdır(metin(10 // 0) olmazsa h => "Hata: " + h)
+yaz(sayı("42") olmazsa 0, sayı("abc") olmazsa 0)
+yaz(metin(10 // 0) olmazsa h => "Hata: " + h)
 
 işlev iki_katı(metin_sayı)
     n = sayı(metin_sayı) olmazsa döndür
     döndür n * 2
 
-yazdır(iki_katı("15"), iki_katı("x"))
+yaz(iki_katı("15"), iki_katı("x"))
 ```
 
 ```çıktı
@@ -1130,10 +1130,10 @@ işlev kare(x)
 ```text
 # program.bal
 kullan "araclar.bal"
-yazdır(kare(4))                  # 16
+yaz(kare(4))                     # 16
 
 kullan "araclar.bal" olarak a
-yazdır(a.kare(5))                # 25
+yaz(a.kare(5))                   # 25
 ```
 
 ## 18. Dosyalar, JSON ve CSV
@@ -1143,10 +1143,10 @@ Dosya işlevleri UTF-8 metin dosyalarıyla çalışır; yollar programın çalı
 ```petek
 dosya_yaz("kovan.txt", "Kaçkar\n")
 dosya_ekle("kovan.txt", "Uludağ\n")
-yazdır(dosya_oku("kovan.txt"))
-yazdır(dosya_var_mı("kovan.txt"))
+yaz(dosya_oku("kovan.txt"))
+yaz(dosya_var_mı("kovan.txt"))
 dosya_sil("kovan.txt")
-yazdır(dosya_var_mı("kovan.txt"))
+yaz(dosya_var_mı("kovan.txt"))
 ```
 
 ```çıktı
@@ -1162,10 +1162,10 @@ yanlış
 ```petek
 veri = {"ad": "Ali", "notlar": [90, 85], "aktif": doğru, "veli": boş}
 metin = json_metin(veri)
-yazdır(metin)
+yaz(metin)
 geri = json_çöz(metin)
-yazdır(geri["notlar"][0], tür(geri))
-yazdır(json_metin({"sayılar": [1, 2]}, 2))
+yaz(geri["notlar"][0], tür(geri))
+yaz(json_metin({"sayılar": [1, 2]}, 2))
 ```
 
 ```çıktı
@@ -1184,7 +1184,7 @@ yazdır(json_metin({"sayılar": [1, 2]}, 2))
 ```petek
 dosya_yaz("hasat.csv", "kovan;bal\nKaçkar;120\nUludağ;95,5\n")
 hasat = csv_oku("hasat.csv")
-yazdır(hasat)
+yaz(hasat)
 toplamlar = {}
 her satır içinde hasat
     toplamlar[satır["kovan"]] = satır["bal"]
@@ -1205,7 +1205,7 @@ Uludağ │███████████████▉ 95.5
 ```text
 ad = oku("Adın ne? ")
 yaş = sayı_oku("Kaç yaşındasın? ")
-yazdır("Merhaba {ad}, {yaş + 1} yaşına az kaldı!")
+yaz("Merhaba {ad}, {yaş + 1} yaşına az kaldı!")
 ```
 
 Web oyun alanında ve defterde klavyeden okunamaz; bu işlevler orada açık bir hata verir.
@@ -1250,8 +1250,8 @@ işlev topla(ad, sayılar)
 
 a = arı başlat topla("birinci", [1, 2, 3])
 b = arı_başlat(topla, "ikinci", [10, 20])
-yazdır(a.bekle() + b.bekle())
-yazdır(sırala([kuyruk.al(), kuyruk.al()]))
+yaz(a.bekle() + b.bekle())
+yaz(sırala([kuyruk.al(), kuyruk.al()]))
 ```
 
 ```çıktı
@@ -1270,7 +1270,7 @@ işlev kare(x)
     kare(3) == 9
     kare(-2) == 4
 
-yazdır(kare(5))
+yaz(kare(5))
 ```
 
 ```çıktı
@@ -1294,7 +1294,7 @@ Petek'te tür yazmak zorunlu değildir. İstersen değişkenlere ve işlevlere t
 değişken yaş: tam = 12
 işlev topla(a: tam, b: tam) tam döndürür
     döndür a + b
-yazdır(topla(yaş, 3))
+yaz(topla(yaş, 3))
 ```
 
 ```çıktı
@@ -1313,15 +1313,15 @@ Tür adları: `sayı`, `tam`, `gerçek`, `metin`, `mantık`, `herhangi`; diziler
 
 `son` `adım` `kadar` `kez` `tekrarla` `sürekli` `olana` `her` `arası` `arasında` `yap` `döngü` `görev` `eylem` `işlem` `fonksiyon` `ver` `üret` `seç` `durum` `göre` `değerine` `kovan` `hücre` `arı` `başlat` `aksilik` `olursa` `bu` `kendisi` `olarak` `döndürür`
 
-Türkçe klavyen yoksa her anahtar kelimenin ve yerleşik işlevin Türkçe harfsiz yazımı da çalışır: `eger`, `icin`, `dondur`, `yazdir`, `sirala` ...
+Türkçe klavyen yoksa her anahtar kelimenin ve yerleşik işlevin Türkçe harfsiz yazımı da çalışır: `eger`, `icin`, `dondur`, `sirala`, `buyuk_harf` ...
 
 ```petek
 eger 3 > 2 ise
-    yazdir("ASCII yazım da çalışır")
+    yaz(sirala([3, 1, 2]), buyuk_harf("harfsiz yazım"))
 ```
 
 ```çıktı
-ASCII yazım da çalışır
+[1, 2, 3] HARFSİZ YAZIM
 ```
 
 ## 25. Python bilenler için
@@ -1330,7 +1330,7 @@ Petek'in sözdizimi Python'a yakındır; çoğu kavramın doğrudan bir karşıl
 
 | Python | Petek | Not |
 |---|---|---|
-| `print(a, b)` | `yazdır(a, b)` | |
+| `print(a, b)` | `yaz(a, b)` | `yazdır` da olur |
 | `input("?")` | `oku("?")`, `sayı_oku("?")` | |
 | `if x > 0:` / `elif` / `else:` | `eğer x > 0 ise` / `değilse eğer` / `değilse` | `:` isteğe bağlı |
 | `a if k else b` | `k ise a yoksa b` | |
@@ -1367,7 +1367,7 @@ Petek'in sözdizimi Python'a yakındır; çoğu kavramın doğrudan bir karşıl
 
 ## 26. Sistem kipi
 
-Dosyanın ilk satırına `# kip: sistem` yazılırsa program, sabit genişlikli tam sayılar (`tam32`, `doğal64` ...), IEEE 754 kayan nokta, zorunlu tür bildirimleri ve katı kurallarla çalışan **sistem kipine** geçer. Sistem kipi C'ye ve doğrudan x86-64 Assembly'ye derlenebilir. İsteğe bağlı, ileri düzey bir katmandır ve dondurulmuştur: yeni özellik eklenmez. Hızlı program yazmak için sistem kipine gerek yoktur; sıradan Petek kodu [`petek derle`](DERLEME.md) ile tür yazmadan yerel koda derlenir.
+Dosyanın ilk satırına `# kip: sistem` yazılırsa program, sabit genişlikli tam sayılar (`tam32`, `doğal64` ...), IEEE 754 kayan nokta, zorunlu tür bildirimleri ve katı kurallarla çalışan **sistem kipine** geçer. Sistem kipi C'ye ve doğrudan x86-64 Assembly'ye derlenebilir. İsteğe bağlı, ileri düzey bir katmandır ve dondurulmuştur: yeni özellik eklenmez. Bu yüzden ekrana yazmanın adı burada yalnız `yazdır`'dır; `yaz` adı sistem kipine eklenmedi. Hızlı program yazmak için sistem kipine gerek yoktur; sıradan Petek kodu [`petek derle`](DERLEME.md) ile tür yazmadan yerel koda derlenir.
 
 ```petek
 # kip: sistem

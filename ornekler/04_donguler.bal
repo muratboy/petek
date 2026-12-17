@@ -2,27 +2,27 @@
 # Örnek 4: Döngüler (Aralık Döngüsü, İken, Kır, Devam)
 # --------------------------------------------------
 
-yazdır("--- 1'den 5'e kadar sayma (arası her ... için) ---")
+yaz("--- 1'den 5'e kadar sayma (arası her ... için) ---")
 1 .. 5 arası her i için
-    yazdır("Sayı:", i)
+    yaz("Sayı:", i)
 
-yazdır("\n--- 2'şer 2'şer 10'a kadar sayma ---")
+yaz("\n--- 2'şer 2'şer 10'a kadar sayma ---")
 2 .. 10 arası 2 adım her çift için
-    yazdır("Çift sayı:", çift)
+    yaz("Çift sayı:", çift)
 
-yazdır("\n--- Geriye doğru sayım (iken döngüsü) ---")
+yaz("\n--- Geriye doğru sayım (iken döngüsü) ---")
 geri = 5
 iken geri > 0 yap
-    yazdır("Geri sayım:", geri)
+    yaz("Geri sayım:", geri)
     geri -= 1
-yazdır("Ateşlendi! 🚀")
+yaz("Ateşlendi! 🚀")
 
-yazdır("\n--- Kır ve Devam örneği ---")
+yaz("\n--- Kır ve Devam örneği ---")
 1 .. 10 arası her k için
     eğer k == 3 ise
-        yazdır(k, "atlandı (devam)")
+        yaz(k, "atlandı (devam)")
         devam
     eğer k == 6 ise
-        yazdır(k, "bulundu ve döngü durduruldu (kır)")
+        yaz(k, "bulundu ve döngü durduruldu (kır)")
         kır
-    yazdır("İşlenen sayı:", k)
+    yaz("İşlenen sayı:", k)

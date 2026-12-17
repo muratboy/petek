@@ -624,6 +624,31 @@ class TestPetekDili(unittest.TestCase):
                     self.assertEqual(bozuk, [])
                     self.assertEqual(len(satirlar) - 1, 20000)
 
+    def test_yaz_ekrana_yazmanin_asil_adi(self):
+        # 'yaz' ekrana yazmanın asıl adı, 'yazdır' ve 'yazdir' aynı işlevin kalıcı eş adları (iki yolda aynı).
+        # Kullanıcının 'yaz' adlı işlevi ya da değişkeni yerleşiği gölgeler; eski programlar bozulmaz.
+        import subprocess
+        import tempfile
+        vakalar = [
+            ('yaz("bal", 1, 2.5, doğru, boş, [1, 2])\nyaz()\nyazdır("eş")\nyazdir("ascii")\n10 -> yaz\n'
+             '"nokta".yaz()\nf = yaz\nf("değer")\nyaz(yaz("iç"))\n',
+             'bal 1 2.5 doğru boş [1, 2]\n\neş\nascii\n10\nnokta\ndeğer\niç\nboş\n'),
+            ('işlev yaz(x)\n    yazdır("<" + metin(x) + ">")\nyaz(5)\n5 -> yaz\n', "<5>\n<5>\n"),
+            ('yaz = 30\nyazdır(yaz + 1)\n', "31\n"),
+        ]
+        ana = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ana.py")
+        with tempfile.TemporaryDirectory() as klasor:
+            yol = os.path.join(klasor, "yaz.bal")
+            for kod, beklenen in vakalar:
+                with open(yol, "w", encoding="utf-8") as f:
+                    f.write(kod)
+                for kip in ([], ["--hızlı"]):
+                    with self.subTest(kod=kod[:30], kip=kip):
+                        sonuc = subprocess.run([sys.executable, ana, *kip, yol], capture_output=True, text=True,
+                                               encoding="utf-8", timeout=60)
+                        self.assertEqual(sonuc.returncode, 0, sonuc.stderr)
+                        self.assertEqual(sonuc.stdout, beklenen)
+
     def test_dosya_islemleri(self):
         kod = """
         dosya = "test_gecici_bal.txt"
@@ -1165,7 +1190,7 @@ class TestPetekDili(unittest.TestCase):
 
     def test_a4a_ingilizce_python_sozlugu(self):
         test_durumlari = [
-            ("print('merhaba')", "print", "yazdır"),
+            ("print('merhaba')", "print", "yaz"),
             ("x = input('ad:')", "input", "oku"),
             ("x = len([1, 2])", "len", "uzunluk"),
             ("x = range(5)", "range", "aralık"),
