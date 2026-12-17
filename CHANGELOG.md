@@ -12,7 +12,7 @@ Petek'in sürümleri arasındaki önemli değişiklikler bu dosyada tutulur. Pet
 ### Düzeltmeler
 
 - **Arı çiziminde yatay ve dikey çizgiler görünmüyordu.** Web oyun alanında, öğreticide ve `çizim_kaydet` ile kaydedilen SVG dosyalarında karenin kenarları, peteğin dikey kenarları gibi tam yatay ya da dikey çizgiler tarayıcıda hiç çizilmiyor, eğik çizgilerin parıltısı da kesiliyordu. Büyük çizimlerde kenar payı, çizgi kalınlığı, parıltı ve arı artık çizimle aynı oranda büyür; çizgiler ince bir tele dönmez, arı kenarda kesilmez.
-- Web oyun alanının açılış örneği aynı peteği altı kez üst üste çiziyordu; artık bir köşede buluşan üç petek gözü çizer (`sağa_dön(120)`).
+- Web oyun alanının açılış örneği aynı peteği altı kez üst üste çiziyordu; artık Petek simgesindeki gibi bir köşede buluşan üç petek gözü çizer.
 - Web oyun alanında çizim paneli çizimin boyuna göre büyüyüp konsolu ekranın dışına itmiyor. Dar ekranlarda (telefon) düğmeler alt satıra geçer, düzenleyici ve çizim kullanılabilir boyda kalır.
 - Öğreticide uzun bir ders ya da konu bütün sayfayı uzatıyordu; artık yalnız içerik bölmesi kayar, başlık ve düzenleyici yerinde kalır.
 - Sunucusuz açılan oyun alanı (GitHub Pages ya da dosyadan) her çalıştırmada olmayan sunucuya boşuna istek göndermiyor. "Adım Adım İzle" bu sayfada hata yerine, izlemenin bilgisayardaki Petek sunucusuyla (`petek --web`) çalıştığını anlatan bir not gösterir.

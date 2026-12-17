@@ -60,15 +60,15 @@ için i = 1 .. 5 yap:
 çizim_temizle()
 renk("altın")
 
-# Üç petek gözü bir köşede buluşur: göz çiz, 120 derece dön
-1 .. 3 arası her göz için:
-    petek_çiz(45)
-    sağa_dön(120)
+# Petek simgesi: üç petek gözü bir köşede buluşur
 
-renk("turuncu")
-petek_çiz(25)
+sağa_dön(60)
 
-yazdır("Petek başarıyla çizildi! Çizim panelinde gör 🐝")
+1 .. 3 arası her dal için:
+    petek_çiz(50)
+    sola_dön(120)
+
+yazdır("Petek çiçeği başarıyla çizildi! Çizim panelinde gör 🐝")
 """
     },
     "arilar": {

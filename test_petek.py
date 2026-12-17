@@ -10468,14 +10468,21 @@ class TestAriCizimSvg(unittest.TestCase):
     def test_oyun_alani_altin_petek_ornegi_uc_goz_cizer(self):
         from petek.web import ORNEKLER
         svg = self._svg(ORNEKLER["altin_petek"]["kod"])
-        altin = []
+        altin, baslar = [], []
         for m in re.finditer(r'<line x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)" stroke="#FFD700"', svg):
             a, b = (round(float(m[1])), round(float(m[2]))), (round(float(m[3])), round(float(m[4])))
             altin.append(tuple(sorted([a, b])))
+            baslar.append((float(m[1]), float(m[2])))
         # 120 derece dönen üç göz bir köşede buluşur: 18 kenar, ikişer göz birer kenarı paylaşır (15 ayrı kenar).
         # Eski örnekler aynı altıgeni üst üste çiziyordu ya da altı gözü 60 derecede bindiriyordu.
         self.assertEqual(len(altin), 18)
         self.assertEqual(len(set(altin)), 15)
+        # Petek simgesindeki gibi: bir göz üstte ortada, ikisi altta yan yana (SVG'de y aşağı doğru büyür)
+        merkezler = [(sum(x for x, _ in baslar[i:i + 6]) / 6, sum(y for _, y in baslar[i:i + 6]) / 6) for i in (0, 6, 12)]
+        ust, sol, sag = sorted(merkezler, key=lambda m: (round(m[1], 1), m[0]))
+        self.assertAlmostEqual(sol[1], sag[1], delta=0.05)
+        self.assertLess(ust[1], sol[1] - 10)
+        self.assertAlmostEqual(ust[0], (sol[0] + sag[0]) / 2, delta=0.05)
 
     def test_oyun_alani_duzeni_ve_sunucusuz_calisma(self):
         from petek import web
