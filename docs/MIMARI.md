@@ -85,7 +85,7 @@ Test paketleri `tests/` klasöründedir; kurulan pakete girmezler.
 | Test paketi | Neyi sınar |
 |---|---|
 | `tests/test_petek.py` | Dilin birim ve tümleşik testleri: sözdizimi, anlam, yerleşikler, hata iletileri, kabuk, dil sunucusu. |
-| `tests/test_ornekler.py` | `ornekler/*.bal` çıktıları `.beklenen` dosyalarıyla aynı mı? |
+| `tests/test_ornekler.py` | `ornekler/*.bal` çıktıları `.beklenen` dosyalarıyla aynı mı? Klavye girdisine, rastgeleliğe, saate ya da arıların sırasına bağlı örnekler belirlenmiş girdiyle iki yolda (yorumlayıcı, `--hızlı`) geçici klasörde çalışır; çıktının değişen kısımları sabitlenip `tests/ornek_ciktilari/` ile karşılaştırılır. |
 | `tests/test_belgeler.py` | Belgelerdeki her ` ```petek ` örneği çalışıyor ve çıktısı belgedekiyle aynı mı; bağlantılar ve başlık çapaları geçerli mi? |
 | `tests/test_cevirici.py` | Çevirici: yorumlayıcıyla aynı çıktı ve aynı hatalar. |
 | `tests/test_denetle.py` | Statik denetleyici: kapsam, tür uyumu, aralık, çağrı; yanlış alarm olmaması. |
@@ -105,7 +105,7 @@ Bazı dosyalar elle değil, kaynaktan üretilir; kaynağı değiştirince yenide
 |---|---|
 | `docs/ogretici.html` (Rehber bölümü `docs/DIL_REHBERI.md`, `docs/YERLESIKLER.md` ve `docs/KOMUTLAR.md`'den gelir) | `python3 ana.py ogretici --html` |
 | `petek_oyun_alani.html` | `python3 ana.py html` |
-| `ornekler/*.beklenen` | `python3 tests/test_ornekler.py --guncelle` |
+| `ornekler/*.beklenen`, `tests/ornek_ciktilari/` | `python3 tests/test_ornekler.py --guncelle` |
 | Belgelerdeki ` ```çıktı ` blokları | `python3 tests/test_belgeler.py --guncelle` |
 | `docs/gorseller/vitrin.svg`, `docs/gorseller/hata-iletisi.svg` | `python3 docs/gorseller/vitrin_uret.py` |
 

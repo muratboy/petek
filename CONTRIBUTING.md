@@ -51,7 +51,7 @@ python3 -m unittest tests.test_petek.TestKume.test_kume_kurucu
 Beklenen çıktıları bilerek değiştirdiysen yeniden üret, sonra farkı gözden geçir:
 
 ```bash
-python3 tests/test_ornekler.py --guncelle     # ornekler/*.beklenen
+python3 tests/test_ornekler.py --guncelle     # ornekler/*.beklenen ve tests/ornek_ciktilari/
 python3 tests/test_belgeler.py --guncelle     # belgelerdeki ```çıktı blokları
 ```
 

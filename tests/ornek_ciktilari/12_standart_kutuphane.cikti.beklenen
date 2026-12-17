@@ -1,0 +1,40 @@
+=== 🐝 PETEK DİLİ: STANDART KÜTÜPHANE ===
+
+--- 🌸 METİN İŞLEMLERİ ---
+Temizlenmiş ırklar: kaftas • anadolu • karniyol • mugla
+Ters sıralı ırklar: ["mugla", "karniyol", "kaftas", "anadolu"]
+Büyük harfli: kafkas,anadolu,karniyol,mugla
+Kovan öneki var mı?: doğru
+Bal uzantılı mı?: doğru
+
+--- 🍯 JSON VE VERİ PAKETLEME ---
+Paketlenen JSON:
+{
+  "isim": "Kaçkar Zirve Kovani",
+  "kurulus_yili": 2024,
+  "arı_sayısı": 2400,
+  "hasat_edildi_mi": true,
+  "çiçekler": [
+    "Orman Gülü",
+    "Kestane",
+    "Yayla Çiçeği"
+  ]
+}
+Geri çözülen kovan adı: Kaçkar Zirve Kovani
+
+--- 📁 DOSYA İŞLEMLERİ ---
+✅ Günlük dosyası oluşturuldu. İçerik:
+=== PETEK KOVAN GÜNLÜĞÜ ===
+Tarih: <zaman>
+Durum: İşçi arılar yaylaya ulaştı, nektar akışı harika.
+
+Temizlik: Günlük dosyası güvenle silindi.
+
+--- 📐 GEOMETRİ VE MATEMATİK ---
+Şu anki zaman: <zaman>
+Açı 30° sinüs: 0.5
+Açı 60° kosinüs: 0.5
+Taban(7.85): 7
+Tavan(7.15): 8
+
+✨ Standart kütüphane başarıyla çalıştırıldı!

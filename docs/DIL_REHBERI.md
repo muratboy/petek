@@ -1056,7 +1056,7 @@ yazdır(ö.yass)
   🍯 Petek İpucu: Acaba 'yaş' mı demek istedin? Mevcut özellikler: ["ad", "yaş"]
 ```
 
-**Hata yakalama.** `dene` bloğunda bir hata olursa program durmaz, `yakala` bloğu çalışır. `aksilik olursa ad` aynı işin başka bir yazımıdır. `hata_fırlat(ileti)` kendi hatanı oluşturur.
+**Hata yakalama.** `dene` bloğunda bir hata olursa program durmaz, `yakala` bloğu çalışır. `aksilik olursa ad` aynı işin başka bir yazımıdır. `hata_fırlat(ileti)` kendi hatanı oluşturur. Petek'in kendi iç hatası (`Beklenmeyen iç hata (...)` iletisi) yakalanmaz; program durur ki hata gözden kaçmasın ve bildirilebilsin.
 
 ```petek
 işlev not_gir(n)

@@ -592,6 +592,38 @@ class TestPetekDili(unittest.TestCase):
         self.assertEqual(cikti[0], "tamamlandı-1 tamamlandı-2")
         self.assertEqual(cikti[1], "4")
 
+    def test_ari_ciktisi_satirlari_karismaz(self):
+        # Aynı anda yazan arıların satırları birbirine karışmamalı: yazdır satırı tek çağrıyla yazar
+        # (print() metni ve satır sonunu ayrı yazdığından 9000 satırda bir 'B satır 987C satır 1' çıkıyordu).
+        import subprocess
+        import tempfile
+        kod = (
+            "görev yaz_dur(ad):\n"
+            "    1 .. 5000 arası her i için\n"
+            "        yazdır(\"{ad} satır {i}\")\n"
+            "    ver 0\n"
+            "a = arı başlat yaz_dur(\"A\")\n"
+            "b = arı başlat yaz_dur(\"B\")\n"
+            "c = arı başlat yaz_dur(\"C\")\n"
+            "d = arı başlat yaz_dur(\"D\")\n"
+            "a.bekle()\nb.bekle()\nc.bekle()\nd.bekle()\n"
+        )
+        ana = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ana.py")
+        with tempfile.TemporaryDirectory() as klasor:
+            yol = os.path.join(klasor, "yaris.bal")
+            with open(yol, "w", encoding="utf-8") as f:
+                f.write(kod)
+            for kip in ([], ["--hızlı"]):
+                with self.subTest(kip=kip):
+                    sonuc = subprocess.run([sys.executable, ana, *kip, yol], capture_output=True, text=True,
+                                           encoding="utf-8", timeout=120)
+                    self.assertEqual(sonuc.returncode, 0, sonuc.stderr)
+                    satirlar = sonuc.stdout.split("\n")
+                    self.assertEqual(satirlar[-1], "")
+                    bozuk = [s for s in satirlar[:-1] if not re.fullmatch(r"[ABCD] satır \d+", s)]
+                    self.assertEqual(bozuk, [])
+                    self.assertEqual(len(satirlar) - 1, 20000)
+
     def test_dosya_islemleri(self):
         kod = """
         dosya = "test_gecici_bal.txt"
@@ -10393,6 +10425,92 @@ class TestYorumlayiciSaglamlik(unittest.TestCase):
                         self.assertIn("in bozuk", r.stderr)
                     else:
                         self.assertNotIn("Traceback", r.stderr)
+
+
+class TestDeneIcHatayiYakalamaz(unittest.TestCase):
+    """'dene' ve 'olmazsa' tanınmayan iç hatayı ('Beklenmeyen iç hata') yakalamaz, program durur (hata.ic_hata_mi):
+    yorumlayıcının kendi hatası kullanıcının yakala bloğunda kaybolmasın. Petek'in çalışma hataları ve Türkçeye
+    çevrilen bilinen hatalar yakalanmaya devam eder. Yorumlayıcı ve --hızlı aynı; tarayıcı motoru (yalnız PHata) ve
+    derlenmiş program (yalnız Petek tuzakları) zaten böyleydi."""
+
+    # Python'un kendi iç hataları İngilizce iletilidir; Türkçe iletili istisna Petek'in açık iletisi sayılır (bilinen)
+    BETIK = (
+        "import sys\n"
+        "sys.path.insert(0, sys.argv[1])\n"
+        "import ana\n"
+        "import petek.yerlesik as y, petek.yorumlayici as yr, petek.cevirici as cv\n"
+        "asil = y.varsayilan_ortami_olustur\n"
+        "def bozuk():\n    raise AssertionError('unexpected state')\n"
+        "def bilinen():\n    return 1 / 0\n"
+        "def yeni():\n    d = asil(); d['bozuk'] = bozuk; d['bilinen'] = bilinen; return d\n"
+        "yr.varsayilan_ortami_olustur = yeni\n"
+        "cv.varsayilan_ortami_olustur = yeni\n"
+        "sys.exit(ana.main(sys.argv[2:]))\n"
+    )
+    # Her biçim: HATA() yerine bozuk() program durur, bilinen() yakalanır
+    PROGRAMLAR = {
+        "dene": 'dene\n    HATA()\nyakala h\n    yazdır("YAKALANDI", h)\n',
+        "aksilik": 'dene\n    HATA()\naksilik olursa a\n    yazdır("YAKALANDI", a)\n',
+        "olmazsa_varsayilan": 'x = HATA() olmazsa "yedek"\nyazdır("YAKALANDI", x)\n',
+        "olmazsa_yakala": 'x = HATA() olmazsa h => h\nyazdır("YAKALANDI", x)\n',
+        "olmazsa_dondur": 'işlev f()\n    HATA() olmazsa döndür\n    döndür 1\nyazdır("YAKALANDI", f())\n',
+        "ari": 'işlev isci()\n    HATA()\na = arı başlat isci()\ndene\n    a.bekle()\nyakala h\n    yazdır("YAKALANDI", h)\n',
+        "kovan": 'dene\n    kullan "hatali_kovan"\nyakala h\n    yazdır("YAKALANDI", h)\n',
+    }
+
+    def test_ic_hata_siniflandirmasi(self):
+        import decimal
+        import json
+        from petek.hata import ic_hata_mi, ic_hata_isaretle, istisna_turkce
+        for e in (AssertionError("x"), StopIteration(), RuntimeError("cannot join current thread"), SystemError("s")):
+            with self.subTest(e=repr(e)):
+                self.assertTrue(ic_hata_mi(e))
+                self.assertTrue(istisna_turkce(e).startswith("Beklenmeyen iç hata ("))
+        bilinenler = (
+            ZeroDivisionError("d"), KeyError("k"), IndexError("i"), TypeError("t"), ValueError("v"), AttributeError("a"),
+            OSError(2, "No such file", "a.txt"), RecursionError(), MemoryError(), NameError("n"),
+            UnboundLocalError("u"), NotImplementedError(), decimal.InvalidOperation(), OverflowError("o"),
+            json.JSONDecodeError("m", "x", 0), RuntimeError("dictionary changed size during iteration"),
+            RuntimeError("Bu yapı henüz desteklenmiyor"), CalismaZamaniHatasi("m"), DogrulamaHatasi("m"),
+        )
+        for e in bilinenler:
+            with self.subTest(e=repr(e)):
+                self.assertFalse(ic_hata_mi(e))
+        h = ic_hata_isaretle(CalismaZamaniHatasi("Beklenmeyen iç hata (AssertionError)."), AssertionError())
+        self.assertTrue(ic_hata_mi(h))
+        self.assertFalse(ic_hata_mi(ic_hata_isaretle(CalismaZamaniHatasi("m"), ZeroDivisionError())))
+
+    def test_dene_ve_olmazsa_ic_hatada_programi_durdurur(self):
+        import subprocess
+        import tempfile
+        kok = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with tempfile.TemporaryDirectory() as td:
+            betik = os.path.join(td, "calistir.py")
+            with open(betik, "w", encoding="utf-8") as f:
+                f.write(self.BETIK)
+            ortam = dict(os.environ, NO_COLOR="1")
+            ortam.pop("PETEK_HATA_AYIKLA", None)
+            for islev, yakalanir in (("bozuk", False), ("bilinen", True)):
+                with open(os.path.join(td, "hatali_kovan.bal"), "w", encoding="utf-8") as f:
+                    f.write(f'yazdır("kovan")\n{islev}()\n')
+                for ad, kod in self.PROGRAMLAR.items():
+                    bal = os.path.join(td, f"{ad}.bal")
+                    with open(bal, "w", encoding="utf-8") as f:
+                        f.write(kod.replace("HATA", islev))
+                    for kip in ((), ("--hızlı",)):
+                        with self.subTest(islev=islev, bicim=ad, kip=" ".join(kip) or "yorumlayıcı"):
+                            r = subprocess.run([sys.executable, betik, kok, *kip, bal], capture_output=True,
+                                               text=True, env=ortam, cwd=td, timeout=60)
+                            if yakalanir:
+                                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                                self.assertIn("YAKALANDI", r.stdout)
+                                if ad not in ("olmazsa_varsayilan", "olmazsa_dondur"):
+                                    self.assertIn("Sıfıra bölme hatası", r.stdout)
+                            else:
+                                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                                self.assertNotIn("YAKALANDI", r.stdout)
+                                self.assertIn("Beklenmeyen iç hata (AssertionError: unexpected state).", r.stdout)
+                                self.assertNotIn("Traceback", r.stderr)
 
 
 class TestKurucuAdlariVeNitelikOnerisi(unittest.TestCase):

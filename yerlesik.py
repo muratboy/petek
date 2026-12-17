@@ -35,7 +35,9 @@ from petek.calisma import (
     egitim_sola_kaydir, egitim_saga_kaydir, SistemSonuc, icinde, Kume, gez, _kesir_ondalik
 )
 from fractions import Fraction
-from petek.hata import CalismaZamaniHatasi, DogrulamaHatasi, dosya_hatasi, istisna_turkce, ilk_harf_kucuk, json_hatasi_turkce
+from petek.hata import (
+    CalismaZamaniHatasi, DogrulamaHatasi, dosya_hatasi, istisna_turkce, ic_hata_isaretle, ilk_harf_kucuk, json_hatasi_turkce
+)
 from petek.belirtec import turkce_kucuk, ascii_katla
 from petek import cizim
 
@@ -332,7 +334,9 @@ def yerlesik_kopya(deger):
 def yerlesik_yazdir(*argumanlar):
     """Ekrana argümanları boşlukla ayırarak yazar."""
     cikti = " ".join(deger_metinlestir(a) for a in argumanlar)
-    print(cikti)
+    # Tek yazma çağrısı: print() metni ve satır sonunu ayrı yazar, aynı anda yazan arıların satırları
+    # birbirine karışabiliyordu ('B satır 9C satır 1').
+    sys.stdout.write(cikti + "\n")
     return None
 
 
@@ -835,7 +839,7 @@ def yerlesik_dosya_oku(dosya_yolu):
         mesaj, ipucu = dosya_hatasi("dosyası okunamadı", dosya_yolu, e)
         raise CalismaZamaniHatasi(mesaj, ipucu=ipucu) from None
     except Exception as e:
-        raise CalismaZamaniHatasi(f"'{dosya_yolu}' dosyası okunamadı: {ilk_harf_kucuk(istisna_turkce(e))}") from None
+        raise ic_hata_isaretle(CalismaZamaniHatasi(f"'{dosya_yolu}' dosyası okunamadı: {ilk_harf_kucuk(istisna_turkce(e))}"), e) from None
 
 
 def yerlesik_dosya_yaz(dosya_yolu, icerik):
@@ -850,7 +854,7 @@ def yerlesik_dosya_yaz(dosya_yolu, icerik):
         mesaj, ipucu = dosya_hatasi("dosyasına yazılamadı", dosya_yolu, e)
         raise CalismaZamaniHatasi(mesaj, ipucu=ipucu) from None
     except Exception as e:
-        raise CalismaZamaniHatasi(f"'{dosya_yolu}' dosyasına yazılamadı: {ilk_harf_kucuk(istisna_turkce(e))}") from None
+        raise ic_hata_isaretle(CalismaZamaniHatasi(f"'{dosya_yolu}' dosyasına yazılamadı: {ilk_harf_kucuk(istisna_turkce(e))}"), e) from None
 
 
 def yerlesik_dosya_ekle(dosya_yolu, icerik):
@@ -865,7 +869,7 @@ def yerlesik_dosya_ekle(dosya_yolu, icerik):
         mesaj, ipucu = dosya_hatasi("dosyasına ekleme yapılamadı", dosya_yolu, e)
         raise CalismaZamaniHatasi(mesaj, ipucu=ipucu) from None
     except Exception as e:
-        raise CalismaZamaniHatasi(f"'{dosya_yolu}' dosyasına ekleme yapılamadı: {ilk_harf_kucuk(istisna_turkce(e))}") from None
+        raise ic_hata_isaretle(CalismaZamaniHatasi(f"'{dosya_yolu}' dosyasına ekleme yapılamadı: {ilk_harf_kucuk(istisna_turkce(e))}"), e) from None
 
 
 def yerlesik_dosya_var_mi(dosya_yolu):
@@ -890,7 +894,7 @@ def yerlesik_dosya_sil(dosya_yolu):
         mesaj, ipucu = dosya_hatasi("dosyası silinemedi", dosya_yolu, e)
         raise CalismaZamaniHatasi(mesaj, ipucu=ipucu) from None
     except Exception as e:
-        raise CalismaZamaniHatasi(f"'{dosya_yolu}' dosyası silinemedi: {ilk_harf_kucuk(istisna_turkce(e))}") from None
+        raise ic_hata_isaretle(CalismaZamaniHatasi(f"'{dosya_yolu}' dosyası silinemedi: {ilk_harf_kucuk(istisna_turkce(e))}"), e) from None
 
 
 # -------------------------------------------------------------
@@ -908,7 +912,7 @@ def yerlesik_json_coz(metin):
     except RecursionError:
         raise CalismaZamaniHatasi("JSON metni çözülemedi: yapı çok derin iç içe.") from None
     except Exception as e:
-        raise CalismaZamaniHatasi(f"JSON metni çözülemedi: {ilk_harf_kucuk(istisna_turkce(e))}") from None
+        raise ic_hata_isaretle(CalismaZamaniHatasi(f"JSON metni çözülemedi: {ilk_harf_kucuk(istisna_turkce(e))}"), e) from None
 
 
 def _json_varsayilan(obj):
@@ -948,7 +952,7 @@ def yerlesik_json_metin(deger, girinti=None):
             raise
         if isinstance(e, RecursionError):
             raise CalismaZamaniHatasi("JSON metnine dönüştürme hatası: yapı çok derin iç içe.") from None
-        raise CalismaZamaniHatasi(f"JSON metnine dönüştürme hatası: {ilk_harf_kucuk(istisna_turkce(e))}") from None
+        raise ic_hata_isaretle(CalismaZamaniHatasi(f"JSON metnine dönüştürme hatası: {ilk_harf_kucuk(istisna_turkce(e))}"), e) from None
 
 
 # -------------------------------------------------------------

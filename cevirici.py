@@ -44,7 +44,7 @@ from petek.ayristirici import (
     AralikDeseniDugumu, CokluDesenDugumu, SecimIfadesiDugumu, secim_desenleri, OrneklerDugumu, KumeDugumu,
     KURUCU_ADLARI,
 )
-from petek.hata import PetekHatasi, CalismaZamaniHatasi, DogrulamaHatasi, ZamanAsimiHatasi, istisna_turkce
+from petek.hata import PetekHatasi, CalismaZamaniHatasi, DogrulamaHatasi, ZamanAsimiHatasi, istisna_turkce, ic_hata_mi, ic_hata_isaretle
 from petek.yerlesik import (
     varsayilan_ortami_olustur, turkce_tur_adi, YERLESIK_PARAMETRELERI, _VARSAYILAN_YOK,
     GUVENLI_MODDA_KAPALI, _YERLESIK_ADLAR, yerlesik_kopya
@@ -639,7 +639,9 @@ def _p_olmazsa_varsayilan(sol_fn, sag_fn):
         sol = sol_fn()
     except (SystemExit, KeyboardInterrupt, _p_HataDonus, ZamanAsimiHatasi, BrokenPipeError):
         raise
-    except Exception:
+    except Exception as e:
+        if ic_hata_mi(e):
+            raise  # tanınmayan iç hata yakalanmaz (yorumlayıcıyla aynı)
         return sag_fn()
     if isinstance(sol, SistemSonuc):
         if sol.basarili:
@@ -659,7 +661,9 @@ def _p_olmazsa_dondur(sol_fn, islevde=True, satir=0, sutun=0, dosya_adi="<kod>",
         sol = sol_fn()
     except (SystemExit, KeyboardInterrupt, _p_HataDonus, ZamanAsimiHatasi, BrokenPipeError):
         raise
-    except Exception:
+    except Exception as e:
+        if ic_hata_mi(e):
+            raise
         raise _p_HataDonus(None)
     if isinstance(sol, SistemSonuc):
         if sol.basarili:
@@ -674,6 +678,8 @@ def _p_olmazsa_yakala(sol_fn, yakala_fn):
     except (SystemExit, KeyboardInterrupt, _p_HataDonus, ZamanAsimiHatasi, BrokenPipeError):
         raise
     except Exception as e:
+        if ic_hata_mi(e):
+            raise
         return yakala_fn(_c.hata_metni(e))
     if isinstance(sol, SistemSonuc):
         if sol.basarili:
@@ -756,6 +762,7 @@ class _P_CalismaOrtami:
         self.kisa_islev = _p_kisa_islev
         self.kopya = yerlesik_kopya
         self.hata_metni = _c.hata_metni
+        self.ic_hata_mi = ic_hata_mi
         self.range = range
         self.list = list
         self.set = set
@@ -2160,12 +2167,10 @@ class PythonCevirici:
             self.girinti += 1
             self._satir_ekle("raise")
             self.girinti -= 1
-            self._satir_ekle("except _p.CalismaZamaniHatasi as _czh:", petek_satir=satir)
-            self.girinti += 1
-            self._yakala_govdesi_uret(d, "_p.hata_metni(_czh)", satir)
-            self.girinti -= 1
             self._satir_ekle("except _p.Exception as _e:", petek_satir=satir)
             self.girinti += 1
+            # Tanınmayan iç hata ('Beklenmeyen iç hata') yakalanmaz, program durur (hata.ic_hata_mi)
+            self._satir_ekle("if _p.ic_hata_mi(_e): raise", petek_satir=satir)
             self._yakala_govdesi_uret(d, "_p.hata_metni(_e)", satir)
             self.girinti -= 1
 
@@ -3099,8 +3104,8 @@ def cevir_ve_calistir(kaynak_kod, dosya_adi="<kod>", uyari_akisi=None, guvenli_m
 
         # Değiştirilemeyen anahtar hatası buraya yalnız yerel sözlük sabiti/kurucusundan gelir (öbür yollar _c'de)
         anahtar_hatasi = isinstance(e, TypeError) and str(e).startswith("unhashable type")
-        raise CalismaZamaniHatasi(
+        raise ic_hata_isaretle(CalismaZamaniHatasi(
             istisna_turkce(e),
             satir=p_satir, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod,
             ipucu="Sözlük anahtarları metin veya sayı gibi değişmez değerler olmalıdır." if anahtar_hatasi else None
-        ) from None
+        ), e) from None

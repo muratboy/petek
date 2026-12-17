@@ -22,6 +22,9 @@ import functools
 
 class PetekHatasi(Exception):
     """Petek dilindeki tüm hataların temel sınıfı."""
+    # Tanınmayan bir Python istisnasından çevrildiyse doğru: 'dene' ve 'olmazsa' yakalamaz (ic_hata_mi, ic_hata_isaretle)
+    ic_hata = False
+
     def __init__(self, mesaj, satir=None, sutun=None, dosya_adi=None, kaynak_kod=None, ipucu=None):
         self.mesaj = mesaj
         self.satir = satir
@@ -606,6 +609,36 @@ def json_hatasi_turkce(e):
 
 def istisna_turkce(e):
     """Herhangi bir Python istisnası için kullanıcıya gösterilecek Türkçe ileti."""
+    ileti = _bilinen_istisna_iletisi(e)
+    if ileti is not None:
+        return ileti
+    ad = type(e).__name__
+    metin = str(e)
+    return f"Beklenmeyen iç hata ({ad}: {metin})." if metin else f"Beklenmeyen iç hata ({ad})."
+
+
+def ic_hata_mi(e):
+    """'dene' ve 'olmazsa' bu istisnayı yakalamaz mı? Tanınmayan bir iç hata ('Beklenmeyen iç hata ...') programı
+    durdurur: yorumlayıcının kendi hatası kullanıcının yakala bloğunda kaybolmasın, görünsün ve bildirilebilsin.
+    Petek'in çalışma hataları ve Türkçeye çevrilen bilinen hatalar (sıfıra bölme, dönüşüm, dosya, özyineleme, bellek,
+    --hızlı'da tanımsız ad...) yakalanır. Tarayıcı motoru (yalnız PHata) ve derlenmiş program (yalnız Petek tuzakları)
+    aynı sınırı çizer."""
+    if isinstance(e, PetekHatasi):
+        return e.ic_hata
+    if isinstance(e, NameError):  # --hızlı'da tanımsız ad (calisma.hata_metni Türkçeye çevirir)
+        return False
+    return _bilinen_istisna_iletisi(e) is None
+
+
+def ic_hata_isaretle(hata, kaynak):
+    """İletisi istisna_turkce(kaynak)'tan gelen Petek hatasını, kaynak tanınmayan bir iç hataysa iç hata olarak
+    işaretler ('dene' yakalamasın); hatayı döndürür: raise ic_hata_isaretle(CalismaZamaniHatasi(...), e) from None"""
+    hata.ic_hata = ic_hata_mi(kaynak)
+    return hata
+
+
+def _bilinen_istisna_iletisi(e):
+    """istisna_turkce'nin tanıdığı istisnalar için Türkçe ileti; tanınmayan (iç) hata için None."""
     import decimal
     import json
     if isinstance(e, PetekHatasi):
@@ -676,8 +709,7 @@ def istisna_turkce(e):
         return metin  # Petek'in kendi (Türkçe) iç iletisi, ör. NotImplementedError("Bu yapı henüz ...")
     if isinstance(e, NotImplementedError):
         return "Bu özellik henüz desteklenmiyor."
-    ad = type(e).__name__
-    return f"Beklenmeyen iç hata ({ad}: {metin})." if metin else f"Beklenmeyen iç hata ({ad})."
+    return None
 
 
 def dosya_hatasi_satiri(eylem, yol, hata):

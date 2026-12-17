@@ -31,7 +31,7 @@ from petek.ayristirici import (
 )
 from petek.hata import (
     PetekHatasi, CalismaZamaniHatasi, DogrulamaHatasi, SozlesmeHatasi, ZamanAsimiHatasi, DonusIadesi,
-    KirKontrolu, DevamKontrolu, istisna_turkce
+    KirKontrolu, DevamKontrolu, istisna_turkce, ic_hata_mi, ic_hata_isaretle
 )
 from petek.calisma import (
     islem, tekli, dogru_mu, icinde, secim_aralik_eslesir_mi, sira_coz, sira_al, sira_ata, uzaklik_al,
@@ -1029,9 +1029,9 @@ class Yorumlayici:
         except CalismaZamaniHatasi as e:
             raise self._konum_ekle(e, d)
         except (ArithmeticError, RecursionError) as e:  # ondalık taşma, çok derin yapı karşılaştırması
-            raise CalismaZamaniHatasi(
+            raise ic_hata_isaretle(CalismaZamaniHatasi(
                 istisna_turkce(e), satir=d.satir, sutun=d.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod
-            ) from None
+            ), e) from None
 
     # -------------------------------------------------------------
     # Ziyaretçi Metotları: Çağrı ve İndeks
@@ -1349,10 +1349,10 @@ class Yorumlayici:
                         alici_ifadesi=alici_ifadesi
                     ) from None
                 except Exception as e:
-                    raise CalismaZamaniHatasi(
+                    raise ic_hata_isaretle(CalismaZamaniHatasi(
                         istisna_turkce(e),
                         satir=d.satir, sutun=d.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod
-                    ) from None
+                    ), e) from None
             else:
                 if adli_argumanlar:
                     raise CalismaZamaniHatasi(
@@ -1378,10 +1378,10 @@ class Yorumlayici:
                         alici_ifadesi=alici_ifadesi
                     ) from None
                 except Exception as e:
-                    raise CalismaZamaniHatasi(
+                    raise ic_hata_isaretle(CalismaZamaniHatasi(
                         istisna_turkce(e),
                         satir=d.satir, sutun=d.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod
-                    ) from None
+                    ), e) from None
 
     def _ziyaret_EngelliCagriDugumu(self, d):
         if dogru_mu(self.yorumla(d.kosul)):
@@ -1810,9 +1810,9 @@ class Yorumlayici:
                 self.calistir(deyim)
         except (DonusIadesi, KirKontrolu, DevamKontrolu, ZamanAsimiHatasi, BrokenPipeError):
             raise  # BrokenPipeError: çıktı borusu kapandı, program durur ('dene' ile yakalanmaz)
-        except CalismaZamaniHatasi as czh:
-            self._yakala_govdesini_calistir(d, hata_metni(czh))
         except Exception as e:
+            if ic_hata_mi(e):
+                raise  # tanınmayan iç hata ('Beklenmeyen iç hata'): yakala bloğunda kaybolmasın, program durur
             self._yakala_govdesini_calistir(d, hata_metni(e))
 
     def _yakala_govdesini_calistir(self, d, hata_mesaji):
@@ -1927,6 +1927,8 @@ class Yorumlayici:
         except (DonusIadesi, KirKontrolu, DevamKontrolu, ZamanAsimiHatasi, BrokenPipeError):
             raise
         except Exception as e:
+            if ic_hata_mi(e):
+                raise  # 'dene' gibi: tanınmayan iç hata yakalanmaz
             hata_mesaji = hata_metni(e)
             if d.kip == "dondur":
                 raise DonusIadesi(None)
@@ -3241,9 +3243,9 @@ def beklenmeyen_hatayi_cevir(e, yorumlayici=None, dosya_adi=None, kaynak_kod=Non
             if getattr(aday, "satir", None):
                 dugum, sahip = aday, yereller.get("self", sahip)
         tb = tb.tb_next
-    return CalismaZamaniHatasi(
+    return ic_hata_isaretle(CalismaZamaniHatasi(
         istisna_turkce(e),
         satir=getattr(dugum, "satir", None), sutun=getattr(dugum, "sutun", None),
         dosya_adi=getattr(sahip, "dosya_adi", None) or dosya_adi,
         kaynak_kod=getattr(sahip, "kaynak_kod", None) or kaynak_kod,
-    )
+    ), e)
