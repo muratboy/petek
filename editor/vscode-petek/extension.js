@@ -127,7 +127,7 @@ class RpcFraming {
     }
 }
 
-// kullan "modül" / kullan 'modül' olarak m: modül adı tırnak içinde
+// kullan "modül" / kullan 'modül' m olarak (veya eski 'olarak m'): modül adı tırnak içinde
 // Defter gözleri (vscode-notebook-cell) dil sunucusuna gönderilmez: her göz tek başına denetlenseydi önceki gözlerde
 // tanımlanan adlar "tanımsız" görünürdü. Gözlerde TextMate renklendirmesi çalışır.
 function lspBelgesiMi(belge) {
@@ -137,13 +137,40 @@ function lspBelgesiMi(belge) {
 const KULLAN_DESENI = /^([ \t]*kullan[ \t]+)(["'])([^"'\r\n]+)\2/u;
 
 /**
- * 'kullan' hedefini yorumlayıcının kuralıyla (calisma.modul_yukle) belgenin klasöründe arar: önce adın kendisi,
- * sonra '.bal' ekli hali. Dahili 'cizim'/'çizim' kovanı ve bulunamayan modül için null.
+ * 'kullan' hedefini yorumlayıcının kuralıyla (calisma.modul_yolu_coz) belgenin klasöründe ve PETEK_YOL içinde arar:
+ * önce adın kendisi, sonra '.bal' ekli hali, sonra '<ad>/<son>.bal' paket girişi. Dahili 'cizim'/'çizim' kovanı ve
+ * bulunamayan modül için null.
  */
 function modulDosyasiBul(dizin, hedef) {
     const ad = String(hedef || '').trim();
     if (!ad || ad === 'cizim' || ad === 'çizim') return null;
-    for (const aday of [path.join(dizin, ad), path.join(dizin, ad + '.bal')]) {
+
+    const adaylar = (taban) => {
+        const temel = taban ? path.join(taban, ad) : ad;
+        const liste = [temel];
+        if (!ad.endsWith('.bal')) {
+            liste.push(temel + '.bal');
+            const son = path.basename(ad.replace(/[/\\]+$/, ''));
+            if (son) liste.push(path.join(temel, son + '.bal'));
+        }
+        return liste;
+    };
+
+    const arananlar = [];
+    if (path.isAbsolute(ad)) {
+        arananlar.push(...adaylar(''));
+    } else {
+        if (dizin) arananlar.push(...adaylar(dizin));
+        const petekYol = process.env.PETEK_YOL || '';
+        if (petekYol) {
+            for (const p of petekYol.split(path.delimiter)) {
+                const temiz = p.trim();
+                if (temiz) arananlar.push(...adaylar(temiz));
+            }
+        }
+    }
+
+    for (const aday of arananlar) {
         try {
             if (fs.statSync(aday).isFile()) return aday;
         } catch (e) { /* yok */ }

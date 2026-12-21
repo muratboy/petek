@@ -4783,11 +4783,16 @@ yazdır(m_yerel)
                 self._dosyada_calistir_cevirici(kod_dis_erisim, ana_yol)
 
     def test_07_sozdizimi_hatalari(self):
-        """7. 'kullan ... olarak' hatalı kullanımlarında SozdizimHatasi fırlatılır."""
+        """7. 'kullan ... <ad> olarak' ve 'kullan ... olarak <ad>' hatalı kullanımlarında SozdizimHatasi fırlatılır."""
         hatali_kodlar = [
             ('kullan "cizim" olarak\n', "'olarak'"),
             ('kullan "cizim" olarak ve\n', "ve"),
             ('kullan "cizim" olarak 123\n', "'olarak'"),
+            ('kullan "cizim" ve olarak\n', "ve"),
+            ('kullan cizim ve olarak\n', "ve"),
+            ('kullan "cizim" 123 olarak\n', "'olarak'"),
+            ('kullan cizim 123 olarak\n', "'olarak'"),
+            ('# kip: sistem\nkullan "mat" m olarak\n', "Sistem kipinde modül takma adı"),
         ]
         for kod, beklenen_metin in hatali_kodlar:
             coz = SozcukCozumleyici(kod)
@@ -4810,6 +4815,44 @@ yazdır("yazdır" m içinde, "liste" m içinde, "sayı" m içinde, "topla" m iç
 """
             cikti = self._dosyada_calistir_diferansiyel(kod, ana_yol)
             self.assertEqual(cikti, "yanlış yanlış yanlış doğru")
+
+    def test_09_turkce_sontaki_kullan_ad_olarak(self):
+        """9. Asıl Türkçe yazım 'kullan <modül> <ad> olarak' (tırnaklı, yalın ve ifadeli) iki yolda ve LSP'de çalışır."""
+        import io
+        import tempfile
+        from petek.lsp import PetekDilSunucusu
+
+        with tempfile.TemporaryDirectory() as td:
+            with open(os.path.join(td, "mat.bal"), "w", encoding="utf-8") as f:
+                f.write("sabit PI = 3.14\nişlev topla(a, b)\n    döndür a + b\n")
+            ana_yol = os.path.join(td, "ana.bal")
+
+            for kod in (
+                'kullan "mat.bal" m olarak\nyaz(m.topla(3, 4), m.PI)\n',
+                'kullan mat m olarak\nyaz(m.topla(3, 4), m.PI)\n',
+                'kullan "ma" + "t.bal" m olarak\nyaz(m.topla(3, 4), m.PI)\n',
+                'kullan mat; yaz(topla(3, 4), PI)\n',
+            ):
+                with self.subTest(kod=kod.splitlines()[0]):
+                    self.assertEqual(self._dosyada_calistir_diferansiyel(kod, ana_yol), "7 3.14")
+
+        # Dahili çizim kovanı: tırnaklı ve yalın
+        for hedef in ('"cizim"', 'cizim'):
+            kod = f'kullan {hedef} cz olarak\ncz.çizim_temizle()\ncz.ileri(10)\nyaz(cz.konum())\n'
+            self.assertEqual(self._calistir_diferansiyel(kod), "[0, 10]")
+
+        # LSP hover + documentSymbol + semanticTokens yeni yazımı doğru çözümler
+        uri = "dosya:///yeni_kullan.bal"
+        lsp_kod = 'kullan "cizim" cz olarak\ncz.ileri(5)\n'
+        sunucu = PetekDilSunucusu(girdi_akisi=io.BytesIO(), cikti_akisi=io.BytesIO())
+        sunucu.belgeler[uri] = lsp_kod
+        hover = sunucu.textDocument_hover({"textDocument": {"uri": uri}, "position": {"line": 1, "character": 0}})
+        self.assertIsNotNone(hover)
+        self.assertIn('kullan "cizim" cz olarak', hover["contents"]["value"])
+        semboller = sunucu.textDocument_documentSymbol({"textDocument": {"uri": uri}})
+        cz_s = next(s for s in semboller if s["name"] == "cz")
+        self.assertEqual(cz_s["range"]["start"], {"line": 0, "character": 15})
+        self.assertEqual(cz_s["range"]["end"], {"line": 0, "character": 17})
 
 
 class TestOneri93(unittest.TestCase):
@@ -10796,6 +10839,46 @@ class TestAriCizimSvg(unittest.TestCase):
         # Sunucu yoksa (GitHub Pages) ilk başarısız denemeden sonra doğrudan gömülü motor
         self.assertIn("window.location.protocol === 'file:' || sunucuYok", html)
         self.assertIn("if (veri === null) sunucuYok = true;", html)
+
+
+class TestPetekYolVePaketModulu(unittest.TestCase):
+    """PETEK_YOL ortam değişkeni ve <paket>/<paket>.bal klasör kuralı (yorumlayıcı ve --hızlı)."""
+
+    def test_petek_yol_ve_paket_klasoru(self):
+        import os
+        import subprocess
+        import tempfile
+        from petek.calisma import modul_yolu_coz
+
+        with tempfile.TemporaryDirectory(prefix="petek_yol_") as td:
+            kutup = os.path.join(td, "kutup")
+            paket = os.path.join(kutup, "sayac")
+            uyg = os.path.join(td, "uyg")
+            os.makedirs(paket)
+            os.makedirs(uyg)
+            paket_bal = os.path.join(paket, "sayac.bal")
+            with open(paket_bal, "w", encoding="utf-8") as fh:
+                fh.write("işlev iki_kat(x)\n    döndür x * 2\n")
+            ana_bal = os.path.join(uyg, "ana.bal")
+            with open(ana_bal, "w", encoding="utf-8") as fh:
+                fh.write('kullan "sayac" olarak s\nyaz(s.iki_kat(21))\n')
+
+            eski = os.environ.get("PETEK_YOL")
+            try:
+                os.environ["PETEK_YOL"] = kutup
+                self.assertEqual(modul_yolu_coz("sayac", ana_bal), paket_bal)
+                for bayrak in ([], ["--hızlı"]):
+                    sonuc = subprocess.run(
+                        [sys.executable, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ana.py"), *bayrak, ana_bal],
+                        capture_output=True, text=True, timeout=30,
+                    )
+                    self.assertEqual(sonuc.returncode, 0, sonuc.stdout + sonuc.stderr)
+                    self.assertEqual(sonuc.stdout.strip(), "42")
+            finally:
+                if eski is None:
+                    os.environ.pop("PETEK_YOL", None)
+                else:
+                    os.environ["PETEK_YOL"] = eski
 
 
 if __name__ == "__main__":

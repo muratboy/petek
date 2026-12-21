@@ -391,7 +391,7 @@
       "patterns": [
         {
           "name": "meta.import.petek",
-          "match": "(?<![\\p{L}\\p{N}_])(kullan)\\s+(?:(\"[^\"]*\")|('[^']*')|([\\p{L}_][\\p{L}\\p{N}_]*))(?:\\s+(olarak)\\s+([\\p{L}_][\\p{L}\\p{N}_]*))?",
+          "match": "(?<![\\p{L}\\p{N}_])(kullan)[ \\t]+(?:(\"[^\"]*\")|('[^']*')|([\\p{L}_][\\p{L}\\p{N}_]*))(?:[ \\t]+(olarak)[ \\t]+([\\p{L}_][\\p{L}\\p{N}_]*)|[ \\t]+([\\p{L}_][\\p{L}\\p{N}_]*)[ \\t]+(olarak))?",
           "captures": {
             "1": {
               "name": "keyword.control.import.petek"
@@ -410,6 +410,12 @@
             },
             "6": {
               "name": "entity.name.namespace.petek"
+            },
+            "7": {
+              "name": "entity.name.namespace.petek"
+            },
+            "8": {
+              "name": "keyword.control.import.petek"
             }
           }
         }

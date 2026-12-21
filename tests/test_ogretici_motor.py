@@ -297,8 +297,8 @@ class TestOgreticiMotor(unittest.TestCase):
         reddedilecekler = [
             ("sistem_kipi", "# kip: sistem\ndeğişken x: tam32 = 1\nyazdır(x)\n"),
             ("kesirli_us", "yazdır(2 ** 0.5)\n"),
-            ("desteklenmeyen_yerlesik", "yazdır(sinüs(1))\n"),
-            ("desteklenmeyen_yerlesik_geri_cagir", "yazdır(eşle([1, 2], sinüs))\n"),
+            ("desteklenmeyen_yerlesik", "yazdır(bit_değil(1))\n"),
+            ("desteklenmeyen_yerlesik_geri_cagir", "yazdır(eşle([1, 2], bit_değil))\n"),
             ("bos_kuyruk_bekle", "k = petek_kuyruğu()\nyazdır(k.al())\n"),
             ("dolu_kuyruk_bekle", "k = petek_kuyruğu(1)\nk.koy(1)\nk.koy(2)\n"),
             ("gecersiz_json", 'json_çöz("{bozuk")\n'),
@@ -750,7 +750,7 @@ yazdır(uzunluk(d), say, k)
         ]
         self._denklik_dogrula(vakalar, red_yasak=True)
         # Desteklenmeyen yerleşik başka bir yerleşiğe işlev olarak verildiğinde açık ret (sessiz fark yok)
-        js_r = _node_toplu_calistir(self.motor_js, ['yazdır(eşle([1, 2], sinüs))\n'])[0]
+        js_r = _node_toplu_calistir(self.motor_js, ['yazdır(eşle([1, 2], bit_değil))\n'])[0]
         self.assertFalse(js_r["destek"], js_r)
         self.assertIn("desteklenmiyor", js_r["neden"])
         # Adım sınırı: varsayılan 4 milyon; çağıran küçültebilir ya da kaldırabilir
@@ -887,7 +887,7 @@ process.stdout.write(JSON.stringify(s.map(r => [r.cikti, !!r.zaman_asimi])));
              'yazdır(eşle([[1, 2], [3]], toplam))\n'
              'yazdır(eşle([[3, 1], [2]], sırala))\n'
              'yazdır(eşle([10, 20], ileri))\n'
-             'yazdır(eşle([], sinüs))\n'),
+             'yazdır(eşle([], bit_değil))\n'),
             ("yerlesik_suz_sirala_en_uc",
              'yazdır(süz([1, 2, 3, 4, 5], çift_mi))\n'
              'yazdır(sırala(["bbb", "a", "cc"], anahtar: uzunluk))\n'
@@ -1171,6 +1171,10 @@ process.stdout.write(JSON.stringify(s.map(r => [r.cikti, !!r.zaman_asimi])));
             ("ders_08", 'kalıp Petek:\n    tip = "Genel"\n    doluluk = 0\n    görev kur(bu, tip):\n        bu.tip = tip\n'
                         '    görev doldur(bu, miktar):\n        bu.doluluk += miktar\n        ver bu.doluluk\n'
                         'p = Petek("Süzme")\np.doldur(30)\nyazdır("Petek tipi:", p.tip, "Doluluk:", p.doluluk)\n'),
+            ("ders_10", 'kullan "cizim" olarak cz\ncz.çizim_temizle()\ncz.renk("mavi")\ncz.ileri(50)\n'
+                        'yaz("Modül başarıyla kullanıldı")\n'),
+            ("ders_10", 'kullan cizim cz olarak\ncz.çizim_temizle()\ncz.renk("mavi")\ncz.ileri(50)\n'
+                        'yaz("Modül başarıyla kullanıldı")\n'),
             ("ders_11", 'dene\n    x = sayı("gecersiz")\naksilik olursa h\n    yaz("Hata yakalandı!")\n'
                         'işlev nektar() = "Bal hazır"\na = arı başlat nektar()\nyaz(a.bekle())\n'),
         ]
@@ -1193,6 +1197,34 @@ process.stdout.write(JSON.stringify(girdiler.map(([desenler, kod]) => desenler.f
         self.assertEqual(proc.returncode, 0, proc.stderr)
         for (ders_id, kod), tutmayan in zip(vakalar, json.loads(proc.stdout)):
             self.assertEqual(tutmayan, [], f"{ders_id}: tarayıcıda tutmayan desen\n{kod}")
+
+    def test_44_trigonometri_denkligi(self):
+        """sinüs, kosinüs ve tanjant çevrimdışı motorda Python başvuru yorumlayıcısıyla birebir aynıdır."""
+        vakalar = [
+            ("trig_temel",
+             'yaz(sinüs(0), sinüs(30), sinüs(90), sinüs(-30))\n'
+             'yaz(kosinüs(0), kosinüs(60), kosinüs(180), kosinüs(-60))\n'
+             'yaz(tanjant(0), tanjant(45), tanjant(-45))\n'
+             'yaz(sinüs(kesir(90, 3)), kosinüs(60.0), PI)\n'
+             'yaz(eşle([0, 30, 90], sinüs))\n'),
+            ("trig_hata", 'yaz(sinüs("30"))\n'),
+        ]
+        self._denklik_dogrula(vakalar, red_yasak=True)
+
+    def test_45_kullan_ad_olarak_denkligi(self):
+        """kullan <modül> <ad> olarak ve eski kullan <modül> olarak <ad> Python ≡ JS AST ve çalışma denkliği."""
+        vakalar = [
+            ("kullan_tirnakli_yeni",
+             'kullan "cizim" cz olarak\ncz.çizim_temizle()\ncz.ileri(25)\nyaz(cz.konum())\n'),
+            ("kullan_yalin_yeni",
+             'kullan cizim cz olarak\ncz.çizim_temizle()\ncz.ileri(15)\nyaz(cz.konum())\n'),
+            ("kullan_eski_uyum",
+             'kullan "cizim" olarak cz\ncz.çizim_temizle()\ncz.ileri(10)\nyaz(cz.konum())\n'),
+            ("kullan_hata_sert", 'kullan "cizim" ve olarak\n'),
+            ("kullan_hata_sayi", 'kullan "cizim" 123 olarak\n'),
+        ]
+        self._denklik_dogrula(vakalar, red_yasak=True)
+
 
 if __name__ == "__main__":
     unittest.main()

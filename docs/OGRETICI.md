@@ -25,7 +25,7 @@ Bu belge, **Petek Programlama Dili**'nin temel kavramlarından ileri düzey nesn
 7. [Ders 07: İşlevler, Varsayılanlar ve Boru Hattı](#ders-07-i̇şlevler-varsayılanlar-ve-boru-hattı)
 8. [Ders 08: Kalıplar ve Hücreler (Nesne Modeli)](#ders-08-kalıplar-ve-hücreler-nesne-modeli)
 9. [Ders 09: Arı Çizim Motoru (SVG)](#ders-09-arı-çizim-motoru-svg)
-10. [Ders 10: Modüller ve 'kullan ... olarak ...' Ad Alanları](#ders-10-modüller-ve-kullan--olarak--ad-alanları)
+10. [Ders 10: Modüller ve 'kullan ... ad olarak' Ad Alanları](#ders-10-modüller-ve-kullan--ad-olarak-ad-alanları)
 11. [Ders 11: Hata Yönetimi ve Eşzamanlı Arılar](#ders-11-hata-yönetimi-ve-eşzamanlı-arılar)
 12. [Ders 12: Doğrulama ve Araç Zinciri](#ders-12-doğrulama-ve-araç-zinciri)
 
@@ -314,16 +314,16 @@ yaz("Çizim tamamlandı!")
 
 ---
 
-### Ders 10: Modüller ve 'kullan ... olarak ...' Ad Alanları
+### Ders 10: Modüller ve 'kullan ... ad olarak' Ad Alanları
 
 Petek modül sistemi `kullan` deyimiyle çalışır:
 
-- `kullan "cizim" olarak cz`: Kütüphaneyi `cz` takma ad alanıyla projeye bağlar.
+- `kullan "cizim" cz olarak`: Kütüphaneyi `cz` takma ad alanıyla projeye bağlar (geriye dönük uyum için `kullan "cizim" olarak cz` da çalışır).
 - Ad alanları küresel kapsamın kirlenmesini önler ve işlevlerin kütüphane aidiyetini netleştirir.
 
 #### Örnek Kod ve Çıktısı:
 ```petek
-kullan "cizim" olarak cz
+kullan "cizim" cz olarak
 
 cz.çizim_temizle()
 cz.renk("mavi")

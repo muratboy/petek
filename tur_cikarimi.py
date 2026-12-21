@@ -1820,7 +1820,7 @@ class TurCikarici:
 
         def gez(liste):
             for d in liste or ():
-                if isinstance(d, (IslevTanimDugumu, KalipTanimDugumu)):
+                if isinstance(d, (IslevTanimDugumu, KalipTanimDugumu, OrneklerDugumu)):
                     continue
                 if isinstance(d, DegiskenTanimDugumu):
                     adlar.add(d.ad)
@@ -2325,17 +2325,9 @@ class TurCikarici:
 
     @staticmethod
     def _modul_yolu_coz(hedef_str, dosya_adi):
-        """calisma.modul_yukle ile birebir aynı dosya arama sırası."""
-        if dosya_adi and os.path.exists(dosya_adi):
-            ana_dizin = os.path.dirname(os.path.abspath(dosya_adi))
-        else:
-            ana_dizin = os.getcwd()
-        yol1 = os.path.join(ana_dizin, hedef_str)
-        aranacak = [yol1, yol1 + ".bal", hedef_str, hedef_str + ".bal"]
-        for y in aranacak:
-            if os.path.isfile(y):
-                return y
-        return None
+        """calisma.modul_yolu_coz ile birebir aynı dosya arama sırası."""
+        from petek.calisma import modul_yolu_coz
+        return modul_yolu_coz(hedef_str, dosya_adi)
 
     @staticmethod
     def _yasak_kullan_denetle(deyimler):
@@ -3271,7 +3263,7 @@ class TurCikarici:
         def ust_blok_genislet(liste, dene_icinde, aktif_mod, aktif_cip, aktif_kcip, guvenli_mod):
             cikti = []
             for d in liste or ():
-                if isinstance(d, (IslevTanimDugumu, KalipTanimDugumu)):
+                if isinstance(d, (IslevTanimDugumu, KalipTanimDugumu, OrneklerDugumu)):
                     continue
                 if isinstance(d, KullanDugumu):
                     cikti.extend(kullan_genislet(d, dene_icinde, aktif_mod, aktif_cip, aktif_kcip, guvenli_mod))
@@ -6220,7 +6212,7 @@ class TurCikarici:
 
         def ust_adim_yuru(liste, mevcut_A):
             for d in liste or ():
-                if isinstance(d, (IslevTanimDugumu, KalipTanimDugumu)):
+                if isinstance(d, (IslevTanimDugumu, KalipTanimDugumu, OrneklerDugumu)):
                     continue
                 if isinstance(d, ModulBlokDugumu):
                     eski_m = self._da_modul_id

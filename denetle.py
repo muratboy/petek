@@ -634,6 +634,9 @@ class Denetleyici:
         self.notlar = []
         self.kuresel_kapsam = self._kuresel_kapsam_olustur()
         self.modul_kullanildi = False
+        self._modul_uyeleri_onbellek = {}
+        self._modul_kaliplari = {}
+        self._dinamik_kalip_nitelikleri = set()
         self._cagri_hedefi = None  # ziyaret edilen çağrının hedef düğümü: tanımsızsa dil sabitleri önerilmez
         self._sonraki_ust_duzey_tanimlar = {}
         self._gorulmus_ust_duzey_tanimlar = set()
@@ -1080,6 +1083,17 @@ class Denetleyici:
                         return "mantık", None
             elif isinstance(dugum.hedef, NitelikErisimDugumu):
                 n_ad = dugum.hedef.nitelik
+                if isinstance(dugum.hedef.hedef, DegiskenDugumu):
+                    mod_sem = kapsam.bul(dugum.hedef.hedef.ad)
+                    mod_uyeler = getattr(mod_sem, "modul_uyeleri", None) if mod_sem is not None else None
+                    if mod_uyeler is not None:
+                        uye = mod_uyeler.get(n_ad)
+                        if isinstance(uye, KalipSembolu):
+                            anahtar = f"{mod_sem.ad}.{uye.ad}"
+                            self._modul_kaliplari[anahtar] = uye
+                            return anahtar, None
+                        if isinstance(uye, IslevSembolu) and uye.donus_turu:
+                            return uye.donus_turu.metin(), None
                 kok = ortaklik_koku(n_ad)
                 if kok is not None and kapsam.bul(n_ad) is None:
                     alici_sem = self._alici_kalip_sembolu(dugum.hedef.hedef, kapsam)
@@ -1088,7 +1102,7 @@ class Denetleyici:
                             getattr(a, "ad", None) or (a.hedef.ad if hasattr(a, "hedef") and hasattr(a.hedef, "ad") else None)
                             for a in alici_sem.alanlar
                         }
-                        metot_adlari = {m.ad for m in alici_sem.metotlar}
+                        metot_adlari = set(alici_sem.metotlar.keys())
                         if n_ad not in alan_adlari and n_ad not in metot_adlari and kok in alan_adlari:
                             return "mantık", None
                     if self._ortaklik_kok_var_mi(kok, kapsam):
@@ -1144,6 +1158,87 @@ class Denetleyici:
         self._blok_ziyaret(deyimler, self.kuresel_kapsam)
         return self.hatalar, self.notlar
 
+    def _egitim_modul_uyelerini_oku(self, hedef_str, kaynak_dosya=None, aktif_yollar=None):
+        """Eğitim kipinde 'kullan' hedefinin dışa aktardığı üst düzey sembolleri (işlev, kalıp, değişken) okur."""
+        if hedef_str in ("cizim", "çizim"):
+            cizim_adlar = (
+                "ileri", "geri", "sağa_dön", "sola_dön", "petek_çiz", "renk",
+                "kalem_kaldır", "kalem_indir", "git", "konum", "açı",
+                "çizim_kaydet", "ekrana_çiz", "çizim_temizle",
+            )
+            uyeler = {}
+            for ad in cizim_adlar:
+                uyeler[ad] = Sembol(ad, tur="yerleşik", sabit=True)
+                uyeler[ascii_katla(ad)] = Sembol(ascii_katla(ad), tur="yerleşik", sabit=True)
+            return uyeler, True
+
+        from petek.calisma import modul_yolu_coz
+        bulunan = modul_yolu_coz(hedef_str, kaynak_dosya or self.dosya_adi)
+        if not bulunan:
+            return None, False
+
+        kanonik = os.path.realpath(bulunan)
+        if kanonik in self._modul_uyeleri_onbellek:
+            return self._modul_uyeleri_onbellek[kanonik], True
+        aktif = set(aktif_yollar or ())
+        if kanonik in aktif:
+            return {}, True
+        aktif.add(kanonik)
+
+        try:
+            with open(bulunan, "r", encoding="utf-8") as fh:
+                kaynak = fh.read()
+            from petek.belirtec import SozcukCozumleyici
+            from petek.ayristirici import SozdizimCozumleyici
+            sc = SozcukCozumleyici(kaynak, dosya_adi=bulunan)
+            ast = SozdizimCozumleyici(sc.belirtecleri_al(), dosya_adi=bulunan, kaynak_kod=sc.kaynak_kod).ayristir()
+        except Exception:
+            return {}, True
+
+        uyeler = {}
+        deyimler = ast.deyimler if isinstance(ast, ProgramDugumu) else []
+        for md in self._coklu_acilmis(deyimler):
+            if isinstance(md, IslevTanimDugumu):
+                uyeler[md.ad] = IslevSembolu(
+                    ad=md.ad,
+                    parametreler=md.parametreler,
+                    govde=md.govde,
+                    varsayilanlar=md.varsayilanlar,
+                    donus_turu=md.donus_turu,
+                    parametre_turleri=md.parametre_turleri,
+                    satir=md.satir,
+                    sutun=md.sutun,
+                )
+            elif isinstance(md, KalipTanimDugumu):
+                uyeler[md.ad] = KalipSembolu(
+                    ad=md.ad,
+                    alanlar=md.alanlar,
+                    metotlar=md.metotlar,
+                    satir=md.satir,
+                    sutun=md.sutun,
+                )
+            elif isinstance(md, DegiskenTanimDugumu):
+                uyeler[md.ad] = Sembol(md.ad, tur=md.tur, sabit=md.sabit, dugum=md, satir=md.satir, sutun=md.sutun)
+            elif isinstance(md, AtamaDugumu) and isinstance(md.hedef, DegiskenDugumu) and md.islec == "=":
+                if md.hedef.ad not in uyeler:
+                    uyeler[md.hedef.ad] = Sembol(md.hedef.ad, tur=None, sabit=False, dugum=md, satir=md.satir, sutun=md.sutun)
+            elif isinstance(md, KullanDugumu) and isinstance(md.hedef, MetinDugumu):
+                alt_hedef = md.hedef.deger.strip()
+                alt_uyeler, alt_ok = self._egitim_modul_uyelerini_oku(alt_hedef, kaynak_dosya=bulunan, aktif_yollar=aktif)
+                if alt_ok and alt_uyeler is not None:
+                    alt_mod_ad = md.takma_ad or os.path.splitext(os.path.basename(alt_hedef.rstrip("/\\")))[0]
+                    if alt_mod_ad:
+                        alt_sem = Sembol(alt_mod_ad, tur="modül", sabit=True, satir=md.satir, sutun=md.sutun)
+                        alt_sem.modul_uyeleri = alt_uyeler
+                        uyeler[alt_mod_ad] = alt_sem
+                    if not md.takma_ad:
+                        for ua, us in alt_uyeler.items():
+                            if ua not in uyeler:
+                                uyeler[ua] = us
+
+        self._modul_uyeleri_onbellek[kanonik] = uyeler
+        return uyeler, True
+
     def _on_tanimlari_topla(self, deyimler, kapsam):
         for d in self._coklu_acilmis(deyimler):
             if isinstance(d, IslevTanimDugumu):
@@ -1181,12 +1276,38 @@ class Denetleyici:
                 if not kapsam.yerel_var_mi(d.hedef.ad):
                     kapsam.tanimla(d.hedef.ad, Sembol(d.hedef.ad, tur=None, sabit=False, dugum=d, satir=d.satir, sutun=d.sutun))
             elif isinstance(d, KullanDugumu):
-                self.modul_kullanildi = True
-                if d.takma_ad:
-                    kapsam.tanimla(d.takma_ad, Sembol(d.takma_ad, tur="modül", sabit=True, satir=d.satir, sutun=d.sutun))
-                elif isinstance(d.hedef, MetinDugumu):
-                    mod_ad = os.path.splitext(os.path.basename(d.hedef.deger))[0]
-                    kapsam.tanimla(mod_ad, Sembol(mod_ad, tur="modül", sabit=True, satir=d.satir, sutun=d.sutun))
+                dosya_gercek = self.dosya_adi not in ("<kod>", "<test>", None, "")
+                if isinstance(d.hedef, MetinDugumu):
+                    hedef_str = d.hedef.deger.strip()
+                    uyeler, bulundu = self._egitim_modul_uyelerini_oku(hedef_str)
+                    if not bulundu and dosya_gercek:
+                        self.hata_ekle(
+                            mesaj=f"'{hedef_str}' kovanı (modülü) bulunamadı.",
+                            satir=d.satir,
+                            sutun=d.sutun,
+                            ipucu=f"Aranan dosya: {hedef_str}.bal (kütüphane klasörleri için PETEK_YOL ayarlanabilir)."
+                        )
+                    if d.takma_ad:
+                        mod_sem = Sembol(d.takma_ad, tur="modül", sabit=True, satir=d.satir, sutun=d.sutun)
+                        mod_sem.modul_uyeleri = uyeler if bulundu else None
+                        kapsam.tanimla(d.takma_ad, mod_sem)
+                    else:
+                        mod_ad = os.path.splitext(os.path.basename(hedef_str.rstrip("/\\")))[0]
+                        if mod_ad:
+                            mod_sem = Sembol(mod_ad, tur="modül", sabit=True, satir=d.satir, sutun=d.sutun)
+                            mod_sem.modul_uyeleri = uyeler if bulundu else None
+                            kapsam.tanimla(mod_ad, mod_sem)
+                        if bulundu and uyeler is not None:
+                            for ua, us in uyeler.items():
+                                if not kapsam.yerel_var_mi(ua):
+                                    kapsam.tanimla(ua, us)
+                        else:
+                            self.modul_kullanildi = True
+                else:
+                    if d.takma_ad:
+                        kapsam.tanimla(d.takma_ad, Sembol(d.takma_ad, tur="modül", sabit=True, satir=d.satir, sutun=d.sutun))
+                    else:
+                        self.modul_kullanildi = True
 
     def _blok_ziyaret(self, deyimler, kapsam):
         for d in deyimler:
@@ -1300,6 +1421,18 @@ class Denetleyici:
                 self._ziyaret(d.adim, kapsam)
         elif isinstance(d, NitelikErisimDugumu):
             self._ziyaret(d.hedef, kapsam)
+            if isinstance(d.hedef, DegiskenDugumu):
+                mod_sem = kapsam.bul(d.hedef.ad)
+                mod_uyeler = getattr(mod_sem, "modul_uyeleri", None) if mod_sem is not None else None
+                if mod_uyeler is not None and d.nitelik not in mod_uyeler:
+                    oneri = en_yakin_oner(d.nitelik, list(mod_uyeler.keys()))
+                    ipucu = f"Acaba '{oneri}' mı demek istedin?" if oneri else None
+                    self.hata_ekle(
+                        mesaj=f"'{d.hedef.ad}' modülünde '{d.nitelik}' adında bir üye bulunamadı.",
+                        satir=d.satir,
+                        sutun=d.sutun,
+                        ipucu=ipucu,
+                    )
             hedef_tur, _ = self.ifade_turu_ve_degeri_cikar(d.hedef, kapsam)
             if hedef_tur == "herhangi" and isinstance(d.hedef, DegiskenDugumu):
                 sem = kapsam.bul(d.hedef.ad)
@@ -1482,6 +1615,8 @@ class Denetleyici:
                         if ust_duzey:
                             self._gorulmus_ust_duzey_tanimlar.add(ad)
         else:
+            if isinstance(d.hedef, NitelikErisimDugumu):
+                self._dinamik_kalip_nitelikleri.add(d.hedef.nitelik)
             self._ziyaret(d.hedef, kapsam)
 
     def _ziyaret_CokluAtama(self, d, kapsam):
@@ -1635,14 +1770,15 @@ class Denetleyici:
 
     def _alici_kalip_sembolu(self, alici_dugum, kapsam):
         alici_tur, _ = self.ifade_turu_ve_degeri_cikar(alici_dugum, kapsam)
-        alici_sem = kapsam.bul(alici_tur) if isinstance(alici_tur, str) and alici_tur != "herhangi" else None
-        if isinstance(alici_sem, KalipSembolu):
-            return alici_sem
+        if isinstance(alici_tur, str) and alici_tur != "herhangi":
+            alici_sem = self._modul_kaliplari.get(alici_tur) or kapsam.bul(alici_tur)
+            if isinstance(alici_sem, KalipSembolu):
+                return alici_sem
         if isinstance(alici_dugum, DegiskenDugumu):
             deg_sem = kapsam.bul(alici_dugum.ad)
             tahmin = getattr(deg_sem, "tahmini_tur", None) if deg_sem else None
             if isinstance(tahmin, str):
-                ks = kapsam.bul(tahmin)
+                ks = self._modul_kaliplari.get(tahmin) or kapsam.bul(tahmin)
                 if isinstance(ks, KalipSembolu):
                     return ks
         return None
@@ -1675,10 +1811,52 @@ class Denetleyici:
 
         if isinstance(d.hedef, NitelikErisimDugumu):
             n_ad = d.hedef.nitelik
+            if isinstance(d.hedef.hedef, DegiskenDugumu):
+                mod_sem = kapsam.bul(d.hedef.hedef.ad)
+                mod_uyeler = getattr(mod_sem, "modul_uyeleri", None) if mod_sem is not None else None
+                if mod_uyeler is not None:
+                    uye = mod_uyeler.get(n_ad)
+                    if uye is None:
+                        oneri = en_yakin_oner(n_ad, list(mod_uyeler.keys()))
+                        ipucu = f"Acaba '{oneri}' mı demek istedin?" if oneri else None
+                        self.hata_ekle(
+                            mesaj=f"'{d.hedef.hedef.ad}' modülünde '{n_ad}' adında bir üye bulunamadı.",
+                            satir=d.hedef.satir or d.satir,
+                            sutun=d.hedef.sutun or d.sutun,
+                            ipucu=ipucu,
+                        )
+                        return
+                    if isinstance(uye, IslevSembolu):
+                        adli_arglar = [a for a in d.argumanlar if isinstance(a, AdliArgumanDugumu)]
+                        toplam_arg = len(d.argumanlar)
+                        gecerli_paramlar = list(uye.parametreler)
+                        for a in adli_arglar:
+                            eslesen, ipucu = arguman_adini_coz(a.ad, gecerli_paramlar, islev_adi=n_ad, tur_adi="işlevinde")
+                            if eslesen is None:
+                                self.hata_ekle(
+                                    mesaj=f"'{n_ad}' işlevinde '{a.ad}' adında bir parametre yok.",
+                                    satir=a.satir,
+                                    sutun=a.sutun,
+                                    ipucu=ipucu,
+                                )
+                        if toplam_arg < uye.zorunlu_parametre_sayisi:
+                            self.hata_ekle(
+                                mesaj=f"'{n_ad}' işlevi en az {uye.zorunlu_parametre_sayisi} argüman bekliyor, ancak {toplam_arg} argüman verdin.",
+                                satir=d.satir,
+                                sutun=d.sutun,
+                                ipucu=f"İşlev parametreleri: ({', '.join(uye.parametreler)})",
+                            )
+                        elif toplam_arg > uye.maks_parametre_sayisi:
+                            self.hata_ekle(
+                                mesaj=f"'{n_ad}' işlevi en fazla {uye.maks_parametre_sayisi} argüman alabilir, ancak {toplam_arg} argüman verdin.",
+                                satir=d.satir,
+                                sutun=d.sutun,
+                                ipucu=f"İşlev parametreleri: ({', '.join(uye.parametreler)})",
+                            )
+                    return
             if ascii_katla(turkce_kucuk(n_ad)) == "eklen" and kapsam.bul(n_ad) is None:
-                alici_tur, _ = self.ifade_turu_ve_degeri_cikar(d.hedef.hedef, kapsam)
-                alici_sem = kapsam.bul(alici_tur) if isinstance(alici_tur, str) else None
-                kalip_metodu_mu = isinstance(alici_sem, KalipSembolu) and n_ad in {m.ad for m in alici_sem.metotlar}
+                alici_sem = self._alici_kalip_sembolu(d.hedef.hedef, kapsam)
+                kalip_metodu_mu = isinstance(alici_sem, KalipSembolu) and n_ad in alici_sem.metotlar
                 if not kalip_metodu_mu:
                     self.hata_ekle(
                         mesaj="'eklen' işlevi 0.7.0 sürümünde kaldırıldı.",
@@ -1687,15 +1865,15 @@ class Denetleyici:
                         ipucu="Diziyi yerinde değiştirmek için 'ekle(dizi, öğe)', yeni dizi üretmek için 'ekli(dizi, öğe)' kullan."
                     )
                 return
+            alici_sem = self._alici_kalip_sembolu(d.hedef.hedef, kapsam)
             kok = ortaklik_koku(n_ad)
             if kok is not None and kapsam.bul(n_ad) is None:
-                alici_sem = self._alici_kalip_sembolu(d.hedef.hedef, kapsam)
                 if isinstance(alici_sem, KalipSembolu):
                     alan_adlari = {
                         getattr(a, "ad", None) or (a.hedef.ad if hasattr(a, "hedef") and hasattr(a.hedef, "ad") else None)
                         for a in alici_sem.alanlar
                     }
-                    metot_adlari = {m.ad for m in alici_sem.metotlar}
+                    metot_adlari = set(alici_sem.metotlar.keys())
                     if n_ad not in alan_adlari and n_ad not in metot_adlari and kok in alan_adlari:
                         adli_arglar = [a for a in d.argumanlar if isinstance(a, AdliArgumanDugumu)]
                         konumsal_sayisi = sum(1 for a in d.argumanlar if not isinstance(a, AdliArgumanDugumu))
@@ -1711,6 +1889,37 @@ class Denetleyici:
                     if 1 + konumsal_sayisi < 2:
                         mesaj, ipucu = ortaklik_hata_bilgisi("islev_eksik", n_ad, kok, ufcs=True)
                         self.hata_ekle(mesaj=mesaj, satir=d.satir, sutun=d.sutun, ipucu=ipucu)
+                    return
+            if isinstance(alici_sem, KalipSembolu):
+                alan_adlari = {
+                    getattr(a, "ad", None) or (a.hedef.ad if hasattr(a, "hedef") and hasattr(a.hedef, "ad") else None)
+                    for a in alici_sem.alanlar
+                } - {None}
+                metot_adlari = set(alici_sem.metotlar.keys())
+                n_kucuk = turkce_kucuk(n_ad)
+                n_ascii = ascii_katla(n_kucuk)
+                ufcs_var = (
+                    kapsam.bul(n_ad) is not None
+                    or n_ad in _YERLESIK_ADLAR
+                    or n_kucuk in _YERLESIK_ADLAR
+                    or n_ascii in _YERLESIK_ADLAR
+                )
+                if (
+                    n_ad not in alan_adlari
+                    and n_ad not in metot_adlari
+                    and n_ad not in self._dinamik_kalip_nitelikleri
+                    and not ufcs_var
+                    and not self.modul_kullanildi
+                ):
+                    adaylar = sorted(alan_adlari | metot_adlari)
+                    oneri = en_yakin_oner(n_ad, adaylar)
+                    ipucu = f"Acaba '{oneri}' mı demek istedin?" if oneri else None
+                    self.hata_ekle(
+                        mesaj=f"'{alici_sem.ad}' kalıbında '{n_ad}' adında bir alan veya metot bulunamadı.",
+                        satir=d.hedef.satir or d.satir,
+                        sutun=d.hedef.sutun or d.sutun,
+                        ipucu=ipucu,
+                    )
             return
 
         if isinstance(d.hedef, DegiskenDugumu):

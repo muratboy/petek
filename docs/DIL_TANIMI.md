@@ -257,7 +257,7 @@ kalip_govdesi       ::= [ GİRİNTİ ] { deyim | alan_tanimi } [ ÇIKINTI ]
 alan_tanimi         ::= ad ":" tur_ifadesi [ "=" ifade ]
 suresince_deyimi    ::= ifade ( "süresince" | "suresince" ) ad [ ":" ] blok
 
-kullan_deyimi       ::= "kullan" ifade [ "olarak" ad ]
+kullan_deyimi       ::= "kullan" ifade [ ad "olarak" | "olarak" ad ]
 ari_deyimi          ::= ( "arı" | "ari" ) [ "başlat" | "baslat" ] cagri_ifadesi
 ```
 
@@ -469,7 +469,7 @@ Koşul ifadelerinde (`eğer`, `iken`, `olana kadar`, `ve`, `veya`, `değil`) bir
 ### 4.11 Modüller ve `kullan`
 - `kullan "dosya.bal"` veya `kullan modul` deyimi harici dosyaları ve dahili `"cizim"` kovanını ortama yükler.
 - **Arama Sırası:** Önce kaynak dosyanın bulunduğu dizin, ardından geçerli çalışma dizini taranır. `.bal` uzantısı verilmediyse otomatik eklenir.
-- **Ad Alanı (`olarak`):** `kullan "dosya.bal" olarak takma_ad` veya `kullan modul olarak takma_ad` biçiminde kullanıldığında modülün tanımları çağıran kapsama dökülmez; yalnızca `takma_ad` sözlüğü üzerinden (`takma_ad.islev(...)`, `takma_ad.degisken`) erişilir. Takma ad verilmezse geriye dönük uyumlulukla tüm tanımlar kapsama aktarılır ve modül adıyla sözlük bağlanır.
+- **Ad Alanı (`<ad> olarak`):** `kullan "dosya.bal" takma_ad olarak` veya `kullan modul takma_ad olarak` (geriye dönük uyum için eski `kullan "dosya.bal" olarak takma_ad` sırası da kabul edilir) biçiminde kullanıldığında modülün tanımları çağıran kapsama dökülmez; yalnızca `takma_ad` sözlüğü üzerinden (`takma_ad.islev(...)`, `takma_ad.degisken`) erişilir. Takma ad verilmezse geriye dönük uyumlulukla tüm tanımlar kapsama aktarılır ve modül adıyla sözlük bağlanır. Sistem kipinde (dondurulmuş katman) yalnız `kullan "modul" olarak m` biçimi geçerlidir.
 
 > **Testler:** `test_petek.py — test_kovan_modul_sistemi, TestOneri92`
 
@@ -599,7 +599,7 @@ yaz(2 içinde A, alt_küme_mi({1, 2}, A))          # doğru doğru
     - *Saf (yeni eleman eklenmiş kopya üretir):* `ekli(dizi, eleman)` veya `dizi.ekli(eleman)`.
     - *0.7.0'da kaldırılan:* `eklen` (dilbilgisi gereği liste değil eleman eklendiğinden 0.7.0'da kaldırılmıştır; kullanıldığında `ekle`/`ekli` öneren açıklayıcı hata üretir).
   > **Testler:** `test_petek.py — test_02_cati_ayrimi_saf_ve_yerinde_donuslu_koleksiyon_islevleri, test_03_deney3_hatali_turler`
-- **Modül Ad Alanı (`kullan ... olarak`):** `kullan "dosya.bal" olarak cz` modül içeriklerini `cz.ileri(50)` biçiminde yalıtılmış bir sözlüğe bağlar; ana çalışma ortamını kirletmez.
+- **Modül Ad Alanı (`kullan ... <ad> olarak`):** `kullan "dosya.bal" cz olarak` (ve eş yazımı `kullan "dosya.bal" olarak cz`) modül içeriklerini `cz.ileri(50)` biçiminde yalıtılmış bir sözlüğe bağlar; ana çalışma ortamını kirletmez.
   > **Testler:** `test_petek.py — test_01_kullan_olarak_temel, test_07_sozdizimi_hatalari`
 - `uzunluk(koleksiyon)`: Dizi, sözlük veya metnin eleman/karakter sayısını döndürür.
 - `ekle(liste, eleman)`: Listenin sonuna yeni bir eleman ekler ve listeyi döndürür.

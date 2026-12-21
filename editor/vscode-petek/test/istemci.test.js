@@ -620,27 +620,43 @@ async function testleriCalistir() {
         const anaPy = path.join(__dirname, '..', '..', '..', 'ana.py');
         const geciciDizin = fs.mkdtempSync(path.join(os.tmpdir(), 'petek_istemci_'));
         try {
-            // e.1 kullan "modül" bağlantıları (yorumlayıcının arama kuralı: ad, sonra ad.bal; belgenin klasöründe)
+            // e.1 kullan "modül" bağlantıları (yorumlayıcının arama kuralı: ad, ad.bal, ad/ad.bal; belge klasörü ve PETEK_YOL)
             fs.writeFileSync(path.join(geciciDizin, 'araclar.bal'), 'işlev iki_kat(x)\n    döndür x * 2\n');
             fs.mkdirSync(path.join(geciciDizin, 'alt'));
             fs.writeFileSync(path.join(geciciDizin, 'alt', 'hesap.bal'), 'değişken a = 1\n');
-            assert.strictEqual(modulDosyasiBul(geciciDizin, 'araclar'), path.join(geciciDizin, 'araclar.bal'));
-            assert.strictEqual(modulDosyasiBul(geciciDizin, 'alt/hesap.bal'), path.join(geciciDizin, 'alt', 'hesap.bal'));
-            assert.strictEqual(modulDosyasiBul(geciciDizin, 'yok'), null);
-            assert.strictEqual(modulDosyasiBul(geciciDizin, 'çizim'), null);
+            const kutupDizin = fs.mkdtempSync(path.join(os.tmpdir(), 'petek_yol_istemci_'));
+            const paketDizin = path.join(kutupDizin, 'rastgele');
+            fs.mkdirSync(paketDizin);
+            const paketBal = path.join(paketDizin, 'rastgele.bal');
+            fs.writeFileSync(paketBal, 'işlev sonraki()\n    döndür 1\n');
+            const eskiPetekYol = process.env.PETEK_YOL;
+            process.env.PETEK_YOL = kutupDizin;
+            try {
+                assert.strictEqual(modulDosyasiBul(geciciDizin, 'araclar'), path.join(geciciDizin, 'araclar.bal'));
+                assert.strictEqual(modulDosyasiBul(geciciDizin, 'alt/hesap.bal'), path.join(geciciDizin, 'alt', 'hesap.bal'));
+                assert.strictEqual(modulDosyasiBul(geciciDizin, 'rastgele'), paketBal);
+                assert.strictEqual(modulDosyasiBul(geciciDizin, 'yok'), null);
+                assert.strictEqual(modulDosyasiBul(geciciDizin, 'çizim'), null);
+            } finally {
+                if (eskiPetekYol === undefined) delete process.env.PETEK_YOL;
+                else process.env.PETEK_YOL = eskiPetekYol;
+                fs.rmSync(kutupDizin, { recursive: true, force: true });
+            }
 
             sahteVscode.DocumentLink = class { constructor(range, target) { this.range = range; this.target = target; } };
             const baglantiIstemci = new PetekIstemci({ subscriptions: [] }, sahteVscode);
             const anaBelge = new SahteMetinBelgesi('file://' + path.join(geciciDizin, 'ana.bal'),
-                'kullan "araclar"\n    kullan \'alt/hesap\' olarak h\nkullan "yok"\nkullan "çizim"\nyazdır(iki_kat(2))\n');
+                'kullan "araclar"\n    kullan \'alt/hesap\' h olarak\nkullan "alt/hesap" olarak h2\nkullan "yok"\nkullan "çizim"\nyazdır(iki_kat(2))\n');
             anaBelge.uri.scheme = 'file';
             const baglantilar = baglantiIstemci.provideDocumentLinks(anaBelge);
-            assert.strictEqual(baglantilar.length, 2, "yalnız bulunan iki modül bağlantı olmalı");
+            assert.strictEqual(baglantilar.length, 3, "yalnız bulunan üç modül satırı bağlantı olmalı");
             assert.deepStrictEqual([baglantilar[0].range.start, baglantilar[0].range.end],
                 [{ line: 0, character: 8 }, { line: 0, character: 15 }]);
             assert.strictEqual(baglantilar[0].target.fsPath, path.join(geciciDizin, 'araclar.bal'));
             assert.strictEqual(baglantilar[1].range.start.line, 1);
             assert.strictEqual(baglantilar[1].target.fsPath, path.join(geciciDizin, 'alt', 'hesap.bal'));
+            assert.strictEqual(baglantilar[2].range.start.line, 2);
+            assert.strictEqual(baglantilar[2].target.fsPath, path.join(geciciDizin, 'alt', 'hesap.bal'));
             console.log('  ✓ kullan "modül" satırları dosyaya bağlantı oldu (bulunamayan ve dahili kovan atlandı).');
 
             // e.2 Derlenebilirlik göstergesi (gerçek sunucu: petek/derlenebilirlik)

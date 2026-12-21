@@ -390,25 +390,25 @@ yaz("Çizim tamamlandı!")
     },
     {
         "id": "ders_10",
-        "baslik": "10. Modüller ve 'kullan ... olarak ...' Ad Alanları",
+        "baslik": "10. Modüller ve 'kullan ... ad olarak' Ad Alanları",
         "kategori": "Modüler Kodlama",
         "sure_tahmini": "5 dk",
         "seviye": "İleri",
-        "ozet": "kullan deyimi, kullan \"cizim\" olarak cz ad alanı takma adı ve kapsam izolasyonu.",
+        "ozet": "kullan deyimi, kullan \"cizim\" cz olarak ad alanı takma adı ve kapsam izolasyonu.",
         "aciklama_html": """
 <p>Büyük projelerde kodları modüllere ayırmak için <code>kullan</code> anahtar kelimesi kullanılır:</p>
-<pre><code>kullan "cizim" olarak cz
+<pre><code>kullan "cizim" cz olarak
 
 cz.çizim_temizle()
 cz.renk("mavi")
 cz.ileri(50)</code></pre>
-<p><code>olarak takma_ad</code> kullanımı, modüldeki işlevleri ad alanı (namespace) altında toplayarak küresel kapsamın kirlenmesini önler ve kodun hangi kütüphaneden geldiğini açıkça gösterir.</p>
+<p><code>takma_ad olarak</code> kullanımı (eski <code>olarak takma_ad</code> sırası da eş yazım olarak çalışır), modüldeki işlevleri ad alanı (namespace) altında toplayarak küresel kapsamın kirlenmesini önler ve kodun hangi kütüphaneden geldiğini açıkça gösterir.</p>
 """,
-        "gorev": "<code>kullan \"cizim\" olarak cz</code> ile çizim modülünü ad alanıyla içe aktar. <code>cz.çizim_temizle()</code>, <code>cz.renk(\"mavi\")</code> ve <code>cz.ileri(50)</code> çalıştırarak <code>yaz(\"Modül başarıyla kullanıldı\")</code> yaz.",
+        "gorev": "<code>kullan \"cizim\" cz olarak</code> ile çizim modülünü ad alanıyla içe aktar. <code>cz.çizim_temizle()</code>, <code>cz.renk(\"mavi\")</code> ve <code>cz.ileri(50)</code> çalıştırarak <code>yaz(\"Modül başarıyla kullanıldı\")</code> yaz.",
         "ipucu": "Tüm çizim işlevlerinin başına <code>cz.</code> eklemeyi unutma.",
         "baslangic_kodu": """# Modül içe aktarımı ve ad alanı kullanımı:
 """,
-        "cozum_kodu": """kullan "cizim" olarak cz
+        "cozum_kodu": """kullan "cizim" cz olarak
 cz.çizim_temizle()
 cz.renk("mavi")
 cz.ileri(50)
@@ -417,7 +417,7 @@ yaz("Modül başarıyla kullanıldı")
         "dogrulama": {
             "cizim_sekil_en_az": 1,
             "cikti_satirlari_icerir": ["Modül başarıyla kullanıldı"],
-            "kod_desenleri": [r'kullan\s+"cizim"\s+olarak\s+cz', r"cz\.ileri\("]
+            "kod_desenleri": [r'kullan\s+(?:"cizim"|\'cizim\'|cizim)\s+(?:cz\s+olarak|olarak\s+cz)', r"cz\.ileri\("]
         },
         "ilgili_dok_anahtarlari": ["rehber-moduller"]
     },

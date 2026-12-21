@@ -6,10 +6,14 @@ Petek'in sürümleri arasındaki önemli değişiklikler bu dosyada tutulur. Pet
 
 ### Yeni dil özellikleri
 
+- **Modül takma adında Türkçe son takı sırası: `kullan modül m olarak`.** `olarak` Türkçede son çekim edatı olduğundan modül takma adı artık `kullan rastgele r olarak` ve `kullan "araclar.bal" a olarak` biçiminde yazılır. Eski `kullan rastgele olarak r` sırası geriye dönük uyum için eş yazım olarak çalışmayı sürdürür; belgeler, öğretici, editör parçacıkları ve dil sunucusu yeni sırayı kullanır. Dondurulmuş sistem kipinde yalnız `kullan "mat" olarak m` geçerlidir.
 - **Ekrana yazmanın asıl adı `yaz`.** `yaz("Merhaba", ad)` değerleri aralarına boşluk koyarak ekrana yazar ve satır atlar. `yazdır` (ve `yazdir`) aynı işlevin kalıcı eş adıdır; eski programlar değişmeden çalışır. Böylece ekranda `oku` / `yaz`, dosyada `dosya_oku` / `dosya_yaz` çifti oluşur. Belgeler, öğretici, örnek programlar ve editör parçacıkları `yaz` kullanır. Programında `yaz` adlı bir işlev ya da değişken varsa o kullanılır; `petek denetle` ve editör, ekrana yazan işlevin üstünü örten `yaz = ...` gibi bir değişkende uyarır. Dondurulmuş sistem kipinde yalnız `yazdır` vardır; orada `yaz` yazılırsa ipucu `yazdır`'ı gösterir. Python'dan gelenlere `print` yerine artık `yaz` önerilir.
 
 ### Araçlar
 
+- **Kütüphane arama yolu (`PETEK_YOL`) ve paket klasörü kuralı.** `kullan "ad"` artık program klasörü ve çalışma klasörünün ardından `PETEK_YOL` ortam değişkenindeki klasörlerde de aranır; her yerde `<ad>`, `<ad>.bal` ve `<ad>/<ad>.bal` paket girişi desteklenir. Yorumlayıcı, `--hızlı`, `petek derle`, `petek denetle` ve VS Code eklentisindeki `kullan` bağlantıları aynı arama kuralını kullanır.
+- **`petek denetle` eğitim kipinde `kullan` modüllerini denetler.** Bulunamayan modüller bildirilir; `kullan "ad" m olarak` (veya `kullan "ad" olarak m`) yazıldığında dosyadaki öteki tanımsız adlar (ör. `yazz`) artık gizlenmez, modülde olmayan üye erişimleri (`m.yok()`), yanlış argüman sayıları ve içe aktarılan kalıp örneklerinde olmayan metot çağrıları yakalanır.
+- **Tarayıcı motorunda trigonometri desteği.** Çevrimdışı tarayıcı motoru (`petek html` ve `docs/ogretici.html`) artık `sinüs`, `kosinüs` ve `tanjant` işlevlerini başvuru yorumlayıcısıyla birebir aynı sonuçla çalıştırır.
 - **Öğretici dilin bugünkü yazımına geçti.** Dersler belgelerle aynı yazımı kullanır: blok başlıklarında `:` yok, `eğer` isteğe bağlı, `işlev` / `döndür` (`görev` / `ver` eş anlamlı olarak anılır), parametre listesinde `bu` yazmadan metotlar, varsayılan değer ve adlı argüman, `olmazsa`, `örnekler:` blokları. Ders denetimi eş anlamlı ve isteğe bağlı yazımların hepsini kabul eder (`yazdır`, `görev`, `:` ile ya da `eğer`siz koşul). [Öğretici](docs/OGRETICI.md) belgesindeki örnekler artık sınanır ve çıktıları gerçek çıktılardır. Etkileşimli kabuğun yardımı da güncellendi.
 - **Öğretici ve oyun alanında ortak sayfa seçici.** İki sayfanın en üstünde, ortada aynı şerit durur: 🍯 Oyun Alanı · 🎓 Öğretici · 📚 Rehber. Bulunduğun sayfanın düğmesi vurgulanır.
 - **Öğreticinin başvuru bölümü artık "Rehber".** Elle yazılmış yedi kısa konu yerine [Dil Rehberi](docs/DIL_REHBERI.md), [Yerleşik İşlevler](docs/YERLESIKLER.md) ve [Komut Satırı](docs/KOMUTLAR.md) belgelerinin tamamından üretilir (55 konu). Konular aranabilir, örneklerin altında gerçek çıktıları durur, "Editörde Dene" örneği düzenleyiciye aktarır. Her konunun paylaşılabilir bir adresi vardır (`docs/ogretici.html#rehber-islevler` gibi); `#rehber` Rehber'i, `#ogretici` dersleri açar.
@@ -18,6 +22,8 @@ Petek'in sürümleri arasındaki önemli değişiklikler bu dosyada tutulur. Pet
 
 ### Düzeltmeler
 
+- **`petek derle` içinde `örnekler:` bloğu bulunan modülleri temiz biçimde derler.** İçe aktarılan bir `.bal` dosyasındaki `örnekler:` bloğu artık derleyici genişletmesinde gereksiz çalışma anı hazırlık bayrağı üretmez.
+- **Metotlu kalıplarda `<alan>_daş(...)` statik denetimi düzeltildi.** `petek denetle` metodu olan bir kalıp örneğinde `_daş` çağrısı incelerken sözlük anahtarları üzerinde hatalı yineleme yapmıyor.
 - **`ek()` ve `{x:ek}` Türkçe yazım kurallarına daha çok uyuyor.** Bu sözcüklerde eski programların çıktısı değişir (yanlıştan doğruya):
   - Tek heceli sözcüklerin çoğu yumuşamaz: `hapı`, `topa`, `notu`, `parkı`, `üçüncü` (eskiden `habı`, `nodu`, `parğı`, `ücüncü`). Yumuşayanlar listede: `kabı`, `ucu`, `tadı`, `rengi`, `dördüncü`, `grubu`.
   - Sert ünsüzden sonra (`turisti`, `testi`), `-iyet`/`-iyat` ile bitenlerde (`cumhuriyeti`) ve sık alıntılarda (`bileti`, `interneti`, `ittifakı`, `hakikati`) yumuşama olmaz. `kilit` artık `kilidi` olur.

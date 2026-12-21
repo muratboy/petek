@@ -2256,6 +2256,53 @@ def kapsam_uyarisi_yaz(ad, dosya_adi="<kod>", satir=None, uyari_akisi=None):
     print(f"{baslik}\n{mesaj}\n{ipucu}", file=akisi)
 
 
+def modul_yolu_coz(hedef_str, dosya_adi="<kod>"):
+    """
+    Bir 'kullan' hedefinin .bal dosyasını tek bir arama sırasıyla bulur:
+    1. Programın bulunduğu klasörde: <hedef>, <hedef>.bal, <hedef>/<son_parça>.bal
+    2. Çalışma klasöründe: <hedef>, <hedef>.bal, <hedef>/<son_parça>.bal
+    3. PETEK_YOL ortam değişkenindeki klasörlerde (ayraç os.pathsep): aynı üç aday.
+    Mutlak yollarda yalnız verilen yolun adayları aranır. Bulunan dosya yolunu ya da None döndürür.
+    """
+    hedef = str(hedef_str).strip()
+    if not hedef:
+        return None
+
+    def _adaylar(taban):
+        temel = os.path.join(taban, hedef) if taban else hedef
+        liste = [temel]
+        if not hedef.endswith(".bal"):
+            liste.append(temel + ".bal")
+            son = os.path.basename(hedef.rstrip("/\\"))
+            if son:
+                liste.append(os.path.join(temel, son + ".bal"))
+        return liste
+
+    aranacak_yollar = []
+    if os.path.isabs(hedef):
+        aranacak_yollar.extend(_adaylar(""))
+    else:
+        if dosya_adi and dosya_adi not in ("<kod>", "<test>") and (
+            os.path.exists(dosya_adi) or os.path.dirname(dosya_adi)
+        ):
+            ana_dizin = os.path.dirname(os.path.abspath(dosya_adi))
+        else:
+            ana_dizin = os.getcwd()
+        aranacak_yollar.extend(_adaylar(ana_dizin))
+        aranacak_yollar.extend(_adaylar(""))
+        petek_yol = os.environ.get("PETEK_YOL", "")
+        if petek_yol:
+            for dizin in petek_yol.split(os.pathsep):
+                dizin = dizin.strip()
+                if dizin:
+                    aranacak_yollar.extend(_adaylar(dizin))
+
+    for y in aranacak_yollar:
+        if os.path.isfile(y):
+            return y
+    return None
+
+
 def modul_yukle(
     hedef,
     alt_calistir_fn,
@@ -2310,21 +2357,7 @@ def modul_yukle(
             ipucu="Kendi .bal kovanlarını bilgisayarında çalıştır: python3 ana.py program.bal"
         )
 
-    aranacak_yollar = []
-    if dosya_adi and os.path.exists(dosya_adi):
-        ana_dizin = os.path.dirname(os.path.abspath(dosya_adi))
-    else:
-        ana_dizin = os.getcwd()
-
-    yol1 = os.path.join(ana_dizin, hedef_str)
-    aranacak_yollar.extend([yol1, yol1 + ".bal"])
-    aranacak_yollar.extend([hedef_str, hedef_str + ".bal"])
-
-    bulunan_yol = None
-    for y in aranacak_yollar:
-        if os.path.isfile(y):
-            bulunan_yol = y
-            break
+    bulunan_yol = modul_yolu_coz(hedef_str, dosya_adi)
 
     if not bulunan_yol:
         raise CalismaZamaniHatasi(

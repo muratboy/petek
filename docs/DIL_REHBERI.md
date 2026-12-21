@@ -1119,7 +1119,7 @@ Hata: Sıfıra bölme hatası.
 
 ## 17. Modüller
 
-Başka bir `.bal` dosyasındaki işlevleri kullanmak için `kullan` yazılır. Dosya, programın bulunduğu klasörde aranır (önce verilen ad, sonra `.bal` eklenmiş hâli). `olarak` ile modül bir ada bağlanır; böylece adları programınkilerle karışmaz.
+Başka bir `.bal` dosyasındaki işlevleri kullanmak için `kullan` yazılır. Dosya sırasıyla programın klasöründe, çalışma klasöründe ve `PETEK_YOL` ortam değişkeninde verilen klasörlerde aranır (her yerde önce verilen ad, sonra `.bal` eklenmiş hâli, sonra `<ad>/<ad>.bal` paket dosyası). `<takma_ad> olarak` ile modül bir ada bağlanır; böylece adları programınkilerle karışmaz (eski `kullan "araclar.bal" olarak a` sırası da eş yazım olarak çalışır).
 
 ```text
 # araclar.bal
@@ -1132,8 +1132,10 @@ işlev kare(x)
 kullan "araclar.bal"
 yaz(kare(4))                     # 16
 
-kullan "araclar.bal" olarak a
+kullan "araclar.bal" a olarak
 yaz(a.kare(5))                   # 25
+
+kullan araclar a olarak          # tırnaksız yalın modül adıyla
 ```
 
 ## 18. Dosyalar, JSON ve CSV
@@ -1350,6 +1352,7 @@ Petek'in sözdizimi Python'a yakındır; çoğu kavramın doğrudan bir karşıl
 | `raise ValueError("...")` | `hata_fırlat("...")` | |
 | `assert k, "..."` | `doğrula(k, "...")` | |
 | `import araclar` | `kullan "araclar.bal"` | |
+| `import araclar as a` | `kullan araclar a olarak` | `kullan "araclar.bal" a olarak` da olur |
 | `True` / `False` / `None` | `doğru` / `yanlış` / `boş` | |
 | `and` / `or` / `not` | `ve` / `veya` / `değil` | |
 | `x in l` | `x l içinde` | Türkçe sözcük sırası |
@@ -1367,7 +1370,7 @@ Petek'in sözdizimi Python'a yakındır; çoğu kavramın doğrudan bir karşıl
 
 ## 26. Sistem kipi
 
-Dosyanın ilk satırına `# kip: sistem` yazılırsa program, sabit genişlikli tam sayılar (`tam32`, `doğal64` ...), IEEE 754 kayan nokta, zorunlu tür bildirimleri ve katı kurallarla çalışan **sistem kipine** geçer. Sistem kipi C'ye ve doğrudan x86-64 Assembly'ye derlenebilir. İsteğe bağlı, ileri düzey bir katmandır ve dondurulmuştur: yeni özellik eklenmez. Bu yüzden ekrana yazmanın adı burada yalnız `yazdır`'dır; `yaz` adı sistem kipine eklenmedi. Hızlı program yazmak için sistem kipine gerek yoktur; sıradan Petek kodu [`petek derle`](DERLEME.md) ile tür yazmadan yerel koda derlenir.
+Dosyanın ilk satırına `# kip: sistem` yazılırsa program, sabit genişlikli tam sayılar (`tam32`, `doğal64` ...), IEEE 754 kayan nokta, zorunlu tür bildirimleri ve katı kurallarla çalışan **sistem kipine** geçer. Sistem kipi C'ye ve doğrudan x86-64 Assembly'ye derlenebilir. İsteğe bağlı, ileri düzey bir katmandır ve dondurulmuştur: yeni özellik eklenmez. Bu yüzden ekrana yazmanın adı burada yalnız `yazdır`'dır (`yaz` eklenmedi) ve modül takma adı yalnız `kullan "mat" olarak m` biçimindedir. Hızlı program yazmak için sistem kipine gerek yoktur; sıradan Petek kodu [`petek derle`](DERLEME.md) ile tür yazmadan yerel koda derlenir.
 
 ```petek
 # kip: sistem

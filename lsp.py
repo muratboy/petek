@@ -1104,7 +1104,7 @@ class PetekDilSunucusu:
         moduller = self._belge_kullan_modulleri(uri)
         if kelime in moduller:
             hedef = moduller[kelime]
-            md = f"```petek\nkullan \"{hedef}\" olarak {kelime}\n```\n\n*İçe aktarılan modül.*"
+            md = f"```petek\nkullan \"{hedef}\" {kelime} olarak\n```\n\n*İçe aktarılan modül.*"
             return {"contents": {"kind": "markdown", "value": md}}
 
         # 5. Yerleşik işlev veya sabit
@@ -1514,9 +1514,13 @@ class PetekDilSunucusu:
                 sonuclar[takma] = hedef_str
 
         kod = self.belgeler.get(uri, "")
-        for m in re.finditer(r'kullan\s+(?:"([^"]+)"|\'([^\']+)\'|([a-zA-Z0-9_\u00c0-\u024f]+))(?:\s+olarak\s+([a-zA-Z0-9_\u00c0-\u024f]+))?', kod):
+        for m in re.finditer(
+            r'kullan[ \t]+(?:"([^"]+)"|\'([^\']+)\'|([a-zA-Z0-9_\u00c0-\u024f]+))'
+            r'(?:[ \t]+olarak[ \t]+([a-zA-Z0-9_\u00c0-\u024f]+)|[ \t]+([a-zA-Z0-9_\u00c0-\u024f]+)[ \t]+olarak)?',
+            kod,
+        ):
             hedef = m.group(1) or m.group(2) or m.group(3)
-            takma = m.group(4) or hedef
+            takma = m.group(4) or m.group(5) or hedef
             sonuclar[takma] = hedef
 
         return sonuclar

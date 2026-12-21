@@ -2235,15 +2235,33 @@ class SozdizimCozumleyici {
   }
   kullanDeyimi() {
     const bK = this.ilerle();
+    const s1 = this.sonraki(1);
+    const s2 = this.sonraki(2);
+    let yalnAd = false;
+    if (this.adMi()) {
+      if (["YENI_SATIR", "DOSYA_SONU", "OLARAK"].includes(s1.tur)) {
+        yalnAd = true;
+      } else if (s1.satir === bK.satir && s2.satir === bK.satir && s2.tur === "OLARAK" &&
+                 (this.adMi(s1) || this.sertKelimeMi(s1))) {
+        yalnAd = true;
+      }
+    }
     let hedef;
-    if (this.adMi() && ["YENI_SATIR", "DOSYA_SONU", "OLARAK"].includes(this.sonraki(1).tur)) {
+    if (yalnAd) {
       const bA = this.ilerle();
       hedef = D.Metin(bA.deger, bA.satir, bA.sutun);
-    } else hedef = this.ifade();
+    } else if (this.es("METIN") && s1.satir === bK.satir && s2.satir === bK.satir && s2.tur === "OLARAK") {
+      hedef = this.atom();
+    } else {
+      hedef = this.ifade();
+    }
     let takma = null;
     if (this.es("OLARAK")) {
       this.ilerle();
       takma = this.adTuket("`'olarak'` ardından geçerli bir ad alanı adı bekleniyordu.").deger;
+    } else if (this.mevcut().satir === bK.satir && this.sonraki(1).satir === bK.satir && this.sonraki(1).tur === "OLARAK") {
+      takma = this.adTuket("`'olarak'` öncesinde geçerli bir ad alanı adı bekleniyordu.").deger;
+      this.ilerle();
     }
     return D.Kullan(hedef, takma, bK.satir, bK.sutun);
   }
@@ -5937,6 +5955,21 @@ function kapaliIslev(ad) {
   }, null, { p: [], v: true });
 }
 
+function _trigDereceRadyan(derece) {
+  let d;
+  if (derece instanceof Kesir) d = Number(derece.p) / Number(derece.q);
+  else if (typeof derece === "boolean") d = derece ? 1 : 0;
+  else if (typeof derece === "bigint") d = Number(derece);
+  else if (derece instanceof Ondalik) d = Number(ondalikStr(derece));
+  else throw czh("Açı bir sayı olmalıdır.");
+  if (!Number.isFinite(d)) ret("Trigonometride sayısal taşma");
+  return d * (Math.PI / 180);
+}
+function _trigSonuc(v) {
+  if (!Number.isFinite(v)) ret("Trigonometride sayısal taşma");
+  return ondalikMetinden(String(v));
+}
+
 const UYGULAMALAR = {
   yerlesik_yazdir: (y, a) => { y.yaz(a.map(metne).join(" ") + "\n"); return null; },
   yerlesik_tur: (y, [v]) => turAdi(v),
@@ -6299,6 +6332,18 @@ const UYGULAMALAR = {
     if (!sayiMi(s)) throw czh("Karekök için bir sayı gereklidir.");
     if (sayiKarsilastir(s, 0n) < 0) throw czh("Negatif sayıların karekökü alınamaz.");
     return ondalikSonucTamsa(ondalikKok(od(s)));
+  },
+  yerlesik_sinus: (y, [derece]) => {
+    const r = _trigDereceRadyan(derece);
+    return _trigSonuc(Math.sin(r));
+  },
+  yerlesik_kosinus: (y, [derece]) => {
+    const r = _trigDereceRadyan(derece);
+    return _trigSonuc(Math.cos(r));
+  },
+  yerlesik_tanjant: (y, [derece]) => {
+    const r = _trigDereceRadyan(derece);
+    return _trigSonuc(Math.tan(r));
   },
   yerlesik_taban: (y, [s]) => {
     if (s instanceof Kesir) return pyTamBol(s.p, s.q);

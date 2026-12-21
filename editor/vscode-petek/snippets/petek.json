@@ -133,7 +133,7 @@
   "Modül Kullan": {
     "prefix": ["kullan"],
     "body": [
-      "kullan \"${1:cizim}\" olarak ${0:c}"
+      "kullan \"${1:cizim}\" ${0:c} olarak"
     ],
     "description": "Harici veya yerleşik modülü takma adla içe aktarır."
   }

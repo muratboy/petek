@@ -3258,15 +3258,45 @@ class SozdizimCozumleyici:
 
     def _kullan_deyimi(self):
         b_kullan = self._ilerle()  # 'kullan'
-        if self._ad_mi() and self._sonraki(1).tur in (BelirtecTuru.YENI_SATIR, BelirtecTuru.DOSYA_SONU, BelirtecTuru.OLARAK):
+        s1 = self._sonraki(1)
+        s2 = self._sonraki(2)
+        yaln_ad = False
+        if self._ad_mi():
+            if s1.tur in (BelirtecTuru.YENI_SATIR, BelirtecTuru.DOSYA_SONU, BelirtecTuru.OLARAK):
+                yaln_ad = True
+            elif (s1.satir == b_kullan.satir and s2.satir == b_kullan.satir
+                  and s2.tur == BelirtecTuru.OLARAK
+                  and (self._ad_mi(s1) or self._sert_kelime_mi(s1))):
+                yaln_ad = True
+        if yaln_ad:
             b_ad = self._ilerle()
             hedef = MetinDugumu(b_ad.deger, satir=b_ad.satir, sutun=b_ad.sutun)
+        elif (self._eslesiyor_mu(BelirtecTuru.METIN)
+              and s1.satir == b_kullan.satir and s2.satir == b_kullan.satir
+              and s2.tur == BelirtecTuru.OLARAK):
+            # 'kullan "cizim" ve olarak' gibi durumda 've' ikili işleç olarak tüketilmesin
+            hedef = self._atom()
         else:
             hedef = self._ifade()
         takma_ad = None
         if self._eslesiyor_mu(BelirtecTuru.OLARAK):
             self._ilerle()
             b_takma = self._ad_tuket("`'olarak'` ardından geçerli bir ad alanı adı bekleniyordu.")
+            takma_ad = b_takma.deger
+        elif (self._mevcut().satir == b_kullan.satir
+              and self._sonraki(1).satir == b_kullan.satir
+              and self._sonraki(1).tur == BelirtecTuru.OLARAK):
+            if self._sistem_kipinde_mi():
+                b_ol = self._sonraki(1)
+                hedef_goster = f'"{hedef.deger}"' if isinstance(hedef, MetinDugumu) else '"modul"'
+                takma_goster = str(self._mevcut().deger) if self._ad_mi() else "m"
+                raise SozdizimHatasi(
+                    f"Sistem kipinde modül takma adı 'kullan {hedef_goster} olarak {takma_goster}' biçiminde yazılır.",
+                    satir=b_ol.satir, sutun=b_ol.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod,
+                    ipucu=f"Sistem kipi dondurulmuştur; 'kullan {hedef_goster} olarak {takma_goster}' yaz."
+                )
+            b_takma = self._ad_tuket("`'olarak'` öncesinde geçerli bir ad alanı adı bekleniyordu.")
+            self._ilerle()  # 'olarak'
             takma_ad = b_takma.deger
         return KullanDugumu(hedef, takma_ad=takma_ad, satir=b_kullan.satir, sutun=b_kullan.sutun)
 

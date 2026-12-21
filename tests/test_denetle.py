@@ -853,5 +853,65 @@ class TestDenetleYeniSozdizimi(unittest.TestCase):
         self.assertIn("olmayan_fn", h_tanimsiz[0].mesaj)
 
 
+    def test_egitim_kullan_modul_ve_kalip_uye_denetimi(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory(prefix="petek_denetle_mod_") as td:
+            kutup = os.path.join(td, "kutup")
+            paket = os.path.join(kutup, "sayac")
+            os.makedirs(paket)
+            with open(os.path.join(paket, "sayac.bal"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    "işlev topla(a, b)\n"
+                    "    döndür a + b\n"
+                    "kalıp Kutu:\n"
+                    "    x = 1\n"
+                    "    işlev değer()\n"
+                    "        döndür bu.x\n"
+                )
+            ana_yol = os.path.join(td, "ana.bal")
+            eski = os.environ.get("PETEK_YOL")
+            try:
+                os.environ["PETEK_YOL"] = kutup
+                # 1. Geçerli kullanım: yeni 'ad olarak' ve eski 'olarak ad' sırası sıfır hata
+                for kullan_satiri in ('kullan "sayac" s olarak', 'kullan sayac s olarak', 'kullan "sayac" olarak s'):
+                    hatalar_ok, _ = denetle_kaynak(
+                        f'{kullan_satiri}\n'
+                        'k = s.Kutu(5)\n'
+                        'yaz(s.topla(1, 2), k.değer(), k.x_daş(k))\n',
+                        dosya_adi=ana_yol,
+                    )
+                    self.assertEqual([h.mesaj for h in hatalar_ok], [], kullan_satiri)
+
+                # 2. Bulunamayan modül, takma adlı kullanımda tanımsız ad, olmayan üye/metot ve yanlış argüman sayısı
+                hatalar, _ = denetle_kaynak(
+                    'kullan "olmayan_mod" olarak x\n'
+                    'kullan "sayac" olarak s\n'
+                    'yazz(1)\n'
+                    'yaz(s.olmayan_fn())\n'
+                    'yaz(s.topla(1))\n'
+                    'k = s.Kutu(5)\n'
+                    'yaz(k.olmayan_metot())\n',
+                    dosya_adi=ana_yol,
+                )
+                mesajlar = "\n".join(h.mesaj for h in hatalar)
+                self.assertIn("'olmayan_mod' kovanı (modülü) bulunamadı.", mesajlar)
+                self.assertIn("'yazz' adında bir değişken ya da işlev tanımlanmamış.", mesajlar)
+                self.assertIn("'s' modülünde 'olmayan_fn' adında bir üye bulunamadı.", mesajlar)
+                self.assertIn("'topla' işlevi en az 2 argüman bekliyor", mesajlar)
+                self.assertIn("'Kutu' kalıbında 'olmayan_metot' adında bir alan veya metot bulunamadı.", mesajlar)
+            finally:
+                if eski is None:
+                    os.environ.pop("PETEK_YOL", None)
+                else:
+                    os.environ["PETEK_YOL"] = eski
+
+        # Metotlu kalıpta _daş çağrısı sözlük-anahtar yineleme hatasıyla çökmemeli
+        hatalar_das, _ = denetle_kaynak(
+            'kalıp K:\n    x = 1\n    işlev al()\n        döndür bu.x\nk = K(1)\nyaz(k.x_daş(k), k.al())\n'
+        )
+        self.assertEqual([h.mesaj for h in hatalar_das], [])
+
+
 if __name__ == "__main__":
     unittest.main()

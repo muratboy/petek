@@ -229,6 +229,7 @@ VS Code eklentisi bu sunucuyu kendiliğinden kullanır. Başka editörlerde kuru
 
 | Değişken | Etkisi |
 |---|---|
+| `PETEK_YOL` | `kullan` ile içe aktarılan modül ve kütüphane klasörlerini belirtir (Linux/macOS'ta `:`, Windows'ta `;` ile ayrılır). Her klasörde önce `<ad>`, sonra `<ad>.bal`, sonra `<ad>/<ad>.bal` aranır. |
 | `PETEK_HATA_AYIKLA=1` | Petek'in kendi iç hatalarında Python'un ayrıntılı hata dökümünü (traceback) gösterir; Türkçe iletiye çevrilmiş bir hatanın altında Python istisnası varsa onun dökümü de iletinin ardından yazılır. Hata bildirirken işe yarar. |
 | `PETEK_GC=0` | `petek derle` çöp toplayıcıyı (libgc) kurulu olsa da kullanmaz. |
 

@@ -1230,6 +1230,19 @@ class TestTurCikarimliDerleme(unittest.TestCase):
             self.assertEqual(c_rc, 0)
             self.assertEqual(c_cikti, r_cikti)
 
+            # Yeni Türkçe son takı sırası: 'kullan "mat" m olarak' ve 'kullan mat m2 olarak'
+            ana_yeni = os.path.join(td, "ana_yeni.bal")
+            ikili_yeni = os.path.join(td, "ana_yeni_ikili")
+            with open(ana_yeni, "w", encoding="utf-8") as fh:
+                fh.write('kullan "mat" m olarak\nkullan mat m2 olarak\nyaz(m.topla(3, 4), m2.topla(1, 2), m.PI)\n')
+            d_rc2, d_cikti2 = _derle(ana_yeni, ikili_yeni)
+            self.assertEqual(d_rc2, 0, d_cikti2)
+            r_rc2, r_cikti2 = _yorumla(ana_yeni)
+            c_rc2, c_cikti2 = _calistir(ikili_yeni)
+            self.assertEqual(r_rc2, 0, r_cikti2)
+            self.assertEqual(c_rc2, 0)
+            self.assertEqual(c_cikti2, r_cikti2)
+
     @unittest.skipUnless(_MPDEC_VAR, "libmpdec-dev bulunamadı (kurulum: sudo apt-get install libmpdec-dev)")
     def test_a35_ciplak_gecisli_cift_yukleme_ve_golgeleme(self):
         with tempfile.TemporaryDirectory(prefix="petek_a35_genel_") as td:
@@ -3415,6 +3428,52 @@ class TestEkTurkceKurallariDerleme(unittest.TestCase):
             self.assertEqual(run.stderr, "")
             self.assertEqual(run.returncode, 0)
             self.assertEqual(_temizle(run.stdout), beklenen)
+
+
+class TestPetekYolVeOrneklerModuluDerleme(unittest.TestCase):
+    """PETEK_YOL üzerinden <paket>/<paket>.bal ve içinde 'örnekler:' bulunan modülün derlenmesi."""
+
+    @unittest.skipUnless(C_DERLEYICI, "C derleyicisi bulunamadı")
+    def test_petek_yol_paket_ve_ornekler_blogu_derlenir(self):
+        from petek.c_arka_uc import c_uret_egitim_ayrintili
+
+        with tempfile.TemporaryDirectory(prefix="petek_yol_derle_") as td:
+            kutup = os.path.join(td, "kutup")
+            paket = os.path.join(kutup, "mat")
+            uyg = os.path.join(td, "uyg")
+            os.makedirs(paket)
+            os.makedirs(uyg)
+            with open(os.path.join(paket, "mat.bal"), "w", encoding="utf-8") as fh:
+                fh.write(
+                    "işlev kare(x)\n"
+                    "    döndür x * x\n"
+                    "örnekler:\n"
+                    "    kare(3) == 9\n"
+                )
+            ana_bal = os.path.join(uyg, "ana.bal")
+            kod = 'kullan "mat" olarak m\nyaz(m.kare(7))\n'
+            with open(ana_bal, "w", encoding="utf-8") as fh:
+                fh.write(kod)
+
+            eski = os.environ.get("PETEK_YOL")
+            try:
+                os.environ["PETEK_YOL"] = kutup
+                self.assertEqual(_yorumla(ana_bal), (0, "49"))
+                c_kod, mpdec = c_uret_egitim_ayrintili(kod, dosya_adi=ana_bal)
+                cf, bf = os.path.join(td, "ana.c"), os.path.join(td, "ana")
+                with open(cf, "w", encoding="utf-8") as fh:
+                    fh.write(c_kod)
+                cmd = [C_DERLEYICI, "-std=c11", "-O1", cf, "-o", bf, "-lm"] + (["-lmpdec"] if mpdec else [])
+                comp = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+                self.assertEqual(comp.returncode, 0, comp.stderr)
+                run = subprocess.run([bf], capture_output=True, text=True, timeout=60)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(_temizle(run.stdout), "49")
+            finally:
+                if eski is None:
+                    os.environ.pop("PETEK_YOL", None)
+                else:
+                    os.environ["PETEK_YOL"] = eski
 
 
 if __name__ == "__main__":
