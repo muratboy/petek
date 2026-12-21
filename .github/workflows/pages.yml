@@ -20,12 +20,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  yayinla:
-    name: Sayfaları Yayımla
+  hazirla:
+    name: Site Paketini Hazırla
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.dagitim.outputs.page_url }}
 
     steps:
       - name: Depoyu Getir (Checkout)
@@ -46,6 +43,15 @@ jobs:
         with:
           path: _site
 
+  yayinla:
+    name: Sayfaları Yayımla
+    needs: hazirla
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.dagitim.outputs.page_url }}
+
+    steps:
       - name: GitHub Pages'e Dağıt
         id: dagitim
         uses: actions/deploy-pages@v4
