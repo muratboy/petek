@@ -3476,5 +3476,150 @@ class TestPetekYolVeOrneklerModuluDerleme(unittest.TestCase):
                     os.environ["PETEK_YOL"] = eski
 
 
+    @unittest.skipUnless(C_DERLEYICI, "C derleyicisi bulunamadı")
+    def test_kalip_varsayilan_adli_islev_alani_asan_ubsan(self):
+        from petek.c_arka_uc import c_uret_egitim_ayrintili
+
+        kod = (
+            'işlev bos_is(v)\n'
+            '    boş\n'
+            'değişken iz = []\n'
+            'işlev ekle_a(v)\n'
+            '    iz.ekle("A:" + v)\n'
+            'kalıp Abone:\n'
+            '    fn = bos_is\n'
+            'a1 = Abone()\n'
+            'a2 = Abone(ekle_a)\n'
+            'a3 = kopya(a2)\n'
+            'f1 = a1.fn\n'
+            'f2 = a3.fn\n'
+            'f1("x")\n'
+            'f2("10")\n'
+            'yaz(iz, a2 == a3, a1 == a2)\n'
+        )
+        with tempfile.TemporaryDirectory(prefix="petek_kalip_fn_") as td:
+            bal = os.path.join(td, "abone.bal")
+            with open(bal, "w", encoding="utf-8") as fh:
+                fh.write(kod)
+            rc, beklenen = _yorumla(bal)
+            self.assertEqual(rc, 0, beklenen)
+            c_kod, mpdec = c_uret_egitim_ayrintili(kod, dosya_adi=bal)
+            cf, bf = os.path.join(td, "abone.c"), os.path.join(td, "abone")
+            with open(cf, "w", encoding="utf-8") as fh:
+                fh.write(c_kod)
+            cmd = [
+                C_DERLEYICI, "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
+                "-Wno-unused-function", "-Wno-unused-parameter",
+                "-fsanitize=address,undefined", "-fno-sanitize-address-use-after-scope",
+                "-fno-optimize-sibling-calls", cf, "-o", bf, "-lm",
+            ] + (["-lmpdec"] if mpdec else [])
+            comp = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            self.assertEqual(comp.returncode, 0, comp.stderr)
+            run = subprocess.run([bf], capture_output=True, text=True, timeout=60)
+            self.assertEqual(run.stderr, "")
+            self.assertEqual(run.returncode, 0)
+            self.assertEqual(_temizle(run.stdout), beklenen)
+
+    @unittest.skipUnless(C_DERLEYICI, "C derleyicisi bulunamadı")
+    def test_bos_sozluk_ve_kume_metot_ornegi_asan_ubsan(self):
+        from petek.c_arka_uc import c_uret_egitim_ayrintili
+
+        kod = (
+            'kalıp Hesap:\n'
+            '    carpan = 2.0\n'
+            '    işlev deger(ad, baglam = {})\n'
+            '        eğer ad içinde baglam ise\n'
+            '            döndür (baglam[ad] + 0.0) * bu.carpan\n'
+            '        döndür bu.carpan\n'
+            'işlev kume_say(k)\n'
+            '    döndür uzunluk(k)\n'
+            'h = Hesap(3.0)\n'
+            'bos_k = küme()\n'
+            'dolu_k = {10, 20}\n'
+            'yaz(h.deger("x"), h.deger("x", {"x": 4.0}), kume_say(bos_k), kume_say(dolu_k))\n'
+        )
+        with tempfile.TemporaryDirectory(prefix="petek_bos_sozluk_") as td:
+            bal = os.path.join(td, "bos_soz.bal")
+            with open(bal, "w", encoding="utf-8") as fh:
+                fh.write(kod)
+            rc, beklenen = _yorumla(bal)
+            self.assertEqual(rc, 0, beklenen)
+            c_kod, mpdec = c_uret_egitim_ayrintili(kod, dosya_adi=bal)
+            cf, bf = os.path.join(td, "bos_soz.c"), os.path.join(td, "bos_soz")
+            with open(cf, "w", encoding="utf-8") as fh:
+                fh.write(c_kod)
+            cmd = [
+                C_DERLEYICI, "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
+                "-Wno-unused-function", "-Wno-unused-parameter",
+                "-fsanitize=address,undefined", "-fno-sanitize-address-use-after-scope",
+                "-fno-optimize-sibling-calls", cf, "-o", bf, "-lm",
+            ] + (["-lmpdec"] if mpdec else [])
+            comp = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            self.assertEqual(comp.returncode, 0, comp.stderr)
+            run = subprocess.run([bf], capture_output=True, text=True, timeout=60)
+            self.assertEqual(run.stderr, "")
+            self.assertEqual(run.returncode, 0)
+            self.assertEqual(_temizle(run.stdout), beklenen)
+
+    @unittest.skipUnless(C_DERLEYICI, "C derleyicisi bulunamadı")
+    def test_hata_firlat_sonlu_islev_belki_tur_olmaz_asan_ubsan(self):
+        from petek.c_arka_uc import c_uret_egitim_ayrintili
+
+        kod = (
+            'işlev sec(ad)\n'
+            '    eğer ad == "a" ise\n'
+            '        döndür 1.25\n'
+            '    eğer ad == "b" ise\n'
+            '        döndür 2.5\n'
+            '    hata_fırlat("bilinmeyen: " + ad)\n'
+            'işlev tek_dal(x)\n'
+            '    eğer x > 0 ise\n'
+            '        döndür x * 10\n'
+            '    değilse\n'
+            '        hata_fırlat("negatif")\n'
+            'işlev engelli_hata(x)\n'
+            '    eğer x > 0 ise\n'
+            '        döndür 7\n'
+            '    hata_fırlat("dur")ma(doğru)\n'
+            'işlev yakalanan_hata(x)\n'
+            '    eğer x > 0 ise\n'
+            '        döndür 9\n'
+            '    dene\n'
+            '        hata_fırlat("ic")\n'
+            '    yakala h\n'
+            '        boş\n'
+            'işlev yalniz_hata()\n'
+            '    hata_fırlat("yalniz")\n'
+            'değişken yk = yanlış\n'
+            'dene\n'
+            '    yalniz_hata()\n'
+            'yakala h\n'
+            '    yk = doğru\n'
+            'yaz(biçimle(sec("a"), 2), biçimle(tek_dal(3), 0), engelli_hata(0), yakalanan_hata(0), yk)\n'
+        )
+        with tempfile.TemporaryDirectory(prefix="petek_hata_donus_") as td:
+            bal = os.path.join(td, "hata_donus.bal")
+            with open(bal, "w", encoding="utf-8") as fh:
+                fh.write(kod)
+            rc, beklenen = _yorumla(bal)
+            self.assertEqual(rc, 0, beklenen)
+            c_kod, mpdec = c_uret_egitim_ayrintili(kod, dosya_adi=bal)
+            cf, bf = os.path.join(td, "hata_donus.c"), os.path.join(td, "hata_donus")
+            with open(cf, "w", encoding="utf-8") as fh:
+                fh.write(c_kod)
+            cmd = [
+                C_DERLEYICI, "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
+                "-Wno-unused-function", "-Wno-unused-parameter",
+                "-fsanitize=address,undefined", "-fno-sanitize-address-use-after-scope",
+                "-fno-optimize-sibling-calls", cf, "-o", bf, "-lm",
+            ] + (["-lmpdec"] if mpdec else [])
+            comp = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            self.assertEqual(comp.returncode, 0, comp.stderr)
+            run = subprocess.run([bf], capture_output=True, text=True, timeout=60)
+            self.assertEqual(run.stderr, "")
+            self.assertEqual(run.returncode, 0)
+            self.assertEqual(_temizle(run.stdout), beklenen)
+
+
 if __name__ == "__main__":
     unittest.main()

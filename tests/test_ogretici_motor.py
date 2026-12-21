@@ -1226,5 +1226,20 @@ process.stdout.write(JSON.stringify(girdiler.map(([desenler, kod]) => desenler.f
         self._denklik_dogrula(vakalar, red_yasak=True)
 
 
+    def test_46_kopya_cagrilabilir_ve_kalip_islev_alani(self):
+        """kopya() işlev, bağlı metot ve kalıp değerlerini aynen döndürür (Python _kopya_ic ile birebir)."""
+        vakalar = [
+            ("kopya_islev_kalip",
+             'işlev iki_kat(x) = x * 2\n'
+             'kalıp Kutu:\n'
+             '    fn = iki_kat\n'
+             'k = Kutu()\n'
+             'k2 = kopya(k)\n'
+             'f = kopya(iki_kat)\n'
+             'yaz(k.fn(4), k2.fn(5), f(6), k == k2)\n'),
+        ]
+        self._denklik_dogrula(vakalar, red_yasak=True)
+
+
 if __name__ == "__main__":
     unittest.main()

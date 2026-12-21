@@ -1641,23 +1641,31 @@ def yakala_degiskenlerini_yerellestir(kok, gorunen_adlar):
     return kok
 
 
-def _kesin_doner_mi(deyimler):
-    """Bir deyim listesi her yoldan kesinlikle 'döndür' ile (ya da kırmasız sonsuz döngüyle) çıkar mı?"""
+def _kesin_doner_mi(deyimler, notlar=None):
+    """Bir deyim listesi her yoldan kesinlikle 'döndür', yerleşik 'hata_fırlat' ya da kırmasız sonsuz döngüyle çıkar mı?"""
     for d in deyimler or ():
         if isinstance(d, DondurDugumu):
             return True
+        if (notlar is not None and isinstance(d, IfadeDeyimiDugumu)
+                and isinstance(d.ifade, IslevCagrisiDugumu)
+                and notlar.get(d.ifade, {}).get("cagri_turu") == "yerlesik_hata_firlat"):
+            return True
         if isinstance(d, EgerDugumu):
-            if d.degilse_govde and _kesin_doner_mi(d.govde) and all(_kesin_doner_mi(g) for _k, g in (d.degilse_egerler or ())) and _kesin_doner_mi(d.degilse_govde):
+            if (d.degilse_govde and _kesin_doner_mi(d.govde, notlar)
+                    and all(_kesin_doner_mi(g, notlar) for _k, g in (d.degilse_egerler or ()))
+                    and _kesin_doner_mi(d.degilse_govde, notlar)):
                 return True
         elif isinstance(d, SecimDugumu):
-            if d.varsayilan and all(_kesin_doner_mi(g) for _v, g in (d.durumlar or ())) and _kesin_doner_mi(d.varsayilan):
+            if (d.varsayilan
+                    and all(_kesin_doner_mi(g, notlar) for _v, g in (d.durumlar or ()))
+                    and _kesin_doner_mi(d.varsayilan, notlar)):
                 return True
         elif isinstance(d, SurekliTekrarlaDugumu):
             if not _kendi_kir_var_mi(d.govde):
                 return True
         elif isinstance(d, DeneDugumu):
             # Hata dene gövdesinin her noktasında yakala'ya geçirebilir: ikisi de kesin dönmeli
-            if _kesin_doner_mi(d.dene_govde) and _kesin_doner_mi(d.yakala_govde):
+            if _kesin_doner_mi(d.dene_govde, notlar) and _kesin_doner_mi(d.yakala_govde, notlar):
                 return True
     return False
 
@@ -2223,8 +2231,8 @@ class TurCikarici:
                     if b_tur is not None:
                         t = tur_birlestir(b_tur, t, dugum=stmt, degisken_adi=f"{kb.gorunen_ad}.{alan_ad}")
                     t_ic = belkisiz(t)
-                    if isinstance(t_ic, IslevTur):
-                        raise TurCikarimHatasi(f"'{kb.gorunen_ad}.{alan_ad}' kalıp varsayılan alanında işlev değeri derlemede desteklenmiyor", satir=stmt.satir)
+                    if isinstance(t_ic, IslevTur) and not isinstance(deger_d, DegiskenDugumu):
+                        raise TurCikarimHatasi(f"'{kb.gorunen_ad}.{alan_ad}' kalıp varsayılan alanında kısa işlev derlemede desteklenmiyor", satir=stmt.satir)
                     if isinstance(t_ic, (ListeTur, SozlukTur, KalipTur)) and not self._taze_deger_mi(deger_d):
                         raise TurCikarimHatasi(f"'{kb.gorunen_ad}.{alan_ad}' kalıp varsayılan alanında dış koleksiyon/nesne kopyalaması derlemede henüz desteklenmiyor", satir=stmt.satir)
                     self._tabloya_isle(kb.alan_turleri, kb.alan_satirlari, alan_ad, t, stmt.satir, stmt)
@@ -2258,11 +2266,17 @@ class TurCikarici:
             if isinstance(e, BosTur):
                 return f"liste___bos_{id(tur.hucre.kok())}"
             return f"liste_{self._ornek_etiket_anahtari(e)}"
+        if isinstance(tur, KumeTur):
+            e = tur.eleman_turu
+            if isinstance(e, BosTur):
+                return f"kume___bos_{id(tur.hucre.kok())}"
+            return f"kume_{self._ornek_etiket_anahtari(e)}"
         if isinstance(tur, SozlukTur):
-            ak = (f"__bos_{id(tur.anahtar_hucresi.kok())}"
+            sh = tur.hucre.kok()
+            ak = (f"__bos_{id(sh.anahtar_hucre.kok())}"
                   if isinstance(tur.anahtar_turu, BosTur)
                   else self._ornek_etiket_anahtari(tur.anahtar_turu))
-            dk = (f"__bos_{id(tur.deger_hucresi.kok())}"
+            dk = (f"__bos_{id(sh.deger_hucre.kok())}"
                   if isinstance(tur.deger_turu, BosTur)
                   else self._ornek_etiket_anahtari(tur.deger_turu))
             return f"sozluk_{ak}__{dk}"
@@ -3679,7 +3693,7 @@ class TurCikarici:
             if ornek.kurucu_mu:
                 ornek.donus_hucresi.genislet(BosDegerTur())
             else:
-                if not _kesin_doner_mi(fn.govde):
+                if not _kesin_doner_mi(fn.govde, ornek.notlar):
                     dondur_turleri.append((BosDegerTur(), fn.satir))
                 if not dondur_turleri:
                     ornek.donus_hucresi.genislet(BosDegerTur())

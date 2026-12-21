@@ -4316,7 +4316,7 @@ function kopya(v) {           // yerlesik.yerlesik_kopya
     if (Array.isArray(v)) return v.map(kopya);
     if (v instanceof Sozluk) { const y = new Sozluk(false); for (const [k, x] of v.m.values()) y.koy(k, kopya(x)); return y; }
     if (v instanceof Kume) { const y = new Kume(); for (const [k, x] of v.m) y.m.set(k, x); return y; }
-    if (v instanceof YerlesikIslev) return v;
+    if (v instanceof YerlesikIslev || v instanceof KullaniciIslevi || v instanceof BagliMetot || v instanceof KalipNesnesi) return v;
     ret("Bu değerin derin kopyası çevrimdışı motorda desteklenmiyor");
   } finally { kopyaDerinlik--; }
 }

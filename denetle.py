@@ -1529,10 +1529,11 @@ class Denetleyici:
             return
 
         # Ön tarama üst düzey bildirimi yerleşiğin yerine önceden koyar; o durumda sembolün düğümü bu bildirimdir
-        onceki = kapsam.bul(d.ad)
-        if onceki is not None and (getattr(onceki, "tur", None) == "yerleşik"
-                                   or (getattr(onceki, "dugum", None) is d and d.ad in _YERLESIK_ADLAR)):
-            self._yaz_golgesi_uyar(d.ad, d)
+        if not kapsam.is_kalip:
+            onceki = kapsam.bul(d.ad)
+            if onceki is not None and (getattr(onceki, "tur", None) == "yerleşik"
+                                       or (getattr(onceki, "dugum", None) is d and d.ad in _YERLESIK_ADLAR)):
+                self._yaz_golgesi_uyar(d.ad, d)
         sembol = Sembol(d.ad, tur=d.tur, sabit=d.sabit, dugum=d, satir=d.satir, sutun=d.sutun)
         if d.tur is None and d.deger is not None:
             t_tur, _ = self.ifade_turu_ve_degeri_cikar(d.deger, kapsam)
@@ -1557,7 +1558,7 @@ class Denetleyici:
                     )
                     return
 
-            sembol = kapsam.bul(ad)
+            sembol = kapsam.semboller.get(ad) if (kapsam.is_kalip and d.islec == "=") else kapsam.bul(ad)
             if sembol is None:
                 if d.islec != "=":
                     oneri = en_yakin_oner(ad, self._oneri_adaylari(kapsam))
@@ -1617,6 +1618,14 @@ class Denetleyici:
         else:
             if isinstance(d.hedef, NitelikErisimDugumu):
                 self._dinamik_kalip_nitelikleri.add(d.hedef.nitelik)
+                if d.islec == "=":
+                    ust_sem = self._alici_kalip_sembolu(d.hedef.hedef, kapsam)
+                    if isinstance(ust_sem, KalipSembolu):
+                        alan_turleri = getattr(ust_sem, "alan_turleri", None)
+                        if alan_turleri is not None and d.hedef.nitelik in alan_turleri:
+                            yeni_tur, _ = self.ifade_turu_ve_degeri_cikar(d.deger, kapsam)
+                            if yeni_tur != alan_turleri[d.hedef.nitelik]:
+                                alan_turleri.pop(d.hedef.nitelik, None)
             self._ziyaret(d.hedef, kapsam)
 
     def _ziyaret_CokluAtama(self, d, kapsam):
@@ -1677,7 +1686,7 @@ class Denetleyici:
                 ipucu='Örnek: 85 .. 100 veya "a" .. "z"',
             )
 
-    def _ziyaret_IslevTanim(self, d, kapsam):
+    def _ziyaret_IslevTanim(self, d, kapsam, ust_kapsama_ekle=True):
         if d.donus_turu:
             self.kanonik_kontrol(d.donus_turu, d.satir, d.sutun)
 
@@ -1709,14 +1718,19 @@ class Denetleyici:
             satir=d.satir,
             sutun=d.sutun
         )
-        kapsam.tanimla(d.ad, islev_sembolu)
-        self._sonraki_ust_duzey_tanimlar.pop(d.ad, None)
-        self._gorulmus_ust_duzey_tanimlar.add(d.ad)
+        if ust_kapsama_ekle:
+            kapsam.tanimla(d.ad, islev_sembolu)
+            self._sonraki_ust_duzey_tanimlar.pop(d.ad, None)
+            self._gorulmus_ust_duzey_tanimlar.add(d.ad)
 
         # İşlev içi yerel kapsam
         yerel_kapsam = Kapsam(parent=kapsam, is_islev=True, islev_sembolu=islev_sembolu)
         for p in d.parametreler:
             p_tur = d.parametre_turleri.get(p, None)
+            if p_tur is None and not ust_kapsama_ekle and p in ("bu", "kendisi"):
+                ust_bu = kapsam.bul(p)
+                if ust_bu is not None:
+                    p_tur = ust_bu.tur
             yerel_kapsam.tanimla(p, Sembol(p, tur=p_tur, satir=d.satir, sutun=d.sutun))
 
         self._blok_ziyaret(d.govde, yerel_kapsam)
@@ -1727,15 +1741,28 @@ class Denetleyici:
         self._sonraki_ust_duzey_tanimlar.pop(d.ad, None)
         self._gorulmus_ust_duzey_tanimlar.add(d.ad)
 
-        kalip_kapsami = Kapsam(parent=kapsam, is_kalip=True)
-        kalip_kapsami.tanimla("bu", Sembol("bu", tur=d.ad, sabit=True))
-        kalip_kapsami.tanimla("kendisi", Sembol("kendisi", tur=d.ad, sabit=True))
+        alan_kapsami = Kapsam(parent=kapsam, is_kalip=True)
+        alan_kapsami.tanimla("bu", Sembol("bu", tur=d.ad, sabit=True))
+        alan_kapsami.tanimla("kendisi", Sembol("kendisi", tur=d.ad, sabit=True))
 
         for alan in d.alanlar:
-            self._ziyaret(alan, kalip_kapsami)
+            self._ziyaret(alan, alan_kapsami)
 
+        kalip_sembolu.alan_turleri = {}
+        for a_ad, a_sem in alan_kapsami.semboller.items():
+            if a_ad in ("bu", "kendisi"):
+                continue
+            a_tur = a_sem.tur if isinstance(a_sem.tur, str) and a_sem.tur != "herhangi" else getattr(a_sem, "tahmini_tur", None)
+            if isinstance(a_tur, str) and a_tur != "herhangi":
+                kalip_sembolu.alan_turleri[a_ad] = a_tur
+
+        # Metot gövdelerinde kalıp alanları ve diğer metotlar çıplak adla görünmez (yalnız bu.<ad>);
+        # böylece yerleşiklerle aynı adlı alan/metotlar (ör. 'işlev sil(k)' içinde 'sil(s, k)') gölgelenmez.
         for metot in d.metotlar:
-            self._ziyaret_IslevTanim(metot, kalip_kapsami)
+            metot_ust = Kapsam(parent=kapsam, is_kalip=True)
+            metot_ust.tanimla("bu", Sembol("bu", tur=d.ad, sabit=True))
+            metot_ust.tanimla("kendisi", Sembol("kendisi", tur=d.ad, sabit=True))
+            self._ziyaret_IslevTanim(metot, metot_ust, ust_kapsama_ekle=False)
 
     def _ziyaret_Dondur(self, d, kapsam):
         if d.deger:
@@ -1781,6 +1808,14 @@ class Denetleyici:
                 ks = self._modul_kaliplari.get(tahmin) or kapsam.bul(tahmin)
                 if isinstance(ks, KalipSembolu):
                     return ks
+        if isinstance(alici_dugum, NitelikErisimDugumu):
+            ust_sem = self._alici_kalip_sembolu(alici_dugum.hedef, kapsam)
+            if isinstance(ust_sem, KalipSembolu):
+                alan_tur = getattr(ust_sem, "alan_turleri", {}).get(alici_dugum.nitelik)
+                if isinstance(alan_tur, str) and alan_tur != "herhangi":
+                    ks = self._modul_kaliplari.get(alan_tur) or kapsam.bul(alan_tur)
+                    if isinstance(ks, KalipSembolu):
+                        return ks
         return None
 
     def _ortaklik_kok_var_mi(self, kok, kapsam):

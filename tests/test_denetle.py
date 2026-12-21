@@ -912,6 +912,52 @@ class TestDenetleYeniSozdizimi(unittest.TestCase):
         )
         self.assertEqual([h.mesaj for h in hatalar_das], [])
 
+        # Kalıp metotları ve alanları, metot gövdesindeki yerleşikleri (sil, metin vb.) gölgelememeli
+        hatalar_golge, _ = denetle_kaynak(
+            'kalıp Depo:\n'
+            '    metin = ""\n'
+            '    veriler = {}\n'
+            '    işlev sil(anahtar)\n'
+            '        sil(bu.veriler, anahtar)\n'
+            '        bu.metin = metin(anahtar)\n'
+            'd = Depo()\n'
+            'd.sil("a")\n'
+        )
+        self.assertEqual([h.mesaj for h in hatalar_golge], [])
+
+
+        # Kalıp alanı üst düzey işlev/sabit/yerleşikle aynı adda olabilir (üst kapsamı değiştirmez)
+        hatalar_alan, notlar_alan = denetle_kaynak(
+            'sabit esik = 10\n'
+            'işlev medyan(x)\n'
+            '    döndür x\n'
+            'kalıp Ozet:\n'
+            '    esik = 0\n'
+            '    medyan = 0.0\n'
+            '    yaz = ""\n'
+            'o = Ozet(1, 2.5, "ok")\n'
+            'yaz(o.esik, o.medyan, o.yaz, medyan(3))\n'
+        )
+        self.assertEqual([h.mesaj for h in hatalar_alan], [])
+        self.assertEqual(notlar_alan, [])
+
+        # İç içe kalıp alanlarında (bu.alt.olmayan() / d.alt.olmayan()) metot denetimi
+        hatalar_ic, _ = denetle_kaynak(
+            'kalıp Motor:\n'
+            '    işlev calistir()\n'
+            '        döndür 1\n'
+            'kalıp Arac:\n'
+            '    motor = Motor()\n'
+            '    işlev test()\n'
+            '        döndür bu.motor.calistir() + bu.motor.olmayan_metot()\n'
+            'a = Arac()\n'
+            'yaz(a.test(), a.motor.baska_yok())\n'
+        )
+        mesajlar_ic = "\n".join(h.mesaj for h in hatalar_ic)
+        self.assertIn("'Motor' kalıbında 'olmayan_metot' adında bir alan veya metot bulunamadı.", mesajlar_ic)
+        self.assertIn("'Motor' kalıbında 'baska_yok' adında bir alan veya metot bulunamadı.", mesajlar_ic)
+        self.assertNotIn("calistir", mesajlar_ic)
+
 
 if __name__ == "__main__":
     unittest.main()
