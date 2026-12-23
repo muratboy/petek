@@ -50,9 +50,22 @@ def _temizle(metin):
     return "\n".join(s.rstrip() for s in re.sub(r"\x1b\[[0-9;]*[a-zA-Z]", "", metin).strip().splitlines())
 
 
+def _uyarisiz(metin):
+    """Standart hatadaki '[Petek Uyarısı]' bloklarını ayıklar: uyarıları yorumlayıcı çalışırken, derleyici derlerken
+    verir (ayrı sınanır); geriye hata iletisi kalır."""
+    kalan, atla = [], False
+    for s in re.sub(r"\x1b\[[0-9;]*[a-zA-Z]", "", metin).splitlines(keepends=True):
+        if not s.startswith(" "):
+            atla = "[Petek Uyarısı]" in s
+        if not atla:
+            kalan.append(s)
+    return "".join(kalan)
+
+
 def _yorumla(yol, girdi=""):
+    # Hata iletisi standart hataya, standart çıktı boşaltıldıktan sonra yazılır: ikisi art arda terminaldeki görünümdür
     r = subprocess.run([sys.executable, ANA, yol], capture_output=True, text=True, timeout=60, input=girdi)
-    return r.returncode, _temizle(r.stdout)
+    return r.returncode, _temizle(r.stdout + _uyarisiz(r.stderr))
 
 
 def _derle(yol, ikili):
@@ -63,7 +76,7 @@ def _derle(yol, ikili):
 
 def _calistir(ikili, girdi=""):
     c = subprocess.run([ikili], capture_output=True, text=True, timeout=60, input=girdi)
-    return c.returncode, _temizle(c.stdout)
+    return c.returncode, _temizle(c.stdout + _uyarisiz(c.stderr))
 
 
 HIZ = """işlev kare(x)
@@ -755,7 +768,6 @@ RED_PROGRAMLAR = [
     ("kalip_dis_liste_varsayilan", "değişken s = [1, 2]\nkalıp K:\n    l = s\nyazdır(K())\n"),
     ("s3_cift_ust_duzey_islev", "işlev f():\n    döndür 1\nişlev f():\n    döndür 2\nyazdır(f())\n"),
     ("s4_ufcs_bildirim_oncesi_golge", "işlev iki(x):\n    döndür x * 2\nişlev dene_f():\n    a = (5).iki()\n    değişken iki = x => x + 100\n    döndür a + (5).iki()\nyazdır(dene_f())\n"),
-    ("kalip_belki_yerlesik_cakisma", "kalıp K:\n    işlev uzunluk(bu):\n        döndür 1\ndeğişken k = K()\nk = boş\nyazdır(k.uzunluk())\n"),
     ("kendini_iceren_islev", "değişken f = x => x(x)\nyazdır(f(f))\n"),
     ("farkli_param_sayisi_islev", "değişken f = x => x + 1\nf = (a, b) => a + b\nyazdır(f(1))\n"),
     ("islev_kucuktur", "değişken f = x => x\ndeğişken g = x => x\nyazdır(f < g)\n"),
@@ -842,6 +854,29 @@ class TestTurCikarimliDerleme(unittest.TestCase):
                 self.assertIn(f"'{aranan}'", r_cikti)
                 self.assertEqual(c_cikti, r_cikti)
                 self.assertNotEqual(c_rc, 0)
+
+    def test_hata_iletisi_standart_hataya(self):
+        """Derlenmiş programda da (iki sayı kipinde) çalışma hatası standart hataya, önceki çıktı standart çıktıya
+        yazılır ve yorumlayıcınınkiyle aynıdır; derleyicinin reddi de standart hataya düşer."""
+        yol, ikili = self._yaz("akis", 'yazdır("önce")\nl = [1, 2]\nyazdır(l[5])\n')
+        r = subprocess.run([sys.executable, ANA, yol], capture_output=True, text=True, timeout=60,
+                           stdin=subprocess.DEVNULL)
+        self.assertEqual((r.returncode, r.stdout), (1, "önce\n"), r.stderr)
+        self.assertIn("Satır 3", r.stderr)
+        for kip in [("--hızlı-gerçek",)] + ([()] if _MPDEC_VAR else []):
+            with self.subTest(kip=" ".join(kip) or "kesin"):
+                d = subprocess.run([sys.executable, ANA, "derle", yol, "-o", ikili, *kip], capture_output=True,
+                                   text=True, timeout=180, stdin=subprocess.DEVNULL)
+                self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
+                c = subprocess.run([ikili], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+                self.assertEqual((c.returncode, c.stdout), (1, "önce\n"), c.stderr)
+                self.assertEqual(_temizle(c.stderr), _temizle(_uyarisiz(r.stderr)))
+        yol, ikili = self._yaz("akis_red", 'yazdır("önce"\n')
+        d = subprocess.run([sys.executable, ANA, "derle", yol, "-o", ikili], capture_output=True, text=True,
+                           timeout=180, stdin=subprocess.DEVNULL)
+        self.assertEqual((d.returncode, d.stdout), (1, ""))
+        self.assertIn("Sözdizim Hatası", d.stderr)
+        self.assertFalse(os.path.exists(ikili))
 
     def test_desteklenmeyen_yapilar_acikca_reddedilir(self):
         for ad, kod in RED_PROGRAMLAR:
@@ -1506,6 +1541,47 @@ class TestTurCikarimliDerleme(unittest.TestCase):
                     self.assertEqual(_temizle(run.stdout), r_cikti)
 
     @unittest.skipUnless(_MPDEC_VAR, "libmpdec-dev bulunamadı (kurulum: sudo apt-get install libmpdec-dev)")
+    def test_a41b_tarih(self):
+        """tarih(): bugünün yerel tarihi 'YYYY-AA-GG' (metin); yorumlayıcı, --hızlı ve derlenmiş program (iki sayı
+        kipinde) aynı; programdaki aynı adlı işlev ya da kalıp yerleşiğin üstünü örter."""
+        import datetime
+        sys.path.insert(0, os.path.dirname(PETEK_DIZINI))
+        from petek.c_arka_uc import c_uret_egitim_ayrintili
+        c_t, mp_t = c_uret_egitim_ayrintili("yazdır(tarih())\n")
+        self.assertFalse(mp_t)
+        self.assertIn("p_egitim_tarih", c_t)
+
+        kod = ('değişken t = tarih()\n'
+               'yazdır(t)\n'
+               'yazdır(tür(t), uzunluk(t), t <= zaman()[0:10], t[4] == "-" ve t[7] == "-")\n')
+        yol, ikili = self._yaz("a41b_tarih", kod)
+        komutlar = [("yorumlayıcı", [sys.executable, ANA, yol]), ("--hızlı", [sys.executable, ANA, "--hızlı", yol])]
+        for kip in ((), ("--hızlı-gerçek",)):
+            hedef = ikili + ("_hg" if kip else "_mp")
+            d = subprocess.run([sys.executable, ANA, "derle", yol, "-o", hedef, *kip], capture_output=True, text=True,
+                               timeout=180, stdin=subprocess.DEVNULL)
+            self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
+            komutlar.append((" ".join(("derle",) + kip), [hedef]))
+        for ad, komut in komutlar:
+            with self.subTest(kip=ad):
+                once = datetime.date.today().isoformat()
+                r = subprocess.run(komut, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+                sonra = datetime.date.today().isoformat()  # gece yarısı sınırı
+                self.assertEqual((r.returncode, r.stderr), (0, ""))
+                satirlar = r.stdout.splitlines()
+                self.assertIn(satirlar[0], (once, sonra))
+                self.assertEqual(satirlar[1:], ["metin 10 doğru doğru"])
+
+        ortuk = ('işlev tarih()\n    döndür 5\n'
+                 'kalıp Tarih:\n    yıl = 0\n'
+                 'yazdır(tarih() + 1, Tarih(2024).yıl)\n')
+        yol, ikili = self._yaz("a41b_tarih_ortuk", ortuk)
+        d_rc, d_cikti = _derle(yol, ikili)
+        self.assertEqual(d_rc, 0, d_cikti)
+        self.assertEqual(_yorumla(yol), (0, "6 2024"))
+        self.assertEqual(_calistir(ikili), (0, "6 2024"))
+
+    @unittest.skipUnless(_MPDEC_VAR, "libmpdec-dev bulunamadı (kurulum: sudo apt-get install libmpdec-dev)")
     def test_a41_petek_oku_yaz_zaman_ve_bekle(self):
         import time as _time
         sys.path.insert(0, os.path.dirname(PETEK_DIZINI))
@@ -1608,7 +1684,8 @@ class TestTurCikarimliDerleme(unittest.TestCase):
                 f'yazdır(grupla([1, 2, 3, 4], x => x % 2), grupla("aba", h => h))\n'
                 f'değişken z_ok = uzunluk(zaman()) == 19\n'
                 f'değişken zd_ok = zaman_damgası() > 1000000000\n'
-                f'yazdır(z_ok, zd_ok, bekle(0))\n'
+                f'değişken t_ok = uzunluk(tarih()) == 10 ve tarih() <= zaman()[0:10]\n'
+                f'yazdır(z_ok, zd_ok, bekle(0), t_ok)\n'
             )
             bal = os.path.join(td, "a41_asan.bal")
             with open(bal, "w", encoding="utf-8") as fh:
@@ -3358,8 +3435,9 @@ class TestNitelikOnerisiDerleme(unittest.TestCase):
                     comp = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
                     self.assertEqual(comp.returncode, 0, comp.stderr)
                     run = subprocess.run([bf], capture_output=True, text=True, timeout=60)
-                    self.assertEqual(run.stderr, "")
-                    self.assertEqual(_temizle(run.stdout), r_cikti)
+                    # Petek'in hata iletisi standart hatada; ASan/UBSan raporu olsaydı birleşik çıktı tutmazdı
+                    self.assertEqual(_temizle(run.stdout + run.stderr), r_cikti)
+                    self.assertNotIn("Sanitizer", run.stderr)
                     self.assertEqual(run.returncode != 0, r_rc != 0)
 
 
@@ -3395,6 +3473,374 @@ class TestYakalaYerelDerleme(unittest.TestCase):
                 self.assertEqual(d_rc, 0, d_cikti)
                 self.assertEqual(c[1], r_cikti)
                 self.assertEqual(c[0] != 0, r_rc != 0)
+
+
+def _vakalari_isle(td, vakalar, kipler=((), ("--hızlı-gerçek",))):
+    """Her vakayı (ad, kod, beklenen) td'ye yazar; yorumlayıcıda ve her sayı kipinde derleyip çalıştırır (8 iş paralel).
+    Döndürür: [(ad, beklenen, (yorum_kodu, yorum_çıktısı), [(kip, (derle_kodu, derle_çıktısı), çalıştırma | None)])]."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def isle(vaka):
+        ad, kod, beklenen = vaka
+        yol = os.path.join(td, ad + ".bal")
+        with open(yol, "w", encoding="utf-8") as f:
+            f.write(kod)
+        sonuc = []
+        for kip in kipler:
+            ikili = os.path.join(td, ad + ("_hg" if kip else "_mp"))
+            d = subprocess.run([sys.executable, ANA, "derle", yol, "-o", ikili, *kip], capture_output=True,
+                               text=True, timeout=180, stdin=subprocess.DEVNULL)
+            d = (d.returncode, _temizle(d.stdout + d.stderr))
+            sonuc.append((" ".join(("derle",) + kip), d, _calistir(ikili) if d[0] == 0 else None))
+        return ad, beklenen, _yorumla(yol), sonuc
+
+    with ThreadPoolExecutor(max_workers=8) as havuz:
+        return list(havuz.map(isle, vakalar))
+
+
+# (ad, kod, beklenen): "ayni" derlenir ve iki sayı kipinde yorumlayıcıyla aynı çıktıyı verir; "ret" eskisi gibi
+# 'henüz derlenemiyor' ile reddedilir (ad ayrılamaz: döngü dışında geçiyor, iç içe, küresel, kapanış, yerleşik ...).
+DONGU_AYIRMA_VAKALARI = [
+    ("islevde_farkli_turler",
+     'işlev f()\n    her x içinde ["a", "b"]\n        yazdır(x)\n    her x içinde [1, 2]\n        yazdır(x + 1)\nf()\n',
+     "ayni"),
+    ("ana_programda_farkli_turler",
+     'her x içinde ["a", "b"]\n    yazdır(x + "!")\nher x içinde [[1], [2, 3]]\n    yazdır(uzunluk(x))\n'
+     'her x içinde [0.5]\n    yazdır(x * 2)\n', "ayni"),
+    ("metotta",
+     'kalıp Sepet\n    değişken adlar = ["elma", "armut"]\n    değişken fiyatlar = [3, 5]\n'
+     '    işlev göster(bu)\n        her x içinde bu.adlar\n            yazdır("ürün: {x}")\n'
+     '        toplam = 0\n        her x içinde bu.fiyatlar\n            toplam += x\n        yazdır(toplam)\n'
+     'Sepet().göster()\n', "ayni"),
+    ("cift_degiskenli_ve_sayma",
+     'işlev f()\n    her i, x içinde ["a", "b"]\n        yazdır(i, x)\n    her i, x içinde [1.5, 2.5]\n'
+     '        yazdır(i, x * 2)\n    her k, x içinde {"bir": 1, "iki": 2}\n        yazdır(k, x + 1)\n'
+     '    için x = 10 .. 1 adım -4\n        yazdır(x)\nf()\n', "ayni"),
+    ("kir_devam_atama_kume_kurucu_olmazsa",
+     'işlev f()\n    her x içinde [1, 2, 3, 4]\n        eğer x == 2\n            devam\n        eğer x == 4\n'
+     '            kır\n        x = x * 10\n        yazdır(x)\n    her x içinde ["a", "7"]\n'
+     '        yazdır([x + y her y için ["1", "2"]], [x her x için [7, 8]])\n'
+     '        yazdır(metin(sayı(x)) olmazsa x => "yedek {uzunluk(x)}", x)\nf()\n', "ayni"),
+    ("ust_duzey_eger_dene_icinde",
+     'eğer doğru\n    her x içinde ["a"]\n        yazdır(x)\ndene\n    her x içinde [1, 2]\n        yazdır(x * 3)\n'
+     'yakala h\n    yazdır(h)\nher x içinde [0.5]\n    yazdır(x)\n', "ayni"),
+    ("oneri_islevde",
+     'işlev f()\n    her x içinde ["a"]\n        yazdır(x)\n    her x içinde [3]\n        yazdır(x)\n'
+     '    her y içinde [1]\n        yazdır(y)\n    her y içinde [2]\n        yazdır(yx)\nf()\n', "ayni"),
+    ("oneri_ana_programda",
+     'her ad içinde ["a"]\n    yazdır(ad)\nher ad içinde [1]\n    yazdır(ad)\nyazdır(adx)\n', "ayni"),
+    # Ad ayrılmaz: aynı türde eski davranış (çıktı yorumlayıcıyla aynı), farklı türde açık ret
+    ("donguden_sonra_kullanim_ayni_tur",
+     'işlev f()\n    her x içinde [1, 2]\n        yazdır(x)\n    yazdır(x)\n    her x içinde [3]\n        yazdır(x)\n'
+     '    yazdır(x)\nf()\n', "ayni"),
+    ("ic_ice_ayni_ad_ayni_tur",
+     'işlev f()\n    her x içinde [10, 20]\n        her x içinde [1, 2]\n            yazdır(x)\n        yazdır(x)\nf()\n',
+     "ayni"),
+    ("kapanis_ayni_tur",
+     'işlev f()\n    l = []\n    her x içinde [1, 2]\n        l.ekle(() => x)\n    her x içinde [7]\n        yazdır(x)\n'
+     '    yazdır(l[0]())\nf()\n', "ayni"),
+    ("kuresel_ayni_tur",
+     'x = 0\nişlev f()\n    her x içinde [1, 2]\n        yazdır(x)\n    her x içinde [3]\n        yazdır(x)\nf()\n'
+     'yazdır(x)\n', "ayni"),
+    ("islev_ust_duzey_degiskeni_okur_ayni_tur",
+     'her x içinde [1, 2]\n    yazdır(x)\nher x içinde [5]\n    yazdır(x)\nişlev g()\n    yazdır(x)\ng()\n', "ayni"),
+    ("donguden_sonra_kullanim", 'işlev f()\n    her x içinde ["a"]\n        yazdır(x)\n    her x içinde [1]\n'
+     '        yazdır(x)\n    yazdır(x)\nf()\n', "ret"),
+    ("ic_ice_ayni_ad", 'işlev f()\n    her x içinde ["a", "b"]\n        her x içinde [1, 2]\n            yazdır(x)\n'
+     '        yazdır(x)\nf()\n', "ret"),
+    ("kuresel", 'x = 0\nişlev f()\n    her x içinde ["a"]\n        yazdır(x)\n    her x içinde [1]\n        yazdır(x)\n'
+     'f()\n', "ret"),
+    ("kapanis", 'işlev f()\n    l = []\n    her x içinde [1, 2]\n        l.ekle(() => x)\n    her x içinde ["a"]\n'
+     '        yazdır(x)\n    yazdır(l[0]())\nf()\n', "ret"),
+    ("islev_ust_duzey_degiskeni_okur", 'her x içinde ["a"]\n    yazdır(x)\nher x içinde [1]\n    yazdır(x)\n'
+     'işlev g()\n    yazdır(x)\ng()\n', "ret"),
+    ("kaynakta_onceki_deger", 'işlev f()\n    her x içinde [[1, 2], [3]]\n        yazdır(x)\n    her x içinde x\n'
+     '        yazdır(x)\nf()\n', "ret"),
+    ("yerlesik_ad", 'işlev f()\n    her uzunluk içinde ["a"]\n        yazdır(uzunluk)\n    her uzunluk içinde [1]\n'
+     '        yazdır(uzunluk)\nf()\n', "ret"),
+]
+
+
+class TestDonguDegiskeniAyirmaDerleme(unittest.TestCase):
+    """Aynı adı farklı türlerle bağlayan döngüler: ad yalnız döngü gövdelerinde kullanılıyorsa derleyici her döngünün
+    değişkenini ayrı bir iç ada ($dN_x) çevirir ve program derlenir; derlenmiş program iki sayı kipinde yorumlayıcıyla
+    aynı çıktıyı verir (tanımsız ad önerisi dahil). Ad ayrılamıyorsa (döngüden sonra okunuyor, iç içe, küresel,
+    kapanış, yerleşik ...) eski davranış sürer: aynı türde aynı çıktı, farklı türde açık ret."""
+
+    @unittest.skipUnless(_MPDEC_VAR, "libmpdec-dev bulunamadı (kurulum: sudo apt-get install libmpdec-dev)")
+    def test_yorumlayici_ile_ayni_ya_da_acik_ret(self):
+        with tempfile.TemporaryDirectory(prefix="petek_dongu_ayir_") as td:
+            sonuclar = _vakalari_isle(td, DONGU_AYIRMA_VAKALARI)
+        for ad, beklenen, (r_rc, r_cikti), kipler in sonuclar:
+            for kip, (d_rc, d_cikti), c in kipler:
+                with self.subTest(ad, kip=kip):
+                    if beklenen == "ret":
+                        self.assertNotEqual(d_rc, 0)
+                        self.assertIn("henüz derlenemiyor", d_cikti)
+                        continue
+                    self.assertEqual(d_rc, 0, d_cikti)
+                    self.assertEqual(c[1], r_cikti)
+                    self.assertEqual(c[0], r_rc)
+        oneriler = {ad: r[1] for ad, _b, r, _k in sonuclar}
+        self.assertIn("Acaba 'y' mı demek istedin?", oneriler["oneri_islevde"])
+        self.assertIn("Acaba 'ad' mı demek istedin?", oneriler["oneri_ana_programda"])
+
+    def test_yalniz_ayrilabilen_adlar_ayrilir(self):
+        """Ayrılabilen ad her döngüde ayrı iç ada çevrilir; ayrılamayanlara (aynı türde olsa da) dokunulmaz."""
+        sys.path.insert(0, os.path.dirname(PETEK_DIZINI))
+        from petek.belirtec import SozcukCozumleyici
+        from petek.ayristirici import SozdizimCozumleyici
+        from petek.tur_cikarimi import TurCikarici
+        vakalar = dict((ad, kod) for ad, kod, _b in DONGU_AYIRMA_VAKALARI)
+        beklenen = {
+            "islevde_farkli_turler": {"$d1_x", "$d2_x"},
+            "ana_programda_farkli_turler": {"$d1_x", "$d2_x", "$d3_x"},
+            "oneri_islevde": {"$d1_x", "$d2_x", "$d3_y", "$d4_y"},
+            "donguden_sonra_kullanim_ayni_tur": set(),
+            "ic_ice_ayni_ad_ayni_tur": set(),
+            "kapanis_ayni_tur": set(),
+            "kuresel_ayni_tur": set(),
+            "islev_ust_duzey_degiskeni_okur_ayni_tur": set(),
+        }
+        for ad, adlar in beklenen.items():
+            with self.subTest(ad):
+                kod = vakalar[ad]
+                ast = SozdizimCozumleyici(SozcukCozumleyici(kod).belirtecleri_al(), kaynak_kod=kod).ayristir()
+                tc = TurCikarici(ast, kaynak_kod=kod).cikar()
+                self.assertEqual(tc.dongu_ic_adlari, adlar)
+                self.assertTrue(all(tc.degisken_gorunen_adlari[a] == a.split("_", 1)[1] for a in adlar))
+
+    @unittest.skipUnless(_MPDEC_VAR, "libmpdec-dev bulunamadı (kurulum: sudo apt-get install libmpdec-dev)")
+    def test_moduller(self):
+        """Modül işlevinin yerel döngü değişkeni ana programın küreselinden bağımsızdır (ayrı ortam); ana programın
+        işlevi ve üst düzey döngüleri de ayrılır. Modülün kendi küreseli olan ad ayrılmaz."""
+        modul = ('sayac = 0\nişlev say(l)\n    her x içinde l\n        yazdır(x)\n    her x içinde ["z"]\n'
+                 '        yazdır(x + "!")\nher k içinde [1, 2]\n    sayac += k\n')
+        ana = ('kullan "araclar" olarak a\na.say([1, 2])\nyazdır(a.sayac)\nişlev g()\n    her x içinde ["p"]\n'
+               '        yazdır(x)\n    her x içinde [5]\n        yazdır(x * 2)\ng()\nher k içinde ["q"]\n'
+               '    yazdır(k)\nher k içinde [6]\n    yazdır(k * 3)\nyazdır(kx)\n')
+        kuresel = ('x = 0\nişlev say()\n    her x içinde [1]\n        yazdır(x)\n    her x içinde ["z"]\n'
+                   '        yazdır(x)\n')
+        with tempfile.TemporaryDirectory(prefix="petek_dongu_ayir_modul_") as td:
+            with open(os.path.join(td, "araclar.bal"), "w", encoding="utf-8") as f:
+                f.write(modul)
+            with open(os.path.join(td, "kuresel.bal"), "w", encoding="utf-8") as f:
+                f.write(kuresel)
+            sonuclar = _vakalari_isle(td, [
+                ("ana", ana, "ayni"),
+                ("ana_kuresel", 'kullan "kuresel" olarak k\nk.say()\n', "ret"),
+            ])
+        for ad, beklenen, (r_rc, r_cikti), kipler in sonuclar:
+            for kip, (d_rc, d_cikti), c in kipler:
+                with self.subTest(ad, kip=kip):
+                    if beklenen == "ret":
+                        self.assertNotEqual(d_rc, 0)
+                        self.assertIn("henüz derlenemiyor", d_cikti)
+                        continue
+                    self.assertEqual(d_rc, 0, d_cikti)
+                    self.assertEqual((c[0], c[1]), (r_rc, r_cikti))
+                    self.assertIn("Acaba 'k' mı demek istedin?", r_cikti)
+
+
+# Boş olabilen kalıp alıcısında aynı adlı işlev/yerleşikle çakışan metot çağrısı (o.m(...)): yorumlayıcı alıcı boş
+# değilse metodu, boşsa m(o, ...) UFCS'i çağırır. "ayni": derlenir ve iki sayı kipinde yorumlayıcıyla aynı çıktı/çıkış
+# kodu; "ret:<parça>": iletisinde <parça> geçen açık ret ('henüz derlenemiyor').
+BELKI_UFCS_VAKALARI = [
+    ('bos_mu_yerlesik',
+     'kalıp Düğüm:\n    tür_adı = "boş"\n    işlev boş_mu()\n        döndür bu.tür_adı == "boş"\n\nişlev bul(n)\n'
+     '    eğer n > 0 ise\n        değişken d = Düğüm()\n        d.tür_adı = "metin"\n        döndür d\n'
+     '    eğer n == 0 ise\n        döndür Düğüm()\n    döndür boş\n\nişlev dolu_mu(d)\n    eğer d.boş_mu() ise\n'
+     '        döndür yanlış\n    döndür doğru\n\nyazdır(dolu_mu(bul(1)))\nyazdır(dolu_mu(bul(0)))\n'
+     'yazdır(dolu_mu(bul(-1)))\n',
+     'ayni'),
+    ('metin_yerlesik',
+     'kalıp Kişi:\n    ad = ""\n    işlev metin()\n        döndür "Kişi(" + bu.ad + ")"\nişlev bul(n)\n'
+     '    eğer n > 0 ise\n        değişken k = Kişi()\n        k.ad = "Ali"\n        döndür k\n    döndür boş\n'
+     'yazdır(bul(1).metin())\nyazdır(bul(0).metin())\n',
+     'ayni'),
+    ('kullanici_islevi_arguman_sirasi',
+     'kalıp K:\n    a = 1\n    işlev topla(x, y)\n        döndür bu.a + x + y\nişlev topla(k, x, y)\n'
+     '    yazdır("işlev topla, k boş mu: " + metin(k == boş))\n    döndür x * y\nişlev al(n)\n'
+     '    yazdır("al " + metin(n))\n    eğer n > 0 ise\n        döndür K()\n    döndür boş\nişlev arg(v)\n'
+     '    yazdır("arg " + metin(v))\n    döndür v\nyazdır(al(1).topla(arg(2), arg(3)))\n'
+     'yazdır(al(0).topla(arg(4), arg(5)))\n',
+     'ayni'),
+    ('kalip_donduren_metot_belki',
+     'kalıp D:\n    değer = 0\n    sonraki = boş\n    işlev ilk()\n        döndür bu\nişlev ilk(x)\n'
+     '    döndür boş\nişlev al(n)\n    eğer n > 0 ise\n        değişken d = D()\n        d.değer = n\n'
+     '        döndür d\n    döndür boş\ndeğişken a = al(3).ilk()\nyazdır(a == boş)\nyazdır(a.değer)\n'
+     'değişken b = al(0).ilk()\nyazdır(b == boş)\n',
+     'ayni'),
+    ('ayni_islev_farkli_alicilar',
+     'kalıp K:\n    a = 1\n    işlev boş_mu()\n        döndür bu.a == 0\nişlev denetle(x)\n    döndür x.boş_mu()\n'
+     'işlev al(n)\n    eğer n > 0 ise\n        değişken k = K()\n        k.a = n - 1\n        döndür k\n'
+     '    döndür boş\nyazdır(denetle(K()))\nyazdır(denetle(al(1)))\nyazdır(denetle(al(2)))\n'
+     'yazdır(denetle(al(0)))\nyazdır(denetle([]))\nyazdır(denetle(boş))\n',
+     'ayni'),
+    ('zincir',
+     'kalıp D:\n    v = 0\n    işlev kopya()\n        eğer bu.v > 1 ise\n            değişken y = D()\n'
+     '            y.v = bu.v - 1\n            döndür y\n        döndür boş\n    işlev boş_mu()\n'
+     '        döndür bu.v == 0\nişlev al(n)\n    eğer n >= 0 ise\n        değişken d = D()\n        d.v = n\n'
+     '        döndür d\n    döndür boş\nyazdır(al(3).kopya().boş_mu())\nyazdır(al(1).kopya().boş_mu())\n'
+     'yazdır(al(-1).kopya().boş_mu())\nyazdır(al(-1).kopya())\nyazdır(al(5).kopya().kopya().v)\n',
+     'ayni'),
+    ('deyim_kosul_kisa_islev_govdesi',
+     'kalıp K:\n    a = 0\n    işlev boş_mu()\n        yazdır("metot boş_mu")\n        döndür bu.a == 0\n'
+     '    işlev dolu_mu()\n        döndür değil bu.boş_mu()\nişlev al(n)\n    eğer n > 0 ise\n        döndür K()\n'
+     '    döndür boş\nal(1).boş_mu()\nal(0).boş_mu()\neğer al(0).boş_mu() ise\n    yazdır("koşul: boş")\n'
+     'değişken f = x => al(x).boş_mu()\nyazdır(f(1))\nyazdır(f(0))\nyazdır(K().dolu_mu())\n',
+     'ayni'),
+    ('acik_bu',
+     'kalıp K:\n    a = 7\n    işlev metin(bu)\n        döndür "K:" + metin(bu.a)\nişlev al(n)\n'
+     '    eğer n > 0 ise\n        döndür K()\n    döndür boş\nyazdır(al(1).metin())\nyazdır(al(0).metin())\n',
+     'ayni'),
+    ('baglama_hatasi_iki_dalda',
+     'kalıp K:\n    a = 7\n    işlev boş_mu()\n        döndür yanlış\nişlev al(n)\n    eğer n > 0 ise\n'
+     '        döndür K()\n    döndür boş\nyazdır(al(0).boş_mu())\nyazdır(al(1).boş_mu(5))\n',
+     'ayni'),
+    ('adli_arguman',
+     'kalıp K:\n    a = 1\n    işlev ölçekle(kat = 2, ek = 0)\n        döndür bu.a * kat + ek\n'
+     'işlev ölçekle(x, kat = 3, ek = 0)\n    döndür kat * 100 + ek\nişlev al(n)\n    eğer n > 0 ise\n'
+     '        döndür K()\n    döndür boş\nyazdır(al(1).ölçekle(ek: 5))\nyazdır(al(0).ölçekle(ek: 5))\n'
+     'yazdır(al(1).ölçekle(4))\nyazdır(al(0).ölçekle(4))\n',
+     'ayni'),
+    ('yerlesik_bos_dalinda_hata',
+     'kalıp Yığın:\n    öğeler = []\n    işlev uzunluk()\n        döndür uzunluk(bu.öğeler)\nişlev al(n)\n'
+     '    eğer n > 0 ise\n        döndür Yığın()\n    döndür boş\nyazdır(al(1).uzunluk())\n'
+     'yazdır(al(0).uzunluk())\n',
+     'ayni'),
+    # Eskiden açık retti: boş değişkende açık 'bu' parametreli metot, boş dalda uzunluk(boş) hatası
+    ('bos_degiskende_acik_bu_yerlesik_hatasi',
+     'kalıp K:\n    işlev uzunluk(bu):\n        döndür 1\ndeğişken k = K()\nk = boş\nyazdır(k.uzunluk())\n',
+     'ayni'),
+    ('alan_islevi',
+     'işlev etiket()\n    döndür "alan işlevi"\nkalıp K:\n    metin = etiket\nişlev al(n)\n    eğer n > 0 ise\n'
+     '        döndür K()\n    döndür boş\ndeğişken k = al(1)\nyazdır(k.metin())\nyazdır(al(0).metin())\n',
+     'ayni'),
+    ('ayni_adli_kuresel_degisken',
+     'kalıp K:\n    a = 1\n    işlev selam()\n        döndür "selam"\nişlev al(n)\n    eğer n > 0 ise\n'
+     '        döndür K()\n    döndür boş\ndeğişken selam = al(1).selam()\nyazdır(selam)\nselam = al(0).selam()\n'
+     'yazdır(selam)\n',
+     'ayni'),
+    ('kullanici_islevi_bos_denetimi',
+     'kalıp K:\n    ad = "k"\n    işlev tanıt()\n        döndür "ben " + bu.ad\nişlev tanıt(x)\n'
+     '    eğer x == boş ise\n        döndür "yok"\n    döndür "işlev " + x.ad\nişlev al(n)\n    eğer n > 0 ise\n'
+     '        döndür K()\n    döndür boş\nyazdır(al(1).tanıt())\nyazdır(al(0).tanıt())\nyazdır(tanıt(al(1)))\n',
+     'ayni'),
+    ('dongu_ve_esle',
+     'kalıp K:\n    a = 1\n    işlev boş_mu()\n        döndür bu.a == 0\nişlev al(n)\n    eğer n > 0 ise\n'
+     '        değişken k = K()\n        k.a = n - 1\n        döndür k\n    döndür boş\ndeğişken say = 0\n'
+     'her d içinde [al(1), al(0), al(2)]\n    eğer d.boş_mu() ise\n        say += 1\nyazdır(say)\n'
+     'yazdır([al(1), al(0), al(3)].eşle(x => x.boş_mu()))\n',
+     'ayni'),
+    ('yazdir_adli_metot',
+     'kalıp K:\n    a = 1\n    işlev yazdır()\n        yazdır("K yazdırıldı: " + metin(bu.a))\nişlev al(n)\n'
+     '    eğer n > 0 ise\n        döndür K()\n    döndür boş\nal(1).yazdır()\nal(0).yazdır()\n'
+     'değişken r = al(0).yazdır()\nyazdır(r)\n',
+     'ayni'),
+    ('yerel_degisken_golgesi',
+     'kalıp K:\n    a = 1\n    işlev selam()\n        döndür "metot"\nişlev al(n)\n    eğer n > 0 ise\n'
+     '        döndür K()\n    döndür boş\nişlev f(n)\n    değişken selam = 5\n    yazdır(selam)\n'
+     '    döndür al(n).selam()\nyazdır(f(1))\nyazdır(f(0))\n',
+     'ayni'),
+    ('bagli_liste_bu_sonraki',
+     'kalıp Düğüm:\n    değer = 0\n    sonraki = boş\n    işlev boş_mu()\n        döndür yanlış\n'
+     '    işlev metin()\n        eğer bu.sonraki.boş_mu() ise\n            döndür metin(bu.değer)\n'
+     '        döndür metin(bu.değer) + " -> " + bu.sonraki.metin()\ndeğişken a = Düğüm()\na.değer = 1\n'
+     'değişken b = Düğüm()\nb.değer = 2\na.sonraki = b\nyazdır(a.metin())\nyazdır(b.metin())\n'
+     'yazdır(a.sonraki.sonraki.metin())\n',
+     'ayni'),
+    ('dal_turleri_uyusmaz',
+     'kalıp K:\n    a = 1\n    işlev ölç()\n        döndür "metin"\nişlev ölç(x)\n    döndür 5\nişlev al(n)\n'
+     '    eğer n > 0 ise\n        döndür K()\n    döndür boş\nyazdır(al(1).ölç())\nyazdır(al(0).ölç())\n',
+     'ret:iki dalın türü uyuşmalı'),
+    ('kuresel_degisken_ve_yerlesik',
+     'kalıp K:\n    a = 1\n    işlev boş_mu()\n        döndür yanlış\nişlev al(n)\n    eğer n > 0 ise\n'
+     '        döndür K()\n    döndür boş\ndeğişken boş_mu = al(0).boş_mu()\nyazdır(boş_mu)\n',
+     'ret:aynı adlı değişkene ya da kalıba bağlı'),
+    ('kisa_islev_argumani',
+     'kalıp K:\n    a = 1\n    işlev uygula(f)\n        döndür f(bu.a)\nişlev uygula(x, f)\n    döndür f(0)\n'
+     'işlev al(n)\n    eğer n > 0 ise\n        döndür K()\n    döndür boş\nyazdır(al(1).uygula(v => v + 10))\n',
+     'ret:kısa işlev argümanı'),
+    ('kalip_adi',
+     'kalıp Nokta:\n    x = 0\nkalıp K:\n    a = 1\n    işlev Nokta()\n        döndür 5\nişlev al(n)\n'
+     '    eğer n > 0 ise\n        döndür K()\n    döndür boş\nyazdır(al(1).Nokta())\n',
+     'ret:aynı adlı değişkene ya da kalıba bağlı'),
+    ('yerel_kisa_islev',
+     'kalıp K:\n    a = 1\n    işlev selam()\n        döndür "metot"\nişlev bul(n)\n    eğer n > 0 ise\n'
+     '        döndür K()\n    döndür boş\nişlev f(n)\n    değişken selam = x => "yerel"\n'
+     '    döndür bul(n).selam()\nyazdır(f(1))\nyazdır(f(0))\n',
+     'ret:aynı adlı değişkene ya da kalıba bağlı'),
+    ('bos_dali_derlenemez',
+     'kalıp Yığın:\n    öğeler = []\n    işlev uzunluk()\n        döndür uzunluk(bu.öğeler)\n    işlev ekle(x)\n'
+     '        bu.öğeler.ekle(x)\nişlev al(n)\n    eğer n > 0 ise\n        döndür Yığın()\n    döndür boş\n'
+     'işlev arg(v)\n    yazdır("arg " + metin(v))\n    döndür v\ndeğişken y = al(1)\ny.ekle(arg(3))\n'
+     'yazdır(y.uzunluk())\nyazdır(al(0).ekle(arg(9)))\n',
+     'ret:ekle(boş, …) çağrılır ve bu dal derlenemiyor'),
+]
+
+class TestBosOlabilenAlicidaUfcsDerleme(unittest.TestCase):
+    """Boş olabilen kalıp alıcısında aynı adlı kullanıcı işlevi ya da yerleşikle çakışan metot çağrısı: derleyici alıcıyı
+    bir kez hesaplar; boşsa UFCS dalını (yerleşiğin boşla her değerde verdiği hata yorumlayıcının iletisiyle çalışma anı
+    tuzağıdır), değilse metodu çalıştırır. Sonuç aynı adlı değişkenin atanmışlığına bağlıysa (yerel/küresel değişken,
+    işlev tutan değişken, kalıp), dalların türü uyuşmuyorsa ya da boş dalı derlenemiyorsa açıkça reddedilir."""
+
+    def _dogrula(self, sonuclar):
+        for ad, beklenen, (r_rc, r_cikti), kipler in sonuclar:
+            for kip, (d_rc, d_cikti), c in kipler:
+                with self.subTest(ad, kip=kip):
+                    if beklenen.startswith("ret:"):
+                        self.assertNotEqual(d_rc, 0)
+                        self.assertIn("henüz derlenemiyor", d_cikti)
+                        self.assertIn(beklenen[4:], d_cikti)
+                        continue
+                    self.assertEqual(d_rc, 0, d_cikti)
+                    self.assertEqual((c[0], c[1]), (r_rc, r_cikti))
+        return {ad: r for ad, _b, r, _k in sonuclar}
+
+    @unittest.skipUnless(_MPDEC_VAR, "libmpdec-dev bulunamadı (kurulum: sudo apt-get install libmpdec-dev)")
+    def test_yorumlayici_ile_ayni_ya_da_acik_ret(self):
+        with tempfile.TemporaryDirectory(prefix="petek_belki_ufcs_") as td:
+            yorum = self._dogrula(_vakalari_isle(td, BELKI_UFCS_VAKALARI))
+        # Boş dalı gerçekten çalışır: UFCS sonucu ve yerleşiğin hata iletisi konumuyla yorumlayıcıdaki gibi
+        self.assertEqual(yorum["bos_mu_yerlesik"][1].split(), ["doğru", "yanlış", "yanlış"])
+        self.assertIn("Satır 10, Sütun 21", yorum["yerlesik_bos_dalinda_hata"][1])
+        self.assertIn("boş türünün uzunluğu bulunamaz.", yorum["yerlesik_bos_dalinda_hata"][1])
+
+    @unittest.skipUnless(_MPDEC_VAR, "libmpdec-dev bulunamadı (kurulum: sudo apt-get install libmpdec-dev)")
+    def test_moduller(self):
+        """Ad, yorumlayıcının ortamındaki gibi çözülür: 'kullan' ile çıplak gelen modül işlevi (eskiden boş dalı sessizce
+        nitelik hatasına düşüyordu), modülün kendi kalıbı ve işleviyle çakışan çağrı, takma adlı modülde boş dalının
+        yerleşiğe (say) düşmesi."""
+        yapilar = ('kalıp Düğüm:\n    değer = 0\n    sonraki = boş\n    işlev boş_mu()\n        döndür yanlış\n'
+                   '    işlev say()\n        döndür 1\nişlev say(d)\n    döndür 0\nişlev zincir(n)\n'
+                   '    değişken baş = boş\n    için i = 1 .. n\n        değişken d = Düğüm()\n'
+                   '        d.değer = i\n        d.sonraki = baş\n        baş = d\n    döndür baş\n'
+                   'işlev uzunluk_hesapla(baş)\n    değişken t = 0\n    değişken g = baş\n'
+                   '    iken değil g.boş_mu()\n        t += g.say()\n        g = g.sonraki\n    döndür t\n')
+        araclar = 'işlev selam(x)\n    döndür "modül selamı"\n'
+        with tempfile.TemporaryDirectory(prefix="petek_belki_ufcs_modul_") as td:
+            for ad, kod in (("yapilar", yapilar), ("araclar", araclar)):
+                with open(os.path.join(td, ad + ".bal"), "w", encoding="utf-8") as f:
+                    f.write(kod)
+            yorum = self._dogrula(_vakalari_isle(td, [
+                ("ciplak_modul_islevi",
+                 'kullan "araclar"\nkalıp K:\n    a = 1\n    işlev selam()\n        döndür "metot selamı"\n'
+                      'işlev bul(n)\n    eğer n > 0 ise\n        döndür K()\n    döndür boş\n'
+                      'yazdır(bul(1).selam())\nyazdır(bul(0).selam())\n',
+                 "ayni"),
+                ("modul_ici",
+                 'kullan "yapilar"\nyazdır(uzunluk_hesapla(zincir(4)))\nyazdır(uzunluk_hesapla(zincir(0)))\n'
+                      'değişken z = zincir(2)\nyazdır(z.say())\nyazdır(zincir(0).say())\n'
+                      'yazdır(zincir(0).boş_mu())\n',
+                 "ayni"),
+                ("takma_adli_modul",
+                 'kullan "yapilar" olarak y\ndeğişken z = y.zincir(3)\nyazdır(z.say())\n'
+                      'yazdır(y.zincir(0).say())\nyazdır(y.uzunluk_hesapla(y.zincir(5)))\n',
+                 "ayni"),
+            ]))
+        self.assertEqual(yorum["ciplak_modul_islevi"][1].splitlines(), ["metot selamı", "modül selamı"])
+        self.assertIn("'say' işlevi dizi, metin veya sözlük bekliyor, boş verildi.", yorum["takma_adli_modul"][1])
 
 
 class TestEkTurkceKurallariDerleme(unittest.TestCase):
@@ -3619,6 +4065,503 @@ class TestPetekYolVeOrneklerModuluDerleme(unittest.TestCase):
             self.assertEqual(run.stderr, "")
             self.assertEqual(run.returncode, 0)
             self.assertEqual(_temizle(run.stdout), beklenen)
+
+    def test_sistem_yerlesikleri_derle_ve_hizli_gercek(self):
+        """İkili dosya, klasör, dosya bilgisi, kopyala/taşı, süreç ve dış program yerleşikleri:
+        yorumlayıcı == --hızlı == petek derle == petek derle --hızlı-gerçek (-Wall -Wextra -Werror)."""
+        from petek.c_arka_uc import c_uret_egitim_ayrintili
+        kod = (
+            'işlev kesin_cikis_denetle(x)\n'
+            '    eğer x > 0 ise\n'
+            '        döndür x * 2\n'
+            '    çıkış(9)\n'
+            'yaz("kesin:", biçimle(kesin_cikis_denetle(5), 0))\n'
+            'yaz("args:", argümanlar())\n'
+            'yaz("env:", ortam_al("PETEK_DERLE_ENV", "yok"), ortam_al("OLMAYAN_DERLE_ENV", "vars"), boş_mu(ortam_al("OLMAYAN_DERLE_ENV")))\n'
+            'hata_yaz("hata_satiri", 42, [1, 2])\n'
+            'yaz("utf8:", bayttan_metin(baytlar("çiçek 🐝")))\n'
+            'dene\n'
+            '    bayttan_metin([255, 254])\n'
+            'yakala h\n'
+            '    yaz("utf8_h:", h)\n'
+            'k = ortam_al("PETEK_DERLE_DIR", "")\n'
+            'klasör_oluştur(k + "/alt/derin")\n'
+            'klasör_oluştur(k + "/alt/derin")\n'
+            'dosya_bayt_yaz(k + "/alt/derin/veri.bin", [0, 65, 255, 10])\n'
+            'yaz("bayt:", dosya_bayt_oku(k + "/alt/derin/veri.bin"))\n'
+            'dosya_kopyala(k + "/alt/derin/veri.bin", k + "/alt/derin/kopya.bin")\n'
+            'dosya_taşı(k + "/alt/derin/kopya.bin", k + "/alt/derin/0.bin")\n'
+            'yaz("liste:", klasör_listele(k + "/alt/derin"))\n'
+            'fb = dosya_bilgisi(k + "/alt/derin/veri.bin")\n'
+            'kb = dosya_bilgisi(k + "/alt/derin")\n'
+            'yaz("bilgi:", fb["boyut"], fb["klasör_mü"], fb["değiştirilme"] > 0, kb["klasör_mü"], tür(fb), sözlük_mü(fb), uzunluk(fb), anahtarlar(fb), "boyut" fb içinde)\n'
+            'r1 = komut_çalıştır(["true"])\n'
+            'r2 = komut_çalıştır(["false"])\n'
+            'r3 = komut_çalıştır(["echo", "merhaba", "$HOME; exit 9"])\n'
+            'r4 = komut_çalıştır(["sh", "-c", "echo c_out; echo c_err >&2; exit 3"])\n'
+            'yaz("komut:", r1["kod"], r2["kod"], r3["kod"], kırp(r3["çıktı"]), r4["kod"], kırp(r4["çıktı"]), kırp(r4["hata"]))\n'
+            'yaz("soz:", tür(r4), sözlük_mü(r4), uzunluk(r4), anahtarlar(r4), al(r4, "kod", -1), al(r4, "yok", 88), r4 == kopya(r4))\n'
+            'r5 = komut_çalıştır(["sh", "-c", "i=0; while [ $i -lt 400 ]; do echo 012345678901234567890123456789; echo e01234567890123456789012345678 >&2; i=$((i+1)); done"])\n'
+            'yaz("boru:", r5["kod"], uzunluk(r5["çıktı"]) > 8000, uzunluk(r5["hata"]) > 8000)\n'
+            'dene\n'
+            '    komut_çalıştır(["sleep", "5"], 1)\n'
+            'yakala h\n'
+            '    yaz("za:", h)\n'
+            'dene\n'
+            '    komut_çalıştır(["olmayan_program_xyz_999"])\n'
+            'yakala h\n'
+            '    yaz("yok:", h)\n'
+            'dene\n'
+            '    çıkış(3)\n'
+            'yakala h\n'
+            '    yaz("YAKALANMAMALI")\n'
+        )
+        with tempfile.TemporaryDirectory(prefix="petek_sis_derle_") as td:
+            bal = os.path.join(td, "sis.bal")
+            with open(bal, "w", encoding="utf-8") as fh:
+                fh.write(kod)
+
+            def _cal(cmd, cal_dir):
+                os.makedirs(cal_dir, exist_ok=True)
+                env = dict(os.environ, PETEK_DERLE_ENV="bal", PETEK_DERLE_DIR=cal_dir)
+                return subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env=env)
+
+            ref = _cal([sys.executable, ANA, bal, "--", "--force", "arg2"], os.path.join(td, "r_yorum"))
+            self.assertEqual(ref.returncode, 3, ref.stdout + ref.stderr)
+            self.assertEqual(ref.stderr, "hata_satiri 42 [1, 2]\n")
+
+            hiz = _cal([sys.executable, ANA, "--hızlı", bal, "--", "--force", "arg2"], os.path.join(td, "r_hizli"))
+            self.assertEqual(hiz.returncode, 3)
+            self.assertEqual(hiz.stdout, ref.stdout)
+            self.assertEqual(hiz.stderr, ref.stderr)
+
+            for etiket, hg in (("mpdec", False), ("double", True)):
+                c_kod, mpdec = c_uret_egitim_ayrintili(kod, dosya_adi=bal, hizli_gercek=hg)
+                cf = os.path.join(td, f"sis_{etiket}.c")
+                bf = os.path.join(td, f"sis_{etiket}")
+                with open(cf, "w", encoding="utf-8") as fh:
+                    fh.write(c_kod)
+                cc_cmd = [
+                    C_DERLEYICI, "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
+                    "-Wno-unused-function", "-Wno-unused-parameter",
+                    "-fno-optimize-sibling-calls", cf, "-o", bf, "-lm",
+                ] + (["-lmpdec"] if mpdec else [])
+                comp = subprocess.run(cc_cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+                self.assertEqual(comp.returncode, 0, f"{etiket} derleme hatası:\n{comp.stderr}")
+                run = _cal([bf, "--force", "arg2"], os.path.join(td, f"r_{etiket}"))
+                self.assertEqual(run.returncode, 3, f"{etiket} rc={run.returncode}\n{run.stdout}\n{run.stderr}")
+                self.assertEqual(run.stdout, ref.stdout, f"{etiket} stdout farkı")
+                self.assertEqual(run.stderr, ref.stderr, f"{etiket} stderr farkı")
+
+
+
+def _renk_ortami(**ek):
+    """NO_COLOR, FORCE_COLOR ve TERM'i temizlenmiş, verilenlerin eklendiği ortam (renk kuralı sınamaları için)."""
+    ortam = {k: v for k, v in os.environ.items() if k not in ("NO_COLOR", "FORCE_COLOR", "TERM", "PETEK_HATA_AYIKLA")}
+    ortam["PYTHONUNBUFFERED"] = "1"
+    ortam.update(ek)
+    return ortam
+
+
+def _ptyde_calistir(komut, ortam):
+    """Komutu standart çıktısı ve standart hatası bir sözde terminale (pty) bağlı çalıştırır: (çıkış kodu, çıktı)."""
+    import pty
+    ana, yan = pty.openpty()
+    try:
+        p = subprocess.Popen(komut, stdin=subprocess.DEVNULL, stdout=yan, stderr=yan, env=ortam, close_fds=True)
+    finally:
+        os.close(yan)
+    parcalar = []
+    while True:
+        try:
+            b = os.read(ana, 65536)
+        except OSError:  # yazan taraf kapandı (Linux: EIO)
+            break
+        if not b:
+            break
+        parcalar.append(b)
+    os.close(ana)
+    return p.wait(timeout=120), b"".join(parcalar).decode("utf-8", "replace")
+
+
+class TestRenkliIletilerDerleme(unittest.TestCase):
+    """Derlenmiş programın hata iletisi de yalnız terminalde renkli (C p_renkli, Assembly _p_renkli; kural
+    hata.renkli_mi ile aynı): yönlendirilmiş çıktıda, NO_COLOR'da ve TERM=dumb'da renksiz, FORCE_COLOR'da renkli.
+    Eğitim kipinde iki sayı kipi, sistem kipinde C ve Assembly ikilisi her durumda yorumlayıcıyla bayt bayt aynı yazar;
+    derleyicinin kendi uyarıları da aynı kurala uyar."""
+
+    ANSI = re.compile(r"\x1b\[[0-9;]*m")
+    BORU = (("varsayılan", {}), ("NO_COLOR", {"NO_COLOR": "1"}), ("FORCE_COLOR", {"FORCE_COLOR": "1"}),
+            ("ikisi", {"NO_COLOR": "1", "FORCE_COLOR": "1"}), ("TERM=dumb", {"TERM": "dumb"}))
+    TERMINAL = (("varsayılan", {}), ("NO_COLOR", {"NO_COLOR": "1"}), ("TERM=dumb", {"TERM": "dumb"}),
+                ("TERM=dumb+FORCE", {"TERM": "dumb", "FORCE_COLOR": "1"}))
+    PROGRAMLAR = {
+        "egitim": 'yaz("önce")\ndeğişken l = [1, 2]\nyaz(l[5])\n',
+        "kacis": ('değişken esc = bayttan_metin([27])\nyaz(esc + "[31mprogramın rengi" + esc + "[0m")\n'
+                  'hata_fırlat(esc + "[32mkullanıcı iletisi" + esc + "[0m")\n'),
+        "sistem": ('# kip: sistem\ndeğişken d: tam32 dizisi = [1, 2, 3]\ndeğişken i: tam32 = 7\nyazdır("önce")\n'
+                   'yazdır(d[i])\n'),
+    }
+
+    def _karsilastir(self, ad, yol, ikili):
+        """İkiliyi yorumlayıcıyla yönlendirilmiş çıktıda ve (POSIX'te) sözde terminalde karşılaştırır."""
+        for etiket, ek in self.BORU:
+            with self.subTest(program=ad, ikili=os.path.basename(ikili), ortam=etiket):
+                ortam = _renk_ortami(**ek)
+                y = subprocess.run([sys.executable, ANA, yol], capture_output=True, text=True, timeout=120, env=ortam,
+                                   stdin=subprocess.DEVNULL)
+                c = subprocess.run([ikili], capture_output=True, text=True, timeout=60, env=ortam,
+                                   stdin=subprocess.DEVNULL)
+                self.assertEqual(y.returncode, 1, y.stderr)
+                self.assertEqual((c.returncode, c.stdout, c.stderr), (y.returncode, y.stdout, y.stderr))
+                # Petek'in kendi başlığı yalnız FORCE_COLOR'da renkli; programın kendi kaçış dizileri hep yerinde
+                self.assertEqual(y.stderr.startswith("\x1b[1;33m🐝 [Petek "), etiket == "FORCE_COLOR", y.stderr)
+                if ad == "kacis":
+                    self.assertIn("\x1b[32mkullanıcı iletisi\x1b[0m", y.stderr)
+                else:
+                    self.assertEqual("\x1b[" in y.stderr, etiket == "FORCE_COLOR", y.stderr)
+        if os.name != "posix":
+            return
+        cikti = {}
+        for etiket, ek in self.TERMINAL:
+            with self.subTest(program=ad, ikili=os.path.basename(ikili), terminal=etiket):
+                ortam = _renk_ortami(**ek)
+                y = _ptyde_calistir([sys.executable, ANA, yol], ortam)
+                c = _ptyde_calistir([ikili], ortam)
+                self.assertEqual(c, y)
+                cikti[etiket] = y[1]
+        self.assertEqual(cikti["NO_COLOR"], cikti["TERM=dumb"])
+        self.assertEqual(cikti["TERM=dumb+FORCE"], cikti["varsayılan"])
+        if ad != "kacis":
+            self.assertNotIn("\x1b", cikti["NO_COLOR"])
+            self.assertIn("\x1b[1;33m", cikti["varsayılan"])
+            self.assertEqual(cikti["NO_COLOR"], self.ANSI.sub("", cikti["varsayılan"]))
+
+    def _derle(self, td, ad, *secenekler):
+        yol = os.path.join(td, f"{ad}.bal")
+        with open(yol, "w", encoding="utf-8") as f:
+            f.write(self.PROGRAMLAR[ad])
+        ikili = os.path.join(td, ad + "".join(s.strip("-")[:3] for s in secenekler))
+        d = subprocess.run([sys.executable, ANA, "derle", yol, "-o", ikili, *secenekler], capture_output=True,
+                           text=True, timeout=180, stdin=subprocess.DEVNULL, env=_renk_ortami())
+        self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
+        self.assertNotIn("\x1b", d.stdout + d.stderr)
+        return yol, ikili
+
+    @unittest.skipUnless(C_DERLEYICI, "C derleyicisi bulunamadı")
+    def test_egitim_kipi_iki_sayi_kipinde(self):
+        kipler = [("--hızlı-gerçek",)] + ([()] if _MPDEC_VAR else [])
+        with tempfile.TemporaryDirectory(prefix="petek_renk_") as td:
+            for kip in kipler:
+                for ad in ("egitim", "kacis"):
+                    yol, ikili = self._derle(td, ad, *kip)
+                    self._karsilastir(ad, yol, ikili)
+            # Kullanıcının kendi kaçış dizileri renksiz kipte de olduğu gibi kalır
+            r = subprocess.run([ikili], capture_output=True, text=True, timeout=60, env=_renk_ortami(NO_COLOR="1"))
+            self.assertEqual(r.stdout, "\x1b[31mprogramın rengi\x1b[0m\n")
+            self.assertIn("\n  \x1b[32mkullanıcı iletisi\x1b[0m\n", r.stderr)
+            self.assertTrue(r.stderr.startswith("🐝 [Petek Çalışma Zamanı Hatası]"), r.stderr)
+
+    @unittest.skipUnless(C_DERLEYICI, "C derleyicisi bulunamadı")
+    def test_sistem_kipi_c_ve_assembly(self):
+        from petek.asm_arka_uc import asm_araclari_bul
+        hedefler = [()]
+        if all(asm_araclari_bul()) and sys.platform.startswith("linux") and os.uname().machine == "x86_64":
+            hedefler.append(("--asm",))
+        with tempfile.TemporaryDirectory(prefix="petek_renk_sis_") as td:
+            for hedef in hedefler:
+                yol, ikili = self._derle(td, "sistem", *hedef)
+                self._karsilastir("sistem", yol, ikili)
+
+    @unittest.skipUnless(C_DERLEYICI, "C derleyicisi bulunamadı")
+    def test_derleyici_uyarilari(self):
+        kod = ("değişken sayaç = 0\nişlev artır()\n    sayaç = sayaç + 1\nartır()\n"
+               "5 .. 1 arası her i için\n    yaz(i)\nyaz(sayaç)\n")
+        with tempfile.TemporaryDirectory(prefix="petek_renk_uyari_") as td:
+            yol = os.path.join(td, "uyari.bal")
+            with open(yol, "w", encoding="utf-8") as f:
+                f.write(kod)
+            metinler = {}
+            for etiket, ek in self.BORU:
+                with self.subTest(ortam=etiket):
+                    d = subprocess.run([sys.executable, ANA, "derle", yol, "-o", os.path.join(td, "uyari"),
+                                        "--hızlı-gerçek"], capture_output=True, text=True, timeout=180,
+                                       stdin=subprocess.DEVNULL, env=_renk_ortami(**ek))
+                    self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
+                    self.assertIn("[Petek Uyarısı]", d.stderr)
+                    self.assertIn("boş bir aralıktır", d.stderr)
+                    self.assertEqual("\x1b[" in d.stderr, etiket == "FORCE_COLOR", d.stderr)
+                    metinler[etiket] = d.stderr
+            for etiket in ("varsayılan", "NO_COLOR", "ikisi", "TERM=dumb"):
+                self.assertEqual(metinler[etiket], self.ANSI.sub("", metinler["FORCE_COLOR"]))
+
+
+class TestYerlesikAdiVeSozlukOkumaDerleme(unittest.TestCase):
+    """Türkçe adlı yerleşiğin bağlama iletisi derlemede de iç ASCII adı göstermez (2026-12-23): derleme anı kesin
+    hatası ve derlenmiş programın adlı argüman hatası yorumlayıcıdaki gibi çağrıdaki adı (yerleşiğin adlarından biri
+    değilse Türkçe asıl adı) kullanır; sözlükte anahtar olamayan değerle okuma yazmadaki ileti ve ipucuyla durur."""
+
+    KESIN = (
+        ("yazdır(en_küçük(4, 7, 1))\n", 1, "'en_küçük' işlevi 2 parametre bekliyor, ancak 3 verildi.",
+         "İşlevin tanımı: en_küçük(dizi, anahtar)"),
+        ("yazdır(en_kucuk(4, 7, 1))\n", 1, "'en_kucuk' işlevi 2 parametre bekliyor, ancak 3 verildi.",
+         "İşlevin tanımı: en_kucuk(dizi, anahtar)"),
+        ("yazdır([4, 7].en_küçük(1, 2))\n", 1, "'en_küçük' işlevi 2 parametre bekliyor, ancak 3 verildi.",
+         "İşlevin tanımı: en_küçük(dizi, anahtar)"),
+        ('s = {"a": 1}\nyazdır(s[[1]])\n', 2, "Sözlük anahtarı olarak dizi türü kullanılamaz.",
+         "Sözlük anahtarları metin veya sayı gibi değişmez değerler olmalıdır."),
+        ('s = {"a": 1}\nk = [1]\nyazdır(s[k])\n', 3, "Sözlük anahtarı olarak dizi türü kullanılamaz.",
+         "Sözlük anahtarları metin veya sayı gibi değişmez değerler olmalıdır."),
+    )
+    CALISMA = (
+        ("yazdır(en_küçük([4, 7], sayı: 1))\n", "'en_küçük' işlevinin 'sayı' adlı bir parametresi yok.",
+         "'en_küçük' işlevinin parametreleri: dizi, anahtar"),
+        ("yazdır([4, 7].en_küçük(sayı: 1))\n", "'en_küçük' işlevinin 'sayı' adlı bir parametresi yok.",
+         "'en_küçük' işlevinin parametreleri: dizi, anahtar"),
+        ("l = [1, 2]\nyazdır(çıkar(l, sayı: 1))\n", "'çıkar' işlevinin 'sayı' adlı bir parametresi yok.",
+         "Acaba 'sıra' mı demek istedin?"),
+    )
+
+    @unittest.skipUnless(C_DERLEYICI, "C derleyicisi bulunamadı")
+    def test_iki_sayi_kipinde_yorumlayiciyla_ayni(self):
+        kipler = [("--hızlı-gerçek",)] + ([()] if _MPDEC_VAR else [])
+        with tempfile.TemporaryDirectory(prefix="petek_yerlesik_adi_") as td:
+            for k, kip in enumerate(kipler):
+                for i, (kod, satir, ileti, ipucu) in enumerate(self.KESIN):
+                    with self.subTest(kip=kip, kod=kod):
+                        yol, ikili = os.path.join(td, f"k{i}.bal"), os.path.join(td, f"k{i}_{k}")
+                        with open(yol, "w", encoding="utf-8") as f:
+                            f.write(kod)
+                        rc, y_cikti = _yorumla(yol)
+                        self.assertNotEqual(rc, 0)
+                        self.assertIn(ileti, y_cikti)
+                        self.assertIn(ipucu, y_cikti)
+                        d = subprocess.run([sys.executable, ANA, "derle", yol, "-o", ikili, *kip], capture_output=True,
+                                           text=True, timeout=180, stdin=subprocess.DEVNULL)
+                        d_cikti = _temizle(d.stdout + d.stderr)
+                        self.assertNotEqual(d.returncode, 0)
+                        self.assertIn(f"Bu programda hata var (Satır {satir}): {ileti}", d_cikti)
+                        self.assertIn(f"İpucu: {ipucu}", d_cikti)
+                for i, (kod, ileti, ipucu) in enumerate(self.CALISMA):
+                    with self.subTest(kip=kip, kod=kod):
+                        yol, ikili = os.path.join(td, f"c{i}.bal"), os.path.join(td, f"c{i}_{k}")
+                        with open(yol, "w", encoding="utf-8") as f:
+                            f.write(kod)
+                        d = subprocess.run([sys.executable, ANA, "derle", yol, "-o", ikili, *kip], capture_output=True,
+                                           text=True, timeout=180, stdin=subprocess.DEVNULL)
+                        self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
+                        c = _calistir(ikili)
+                        self.assertEqual(c, _yorumla(yol))
+                        self.assertNotEqual(c[0], 0)
+                        self.assertIn(ileti, c[1])
+                        self.assertIn(ipucu, c[1])
+
+
+def _bos_islev_toplu_programi():
+    """Her vaka kendi boş işlev değerini (fN) kullanır (türleri çakışmasın); hata dene/yakala ile yakalanır."""
+    vakalar = (
+        (2, 'f{n}(l, yaz("argüman {n}"))'),          # düz çağrı: hedef boşsa argüman değerlendirilmez
+        (2, 'l.f{n}(yaz("argüman {n}"))'),           # UFCS, dizi alıcı: alıcının nitelik hatası
+        (2, 's.f{n}(yaz("argüman {n}"))'),           # UFCS, sözlük alıcı
+        (1, 'Kutu(f{n}).işle(yaz("argüman {n}"))'),  # kalıp alanındaki boş işlev
+        (2, 'f{n}(l[5], yaz("argüman {n}"))'),       # hedef denetimi argümanın hatasından önce
+        (1, 'l[5].f{n}()'),                           # UFCS: alıcının hatası boş denetiminden önce
+        (1, '[f{n}][0](yaz("argüman {n}"))'),        # ad olmayan hedef: 'işlev'
+        (1, 'Kovan("a").f{n}()'),                     # kalıp alıcı
+        (1, 'dizi_ya_da_boş(yanlış).f{n}()'),         # boş olabilen alıcı, boş
+        (1, 'dizi_ya_da_boş(doğru).f{n}()'),          # boş olabilen alıcı, dolu
+        (1, '"abc".f{n}()'),
+        (1, 'doğru.f{n}()'),
+        (0, 's.yok_böyle(yaz("argüman {n}"))'),      # sözlükte tanımsız adla nokta çağrısı
+        (0, 'sözlük_ya_da_boş(yanlış).yok_böyle()'),
+        (0, 'l.yok_böyle(yaz("argüman {n}"))'),      # dizide tanımsız metot
+        (0, '"abc".yok_böyle()'),
+        (0, 's.eklen()'),
+        (1, 'l.ekle(3)ince(f{n})'),                   # zincir çağrısı
+    )
+    satirlar = [
+        "işlev dizi_ya_da_boş(k)", "    eğer k ise", "        döndür [1]", "    döndür boş",
+        "işlev sözlük_ya_da_boş(k)", "    eğer k ise", '        döndür {"a": 1}', "    döndür boş",
+        "kalıp Kovan:", '    ad = "x"', "kalıp Kutu:", "    işle = boş", "l = [1, 2]", 's = {"a": 1}',
+    ]
+    for n, (p, _g) in enumerate(vakalar, 1):
+        if p:
+            satirlar += [f"işlev seç{n}(k)", "    eğer k ise", f"        döndür ({', '.join('xyz'[:p])}) => x",
+                         "    döndür boş", f"f{n} = seç{n}(yanlış)"]
+    for n, (_p, govde) in enumerate(vakalar, 1):
+        satirlar += ["dene", "    " + govde.format(n=n), "yakala h", f'    yaz("{n}:", h)']
+    # Türü değişen döngü değişkeni iç ada çevrilir; iletide görünen adı
+    satirlar += ["[1, 2] içinden her d için", "    yaz(d)", '[{"a": 1}] içinden her d için', "    dene",
+                 "        d.yok_böyle()", "    yakala h", '        yaz("19:", h)', 'yaz("son")']
+    return "\n".join(satirlar) + "\n"
+
+
+class TestBosIslevVeNitelikCagrisiDerleme(unittest.TestCase):
+    """Derlenmiş programda çağrılamayan hedef yorumlayıcıdaki gibi (2026-12-23): boş işlev değeri (f(x), x.f(), kalıp
+    alanı, a()ince(f)) ve tanımsız adla nokta çağrısı (dizi/metin/sözlük) argümanlar değerlendirilmeden durur; x.f()'de
+    alıcı önce hesaplanır ve alıcının nitelik iletisi x.f'nin konumunda verilir; zincirde konum işleyicinin; yerleşik
+    adlı değişkende ipucu yerleşiğin üstünün örtüldüğünü söyler. Eskiden argümanların yan etkileri görünürdü, iletiler
+    ve konumlar farklıydı, döngü değişkeninin iç adı ($d2_s) iletiye sızardı."""
+
+    SEC = "işlev seç(k)\n    eğer k ise\n        döndür (x) => x\n    döndür boş\n"
+    YAKALANMAYAN = (
+        (SEC + "uzunluk = seç(yanlış)\nyaz(\"önce\")\nyaz(uzunluk(5))\n", "Satır 7, Sütun 12",
+         "'uzunluk' bir işlev değildir (boş türünde).", "'uzunluk' adlı değişken yerleşik 'uzunluk' işlevinin üstünü örtüyor."),
+        (SEC + "uzunluk = seç(yanlış)\nl = [1]\nyaz(\"önce\")\nl.ekle(2)ince(uzunluk)\n", "Satır 8, Sütun 15",
+         "'uzunluk' bir işlev değildir (boş türünde).", "örneğin 'uzunluk_değeri'"),
+        (SEC + "f = seç(yanlış)\nl = [1]\nyaz(\"önce\")\nl.f()\n", "Satır 8, Sütun 2",
+         "'dizi' nesnesinde nitelik erişimi yapılamaz.", None),
+        (SEC + "kalıp K:\n    a = 1\n    görev kur(bu, x):\n        bu.ek = x\nf = seç(yanlış)\nk = K(1)\nyaz(\"önce\")\nk.f()\n",
+         "Satır 12, Sütun 2", "'K' nesnesinde 'f' adında bir özellik veya metot bulunamadı.", "Mevcut özellikler:"),
+        ('yaz("önce")\ns = {"a": 1}\ns.yok_boyle(yaz("argüman"))\n', "Satır 3, Sütun 2",
+         'Sözlükte nokta erişimi desteklenmiyor; s["yok_boyle"](...) yaz.', "Sözlükte nokta çağrısı yalnızca"),
+        ('yaz("önce")\nl = [1]\nl.yok_boyle(yaz("argüman"))\n', "Satır 3, Sütun 2",
+         "'dizi' nesnesinde nitelik erişimi yapılamaz.", None),
+        ('yaz("önce")\nl = [1]\nl.eklen()\n', "Satır 3, Sütun 2", "'eklen' işlevi 0.7.0 sürümünde kaldırıldı.", None),
+    )
+
+    @unittest.skipUnless(C_DERLEYICI, "C derleyicisi bulunamadı")
+    def test_yorumlayiciyla_ayni(self):
+        kipler = [("--hızlı-gerçek",)] + ([()] if _MPDEC_VAR else [])
+        with tempfile.TemporaryDirectory(prefix="petek_bos_islev_") as td:
+            yol = os.path.join(td, "toplu.bal")
+            with open(yol, "w", encoding="utf-8") as f:
+                f.write(_bos_islev_toplu_programi())
+            y = _yorumla(yol)
+            self.assertEqual(y[0], 0, y[1])
+            self.assertNotIn("argüman", y[1])
+            for satir in ("2: 'dizi' nesnesinde nitelik erişimi yapılamaz.", "4: 'işle' bir işlev değildir (boş türünde).",
+                          "6: İndeks sınırların dışında: 5", "7: 'işlev' bir işlev değildir (boş türünde).",
+                          "9: 'boş' nesnesinde nitelik erişimi yapılamaz.", "17: 'eklen' işlevi 0.7.0 sürümünde kaldırıldı.",
+                          '19: Sözlükte nokta erişimi desteklenmiyor; d["yok_böyle"](...) yaz.'):
+                self.assertIn(satir, y[1])
+            for k, kip in enumerate(kipler):
+                with self.subTest(kip=kip, program="toplu"):
+                    ikili = os.path.join(td, f"toplu_{k}")
+                    d = subprocess.run([sys.executable, ANA, "derle", yol, "-o", ikili, *kip], capture_output=True,
+                                       text=True, timeout=180, stdin=subprocess.DEVNULL)
+                    self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
+                    self.assertEqual(_calistir(ikili), y)
+            for i, (kod, konum, ileti, ipucu) in enumerate(self.YAKALANMAYAN):
+                with self.subTest(kod=kod):
+                    yol, ikili = os.path.join(td, f"y{i}.bal"), os.path.join(td, f"y{i}")
+                    with open(yol, "w", encoding="utf-8") as f:
+                        f.write(kod)
+                    y = _yorumla(yol)
+                    self.assertNotEqual(y[0], 0)
+                    self.assertIn(f"{konum}\n  {ileti}", y[1])
+                    self.assertNotRegex(y[1], r"(?m)^argüman$")  # argüman değerlendirilmez (kaynak satırında geçer)
+                    if ipucu:
+                        self.assertIn(ipucu, y[1])
+                    d = subprocess.run([sys.executable, ANA, "derle", yol, "-o", ikili, *kipler[0]], capture_output=True,
+                                       text=True, timeout=180, stdin=subprocess.DEVNULL)
+                    self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
+                    self.assertEqual(_calistir(ikili), y)
+
+    def test_ortaklik_adli_bos_islev_degeri_ufcs_reddedilir(self):
+        # f boşsa yorumlayıcı '_daş' adında ortaklık çağrısına geçer: derleme açıkça reddeder
+        kod = self.SEC + "bölge_daş = seç(yanlış)\nl = [1]\nl.bölge_daş()\n"
+        with tempfile.TemporaryDirectory(prefix="petek_bos_islev_ret_") as td:
+            yol = os.path.join(td, "ret.bal")
+            with open(yol, "w", encoding="utf-8") as f:
+                f.write(kod)
+            rc, cikti = _derle(yol, os.path.join(td, "ret"))
+        self.assertNotEqual(rc, 0)
+        self.assertIn("Bu program henüz derlenemiyor: boş olabilen 'bölge_daş' işlev değerinin", cikti)
+
+
+def _zincir_nitelik_toplu_programi():
+    """a()ince(x.ad) vakaları; aynı adlı küresel işlevler (f, metot) UFCS'ye düşülmediğini gösterir. Hata dene/yakala ile
+    yakalanır."""
+    vakalar = (
+        "[1].ekle(2)ince(k.metot)",                        # kalıp metodu: metot(k, sonuç)
+        "[1].ekle(2)ince(kutu.işle)",                      # kalıp alanındaki işlev
+        "[1].ekle(2)ince(al().metot)",                     # alıcı bir kez hesaplanır
+        "bul([1])ince(k.f)",                               # sonuç boşsa işleyici okunmaz
+        "[1].ekle(2)ince(kalıp_ya_da_boş(doğru).metot)",
+        "[1].ekle(2)ince(k.f)",                            # kalıpta yok: f(k, sonuç) çağrılmaz
+        "[1].ekle(2)ince(m.f)",                            # metin
+        "[1].ekle(2)ince(s.f)",                            # sözlük: kendi iletisi
+        "[1].ekle(2)ince(kalıp_ya_da_boş(yanlış).metot)",  # boş alıcı, aynı adlı küresel işlev
+        "[1].ekle(2)ince(l.uzunluk)",                      # yerleşik adı (eskiden derleme hatası)
+        "[1].ekle(2)ince(k.ad_daş)",                       # ortaklık yok
+        "[1].ekle(2)ince(l.eklen)",
+        "[1].ekle(2)ince(n.f)",
+        "[1].ekle(2)ince(l[5].f)",                         # alıcının hatası önce
+    )
+    satirlar = [
+        "işlev f(a, b)", '    döndür "işlev"', "işlev metot(a, b)", '    döndür "işlev"',
+        "kalıp K:", '    ad = "k"', "    işlev metot(bu, x)", "        döndür uzunluk(x) * 10",
+        "kalıp Kutu:", "    işle = boş",
+        "işlev kalıp_ya_da_boş(b)", "    eğer b ise", '        döndür K("b")', "    döndür boş",
+        "işlev al()", '    yaz("al")', '    döndür K("a")',
+        "işlev bul(l)", "    döndür boş",
+        'k = K("k")', "kutu = Kutu((x) => uzunluk(x) + 100)", "l = [1, 2]", 's = {"a": 1}', 'm = "abc"', "n = 5",
+    ]
+    for n, govde in enumerate(vakalar, 1):
+        satirlar += ["dene", f'    yaz("{n}:", {govde})', "yakala h", f'    yaz("{n}!", h)']
+    # Türü değişen döngü değişkeni iç ada çevrilir; iletide görünen adı
+    satirlar += ["[1, 2] içinden her d için", "    yaz(d)", '[{"a": 1}] içinden her d için', "    dene",
+                 "        [1].ekle(2)ince(d.f)", "    yakala h", '        yaz("15!", h)', 'yaz("son")']
+    return "\n".join(satirlar) + "\n"
+
+
+class TestZincirNitelikIsleyicisiDerleme(unittest.TestCase):
+    """Zincirde nitelikle verilen işleyici (a()ince(x.ad)) yorumlayıcıdaki gibi değer olarak okunur (2026-12-23): kalıbın
+    alanı ya da metodu; kalıpta yoksa, alıcı kalıp örneği değilse ya da boşsa nitelik hatası (sözlükte kendi iletisi),
+    aynı adlı işlev olsa da. Eskiden derlenmiş program UFCS'ye düşüp f(x, sonuç) çağırırdı (sessiz yanlış sonuç) ya da
+    yanlış iletiyle derlenmezdi."""
+
+    UST = 'işlev f(a, b)\n    döndür "işlev"\n'
+    YAKALANMAYAN = (
+        (UST + 'kalıp K:\n    a = 1\nk = K(1)\nl = [1]\nyaz("önce")\nyaz(l.ekle(2)ince(k.f))\n', "Satır 8, Sütun 20",
+         "'K' nesnesinde 'f' adında bir özellik veya metot bulunamadı.", 'Mevcut özellikler: ["a"]'),
+        (UST + 's = {"a": 1}\nyaz("önce")\nyaz([1].ekle(2)ince(s.f))\n', "Satır 5, Sütun 22",
+         'Sözlükte nokta erişimi desteklenmiyor; s["f"] yaz.',
+         "Nokta erişimi yalnızca kalıp alanları, metotlar ve modüller içindir."),
+        ('işlev metot(a, b)\n    döndür "işlev"\nkalıp K:\n    a = 1\n    işlev metot(bu, x)\n        döndür "metot"\n'
+         'işlev seç(b)\n    eğer b ise\n        döndür K(1)\n    döndür boş\nk = seç(yanlış)\nyaz("önce")\n'
+         "yaz([1].ekle(2)ince(k.metot))\n", "Satır 13, Sütun 22", "'boş' nesnesinde nitelik erişimi yapılamaz.", None),
+    )
+
+    @unittest.skipUnless(C_DERLEYICI, "C derleyicisi bulunamadı")
+    def test_yorumlayiciyla_ayni(self):
+        kipler = [("--hızlı-gerçek",)] + ([()] if _MPDEC_VAR else [])
+        with tempfile.TemporaryDirectory(prefix="petek_zincir_nitelik_") as td:
+            yol = os.path.join(td, "toplu.bal")
+            with open(yol, "w", encoding="utf-8") as f:
+                f.write(_zincir_nitelik_toplu_programi())
+            y = _yorumla(yol)
+            self.assertEqual(y[0], 0, y[1])
+            self.assertNotIn("işlev", y[1])
+            for satir in ("1: 20\n2: 102\nal\n3: 20\n4: boş\n5: 20\n",
+                          "6! 'K' nesnesinde 'f' adında bir özellik veya metot bulunamadı.",
+                          "7! 'metin' nesnesinde nitelik erişimi yapılamaz.",
+                          '8! Sözlükte nokta erişimi desteklenmiyor; s["f"] yaz.',
+                          "9! 'boş' nesnesinde nitelik erişimi yapılamaz.", "10! 'dizi' nesnesinde nitelik erişimi yapılamaz.",
+                          "14! İndeks sınırların dışında: 5", '15! Sözlükte nokta erişimi desteklenmiyor; d["f"] yaz.'):
+                self.assertIn(satir, y[1])
+            for k, kip in enumerate(kipler):
+                with self.subTest(kip=kip, program="toplu"):
+                    ikili = os.path.join(td, f"toplu_{k}")
+                    d = subprocess.run([sys.executable, ANA, "derle", yol, "-o", ikili, *kip], capture_output=True,
+                                       text=True, timeout=180, stdin=subprocess.DEVNULL)
+                    self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
+                    self.assertEqual(_calistir(ikili), y)
+            for i, (kod, konum, ileti, ipucu) in enumerate(self.YAKALANMAYAN):
+                with self.subTest(kod=kod):
+                    yol, ikili = os.path.join(td, f"y{i}.bal"), os.path.join(td, f"y{i}")
+                    with open(yol, "w", encoding="utf-8") as f:
+                        f.write(kod)
+                    y = _yorumla(yol)
+                    self.assertNotEqual(y[0], 0)
+                    self.assertIn(f"{konum}\n  {ileti}", y[1])
+                    if ipucu:
+                        self.assertIn(ipucu, y[1])
+                    d = subprocess.run([sys.executable, ANA, "derle", yol, "-o", ikili, *kipler[0]], capture_output=True,
+                                       text=True, timeout=180, stdin=subprocess.DEVNULL)
+                    self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
+                    self.assertEqual(_calistir(ikili), y)
 
 
 if __name__ == "__main__":

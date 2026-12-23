@@ -27,7 +27,7 @@ from petek.belirtec import SozcukCozumleyici, BelirtecTuru, turkce_kucuk
 from petek.ayristirici import SozdizimCozumleyici
 from petek.yorumlayici import Yorumlayici
 from petek.yerlesik import deger_metinlestir
-from petek.hata import PetekHatasi, istisna_turkce
+from petek.hata import PetekHatasi, istisna_turkce, renkli_mi, boya, renksiz
 
 SURUM = "0.8.0"
 
@@ -154,7 +154,10 @@ _gecmis_yuklendi = False
 
 
 def _istem_al(ana=True):
-    """Readline etkinken ve girdi terminal iken ANSI kodlarını \\001...\\002 ile sarar."""
+    """Readline etkinken ve girdi terminal iken ANSI kodlarını \\001...\\002 ile sarar; çıktı renksizse
+    (renkli_mi) düz istem."""
+    if not renkli_mi(sys.stdout):
+        return "petek> " if ana else "  bal> "
     if readline is not None:
         try:
             if sys.stdin and sys.stdin.isatty():
@@ -197,7 +200,7 @@ def _gecmisi_hazirla():
 def kabuk_baslat():
     """Etkileşimli Petek REPL oturumunu başlatır."""
     _gecmisi_hazirla()
-    print(BANNER)
+    print(BANNER if renkli_mi(sys.stdout) else renksiz(BANNER))
 
     yorumlayici = Yorumlayici(dosya_adi="<kabuk>")
     oturum_degiskenleri = set(yorumlayici.ortam.degerler.keys())
@@ -217,13 +220,13 @@ def kabuk_baslat():
             if not tampon:
                 komut = turkce_kucuk(satir.strip())
                 if komut in (".çıkış", ".cikis", "çıkış", "cikis", "exit", "quit"):
-                    print("\033[1;33mGörüşmek üzere! 🐝\033[0m")
+                    print(f"{boya('Görüşmek üzere! 🐝', '1;33', renkli_mi(sys.stdout))}")
                     break
                 if komut in (".yardım", ".yardim", "yardım", "yardim"):
-                    print(YARDIM_METNI)
+                    print(YARDIM_METNI if renkli_mi(sys.stdout) else renksiz(YARDIM_METNI))
                     continue
                 if komut in (".örnekler", ".ornekler"):
-                    print(ORNEKLER_METNI)
+                    print(ORNEKLER_METNI if renkli_mi(sys.stdout) else renksiz(ORNEKLER_METNI))
                     continue
                 if komut in (".temizle", "clear"):
                     import os
@@ -235,10 +238,10 @@ def kabuk_baslat():
                         if k not in oturum_degiskenleri
                     }
                     if not kullanici_degiskenleri:
-                        print("  \033[90m(Henüz tanımlanmış bir değişken yok)\033[0m")
+                        print(f"  {boya('(Henüz tanımlanmış bir değişken yok)', '90', renkli_mi(sys.stdout))}")
                     else:
                         for k, v in kullanici_degiskenleri.items():
-                            print(f"  \033[36m{k}\033[0m = {deger_metinlestir(v)}")
+                            print(f"  {boya(k, '36', renkli_mi(sys.stdout))} = {deger_metinlestir(v)}")
                     continue
 
             if not satir.strip() and tampon and not _acik_metin_veya_yorum_mu("\n".join(tampon)):
@@ -266,13 +269,13 @@ def kabuk_baslat():
 
                 # Eğer bir ifade deyimi doğrudan değer ürettiyse (örn: 5 + 3), sonucu göster
                 if sonuc is not None:
-                    print(f"\033[1;35m=>\033[0m {deger_metinlestir(sonuc)}")
+                    print(f"{boya('=>', '1;35', renkli_mi(sys.stdout))} {deger_metinlestir(sonuc)}")
 
             except PetekHatasi as yh:
-                print(yh.bicimlendir())
+                print(yh.bicimlendir(renkli_mi(sys.stdout)))
             except Exception as e:
-                print(f"\033[1;31m[Beklenmeyen Sistem Hatası]\033[0m {istisna_turkce(e)}")
+                print(f"{boya('[Beklenmeyen Sistem Hatası]', '1;31', renkli_mi(sys.stdout))} {istisna_turkce(e)}")
 
         except (KeyboardInterrupt, EOFError):
-            print("\n\033[1;33mProgram sonlandırıldı. Görüşmek üzere!\033[0m")
+            print(f"\n{boya('Program sonlandırıldı. Görüşmek üzere!', '1;33', renkli_mi(sys.stdout))}")
             break

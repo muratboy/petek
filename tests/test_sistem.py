@@ -1025,13 +1025,16 @@ class TestCalistirmaGecidi(unittest.TestCase):
             gecici_ad = tf.name
         try:
             import io
-            from contextlib import redirect_stdout
+            from contextlib import redirect_stdout, redirect_stderr
             f_out = io.StringIO()
-            with redirect_stdout(f_out):
+            f_err = io.StringIO()
+            with redirect_stdout(f_out), redirect_stderr(f_err):
                 with self.assertRaises(SystemExit) as cm:
                     dosya_hizli_calistir(gecici_ad)
                 self.assertEqual(cm.exception.code, 1)
-            self.assertIn("yalnızca yorumlayıcıyla", f_out.getvalue())
+            # Ret iletisi standart hataya yazılır
+            self.assertIn("yalnızca yorumlayıcıyla", f_err.getvalue())
+            self.assertEqual(f_out.getvalue(), "")
         finally:
             if os.path.exists(gecici_ad):
                 os.remove(gecici_ad)

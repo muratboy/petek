@@ -21,7 +21,7 @@ import sys
 import unicodedata
 from contextlib import redirect_stderr, redirect_stdout
 
-from petek.hata import CalismaZamaniHatasi, PetekHatasi, dosya_hatasi_satiri
+from petek.hata import CalismaZamaniHatasi, PetekHatasi, dosya_hatasi_satiri, renkli_mi, boya
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 CIKTI_SINIRI = 50000  # göz başına (kod noktası); ogretici_motor.js CIKTI_SINIRI ile aynı
@@ -686,7 +686,7 @@ def _json_kipi():
         if dizin is not None and not isinstance(dizin, str):
             raise ValueError("dizin")
     except (ValueError, KeyError, TypeError, UnicodeDecodeError):
-        print("\033[1;31m[Hata]\033[0m Defter isteği okunamadı: stdin'de {\"gozler\": [\"kod\", ...]} biçiminde JSON bekleniyordu.",
+        print(boya("[Hata]", "1;31", renkli_mi()) + " Defter isteği okunamadı: stdin'de {\"gozler\": [\"kod\", ...]} biçiminde JSON bekleniyordu.",
               file=sys.stderr)
         return 2
     if dizin and not os.path.isdir(dizin):
@@ -709,17 +709,17 @@ def defter_cli(hedefler, html_kipi=False, cikti=None, json_kipi=False):
         return 1
     yol = hedefler[0]
     if not yol.endswith(".defter"):
-        print(f"\033[1;31m[Hata]\033[0m '{yol}' bir defter dosyası değil (uzantı .defter olmalı).", file=sys.stderr)
+        print(f"{boya('[Hata]', '1;31', renkli_mi())} '{yol}' bir defter dosyası değil (uzantı .defter olmalı).", file=sys.stderr)
         print("İpucu: Petek programını çalıştırmak için: petek dosya.bal", file=sys.stderr)
         return 1
     if not os.path.exists(yol):
-        print(f"\033[1;31m[Hata]\033[0m '{yol}' dosyası bulunamadı.", file=sys.stderr)
+        print(f"{boya('[Hata]', '1;31', renkli_mi())} '{yol}' dosyası bulunamadı.", file=sys.stderr)
         return 1
     try:
         with open(yol, "r", encoding="utf-8") as f:
             metin = f.read()
     except (OSError, UnicodeDecodeError) as e:
-        print(f"\033[1;31m[Dosya Okuma Hatası]\033[0m {dosya_hatasi_satiri('dosyası okunamadı', yol, e)}", file=sys.stderr)
+        print(f"{boya('[Dosya Okuma Hatası]', '1;31', renkli_mi())} {dosya_hatasi_satiri('dosyası okunamadı', yol, e, renkli_mi())}", file=sys.stderr)
         return 1
     gozler = ayristir(metin)
     sonuclar = defteri_calistir(gozler, dizin=os.path.dirname(os.path.abspath(yol)))
@@ -731,7 +731,7 @@ def defter_cli(hedefler, html_kipi=False, cikti=None, json_kipi=False):
             with open(hedef, "w", encoding="utf-8") as f:
                 f.write(html_uret(gozler, baslik, sonuclar))
         except OSError as e:
-            print(f"\033[1;31m[Hata]\033[0m {dosya_hatasi_satiri('dosyasına yazılamadı', hedef, e)}", file=sys.stderr)
+            print(f"{boya('[Hata]', '1;31', renkli_mi())} {dosya_hatasi_satiri('dosyasına yazılamadı', hedef, e, renkli_mi())}", file=sys.stderr)
             return 1
         print(f"🐝 [Petek Defter] {len(sonuclar)} göz çalıştı; HTML sayfası oluşturuldu: {hedef}")
     else:
@@ -741,7 +741,7 @@ def defter_cli(hedefler, html_kipi=False, cikti=None, json_kipi=False):
                 with open(yol, "w", encoding="utf-8") as f:
                     f.write(yeni)
             except OSError as e:
-                print(f"\033[1;31m[Hata]\033[0m {dosya_hatasi_satiri('dosyasına yazılamadı', yol, e)}", file=sys.stderr)
+                print(f"{boya('[Hata]', '1;31', renkli_mi())} {dosya_hatasi_satiri('dosyasına yazılamadı', yol, e, renkli_mi())}", file=sys.stderr)
                 return 1
         durum = "çıktılar güncellendi" if yeni != metin else "çıktılar zaten günceldi"
         print(f"🐝 [Petek Defter] {yol}: {len(sonuclar)} göz çalıştı, {durum}.")

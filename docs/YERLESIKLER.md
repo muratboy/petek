@@ -220,7 +220,7 @@ yaz(birleşim(A, B), kesişim(A, B), fark(A, B), alt_küme_mi({1, 2}, A))
 | `büyük_harf(metin)`, `küçük_harf(metin)` | Türkçe kurallarla harf dönüşümü (`i` ↔ `İ`, `ı` ↔ `I`). |
 | `biçimle(değer, basamak=boş, genişlik=0, hizala=boş)` | Sabit ondalık basamak, en az genişlik ve `"sol"` / `"sağ"` / `"orta"` hizalama. |
 | `karakterler(metin)`, `karakter_sayısı(metin)` | Karakter listesi ve sayısı. |
-| `bayt_sayısı(metin)`, `baytlar(metin)` | UTF-8 bayt sayısı ve baytlar. |
+| `bayt_sayısı(metin)`, `baytlar(metin)`, `bayttan_metin(baytlar)` | UTF-8 bayt sayısı, 0..255 bayt listesi ve bayt listesinden UTF-8 metin. |
 
 ```petek
 yaz(ek("Ankara", "e"), ek("kitap", "i"), ek(40, "den"), "{'İzmir':de}", "{2:inci}", ek("Ankara", "lı"), ek(3, "şer"))
@@ -245,14 +245,21 @@ Ankara'ya kitabı 40'tan İzmir'de 2'nci Ankaralı 3'er
 | `dosya_oku(yol)` | Metin dosyasını UTF-8 olarak okur. |
 | `dosya_yaz(yol, içerik)` | Dosyayı baştan yazar (yoksa oluşturur). |
 | `dosya_ekle(yol, içerik)` | Dosyanın sonuna ekler. |
-| `dosya_var_mı(yol)` | Dosya var mı? |
+| `dosya_var_mı(yol)` | Dosya ya da klasör var mı? |
 | `dosya_sil(yol)` | Dosyayı siler. |
+| `dosya_bayt_oku(yol)` | Dosyayı ikili kipte okur; 0..255 arası bayt listesi döndürür (`baytlar(metin)` ile aynı biçim). |
+| `dosya_bayt_yaz(yol, baytlar)` | 0..255 arası bayt listesini ikili dosya olarak yazar. |
+| `dosya_bilgisi(yol)` | `{"boyut": tam, "değiştirilme": sayı, "klasör_mü": mantık}` sözlüğünü döndürür (`değiştirilme` Unix saniye). |
+| `dosya_kopyala(kaynak, hedef)` | Kaynak dosyayı hedef yola ikili olarak kopyalar (hedef varsa üzerine yazar). |
+| `dosya_taşı(kaynak, hedef)` | Kaynak dosya ya da klasörü hedef yola taşır (varsa üzerine yazar). |
+| `klasör_listele(yol=".")` | Klasördeki dosya ve alt klasör adlarını sıralı liste olarak döndürür. |
+| `klasör_oluştur(yol)` | Klasörü ara klasörleriyle birlikte oluşturur; zaten varsa hata vermez. |
 | `json_metin(değer, girinti=boş)` | Değeri JSON metnine çevirir (`doğru` → `true`, `boş` → `null`). |
 | `json_çöz(metin)` | JSON metnini Petek değerine çevirir. |
 | `csv_oku(yol, ayraç=boş)`, `csv_çöz(metin, ayraç=boş)` | CSV'yi, başlık satırını anahtar yapan sözlüklerin listesine çevirir; `,`, `;` ve sekme ayracını kendisi tanır, sayıya benzeyen alanlar sayı olur. |
 | `grafik_çiz(veri, genişlik=40, başlık=boş)` | Sözlükten ya da sayı listesinden düz metin çubuk grafiği yazar. |
 
-`dosya_oku` ve `dosya_yaz` için `petek_oku` ve `petek_yaz` adları da kullanılabilir. Web oyun alanında dosya işlevleri kapalıdır.
+`dosya_oku` ve `dosya_yaz` için `petek_oku` ve `petek_yaz` adları da kullanılabilir. Web oyun alanında ve tarayıcıdaki defterde dosya/klasör işlevleri kapalıdır.
 
 ```petek
 dosya_yaz("notlar.csv", "ad,not\nAyşe,92\nCan,78\n")
@@ -261,6 +268,15 @@ yaz(notlar[0]["ad"], notlar[0]["not"] + 1)
 yaz(json_metin(notlar))
 grafik_çiz({"Ayşe": 92, "Can": 78}, genişlik: 10)
 dosya_sil("notlar.csv")
+klasör_oluştur("veri/alt")
+dosya_bayt_yaz("veri/alt/selam.bin", baytlar("arı"))
+dosya_kopyala("veri/alt/selam.bin", "veri/alt/kopya.bin")
+dosya_taşı("veri/alt/kopya.bin", "veri/alt/son.bin")
+yaz(bayttan_metin(dosya_bayt_oku("veri/alt/son.bin")), klasör_listele("veri/alt"))
+bilgi = dosya_bilgisi("veri/alt/son.bin")
+yaz(bilgi["boyut"], bilgi["klasör_mü"])
+dosya_sil("veri/alt/selam.bin")
+dosya_sil("veri/alt/son.bin")
 ```
 
 ```çıktı
@@ -268,6 +284,8 @@ Ayşe 93
 [{"ad": "Ayşe", "not": 92}, {"ad": "Can", "not": 78}]
 Ayşe │██████████ 92
 Can  │████████▌ 78
+arı ["selam.bin", "son.bin"]
+4 yanlış
 ```
 
 ## Hatalar ve sınama
@@ -295,10 +313,29 @@ Doğrulama geçti.
 
 | İşlev | Ne yapar |
 |---|---|
-| `zaman()` | Şu anki yerel saat, `SS:DD:SS` biçiminde metin. |
+| `zaman()` | Şu anki yerel tarih ve saat, `YYYY-AA-GG SS:DD:SS` biçiminde metin. |
+| `tarih()` | Bugünün yerel tarihi, `YYYY-AA-GG` biçiminde metin. |
 | `zaman_damgası()` | Unix zaman damgası (saniye). |
 | `bekle(saniye)` | Programı verilen süre kadar bekletir (`bekle(0.5)`). |
 | `temizle()` | Terminal ekranını temizler. |
+| `argümanlar()` | Betiğe (ya da derlenmiş programa) komut satırından verilen argümanların listesi. |
+| `ortam_al(ad, varsayılan=boş)` | Ortam değişkeninin değerini döndürür; tanımlı değilse `varsayılan`. |
+| `çıkış(kod=0)` | Programı belirtilen tam sayı çıkış koduyla hemen sonlandırır (`dene ... yakala` ile yakalanmaz). |
+| `hata_yaz(değer, ...)` | Değerleri aralarına boşluk koyarak standart hataya (`stderr`) yazar ve satır atlar. |
+| `komut_çalıştır(komut, zaman_aşımı=boş)` | Dış programı **kabuk kullanmadan** argüman listesiyle (`["echo", "merhaba"]`) çalıştırır; `{"kod": tam, "çıktı": metin, "hata": metin}` döndürür. Alt sürecin standart girdisi boştur (`/dev/null`); `zaman_aşımı` saniye cinsindendir. |
+
+`komut_çalıştır` kabuk (`sh`) başlatmaz: `$HOME`, `*`, `;`, `|` gibi kabuk karakterleri genişletilmez ve doğrudan programa argüman olarak gider. Web oyun alanında ve tarayıcıdaki defterde bu sistem işlevleri kapalıdır.
+
+```petek
+yaz(ortam_al("OLMAYAN_ORNEK_DEG", "varsayılan"), argümanlar())
+sonuc = komut_çalıştır(["echo", "merhaba"])
+yaz(sonuc["kod"], kırp(sonuc["çıktı"]))
+```
+
+```çıktı
+varsayılan []
+0 merhaba
+```
 
 ## Arı Çizim
 

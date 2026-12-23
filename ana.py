@@ -52,7 +52,7 @@ from petek.belirtec import SozcukCozumleyici
 from petek.ayristirici import SozdizimCozumleyici
 from petek.yorumlayici import Yorumlayici, beklenmeyen_hatayi_cevir
 from petek.cevirici import cevir, cevir_ve_calistir
-from petek.hata import PetekHatasi, DonusIadesi, KirKontrolu, DevamKontrolu, istisna_turkce, dosya_hatasi_satiri, ilk_harf_kucuk
+from petek.hata import PetekHatasi, DonusIadesi, KirKontrolu, DevamKontrolu, istisna_turkce, dosya_hatasi_satiri, ilk_harf_kucuk, renkli_mi, boya
 from petek.kabuk import kabuk_baslat
 
 
@@ -114,39 +114,49 @@ class TurkceArgumentParser(argparse.ArgumentParser):
 
     def error(self, message):
         turkce_mesaj = argparse_iletisi_turkce(message)
-        print(f"\033[1;31m[Hata]\033[0m {turkce_mesaj}", file=sys.stderr)
+        print(f"{boya('[Hata]', '1;31', renkli_mi())} {turkce_mesaj}", file=sys.stderr)
         print("Yardım için: python3 ana.py --help", file=sys.stderr)
         sys.exit(2)
 
 
+def _hata_bas(metin):
+    """Hata iletisini standart hataya (stderr) yazar. Programın o ana dek yazdıklarıyla sırası karışmasın diye
+    önce standart çıktıyı boşaltır; böylece çıktı bir dosyaya ya da başka bir programa yönlendirildiğinde
+    hata iletisi ona karışmaz."""
+    sys.stdout.flush()
+    print(metin, file=sys.stderr)
+
+
 def dosya_oku(dosya_yolu):
     if not os.path.exists(dosya_yolu):
-        print(f"\033[1;31m[Hata]\033[0m '{dosya_yolu}' dosyası bulunamadı.")
+        _hata_bas(f"{boya('[Hata]', '1;31', renkli_mi())} '{dosya_yolu}' dosyası bulunamadı.")
         sys.exit(1)
 
     try:
         with open(dosya_yolu, "r", encoding="utf-8") as f:
             return f.read()
     except Exception as e:
-        print(f"\033[1;31m[Dosya Okuma Hatası]\033[0m {dosya_hatasi_satiri('dosyası okunamadı', dosya_yolu, e)}")
+        _hata_bas(f"{boya('[Dosya Okuma Hatası]', '1;31', renkli_mi())} {dosya_hatasi_satiri('dosyası okunamadı', dosya_yolu, e, renkli_mi())}")
         sys.exit(1)
 
 
-def dosya_calistir(dosya_yolu, izle=False):
+def dosya_calistir(dosya_yolu, izle=False, betik_argumanlari=None):
     """Verilen .bal dosyasını okur ve yorumlayıcı ile çalıştırır."""
     kaynak_kod = dosya_oku(dosya_yolu)
 
     from petek.denetle import sistem_kipi_calistirma_oncesi_denetle
     engellendi, cikti, cikis_kodu, s_ast = sistem_kipi_calistirma_oncesi_denetle(
-        kaynak_kod, dosya_adi=dosya_yolu, hizli=False, ast_ver=True
+        kaynak_kod, dosya_adi=dosya_yolu, hizli=False, ast_ver=True, renkli=renkli_mi()
     )
     if engellendi:
         if cikti:
-            print(cikti)
+            _hata_bas(cikti)
         sys.exit(cikis_kodu)
     elif cikti:
         print(cikti, file=sys.stderr)
 
+    from petek.yerlesik import betik_argumanlarini_ayarla
+    onceki_arg = betik_argumanlarini_ayarla(betik_argumanlari)
     try:
         if s_ast is not None:
             from petek.yorumlayici import SistemYorumlayici
@@ -164,17 +174,19 @@ def dosya_calistir(dosya_yolu, izle=False):
             yorumlayici.yorumla(ast)
 
     except PetekHatasi as yh:
-        print(yh.bicimlendir())
+        _hata_bas(yh.bicimlendir(renkli_mi()))
         _hata_ayikla_dokumu(yh)
         sys.exit(1)
     except KeyboardInterrupt:
-        print("\n\033[1;33m[Durduruldu]\033[0m Program kullanıcı tarafından iptal edildi.")
-        sys.exit(0)
+        _hata_bas(f"\n{boya('[Durduruldu]', '1;33', renkli_mi())} Program kullanıcı tarafından iptal edildi.")
+        sys.exit(130)
     except Exception as e:
         if os.environ.get("PETEK_HATA_AYIKLA"):
             raise
-        print(beklenmeyen_hatayi_cevir(e, dosya_adi=dosya_yolu, kaynak_kod=kaynak_kod).bicimlendir())
+        _hata_bas(beklenmeyen_hatayi_cevir(e, dosya_adi=dosya_yolu, kaynak_kod=kaynak_kod).bicimlendir(renkli_mi()))
         sys.exit(1)
+    finally:
+        betik_argumanlarini_ayarla(onceki_arg)
 
 
 def _hata_ayikla_dokumu(hata):
@@ -196,31 +208,36 @@ def _hata_ayikla_dokumu(hata):
             return
 
 
-def dosya_hizli_calistir(dosya_yolu):
+def dosya_hizli_calistir(dosya_yolu, betik_argumanlari=None):
     """Verilen .bal dosyasını Python'a çevirir ve hızlı çalıştırır."""
     kaynak_kod = dosya_oku(dosya_yolu)
 
     from petek.denetle import sistem_kipi_calistirma_oncesi_denetle
-    engellendi, cikti, cikis_kodu = sistem_kipi_calistirma_oncesi_denetle(kaynak_kod, dosya_adi=dosya_yolu, hizli=True)
+    engellendi, cikti, cikis_kodu = sistem_kipi_calistirma_oncesi_denetle(kaynak_kod, dosya_adi=dosya_yolu, hizli=True,
+                                                                         renkli=renkli_mi())
     if engellendi:
         if cikti:
-            print(cikti)
+            _hata_bas(cikti)
         sys.exit(cikis_kodu)
 
+    from petek.yerlesik import betik_argumanlarini_ayarla
+    onceki_arg = betik_argumanlarini_ayarla(betik_argumanlari)
     try:
         cevir_ve_calistir(kaynak_kod, dosya_adi=dosya_yolu)
     except PetekHatasi as yh:
-        print(yh.bicimlendir())
+        _hata_bas(yh.bicimlendir(renkli_mi()))
         _hata_ayikla_dokumu(yh)
         sys.exit(1)
     except KeyboardInterrupt:
-        print("\n\033[1;33m[Durduruldu]\033[0m Program kullanıcı tarafından iptal edildi.")
-        sys.exit(0)
+        _hata_bas(f"\n{boya('[Durduruldu]', '1;33', renkli_mi())} Program kullanıcı tarafından iptal edildi.")
+        sys.exit(130)
     except Exception as e:
         if os.environ.get("PETEK_HATA_AYIKLA"):
             raise
-        print(f"\033[1;31m[Kritik Sistem Hatası]\033[0m {istisna_turkce(e)}")
+        _hata_bas(f"{boya('[Kritik Sistem Hatası]', '1;31', renkli_mi())} {istisna_turkce(e)}")
         sys.exit(1)
+    finally:
+        betik_argumanlarini_ayarla(onceki_arg)
 
 
 def dosya_python_yaz(dosya_yolu):
@@ -230,10 +247,10 @@ def dosya_python_yaz(dosya_yolu):
         py_kod, _ = cevir(kaynak_kod, dosya_adi=dosya_yolu)
         print(py_kod, end="")
     except PetekHatasi as yh:
-        print(yh.bicimlendir(), file=sys.stderr)
+        print(yh.bicimlendir(renkli_mi()), file=sys.stderr)
         sys.exit(1)
     except Exception as e:
-        print(f"\033[1;31m[Çeviri Hatası]\033[0m {istisna_turkce(e)}", file=sys.stderr)
+        print(f"{boya('[Çeviri Hatası]', '1;31', renkli_mi())} {istisna_turkce(e)}", file=sys.stderr)
         sys.exit(1)
 
 
@@ -412,11 +429,11 @@ def _testleri_calistir(hedefler, hizli, kayit):
     if hata:
         if kayit is not None:
             kayit["hata"] = hata
-        print(f"\033[1;31m[Hata]\033[0m {hata}", file=sys.stderr)
+        print(f"{boya('[Hata]', '1;31', renkli_mi())} {hata}", file=sys.stderr)
         return 1
 
     if not dosyalar:
-        print("\033[1;33m[Bilgi]\033[0m Hiçbir sınav/test dosyası bulunamadı.")
+        print(f"{boya('[Bilgi]', '1;33', renkli_mi(sys.stdout))} Hiçbir sınav/test dosyası bulunamadı.")
         return 1
 
     from petek.cevirici import guvensiz_ad_orijinal
@@ -425,7 +442,7 @@ def _testleri_calistir(hedefler, hizli, kayit):
     toplam_gecen = 0
     toplam_kalan = 0
 
-    print("🐝 \033[1m[Petek Sınav Çalıştırıcısı]\033[0m" + (" (Hızlı Mod)" if hizli else ""))
+    print(f"🐝 {boya('[Petek Sınav Çalıştırıcısı]', '1', renkli_mi(sys.stdout))}" + (" (Hızlı Mod)" if hizli else ""))
 
     for dosya_yolu in dosyalar:
         suzgec = None if dosya_yolu in tam_dosyalar else islev_suzgeci.get(dosya_yolu)
@@ -442,20 +459,20 @@ def _testleri_calistir(hedefler, hizli, kayit):
             dosya_kaydi["durum"] = "kaldi"
             ileti = dosya_hatasi_satiri("dosyası okunamadı", dosya_yolu, e)
             dosya_kaydi["hata"] = _hata_kaydi(Exception(ileti.split("\n", 1)[0]), dosya_yolu)
-            print(f"\033[1;31m  ✗ {dosya_yolu}\033[0m")
+            print(f"{boya(f'  ✗ {dosya_yolu}', '1;31', renkli_mi(sys.stdout))}")
             print(f"    {ileti}")
             continue
 
         from petek.denetle import sistem_kipi_calistirma_oncesi_denetle
         # Sistem kipi çeviricide (--hızlı) henüz yok; sınavlarda sistem kipi dosyası yorumlayıcıyla çalışır.
         engellendi, cikti, cikis_kodu, s_ast = sistem_kipi_calistirma_oncesi_denetle(
-            kaynak_kod, dosya_adi=dosya_yolu, hizli=False, ast_ver=True
+            kaynak_kod, dosya_adi=dosya_yolu, hizli=False, ast_ver=True, renkli=renkli_mi(sys.stdout)
         )
         if engellendi:
             toplam_kalan += 1
             dosya_kaydi["durum"] = "kaldi"
             dosya_kaydi["hata"] = _hata_kaydi(Exception(ansi_temizle(cikti or "Sistem kipi denetimi geçmedi.")), dosya_yolu)
-            print(f"\033[1;31m  ✗ {dosya_yolu}\033[0m")
+            print(f"{boya(f'  ✗ {dosya_yolu}', '1;31', renkli_mi(sys.stdout))}")
             if cikti:
                 print(f"    {cikti}")
             continue
@@ -472,7 +489,7 @@ def _testleri_calistir(hedefler, hizli, kayit):
                 with contextlib.redirect_stdout(stdout_buf):
                     modul_globals = cevir_ve_calistir(kaynak_kod, dosya_adi=dosya_yolu, ortam_dondur=True)
             except PetekHatasi as ph:
-                ust_duzey_hata = ph.bicimlendir()
+                ust_duzey_hata = ph.bicimlendir(renkli_mi(sys.stdout))
                 ust_duzey_istisna = ph
             except Exception as e:
                 ust_duzey_hata = f"Çalışma Zamanı Hatası: {istisna_turkce(e)}"
@@ -494,7 +511,7 @@ def _testleri_calistir(hedefler, hizli, kayit):
                     with contextlib.redirect_stdout(stdout_buf):
                         yorumlayici_nesnesi.yorumla(ast)
             except PetekHatasi as ph:
-                ust_duzey_hata = ph.bicimlendir()
+                ust_duzey_hata = ph.bicimlendir(renkli_mi(sys.stdout))
                 ust_duzey_istisna = ph
             except Exception as e:
                 ust_duzey_hata = f"Çalışma Zamanı Hatası: {istisna_turkce(e)}"
@@ -533,7 +550,7 @@ def _testleri_calistir(hedefler, hizli, kayit):
             elif beklenen_hatasi and dosya_kaydi["beklenen"] is None:
                 dosya_kaydi["hata"] = _hata_kaydi(Exception(beklenen_hatasi), dosya_yolu)
             dosya_kaydi["sure_ms"] = round((time.perf_counter() - dosya_baslangic) * 1000, 2)
-            print(f"\033[1;31m  ✗ {dosya_yolu}\033[0m")
+            print(f"{boya(f'  ✗ {dosya_yolu}', '1;31', renkli_mi(sys.stdout))}")
             if ust_duzey_hata:
                 for line in ust_duzey_hata.splitlines():
                     print(f"    {line}")
@@ -589,13 +606,13 @@ def _testleri_calistir(hedefler, hizli, kayit):
                     ileti = ph.mesaj
                 if ileti is None:
                     toplam_gecen += 1
-                    print(f"\033[1;32m  ✓ {dosya_yolu}::{ad}\033[0m")
+                    print(f"{boya(f'  ✓ {dosya_yolu}::{ad}', '1;32', renkli_mi(sys.stdout))}")
                 else:
                     toplam_kalan += 1
                     sinav_kaydi["durum"] = "kaldi"
                     hata_nesnesi = CalismaZamaniHatasi(ileti, satir=satir, sutun=sutun, dosya_adi=dosya_yolu, kaynak_kod=kaynak_kod)
                     sinav_kaydi["hata"] = _hata_kaydi(hata_nesnesi, dosya_yolu)
-                    print(f"\033[1;31m  ✗ {dosya_yolu}::{ad}\033[0m")
+                    print(f"{boya(f'  ✗ {dosya_yolu}::{ad}', '1;31', renkli_mi(sys.stdout))}")
                     print(f"    Satır {satir}: {kaynak_satiri}")
                     print(f"    {ileti}")
                 sinav_kaydi["cikti"] = ansi_temizle(fn_buf.getvalue())
@@ -604,7 +621,7 @@ def _testleri_calistir(hedefler, hizli, kayit):
         if not test_islevleri and not ornekler and suzgec is None:
             # İşlev yoksa dosyanın kendisi 1 testtir ve geçti
             toplam_gecen += 1
-            print(f"\033[1;32m  ✓ {dosya_yolu}\033[0m")
+            print(f"{boya(f'  ✓ {dosya_yolu}', '1;32', renkli_mi(sys.stdout))}")
         else:
             # Her test işlevini bağımsız çalıştır
             for islev_adi, islev_nesnesi in test_islevleri:
@@ -616,23 +633,23 @@ def _testleri_calistir(hedefler, hizli, kayit):
                     with contextlib.redirect_stdout(fn_buf):
                         islev_nesnesi()
                     toplam_gecen += 1
-                    print(f"\033[1;32m  ✓ {dosya_yolu}::{islev_adi}\033[0m")
+                    print(f"{boya(f'  ✓ {dosya_yolu}::{islev_adi}', '1;32', renkli_mi(sys.stdout))}")
                 except PetekHatasi as ph:
                     toplam_kalan += 1
-                    print(f"\033[1;31m  ✗ {dosya_yolu}::{islev_adi}\033[0m")
+                    print(f"{boya(f'  ✗ {dosya_yolu}::{islev_adi}', '1;31', renkli_mi(sys.stdout))}")
                     if not ph.dosya_adi or ph.dosya_adi == "<kod>":
                         ph.dosya_adi = dosya_yolu
                     if not ph.kaynak_kod:
                         ph.kaynak_kod = kaynak_kod
                     sinav_kaydi["durum"] = "kaldi"
                     sinav_kaydi["hata"] = _hata_kaydi(ph, dosya_yolu)
-                    for line in ph.bicimlendir().splitlines():
+                    for line in ph.bicimlendir(renkli_mi(sys.stdout)).splitlines():
                         print(f"    {line}")
                 except Exception as e:
                     toplam_kalan += 1
                     sinav_kaydi["durum"] = "kaldi"
                     sinav_kaydi["hata"] = _hata_kaydi(Exception(f"Beklenmeyen Hata: {istisna_turkce(e)}"), dosya_yolu)
-                    print(f"\033[1;31m  ✗ {dosya_yolu}::{islev_adi}\033[0m")
+                    print(f"{boya(f'  ✗ {dosya_yolu}::{islev_adi}', '1;31', renkli_mi(sys.stdout))}")
                     print(f"    Beklenmeyen Hata: {istisna_turkce(e)}")
                 sinav_kaydi["cikti"] = ansi_temizle(fn_buf.getvalue())
                 sinav_kaydi["sure_ms"] = round((time.perf_counter() - sinav_baslangic) * 1000, 2)
@@ -641,7 +658,7 @@ def _testleri_calistir(hedefler, hizli, kayit):
                 ileti = f"'{islev_adi}' sınav işlevi bulunamadı."
                 dosya_kaydi["sinavlar"].append({"ad": islev_adi, "durum": "kaldi", "cikti": "", "sure_ms": 0.0,
                                                 "hata": _hata_kaydi(Exception(ileti), dosya_yolu)})
-                print(f"\033[1;31m  ✗ {dosya_yolu}::{islev_adi}\033[0m")
+                print(f"{boya(f'  ✗ {dosya_yolu}::{islev_adi}', '1;31', renkli_mi(sys.stdout))}")
                 print(f"    {ileti}")
         if any(s["durum"] != "gecti" for s in dosya_kaydi["sinavlar"]):
             dosya_kaydi["durum"] = "kaldi"
@@ -653,11 +670,11 @@ def _testleri_calistir(hedefler, hizli, kayit):
     print()
     print("=" * 60)
     if toplam_kalan == 0 and toplam_gecen > 0:
-        print(f"\033[1;32m✓ Sınav Sonucu: {toplam_gecen} geçti, {toplam_kalan} kaldı (Toplam: {toplam_sinav})\033[0m")
+        print(f"{boya(f'✓ Sınav Sonucu: {toplam_gecen} geçti, {toplam_kalan} kaldı (Toplam: {toplam_sinav})', '1;32', renkli_mi(sys.stdout))}")
         print("=" * 60)
         return 0
     else:
-        print(f"\033[1;31m✗ Sınav Sonucu: {toplam_gecen} geçti, {toplam_kalan} kaldı (Toplam: {toplam_sinav})\033[0m")
+        print(f"{boya(f'✗ Sınav Sonucu: {toplam_gecen} geçti, {toplam_kalan} kaldı (Toplam: {toplam_sinav})', '1;31', renkli_mi(sys.stdout))}")
         print("=" * 60)
         return 1
 
@@ -696,7 +713,7 @@ def _port_coz(metin):
     """Komut satırındaki bağlantı noktası (1-65535); geçersizse Türkçe hata basıp None döndürür."""
     if metin.isascii() and metin.isdigit() and 1 <= int(metin) <= 65535:
         return int(metin)
-    print(f"\033[1;31m[Hata]\033[0m Geçersiz port numarası: '{metin}' (1 ile 65535 arasında bir tam sayı olmalı).", file=sys.stderr)
+    print(f"{boya('[Hata]', '1;31', renkli_mi())} Geçersiz port numarası: '{metin}' (1 ile 65535 arasında bir tam sayı olmalı).", file=sys.stderr)
     return None
 
 
@@ -727,19 +744,19 @@ def main(argv=None):
         raise
     except KeyboardInterrupt:
         try:
-            print("\n\033[1;33m[Durduruldu]\033[0m İşlem kullanıcı tarafından iptal edildi.", file=sys.stderr)
+            print(f"\n{boya('[Durduruldu]', '1;33', renkli_mi())} İşlem kullanıcı tarafından iptal edildi.", file=sys.stderr)
         except Exception:
             pass
         return 130
     except OSError as e:  # ortam sorunu (izin, dosya, bağlantı noktası...): iç hata değil
         if os.environ.get("PETEK_HATA_AYIKLA"):
             raise
-        print(f"\033[1;31m[Hata]\033[0m {istisna_turkce(e)}", file=sys.stderr)
+        print(f"{boya('[Hata]', '1;31', renkli_mi())} {istisna_turkce(e)}", file=sys.stderr)
         return 1
     except Exception as e:
         if os.environ.get("PETEK_HATA_AYIKLA"):
             raise
-        print(f"\033[1;31m[Petek İç Hatası]\033[0m {istisna_turkce(e)}", file=sys.stderr)
+        print(f"{boya('[Petek İç Hatası]', '1;31', renkli_mi())} {istisna_turkce(e)}", file=sys.stderr)
         print("  Bu bir Petek hatası olabilir; ayrıntı için PETEK_HATA_AYIKLA=1 ile yeniden çalıştır.", file=sys.stderr)
         return 1
 
@@ -876,12 +893,12 @@ def _ana(argv=None):
                 ph.dosya_adi = dosya_yolu
             if not ph.kaynak_kod:
                 ph.kaynak_kod = icerik
-            print(ph.bicimlendir())
+            print(ph.bicimlendir(renkli_mi()), file=sys.stderr)
             return 1
         asm_istendi = args.hedef_asm or args.yalnizca_asm or args.hedef == "asm"
         if kip != "sistem":
             if asm_istendi:
-                print("\033[1;31m[Hata]\033[0m Doğrudan x86-64 Assembly hedefi (--hedef=asm, --asm, --yalnızca-asm) "
+                print(f"{boya('[Hata]', '1;31', renkli_mi())} Doğrudan x86-64 Assembly hedefi (--hedef=asm, --asm, --yalnızca-asm) "
                       "yalnızca '# kip: sistem' dosyaları içindir.", file=sys.stderr)
                 print("İpucu: Eğitim kipindeki programı Assembly bayrağı olmadan derle: petek derle program.bal", file=sys.stderr)
                 return 1
@@ -919,7 +936,7 @@ def _ana(argv=None):
         if not args.kalan:
             print("Kullanım: python3 ana.py --hızlı <dosya_adi.bal>", file=sys.stderr)
             sys.exit(1)
-        dosya_hizli_calistir(args.kalan[0])
+        dosya_hizli_calistir(args.kalan[0], betik_argumanlari=args.kalan[1:])
         return 0
 
     # 7. İzleme moduyla çalıştırma ('--izle' <dosya>, <dosya> '--izle')
@@ -927,12 +944,12 @@ def _ana(argv=None):
         if not args.kalan:
             print("Kullanım: python3 ana.py --izle <dosya_adi.bal>", file=sys.stderr)
             sys.exit(1)
-        dosya_calistir(args.kalan[0], izle=True)
+        dosya_calistir(args.kalan[0], izle=True, betik_argumanlari=args.kalan[1:])
         return 0
 
     # 8. Yorumlayıcı ile normal çalıştırma (<dosya>)
     if args.kalan:
-        dosya_calistir(args.kalan[0], izle=False)
+        dosya_calistir(args.kalan[0], izle=False, betik_argumanlari=args.kalan[1:])
         return 0
 
     kabuk_baslat()

@@ -20,6 +20,40 @@ import difflib
 import functools
 
 
+def renkli_mi(akis=None):
+    """Petek'in kendi iletileri (hata, uyarı, bilgi, sınav ve denetim sonuçları, kabuk) bu akışa renkli mi yazılır?
+    NO_COLOR boş değilse hayır, FORCE_COLOR boş değilse evet (ikisi birden ayarlıysa NO_COLOR geçerli); ikisi de
+    yoksa akış (varsayılan: standart hata) bir terminalse ve TERM 'dumb' değilse evet. Programın kendi çıktısına
+    dokunulmaz. Derlenmiş programların çalışma anı (C p_renkli, Assembly _p_renkli) aynı kuralı uygular."""
+    if os.environ.get("NO_COLOR"):
+        return False
+    if os.environ.get("FORCE_COLOR"):
+        return True
+    if os.environ.get("TERM") == "dumb":
+        return False
+    akis = sys.stderr if akis is None else akis
+    try:
+        return bool(akis.isatty())
+    except (AttributeError, ValueError, OSError):  # isatty'siz ya da kapanmış akış
+        return False
+
+
+def renk(kod, renkli=True):
+    """ANSI renk kodu ('1;31' kalın kırmızı, '0' sıfırlama ...); renksiz çıktıda boş metin."""
+    return f"\033[{kod}m" if renkli else ""
+
+
+def boya(metin, kod, renkli=True):
+    """metin'i ANSI renk koduyla boyar; renksiz çıktıda olduğu gibi döndürür."""
+    return f"\033[{kod}m{metin}\033[0m" if renkli else metin
+
+
+def renksiz(metin):
+    """Petek'in kullanıcı verisi taşımayan sabit renkli metninden (kabuk tanıtımı, yardım) ANSI renk kodlarını atar."""
+    import re
+    return re.sub(r"\033\[[0-9;]*m", "", metin)
+
+
 class PetekHatasi(Exception):
     """Petek dilindeki tüm hataların temel sınıfı."""
     # Tanınmayan bir Python istisnasından çevrildiyse doğru: 'dene' ve 'olmazsa' yakalamaz (ic_hata_mi, ic_hata_isaretle)
@@ -34,7 +68,9 @@ class PetekHatasi(Exception):
         self.ipucu = ipucu
         super().__init__(mesaj)
 
-    def bicimlendir(self):
+    def bicimlendir(self, renkli=True):
+        """Hatayı başlık, ileti, kaynak satırı ve ipucuyla biçimlendirir; renkli=False ise ANSI renk kodsuz
+        (terminale yazan çağıran renkli_mi(akış) verir)."""
         tur_adi = {
             "SozcukHatasi": "Sözcük Hatası",
             "SozdizimHatasi": "Sözdizim Hatası",
@@ -55,20 +91,20 @@ class PetekHatasi(Exception):
             if self.sutun is not None and self.sutun > 0:
                 baslik += f", Sütun {self.sutun}"
 
-        cikti = [f"\033[1;33m{baslik}\033[0m", f"  \033[1m{self.mesaj}\033[0m"]
+        cikti = [boya(baslik, "1;33", renkli), f"  {boya(self.mesaj, '1', renkli)}"]
 
         if self.kaynak_kod and self.satir is not None:
             satirlar = self.kaynak_kod.splitlines()
             if 0 < self.satir <= len(satirlar):
                 kod_satiri = satirlar[self.satir - 1]
                 satir_no = f"{self.satir} | "
-                cikti.append(f"  \033[36m{satir_no}\033[0m{kod_satiri}")
+                cikti.append(f"  {boya(satir_no, '36', renkli)}{kod_satiri}")
                 if self.sutun is not None and self.sutun > 0:
                     bosluk = " " * (len(satir_no) + self.sutun - 1)
-                    cikti.append(f"  {bosluk}\033[1;33m^\033[0m")
+                    cikti.append(f"  {bosluk}{boya('^', '1;33', renkli)}")
 
         if self.ipucu:
-            cikti.append(f"  \033[1;32m🍯 Petek İpucu:\033[0m {self.ipucu}")
+            cikti.append(f"  {boya('🍯 Petek İpucu:', '1;32', renkli)} {self.ipucu}")
 
         return "\n".join(cikti)
 
@@ -712,9 +748,9 @@ def _bilinen_istisna_iletisi(e):
     return None
 
 
-def dosya_hatasi_satiri(eylem, yol, hata):
+def dosya_hatasi_satiri(eylem, yol, hata, renkli=True):
     """Komut satırı araçları için: Türkçe dosya iletisi (+ varsa ipucu satırı). Bulunamayan dosya ayrı iletilir."""
     if isinstance(hata, FileNotFoundError):
         return f"'{yol}' dosyası bulunamadı."
     mesaj, ipucu = dosya_hatasi(eylem, yol, hata)
-    return mesaj + (f"\n  \033[1;32m🍯 Petek İpucu:\033[0m {ipucu}" if ipucu else "")
+    return mesaj + (f"\n  {boya('🍯 Petek İpucu:', '1;32', renkli)} {ipucu}" if ipucu else "")

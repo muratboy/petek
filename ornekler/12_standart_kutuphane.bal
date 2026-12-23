@@ -12,7 +12,7 @@ değişken arı_ırkları = böl(temiz, ayraç: ",")
 yaz("\n--- 🌸 METİN İŞLEMLERİ ---")
 yaz("Temizlenmiş ırklar:", birleştir(arı_ırkları, ayraç: " • "))
 yaz("Ters sıralı ırklar:", sırala(arı_ırkları, ters: doğru))
-yaz("Büyük harfli:", değiştir(temiz, "kaftas", "kafkas"))
+yaz("Düzeltilmiş ırklar:", değiştir(temiz, "kaftas", "kafkas"))
 yaz("Kovan öneki var mı?:", başlar_mı("kovan_01", "kovan"))
 yaz("Bal uzantılı mı?:", biter_mi("petek.bal", ".bal"))
 

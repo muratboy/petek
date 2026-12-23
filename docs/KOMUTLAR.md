@@ -28,9 +28,11 @@ Seçeneklerin yeri serbesttir: `petek --hızlı program.bal` ile `petek program.
 
 ```bash
 petek program.bal
+petek program.bal girdi.txt cikti.txt
+petek --hızlı program.bal -- --bayrak deger
 ```
 
-Program yorumlayıcıda çalışır. Hata olursa ileti satırı, sütunu ve düzeltme ipucunu gösterir. Çıkış kodu başarıda `0`, hatada `1`, `Ctrl+C` ile durdurulunca `130`'dur.
+Program yorumlayıcıda çalışır. Dosya adından sonra verilen ek argümanlar program içinden `argümanlar()` ile okunur; `-` ile başlayan betik seçeneklerini geçmek için `--` ayracı kullanılır (`petek program.bal -- --bayrak`). Hata olursa ileti satırı, sütunu ve düzeltme ipucunu gösterir. Hata iletileri standart hataya (`stderr`) yazılır; programın çıktısı standart çıktıda kalır, böylece `petek program.bal > sonuc.txt` ile yönlendirilen çıktıya hata iletisi karışmaz (ileti yine ekranda görünür). İletiler terminalde renklidir; bir dosyaya ya da başka bir programa yönlendirilince renk kodsuz yazılır ([Ortam değişkenleri](#ortam-değişkenleri): `NO_COLOR`, `FORCE_COLOR`). Derlenmiş programlar (`petek derle`) da aynı biçimde davranır. Çıkış kodu başarıda `0`, hatada `1`, `Ctrl+C` ile durdurulunca `130`'dur (`çıkış(kod)` ile istenen kod verilebilir).
 
 ### `--izle`: adım adım izleme
 
@@ -232,6 +234,8 @@ VS Code eklentisi bu sunucuyu kendiliğinden kullanır. Başka editörlerde kuru
 | `PETEK_YOL` | `kullan` ile içe aktarılan modül ve kütüphane klasörlerini belirtir (Linux/macOS'ta `:`, Windows'ta `;` ile ayrılır). Her klasörde önce `<ad>`, sonra `<ad>.bal`, sonra `<ad>/<ad>.bal` aranır. |
 | `PETEK_HATA_AYIKLA=1` | Petek'in kendi iç hatalarında Python'un ayrıntılı hata dökümünü (traceback) gösterir; Türkçe iletiye çevrilmiş bir hatanın altında Python istisnası varsa onun dökümü de iletinin ardından yazılır. Hata bildirirken işe yarar. |
 | `PETEK_GC=0` | `petek derle` çöp toplayıcıyı (libgc) kurulu olsa da kullanmaz. |
+| `NO_COLOR` | Boş değilse (değeri ne olursa olsun) Petek'in hata, uyarı ve bilgi iletileri, `petek test` ve `petek denetle` sonuçları ve etkileşimli kabuk renk kodsuz yazılır ([no-color.org](https://no-color.org)). Renk, bu değişken yokken de yalnız terminale yazarken kullanılır: çıktı bir dosyaya ya da başka bir programa yönlendirildiğinde ya da `TERM=dumb` iken iletiler renksizdir. `petek derle` ile derlenmiş programlar (sistem kipinin C ve Assembly hedefleri dahil) aynı kuralı çalışırken uygular. Programın kendi çıktısına dokunulmaz. |
+| `FORCE_COLOR` | Boş değilse iletiler yönlendirilmiş çıktıda ve `TERM=dumb` iken de renkli yazılır (renkli çıktıyı `less -R` ile sayfalarken işe yarar). `NO_COLOR` da ayarlıysa `NO_COLOR` geçerlidir. |
 
 ## Çıkış kodları
 

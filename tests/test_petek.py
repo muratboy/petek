@@ -3220,7 +3220,10 @@ class TestCalismaModulu(unittest.TestCase):
         import unittest.mock as mock
         import petek.kabuk as kabuk
 
-        with mock.patch.dict(sys.modules, {"readline": None}):
+        # Renkli istem beklenir: sınama sürecinin terminalde olup olmamasından bağımsız (FORCE_COLOR)
+        ortam = {k: v for k, v in os.environ.items() if k != "NO_COLOR"}
+        ortam["FORCE_COLOR"] = "1"
+        with mock.patch.dict(os.environ, ortam, clear=True), mock.patch.dict(sys.modules, {"readline": None}):
             # readline modülü yok simülasyonu
             with mock.patch.object(kabuk, "readline", None):
                 istem_ana = kabuk._istem_al(ana=True)
@@ -3231,19 +3234,37 @@ class TestCalismaModulu(unittest.TestCase):
                 self.assertNotIn("\002", istem_ana)
 
         # Readline varken ve stdin tty iken istemler \001...\002 ile sarılmalıdır
-        with mock.patch.object(kabuk, "readline", mock.MagicMock()):
+        with mock.patch.dict(os.environ, ortam, clear=True), mock.patch.object(kabuk, "readline", mock.MagicMock()):
             with mock.patch.object(sys.stdin, "isatty", return_value=True):
                 istem_rl = kabuk._istem_al(ana=True)
                 self.assertEqual(istem_rl, "\001\033[1;33m\002petek>\001\033[0m\002 ")
                 self.assertIn("\001", istem_rl)
                 self.assertIn("\002", istem_rl)
 
+    def test_7_4c_kabuk_renksiz_istem(self):
+        """NO_COLOR ayarlıyken ya da standart çıktı terminal değilken istem renk kodsuz ve sarmasızdır."""
+        import unittest.mock as mock
+        import petek.kabuk as kabuk
+
+        temiz = {k: v for k, v in os.environ.items() if k not in ("NO_COLOR", "FORCE_COLOR", "TERM")}
+        for ek_ortam, stdout_tty in (({"NO_COLOR": "1"}, True), ({"NO_COLOR": "1", "FORCE_COLOR": "1"}, True),
+                                     ({}, False), ({"TERM": "dumb"}, True)):
+            with self.subTest(ortam=ek_ortam, stdout_tty=stdout_tty), \
+                    mock.patch.dict(os.environ, {**temiz, **ek_ortam}, clear=True), \
+                    mock.patch.object(kabuk, "readline", mock.MagicMock()), \
+                    mock.patch.object(sys.stdin, "isatty", return_value=True), \
+                    mock.patch.object(sys.stdout, "isatty", return_value=stdout_tty):
+                self.assertEqual(kabuk._istem_al(ana=True), "petek> ")
+                self.assertEqual(kabuk._istem_al(ana=False), "  bal> ")
+
     def test_7_4b_kabuk_stdin_terminal_degilken_istem_sarilmaz(self):
         """stdin terminal değilken veya isatty hata verdiğinde istemler \x01 ve \x02 içermez."""
         import unittest.mock as mock
         import petek.kabuk as kabuk
 
-        with mock.patch.object(kabuk, "readline", mock.MagicMock()):
+        ortam = {k: v for k, v in os.environ.items() if k != "NO_COLOR"}
+        ortam["FORCE_COLOR"] = "1"
+        with mock.patch.dict(os.environ, ortam, clear=True), mock.patch.object(kabuk, "readline", mock.MagicMock()):
             # 1. stdin.isatty() False durumu
             with mock.patch.object(sys.stdin, "isatty", return_value=False):
                 istem_ana = kabuk._istem_al(ana=True)
@@ -8602,6 +8623,9 @@ class TestTurkceCalismaHatalari(unittest.TestCase):
         self._iki_motorda('yazdır(içerir_mi({"a": 1}, [1]))', "Sözlük anahtarı olarak dizi türü kullanılamaz.", "değişmez")
         self._iki_motorda('s = {}\ns[[1]] = 2', "Sözlük anahtarı olarak dizi türü kullanılamaz.")
         self._iki_motorda('yazdır([1] içinde {"a": 1})', "Sözlük anahtarı olarak dizi türü kullanılamaz.")
+        # Okuma da yazmadaki ileti ve ipucuyla (eskiden ipucusuz 'Geçersiz sözlük anahtarı türü: dizi')
+        self._iki_motorda('s = {"a": 1}\nyazdır(s[[1]])', "Sözlük anahtarı olarak dizi türü kullanılamaz.", "değişmez")
+        self._iki_motorda('s = {"a": 1}\nk = [1]\nyazdır(s[k])', "Sözlük anahtarı olarak dizi türü kullanılamaz.", "değişmez")
         self._iki_motorda('yazdır(yuvarla(1.5, 100))', "'yuvarla' sonucu gerçek sayı duyarlığına (28 basamak) sığmıyor.")
         self._iki_motorda('yazdır(yakın_mı(1, 1, boş))', "'yakın_mı' toleransı bir sayı olmalıdır, boş verildi.")
         self._iki_motorda('yazdır(ek("²", "de"))', "'²' tam sayıya çevrilemez.")
@@ -8610,6 +8634,82 @@ class TestTurkceCalismaHatalari(unittest.TestCase):
         self._iki_motorda('yazdır(sinüs(10.0 ** 400))', "Sayı, gerçek sayıya çevrilemeyecek kadar büyük.")
         # Mantık değeri sayısal yerleşiklerde 1/0 gibi davranır (eskiden Decimal('True') ile çöküyordu)
         self.assertEqual(calistir_ve_cikti_al("yazdır(yakın_mı(1, doğru), yakın_mı(5, doğru))"), "doğru yanlış")
+
+    def test_yerlesik_iletisinde_cagrilan_ad(self):
+        """Türkçe adlı yerleşiğin bağlama iletisi iç ASCII adı göstermez (2026-12-23; eskiden en_küçük → 'en_kucuk',
+        çıkar → 'sil'): çağrıdaki ad yerleşiğin adlarından biriyse o, değilse belgelerdeki Türkçe asıl ad."""
+        vakalar = (
+            ("yazdır(en_küçük(4, 7, 1))", "'en_küçük' işlevi 2 parametre bekliyor, ancak 3 verildi.",
+             "İşlevin tanımı: en_küçük(dizi, anahtar)"),
+            ("yazdır(en_kucuk(4, 7, 1))", "'en_kucuk' işlevi 2 parametre bekliyor, ancak 3 verildi.",
+             "İşlevin tanımı: en_kucuk(dizi, anahtar)"),
+            ("yazdır([4, 7].en_küçük(1, 2))", "'en_küçük' işlevi 2 parametre bekliyor, ancak 3 verildi.",
+             "İşlevin tanımı: en_küçük(dizi, anahtar)"),
+            ("f = en_küçük\nyazdır(f(4, 7, 1))", "'en_küçük' işlevi 2 parametre bekliyor, ancak 3 verildi.",
+             "İşlevin tanımı: en_küçük(dizi, anahtar)"),
+            ("yazdır(en_küçük([4, 7], sayı: 1))", "'en_küçük' işlevinin 'sayı' adlı bir parametresi yok.",
+             "'en_küçük' işlevinin parametreleri: dizi, anahtar"),
+            ("yazdır(büyük_harf())", "'metin' parametresine değer verilmedi.", "'büyük_harf' işlevinin parametreleri: metin"),
+            ("l = [1, 2]\nyazdır(çıkar(l, 0, 1))", "'çıkar' işlevi 2 parametre bekliyor, ancak 3 verildi.",
+             "İşlevin tanımı: çıkar(koleksiyon, sıra)"),
+            ("l = [1, 2]\nyazdır(sil(l, 0, 1))", "'sil' işlevi 2 parametre bekliyor, ancak 3 verildi.",
+             "İşlevin tanımı: sil(koleksiyon, sıra)"),
+            ("f = sil\nl = [1]\nyazdır(f(l, 0, 1))", "'çıkar' işlevi 2 parametre bekliyor, ancak 3 verildi.",
+             "İşlevin tanımı: çıkar(koleksiyon, sıra)"),
+            ("f = sayı_yaz\nyazdır(f(1, 2))", "'sayı_okunuşu' işlevi 1 parametre bekliyor, ancak 2 verildi.",
+             "İşlevin tanımı: sayı_okunuşu(sayı)"),
+        )
+        for kod, ileti, ipucu in vakalar:
+            with self.subTest(kod=kod):
+                self._iki_motorda(kod, ileti, ipucu)
+
+    def test_yerlesik_bilgisinde_turkce_asil_ad(self):
+        from petek.yerlesik import varsayilan_ortami_olustur, _TEMEL_YERLESIK_PARAMETRELERI, _YERLESIK_ES_ADLARI
+        ortam = varsayilan_ortami_olustur()
+        bilgili = 0
+        for ad, f in ortam.items():
+            bilgi = getattr(f, "_petek_bilgi", None)
+            if bilgi is None:
+                continue
+            bilgili += 1
+            with self.subTest(ad=ad):
+                self.assertIn(bilgi[0], _TEMEL_YERLESIK_PARAMETRELERI)
+                self.assertNotIn(bilgi[0], _YERLESIK_ES_ADLARI)
+                self.assertIn(ad, f._petek_adlari)
+                self.assertIn(bilgi[0], f._petek_adlari)
+        self.assertGreater(bilgili, 100)
+        for es, asil in _YERLESIK_ES_ADLARI.items():
+            self.assertIs(ortam[es], ortam[asil])
+
+    def test_yerlesigi_ortulen_ad_cagrisinda_ipucu(self):
+        """Yerleşik işlevle aynı adlı değişken çağrılınca ipucu yerleşiğin üstünün örtüldüğünü söyler (2026-12-23;
+        eskiden yalnız 'Yalnızca tanımlı işlevleri çağırabilirsin.'). Nitelik, liste öğesi, yerleşik olmayan ad ve işlev
+        olmayan yerleşik (pi) genel ipucunu korur."""
+        def hedefli(ad):
+            return (f"'{ad}' adlı değişken yerleşik '{ad}' işlevinin üstünü örtüyor. "
+                    f"Değişkene başka bir ad ver; örneğin '{ad}_değeri'.")
+        genel = "Yalnızca tanımlı işlevleri çağırabilirsin."
+        vakalar = (
+            ("yaz = 30\nyaz(1)", "'yaz' bir işlev değildir (sayı türünde).", hedefli("yaz")),
+            ("uzunluk = 5\nyazdır(uzunluk([1, 2]))", "'uzunluk' bir işlev değildir (sayı türünde).", hedefli("uzunluk")),
+            ('işlev f()\n    büyük_harf = "a"\n    döndür büyük_harf("b")\nyaz(f())',
+             "'büyük_harf' bir işlev değildir (metin türünde).", hedefli("büyük_harf")),
+            ("işlev f(uzunluk)\n    döndür uzunluk([1])\nyaz(f(3))", "'uzunluk' bir işlev değildir (sayı türünde).",
+             hedefli("uzunluk")),
+            ("en_kucuk = 3\nyaz(en_kucuk([1, 2]))", "'en_kucuk' bir işlev değildir (sayı türünde).", hedefli("en_kucuk")),
+            ("uzunluk = boş\nuzunluk(1)", "'uzunluk' bir işlev değildir (boş türünde).", hedefli("uzunluk")),
+            ('dosya_oku = 3\ndosya_oku("a")', "'dosya_oku' bir işlev değildir (sayı türünde).", hedefli("dosya_oku")),
+            ("yaz = 30\nl = [1]\nl.ekle(2)ince(yaz)", "'yaz' bir işlev değildir (sayı türünde).", hedefli("yaz")),
+            ("x = 5\nx(1)", "'x' bir işlev değildir (sayı türünde).", genel),
+            ("yaz(pi(1))", "'pi' bir işlev değildir (sayı türünde).", genel),
+            ("l = [5]\nl[0](1)", "'işlev' bir işlev değildir (sayı türünde).", genel),
+            ("kalıp K:\n    uzunluk = 5\nk = K()\nk.uzunluk(1)", "'uzunluk' bir işlev değildir (sayı türünde).", genel),
+            ("kalıp K:\n    uzunluk = 5\nk = K()\nl = [1]\nl.ekle(2)ince(k.uzunluk)",
+             "'uzunluk' bir işlev değildir (sayı türünde).", genel),
+        )
+        for kod, ileti, ipucu in vakalar:
+            with self.subTest(kod=kod):
+                self._iki_motorda(kod, ileti, ipucu)
 
     def test_tasma_ve_derin_yapilar_turkce(self):
         self._iki_motorda("yazdır(10.0 ** 999999999)", "Sayı sınırı aşıldı (sonuç sonsuz veya tanımsız).")
@@ -10557,7 +10657,9 @@ class TestYorumlayiciSaglamlik(unittest.TestCase):
                 with self.subTest(ayikla=ayikla):
                     r = subprocess.run([sys.executable, "-c", betik, bal], capture_output=True, text=True, env=ortam, timeout=60)
                     self.assertEqual(r.returncode, 1)
-                    self.assertIn("Anahtar bulunamadı: 'iç_anahtar'.", r.stdout)
+                    # Programın çıktısı standart çıktıda, hata iletisi standart hatada
+                    self.assertEqual(r.stdout, "önce\n")
+                    self.assertIn("Anahtar bulunamadı: 'iç_anahtar'.", r.stderr)
                     if ayikla:
                         self.assertIn("[PETEK_HATA_AYIKLA]", r.stderr)
                         self.assertIn("KeyError: 'iç_anahtar'", r.stderr)
@@ -10648,8 +10750,85 @@ class TestDeneIcHatayiYakalamaz(unittest.TestCase):
                             else:
                                 self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
                                 self.assertNotIn("YAKALANDI", r.stdout)
-                                self.assertIn("Beklenmeyen iç hata (AssertionError: unexpected state).", r.stdout)
+                                # Hata iletisi standart hataya yazılır
+                                self.assertIn("Beklenmeyen iç hata (AssertionError: unexpected state).", r.stderr)
+                                self.assertNotIn("Beklenmeyen iç hata", r.stdout)
                                 self.assertNotIn("Traceback", r.stderr)
+
+
+class TestHataAkisiVeCikisKodu(unittest.TestCase):
+    """Hata iletileri standart hataya (stderr) yazılır; programın çıktısı standart çıktıda kalır, yönlendirilen çıktı
+    hata iletisiyle karışmaz (ileti, standart çıktı boşaltıldıktan sonra yazılır). Ctrl+C ile durdurulan program
+    130 ile çıkar. Yorumlayıcı ve --hızlı aynı."""
+
+    KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+    def _ortam(self):
+        ortam = dict(os.environ, NO_COLOR="1", PYTHONUNBUFFERED="1")
+        ortam.pop("PETEK_HATA_AYIKLA", None)
+        return ortam
+
+    def test_hata_iletisi_standart_hataya(self):
+        import subprocess
+        import tempfile
+        vakalar = (
+            ("calisma", 'yazdır("önce")\nyazdır(1 / 0)\n', "önce\n", "Sıfıra bölme hatası"),
+            ("tanimsiz", 'yazdır("önce")\nyazdır(tanımsız)\n', "önce\n", "'tanımsız' adında"),
+            ("dogrula", 'yazdır("önce")\ndoğrula(1 == 2, "olmadı")\n', "önce\n", "olmadı"),
+            ("sozdizim", 'yazdır("önce"\n', "", "Sözdizim Hatası"),
+        )
+        with tempfile.TemporaryDirectory() as td:
+            for ad, kod, cikti, parca in vakalar:
+                bal = os.path.join(td, f"{ad}.bal")
+                with open(bal, "w", encoding="utf-8") as f:
+                    f.write(kod)
+                for kip in ((), ("--hızlı",)):
+                    with self.subTest(vaka=ad, kip=" ".join(kip) or "yorumlayıcı"):
+                        r = subprocess.run([sys.executable, os.path.join(self.KOK, "ana.py"), *kip, bal],
+                                           capture_output=True, text=True, env=self._ortam(), cwd=td, timeout=60,
+                                           stdin=subprocess.DEVNULL)
+                        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                        self.assertEqual(r.stdout, cikti)
+                        self.assertIn(parca, r.stderr)
+                        self.assertIn(f"{ad}.bal - Satır", r.stderr)
+            # Sistem kipi denetim reddi ve bulunamayan dosya da standart hataya
+            bal = os.path.join(td, "sistem.bal")
+            with open(bal, "w", encoding="utf-8") as f:
+                f.write('# kip: sistem\ndeğişken x: tam32 = "a"\n')
+            for argumanlar, parca in (([bal], "Denetim Hatası"), (["--hızlı", bal], "yalnızca yorumlayıcıyla"),
+                                      ([os.path.join(td, "yok.bal")], "dosyası bulunamadı")):
+                with self.subTest(argumanlar=argumanlar[:-1], parca=parca):
+                    r = subprocess.run([sys.executable, os.path.join(self.KOK, "ana.py"), *argumanlar],
+                                       capture_output=True, text=True, env=self._ortam(), cwd=td, timeout=60,
+                                       stdin=subprocess.DEVNULL)
+                    self.assertEqual((r.returncode, r.stdout), (1, ""))
+                    self.assertIn(parca, r.stderr)
+
+    @unittest.skipIf(os.name != "posix", "SIGINT gönderimi POSIX'e özgü")
+    def test_ctrl_c_130_ile_cikar(self):
+        import signal
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            bal = os.path.join(td, "dongu.bal")
+            with open(bal, "w", encoding="utf-8") as f:
+                f.write('yazdır("başladı")\niken doğru:\n    bekle(0.05)\n')
+            for kip in ((), ("--hızlı",)):
+                with self.subTest(kip=" ".join(kip) or "yorumlayıcı"):
+                    p = subprocess.Popen([sys.executable, os.path.join(self.KOK, "ana.py"), *kip, bal],
+                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                                         text=True, env=self._ortam(), cwd=td)
+                    try:
+                        self.assertEqual(p.stdout.readline(), "başladı\n")
+                        p.send_signal(signal.SIGINT)
+                        cikti, hata = p.communicate(timeout=30)
+                    finally:
+                        if p.poll() is None:
+                            p.kill()
+                            p.communicate()
+                    self.assertEqual(p.returncode, 130, hata)
+                    self.assertEqual(cikti, "")
+                    self.assertIn("[Durduruldu]", hata)
 
 
 class TestKurucuAdlariVeNitelikOnerisi(unittest.TestCase):
@@ -10879,6 +11058,346 @@ class TestPetekYolVePaketModulu(unittest.TestCase):
                     os.environ.pop("PETEK_YOL", None)
                 else:
                     os.environ["PETEK_YOL"] = eski
+
+
+class TestSistemYerlesikleri(unittest.TestCase):
+    """İkili dosya, klasör, dosya bilgisi, süreç ve dış program yerleşikleri (yorumlayıcı ve --hızlı)."""
+
+    def _cli(self, kod, betik_arg=(), env_ek=None, hizli=False):
+        import subprocess
+        import tempfile
+        ana = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ana.py")
+        with tempfile.TemporaryDirectory(prefix="petek_sis_") as td:
+            bal = os.path.join(td, "test.bal")
+            with open(bal, "w", encoding="utf-8") as fh:
+                fh.write(kod)
+            env = dict(os.environ)
+            env["PETEK_SINAMA_DIZIN"] = td
+            if env_ek:
+                env.update(env_ek)
+            cmd = [sys.executable, ana] + (["--hızlı"] if hizli else []) + [bal] + list(betik_arg)
+            return subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, env=env)
+
+    def test_ikili_dosya_ve_bayttan_metin(self):
+        kod = (
+            'd = ortam_al("PETEK_SINAMA_DIZIN", "")\n'
+            'yol = d + "/ornek.bin"\n'
+            'ham = [0, 65, 195, 167, 255]\n'
+            'doğrula(dosya_bayt_yaz(yol, ham) == doğru)\n'
+            'yaz(dosya_bayt_oku(yol))\n'
+            'm = "çiçek 🐝"\n'
+            'doğrula(bayttan_metin(baytlar(m)) == m)\n'
+            'dene\n'
+            '    bayttan_metin([255, 254])\n'
+            'yakala h\n'
+            '    yaz("utf8:", h)\n'
+            'dene\n'
+            '    dosya_bayt_yaz(yol, [256])\n'
+            'yakala h\n'
+            '    yaz("aralik:", h)\n'
+        )
+        for hizli in (False, True):
+            r = self._cli(kod, hizli=hizli)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertEqual(
+                r.stdout.strip().splitlines(),
+                ["[0, 65, 195, 167, 255]", "utf8: Geçersiz UTF-8 bayt dizisi.", "aralik: Bayt değeri 0 ile 255 arasında bir tam sayı olmalıdır."],
+            )
+
+    def test_klasor_bilgi_kopyala_tasi(self):
+        kod = (
+            'd = ortam_al("PETEK_SINAMA_DIZIN", "")\n'
+            'alt = d + "/kat1/kat2"\n'
+            'doğrula(klasör_oluştur(alt) == doğru)\n'
+            'doğrula(klasor_olustur(alt) == doğru)\n'
+            'dosya_yaz(alt + "/b.txt", "merhaba")\n'
+            'dosya_bayt_yaz(alt + "/a.bin", [1, 2, 3, 4])\n'
+            'doğrula(dosya_kopyala(alt + "/a.bin", alt + "/c.bin") == doğru)\n'
+            'doğrula(dosya_taşı(alt + "/c.bin", alt + "/0.bin") == doğru)\n'
+            'yaz(klasör_listele(alt))\n'
+            'fb = dosya_bilgisi(alt + "/0.bin")\n'
+            'kb = dosya_bilgisi(alt)\n'
+            'yaz(fb["boyut"], fb["klasör_mü"], fb["değiştirilme"] > 0, kb["klasör_mü"])\n'
+        )
+        for hizli in (False, True):
+            r = self._cli(kod, hizli=hizli)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertEqual(
+                r.stdout.strip().splitlines(),
+                ['["0.bin", "a.bin", "b.txt"]', "4 yanlış doğru doğru"],
+            )
+
+    def test_surec_arguman_ortam_hata_yaz_cikis(self):
+        kod = (
+            'yaz(argümanlar())\n'
+            'yaz(ortam_al("PETEK_OZEL_DEG", "yok"), ortam_al("OLMAYAN_DEG_XYZ", "vars"), boş_mu(ortam_al("OLMAYAN_DEG_XYZ")))\n'
+            'hata_yaz("uyarı:", 123)\n'
+            'dene\n'
+            '    çıkış(3)\n'
+            'yakala h\n'
+            '    yaz("yakalanmamalı")\n'
+        )
+        for hizli in (False, True):
+            r = self._cli(kod, betik_arg=["--", "--hızlı", "dosya.txt"], env_ek={"PETEK_OZEL_DEG": "bal"}, hizli=hizli)
+            self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+            self.assertEqual(r.stdout.strip().splitlines(), ['["--hızlı", "dosya.txt"]', "bal vars doğru"])
+            self.assertEqual(r.stderr, "uyarı: 123\n")
+
+    def test_komut_calistir_ve_zaman_asimi(self):
+        kod = (
+            'r_t = komut_çalıştır(["true"])\n'
+            'r_f = komut_çalıştır(["false"])\n'
+            'r_e = komut_çalıştır(["echo", "merhaba", "$HOME; exit 9"])\n'
+            'r_s = komut_çalıştır(["sh", "-c", "echo cik; echo hat >&2; exit 3"])\n'
+            'yaz(r_t["kod"], r_f["kod"], r_e["kod"], kırp(r_e["çıktı"]), r_s["kod"], kırp(r_s["çıktı"]), kırp(r_s["hata"]))\n'
+            'r_b = komut_çalıştır(["sh", "-c", "i=0; while [ $i -lt 400 ]; do echo 012345678901234567890123456789; echo e01234567890123456789012345678 >&2; i=$((i+1)); done"])\n'
+            'yaz(r_b["kod"], uzunluk(r_b["çıktı"]) > 8000, uzunluk(r_b["hata"]) > 8000)\n'
+            'dene\n'
+            '    komut_çalıştır(["sleep", "5"], 1)\n'
+            'yakala h\n'
+            '    yaz("za:", içerir_mi(h, "zaman aşımına"))\n'
+            'dene\n'
+            '    komut_çalıştır(["olmayan_komut_xyz_777"])\n'
+            'yakala h\n'
+            '    yaz("yok:", içerir_mi(h, "bulunamadı"))\n'
+        )
+        for hizli in (False, True):
+            r = self._cli(kod, hizli=hizli)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertEqual(
+                r.stdout.strip().splitlines(),
+                [
+                    "0 1 0 merhaba $HOME; exit 9 3 cik hat",
+                    "0 doğru doğru",
+                    "za: doğru",
+                    "yok: doğru",
+                ],
+            )
+
+    def test_guvenli_modda_sistem_yerlesikleri_kapali(self):
+        from petek.web import petek_kodu_calistir
+        for kod in (
+            'dosya_bayt_oku("x")',
+            'dosya_bayt_yaz("x", [1])',
+            'klasör_listele(".")',
+            'klasör_oluştur("x")',
+            'dosya_bilgisi("x")',
+            'dosya_kopyala("a", "b")',
+            'dosya_taşı("a", "b")',
+            'argümanlar()',
+            'ortam_al("PATH")',
+            'çıkış(0)',
+            'hata_yaz("x")',
+            'komut_çalıştır(["true"])',
+        ):
+            r = petek_kodu_calistir(kod)
+            self.assertFalse(r["basarili"], kod)
+            self.assertIn("güvenlik", r["hata"], kod)
+
+
+
+def _renk_ortami(**ek):
+    """NO_COLOR, FORCE_COLOR ve TERM'i temizlenmiş, verilenlerin eklendiği ortam (renk kuralı sınamaları için)."""
+    ortam = {k: v for k, v in os.environ.items() if k not in ("NO_COLOR", "FORCE_COLOR", "TERM", "PETEK_HATA_AYIKLA")}
+    ortam["PYTHONUNBUFFERED"] = "1"
+    ortam.update(ek)
+    return ortam
+
+
+def _ptyde_calistir(komut, ortam, cwd=None):
+    """Komutu standart çıktısı ve standart hatası bir sözde terminale (pty) bağlı çalıştırır: (çıkış kodu, çıktı)."""
+    import pty
+    import subprocess
+    ana, yan = pty.openpty()
+    try:
+        p = subprocess.Popen(komut, stdin=subprocess.DEVNULL, stdout=yan, stderr=yan, env=ortam, cwd=cwd, close_fds=True)
+    finally:
+        os.close(yan)
+    parcalar = []
+    while True:
+        try:
+            b = os.read(ana, 65536)
+        except OSError:  # yazan taraf kapandı (Linux: EIO)
+            break
+        if not b:
+            break
+        parcalar.append(b)
+    os.close(ana)
+    return p.wait(timeout=120), b"".join(parcalar).decode("utf-8", "replace")
+
+
+class TestRenkliIletiler(unittest.TestCase):
+    """Petek'in kendi iletileri yalnız terminalde renkli: NO_COLOR boş değilse renksiz, FORCE_COLOR boş değilse renkli
+    (ikisi birden ayarlıysa NO_COLOR); ikisi de yoksa akış terminalse ve TERM 'dumb' değilse renkli. Renk biçimlendirmede
+    seçilir: programın kendi çıktısına ve iletideki kullanıcı verisine dokunulmaz. Yorumlayıcı ve --hızlı aynı."""
+
+    KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    HATA = 'yaz("önce")\ndeğişken l = [1, 2]\nyaz(l[5])\n'
+    UYARI = ("değişken sayaç = 0\nişlev artır()\n    sayaç = sayaç + 1\nartır()\n"
+             "5 .. 1 arası her i için\n    yaz(i)\nyaz(sayaç)\n")
+    ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+    def test_renkli_mi_kurali(self):
+        from unittest import mock
+        from petek.hata import renkli_mi
+
+        class Akis:
+            def __init__(self, tty):
+                self.tty = tty
+
+            def isatty(self):
+                if isinstance(self.tty, Exception):
+                    raise self.tty
+                return self.tty
+
+        vakalar = (
+            ({}, True, True), ({}, False, False),
+            ({"NO_COLOR": "1"}, True, False), ({"NO_COLOR": "0"}, True, False), ({"NO_COLOR": ""}, True, True),
+            ({"FORCE_COLOR": "1"}, False, True), ({"FORCE_COLOR": "0"}, False, True), ({"FORCE_COLOR": ""}, False, False),
+            ({"NO_COLOR": "1", "FORCE_COLOR": "1"}, True, False),
+            ({"TERM": "dumb"}, True, False), ({"TERM": "dumb", "FORCE_COLOR": "1"}, False, True),
+            ({"TERM": "xterm-256color"}, True, True),
+            ({}, ValueError("I/O operation on closed file"), False), ({}, OSError("isatty"), False),
+        )
+        for ek, tty, beklenen in vakalar:
+            with self.subTest(ortam=ek, tty=tty), mock.patch.dict(os.environ, _renk_ortami(**ek), clear=True):
+                self.assertIs(renkli_mi(Akis(tty)), beklenen)
+        with mock.patch.dict(os.environ, _renk_ortami(), clear=True):
+            self.assertFalse(renkli_mi(object()))  # isatty'siz akış
+            self.assertFalse(renkli_mi(io.StringIO()))
+            with mock.patch.object(sys.stderr, "isatty", return_value=True):
+                self.assertTrue(renkli_mi())  # varsayılan akış standart hata
+            with mock.patch.object(sys.stderr, "isatty", return_value=False):
+                self.assertFalse(renkli_mi())
+
+    def test_bicimlendirme_renksiz_metin_renk_kodlari_atilmis_hali(self):
+        from petek.hata import CalismaZamaniHatasi, boya, renk, renksiz
+        from petek.denetle import denetle_kaynak
+        from petek.calisma import kapsam_uyarisi_yaz, bos_aralik_uyarisi_yaz, kullanimdan_kalkma_uyarisi
+        h = CalismaZamaniHatasi("İleti", satir=2, sutun=3, dosya_adi="a.bal", kaynak_kod="x\nyaz(1)\n", ipucu="İpucu")
+        self.assertIn("\x1b[1;33m", h.bicimlendir())  # varsayılan renkli (biçimlendirme işlevi akış bilmez)
+        self.assertEqual(h.bicimlendir(renkli=False), self.ANSI.sub("", h.bicimlendir()))
+        self.assertNotIn("\x1b", h.bicimlendir(renkli=False))
+        _, notlar, _ = denetle_kaynak("değişken x = 5\nyaz(x)\nsıra = 3\n", dosya_adi="n.bal", ast_dondur=True)
+        for t in notlar:
+            self.assertEqual(t.bicimlendir(renkli=False), self.ANSI.sub("", t.bicimlendir()))
+        uyarilar = (
+            lambda a, r: kapsam_uyarisi_yaz("sayaç", dosya_adi="u.bal", satir=3, uyari_akisi=a, renkli=r),
+            lambda a, r: bos_aralik_uyarisi_yaz(5, 1, dosya_adi="u.bal", satir=5, uyari_akisi=a, renkli=r),
+            lambda a, r: kullanimdan_kalkma_uyarisi("k", "Eski yazım.", ipucu="Yenisi", dosya_adi="u.bal", satir=1,
+                                                    uyari_akisi=a, renkli=r),
+        )
+        for yaz in uyarilar:
+            renkli_a, duz_a, kendiliginden = io.StringIO(), io.StringIO(), io.StringIO()
+            yaz(renkli_a, True)
+            yaz(duz_a, False)
+            yaz(kendiliginden, None)  # akış terminal değil: renksiz
+            self.assertIn("\x1b[", renkli_a.getvalue())
+            self.assertEqual(duz_a.getvalue(), self.ANSI.sub("", renkli_a.getvalue()))
+            self.assertEqual(kendiliginden.getvalue(), duz_a.getvalue())
+        self.assertEqual((boya("a", "1", False), renk("1", False)), ("a", ""))
+        self.assertEqual((boya("a", "1;31"), renk("0")), ("\x1b[1;31ma\x1b[0m", "\x1b[0m"))
+        self.assertEqual(renksiz("\x1b[1;33mpetek>\x1b[0m \x1b[0;36mx\x1b[0m"), "petek> x")
+
+    def _dosyalar(self, td):
+        yollar = {}
+        for ad, kod in (("hata", self.HATA), ("uyari", self.UYARI)):
+            yollar[ad] = os.path.join(td, f"{ad}.bal")
+            with open(yollar[ad], "w", encoding="utf-8") as f:
+                f.write(kod)
+        return yollar
+
+    def test_yorumlayici_ve_hizli_yonlendirilmis_cikti(self):
+        import subprocess
+        import tempfile
+        ana = os.path.join(self.KOK, "ana.py")
+        with tempfile.TemporaryDirectory() as td:
+            yollar = self._dosyalar(td)
+            for kip in ((), ("--hızlı",)):
+                for ad, beklenen_kod, ileti in (("hata", 1, "İndeks sınırların dışında"), ("uyari", 0, "boş bir aralıktır")):
+                    sonuclar = {}
+                    for etiket, ek in (("varsayılan", {}), ("NO_COLOR", {"NO_COLOR": "1"}), ("TERM=dumb", {"TERM": "dumb"}),
+                                       ("FORCE_COLOR", {"FORCE_COLOR": "1"}),
+                                       ("ikisi", {"NO_COLOR": "1", "FORCE_COLOR": "1"})):
+                        with self.subTest(kip=kip, program=ad, ortam=etiket):
+                            r = subprocess.run([sys.executable, ana, *kip, yollar[ad]], capture_output=True, text=True,
+                                               env=_renk_ortami(**ek), timeout=120, stdin=subprocess.DEVNULL)
+                            self.assertEqual(r.returncode, beklenen_kod, r.stderr)
+                            self.assertIn(ileti, r.stderr)
+                            self.assertNotIn("\x1b", r.stdout)  # programın çıktısı
+                            self.assertEqual("\x1b[" in r.stderr, etiket == "FORCE_COLOR", r.stderr)
+                            sonuclar[etiket] = r
+                    # Renksiz ileti, renkli iletinin renk kodları atılmış hali; çıktı her durumda aynı
+                    for etiket in ("varsayılan", "NO_COLOR", "TERM=dumb", "ikisi"):
+                        self.assertEqual(sonuclar[etiket].stderr, self.ANSI.sub("", sonuclar["FORCE_COLOR"].stderr))
+                        self.assertEqual(sonuclar[etiket].stdout, sonuclar["FORCE_COLOR"].stdout)
+
+    @unittest.skipUnless(os.name == "posix", "sözde terminal (pty) yalnız POSIX'te")
+    def test_yorumlayici_ve_hizli_terminalde(self):
+        import tempfile
+        ana = os.path.join(self.KOK, "ana.py")
+        with tempfile.TemporaryDirectory() as td:
+            yollar = self._dosyalar(td)
+            for kip in ((), ("--hızlı",)):
+                for ad in ("hata", "uyari"):
+                    cikti = {}
+                    for etiket, ek in (("varsayılan", {}), ("NO_COLOR", {"NO_COLOR": "1"}), ("TERM=dumb", {"TERM": "dumb"}),
+                                       ("TERM=dumb+FORCE", {"TERM": "dumb", "FORCE_COLOR": "1"})):
+                        with self.subTest(kip=kip, program=ad, ortam=etiket):
+                            _, cikti[etiket] = _ptyde_calistir([sys.executable, ana, *kip, yollar[ad]], _renk_ortami(**ek))
+                            self.assertEqual("\x1b[" in cikti[etiket], etiket in ("varsayılan", "TERM=dumb+FORCE"),
+                                             cikti[etiket])
+                    self.assertEqual(cikti["NO_COLOR"], self.ANSI.sub("", cikti["varsayılan"]))
+                    self.assertEqual(cikti["TERM=dumb"], cikti["NO_COLOR"])
+
+    def test_program_ciktisina_ve_kullanici_iletisine_dokunulmaz(self):
+        import subprocess
+        import tempfile
+        ana = os.path.join(self.KOK, "ana.py")
+        kod = ('değişken esc = bayttan_metin([27])\nyaz(esc + "[31mprogramın rengi" + esc + "[0m")\n'
+               'hata_fırlat(esc + "[32mkullanıcı iletisi" + esc + "[0m")\n')
+        with tempfile.TemporaryDirectory() as td:
+            yol = os.path.join(td, "kacis.bal")
+            with open(yol, "w", encoding="utf-8") as f:
+                f.write(kod)
+            for kip in ((), ("--hızlı",)):
+                with self.subTest(kip=kip):
+                    r = subprocess.run([sys.executable, ana, *kip, yol], capture_output=True, text=True,
+                                       env=_renk_ortami(NO_COLOR="1"), timeout=120, stdin=subprocess.DEVNULL)
+                    self.assertEqual(r.returncode, 1)
+                    self.assertEqual(r.stdout, "\x1b[31mprogramın rengi\x1b[0m\n")
+                    self.assertIn("\n  \x1b[32mkullanıcı iletisi\x1b[0m\n", r.stderr)
+                    self.assertTrue(r.stderr.startswith("🐝 [Petek Çalışma Zamanı Hatası]"), r.stderr)
+
+    def test_sinav_denetim_ve_derleme_iletileri(self):
+        import subprocess
+        import tempfile
+        ana = os.path.join(self.KOK, "ana.py")
+        with tempfile.TemporaryDirectory() as td:
+            with open(os.path.join(td, "test_renk.bal"), "w", encoding="utf-8") as f:
+                f.write("işlev test_gecen()\n    doğrula(1 == 1)\n\nişlev test_kalan()\n    doğrula(1 == 2, \"olmadı\")\n")
+            with open(os.path.join(td, "denetim.bal"), "w", encoding="utf-8") as f:
+                f.write("yaz(tanımsız_ad)\n")
+            with open(os.path.join(td, "derlenmez.bal"), "w", encoding="utf-8") as f:
+                f.write('yaz("önce"\n')
+            komutlar = (
+                ("test", [sys.executable, ana, "test", os.path.join(td, "test_renk.bal")], 1, "Sınav Sonucu"),
+                ("denetle", [sys.executable, ana, "denetle", os.path.join(td, "denetim.bal")], 1, "tanımsız_ad"),
+                ("derle", [sys.executable, ana, "derle", os.path.join(td, "derlenmez.bal"), "-o",
+                           os.path.join(td, "derlenmez")], 1, "Sözdizim Hatası"),
+                ("dosya yok", [sys.executable, ana, os.path.join(td, "yok.bal")], 1, "[Hata]"),
+            )
+            for ad, komut, kod, parca in komutlar:
+                metinler = {}
+                for etiket, ek in (("varsayılan", {}), ("FORCE_COLOR", {"FORCE_COLOR": "1"})):
+                    with self.subTest(komut=ad, ortam=etiket):
+                        r = subprocess.run(komut, capture_output=True, text=True, env=_renk_ortami(**ek), timeout=180,
+                                           stdin=subprocess.DEVNULL, cwd=td)
+                        self.assertEqual(r.returncode, kod, r.stdout + r.stderr)
+                        metinler[etiket] = r.stdout + r.stderr
+                        self.assertIn(parca, metinler[etiket])
+                        self.assertEqual("\x1b[" in metinler[etiket], etiket == "FORCE_COLOR", metinler[etiket])
+                self.assertEqual(metinler["varsayılan"], self.ANSI.sub("", metinler["FORCE_COLOR"]))
 
 
 if __name__ == "__main__":

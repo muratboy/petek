@@ -587,6 +587,7 @@ class KullaniciIslevi {
 class YerlesikIslev {
   constructor(anahtar, uygula, bilgi, imza) {
     this.anahtar = anahtar; this.uygula = uygula; this.bilgi = bilgi || null; this.imza = imza || null;
+    this.adlar = new Set();  // işleve bağlı yerleşik adlar (Python: _petek_adlari; yerlesikOrtamiKur doldurur)
   }
 }
 class KalipNesnesi {
@@ -3759,13 +3760,24 @@ function tekli(islec, deger) {
   if (islec === "değil" || islec === "!" || islec === "degil") return !dogruMu(deger);
   throw czh(`Bilinmeyen tek terimli işleç: ${islec}`);
 }
-// calisma.sira_ata / icinde / yerlesik_icerir_mi ile aynı Türkçe ileti
+// calisma.sira_al / sira_ata / icinde / yerlesik_icerir_mi ile aynı Türkçe ileti
 function metinArgumaniDenetle(m, islevAdi) {   // yerlesik._metin_argumani_denetle
   if (typeof m !== "string") throw czh(`'${islevAdi}' bir metin bekliyor, ${turAdi(m)} verildi.`, { ipucu: `'${islevAdi}(metin)' şeklinde kullan.` });
 }
 function hashlenemezAnahtarHatasi(anahtar) {
   return czh(`Sözlük anahtarı olarak ${turAdi(anahtar)} türü kullanılamaz.`,
     { ipucu: "Sözlük anahtarları metin veya sayı gibi değişmez değerler olmalıdır." });
+}
+// calisma.islev_degil_ipucu: düz adla çağrılan değer yerleşik bir işlevin adını taşıyorsa (yaz = 30 sonra yaz(1)) yerleşiği örter
+let yerlesikIslevAdlari = null;
+function islevDegilIpucu(ad) {
+  if (ad !== null) {
+    if (yerlesikIslevAdlari === null) yerlesikIslevAdlari = new Set(VERI.yerlesikler.filter(([, k]) => k.t !== "ondalik").map(([a]) => a));
+    if (yerlesikIslevAdlari.has(ad)) {
+      return `'${ad}' adlı değişken yerleşik '${ad}' işlevinin üstünü örtüyor. Değişkene başka bir ad ver; örneğin '${ad}_değeri'.`;
+    }
+  }
+  return "Yalnızca tanımlı işlevleri çağırabilirsin.";
 }
 function sozlukteVarMi(s, eleman) {
   try { return s.var(eleman); }
@@ -3827,7 +3839,7 @@ function siraAl(hedef, sira) {
     let g;
     try { g = hedef.m.get(anahtarKodu(sira)); }
     catch (e) {
-      if (e instanceof HashlenemezHata) throw czh(`Geçersiz sözlük anahtarı türü: ${turAdi(sira)}`);
+      if (e instanceof HashlenemezHata) throw hashlenemezAnahtarHatasi(sira);
       throw e;
     }
     if (g === undefined) {
@@ -4150,16 +4162,17 @@ class Yorumlayici {
     this.stdoutUzunluk += s.length;
     if (this.stdoutUzunluk > 2000000) ret("Çok uzun çıktı");
   }
+  // Uyarılar renksiz: tarayıcı terminal değil (Python'da hata.renkli_mi; web.py de standart hatayı renksiz toplar)
   uyariYaz(metin) { this.stderr.push(metin + "\n"); }
   uyariBasligi(satir) {
-    return `\x1b[1;33m🐝 [Petek Uyarısı] ${this.dosya}${satir !== null && satir !== undefined ? ` - Satır ${satir}` : ""}\x1b[0m`;
+    return `🐝 [Petek Uyarısı] ${this.dosya}${satir !== null && satir !== undefined ? ` - Satır ${satir}` : ""}`;
   }
   kalkmaUyarisi(anahtar, ileti, ipucu, satir) {
     const tekil = JSON.stringify([this.dosya, satir === undefined ? null : satir, anahtar]);
     if (this.verilenUyarilar.has(tekil)) return;
     this.verilenUyarilar.add(tekil);
-    const s = [this.uyariBasligi(satir), `  \x1b[1m${ileti}\x1b[0m`];
-    if (ipucu) s.push(`  \x1b[1;32m🍯 Petek İpucu:\x1b[0m ${ipucu}`);
+    const s = [this.uyariBasligi(satir), `  ${ileti}`];
+    if (ipucu) s.push(`  🍯 Petek İpucu: ${ipucu}`);
     this.uyariYaz(s.join("\n"));
   }
   kapsamUyarisiDenetle(ad, satir) {
@@ -4181,8 +4194,8 @@ class Yorumlayici {
     const tekil = JSON.stringify([this.dosya, satir, ad]);
     if (this.verilenUyarilar.has(tekil)) return;
     this.verilenUyarilar.add(tekil);
-    this.uyariYaz(`${this.uyariBasligi(satir)}\n  \x1b[1m'${ad}' işlevin dışında tanımlı; bu atama dıştaki değişkeni değiştiriyor.\x1b[0m\n` +
-      `  \x1b[1;32m🍯 Petek İpucu:\x1b[0m Yalnızca işlevin içinde kullanılacak yeni bir değişken için 'değişken ${ad} = ...' yaz.`);
+    this.uyariYaz(`${this.uyariBasligi(satir)}\n  '${ad}' işlevin dışında tanımlı; bu atama dıştaki değişkeni değiştiriyor.\n` +
+      `  🍯 Petek İpucu: Yalnızca işlevin içinde kullanılacak yeni bir değişken için 'değişken ${ad} = ...' yaz.`);
   }
   konumEkle(h, d) {
     if (h instanceof PHata) {
@@ -4234,8 +4247,8 @@ class Yorumlayici {
           uyarilan.add(satir);
           const bs = pySayiStr(b), es = pySayiStr(e);
           const geri = aralikCagrisi ? `aralık(${bs}, ${es}, -1)` : `${bs} .. ${es} arası -1 adım her i için`;
-          this.uyariYaz(`${this.uyariBasligi(satir)}\n  \x1b[1m${bs} .. ${es} boş bir aralıktır.\x1b[0m\n` +
-            `  \x1b[1;32m🍯 Petek İpucu:\x1b[0m Geri saymak için '${geri}' ya da 'ters(${es} .. ${bs})' yaz.`);
+          this.uyariYaz(`${this.uyariBasligi(satir)}\n  ${bs} .. ${es} boş bir aralıktır.\n` +
+            `  🍯 Petek İpucu: Geri saymak için '${geri}' ya da 'ters(${es} .. ${bs})' yaz.`);
         }
       }
     };
@@ -4364,7 +4377,7 @@ class Yorumlayici {
     if (!cagrilabilirMi(isleyici)) {
       throw czh(`'${hedefAdi}' bir işlev değildir (${turAdi(isleyici)} türünde).`, {
         satir: d.isleyici.satir, sutun: d.isleyici.sutun, dosya: this.dosya, kaynak: this.kaynak,
-        ipucu: "Yalnızca tanımlı işlevleri çağırabilirsin.",
+        ipucu: islevDegilIpucu(d.isleyici.tur === "DegiskenDugumu" ? hedefAdi : null),
       });
     }
     return this.hedefiCagir(isleyici, hedefAdi, [sonuc], [], d, true, null);
@@ -4646,7 +4659,8 @@ class Yorumlayici {
     }
     if (!cagrilabilirMi(hedef)) {
       throw czh(`'${hedefAdi}' bir işlev değildir (${turAdi(hedef)} türünde).`,
-        { satir: d.satir, sutun: d.sutun, dosya: this.dosya, kaynak: this.kaynak, ipucu: "Yalnızca tanımlı işlevleri çağırabilirsin." });
+        { satir: d.satir, sutun: d.sutun, dosya: this.dosya, kaynak: this.kaynak,
+          ipucu: islevDegilIpucu(d.hedef.tur === "DegiskenDugumu" ? hedefAdi : null) });
     }
     const [kArgs, adli] = this.argumanlariDegerlendir(d);
     const konumsal = ufcsAlici === YOK ? kArgs : [ufcsAlici, ...kArgs];
@@ -4659,7 +4673,8 @@ class Yorumlayici {
     if (bilgi === null && yerlesikParamAra && sahip(VERI.yerlesik_parametreleri, hedefAdi)) bilgi = [hedefAdi, VERI.yerlesik_parametreleri[hedefAdi]];
     let args;
     if (bilgi !== null) {
-      const [gercekAd, liste] = bilgi;
+      const [asilAd, liste] = bilgi;
+      const gercekAd = hedef.adlar.has(hedefAdi) ? hedefAdi : asilAd;  // iletide çağrıdaki ad (ör. en_kucuk, sil)
       const params = liste.map(p => p[0]);
       const vars = new Map();
       for (const [p, v] of liste) if (!(v && v.yok)) vars.set(p, () => varsayilanDegeri(v));
@@ -6539,7 +6554,7 @@ function yerlesikOrtamiKur(y) {
   for (const [ad, kod] of VERI.yerlesikler) {
     let deger;
     if (kod.t === "ondalik") deger = ondalikMetinden(kod.v);
-    else deger = yerlesikIslevi(y, ad, kod);
+    else { deger = yerlesikIslevi(y, ad, kod); deger.adlar.add(ad); }
     y.anaOrtam.tanimla(ad, deger);
     if (kod.o) y.ozgunYerlesikler.set(ad, deger);
   }

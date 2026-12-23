@@ -108,7 +108,7 @@ Bu belge, Petek dilinin Sistem Kipi (`# kip: sistem`) programlarını doğrudan 
 - Yazdırma sırasında kod noktası anında 1 ila 4 baytlık geçerli UTF-8 dizisine dönüştürülüp `fputs` ile yazdırılır.
 
 ### 3.6 Birebir Tuzak ve Hata Bildirimi
-Derlenmiş makine ikilisi, bir çalışma zamanı tuzağında (`exit(1)`) başvurunun (`SistemYorumlayici`) standart çıktıya bastığı `PetekHatasi.bicimlendir` hata bloğunun **birebir aynısını** üretir:
+Derlenmiş makine ikilisi, bir çalışma zamanı tuzağında (`exit(1)`) başvurunun (`SistemYorumlayici`) standart hataya (`stderr`) yazdığı `PetekHatasi.bicimlendir` hata bloğunun **birebir aynısını** yine standart hataya yazar; tuzağa kadar yazılan çıktı standart çıktıda kalır (önce o boşaltılır):
 ```text
 🐝 [Petek <tür>] <dosya> - Satır L, Sütun C
   <ileti>

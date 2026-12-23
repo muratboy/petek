@@ -299,6 +299,7 @@ class TestOgreticiMotor(unittest.TestCase):
             ("kesirli_us", "yazdır(2 ** 0.5)\n"),
             ("desteklenmeyen_yerlesik", "yazdır(bit_değil(1))\n"),
             ("desteklenmeyen_yerlesik_geri_cagir", "yazdır(eşle([1, 2], bit_değil))\n"),
+            ("saat_ve_tarih", "yazdır(tarih(), zaman())\n"),
             ("bos_kuyruk_bekle", "k = petek_kuyruğu()\nyazdır(k.al())\n"),
             ("dolu_kuyruk_bekle", "k = petek_kuyruğu(1)\nk.koy(1)\nk.koy(2)\n"),
             ("gecersiz_json", 'json_çöz("{bozuk")\n'),
@@ -482,6 +483,7 @@ process.stdout.write(JSON.stringify(veri.kodlar.map(k => fn(k))));
             ("cikar_sozluk_dizi", 'yazdır(çıkar({"a": 1}, [1]))'),
             ("dene_yakala", 'dene\n    büyük_harf([1])\nyakala e\n    yazdır("yakalandı:", e)'),
             ("bilesik_atama_dizi_anahtar", "değişken s = {}\ns[[1]] += 1"),
+            ("sozluk_okuma_dizi_anahtar", 's = {"a": 1}\nyazdır(s[[1]])'),
         ]
         self._denklik_dogrula(vakalar, red_yasak=True)
 
@@ -1239,6 +1241,119 @@ process.stdout.write(JSON.stringify(girdiler.map(([desenler, kod]) => desenler.f
              'yaz(k.fn(4), k2.fn(5), f(6), k == k2)\n'),
         ]
         self._denklik_dogrula(vakalar, red_yasak=True)
+
+    def test_47_sistem_yerlesikleri_tarayicida_reddedilir(self):
+        """Yeni sistem yerleşikleri çevrimdışı tarayıcı motorunda açıkça reddedilir (uygulama eklenmez)."""
+        # bayttan_metin: güvenli modda kapalı değil ama çevrimdışı motorda açıkça 'desteklenmiyor' döner
+        js_bm = _node_toplu_calistir(self.motor_js, ['yaz(bayttan_metin([65]))\n'])[0]
+        self.assertFalse(js_bm["destek"])
+        self.assertIn("desteklenmiyor", js_bm["neden"])
+        # OS / dosya / süreç yerleşikleri: web.petek_kodu_calistir ile birebir aynı kapalı hatası
+        kapalilar = [
+            ("sys_bayt_oku", 'dosya_bayt_oku("a.bin")\n'),
+            ("sys_bayt_yaz", 'dosya_bayt_yaz("a.bin", [1])\n'),
+            ("sys_klasor_listele", 'klasör_listele(".")\n'),
+            ("sys_klasor_olustur", 'klasör_oluştur("x")\n'),
+            ("sys_dosya_bilgisi", 'dosya_bilgisi("a.bin")\n'),
+            ("sys_dosya_kopyala", 'dosya_kopyala("a", "b")\n'),
+            ("sys_dosya_tasi", 'dosya_taşı("a", "b")\n'),
+            ("sys_argumanlar", 'argümanlar()\n'),
+            ("sys_ortam_al", 'ortam_al("PATH")\n'),
+            ("sys_cikis", 'çıkış(0)\n'),
+            ("sys_hata_yaz", 'hata_yaz("x")\n'),
+            ("sys_komut", 'komut_çalıştır(["true"])\n'),
+        ]
+        self._denklik_dogrula(kapalilar, red_yasak=True)
+
+    def test_48_yerlesik_iletisinde_cagrilan_ad(self):
+        """Türkçe adlı yerleşiğin bağlama iletisi tarayıcıda da iç ASCII adı göstermez (2026-12-23): çağrıdaki ad
+        yerleşiğin adlarından biriyse o, değilse Türkçe asıl ad; yorumlayıcıyla birebir aynı."""
+        vakalar = [
+            ("en_kucuk_turkce", "yazdır(en_küçük(4, 7, 1))"),
+            ("en_kucuk_ascii", "yazdır(en_kucuk(4, 7, 1))"),
+            ("en_kucuk_ufcs", "yazdır([4, 7].en_küçük(1, 2))"),
+            ("en_kucuk_degisken", "f = en_küçük\nyazdır(f(4, 7, 1))"),
+            ("en_kucuk_adli", "yazdır(en_küçük([4, 7], sayı: 1))"),
+            ("buyuk_harf_eksik", "yazdır(büyük_harf())"),
+            ("cikar", "l = [1, 2]\nyazdır(çıkar(l, 0, 1))"),
+            ("sil", "l = [1, 2]\nyazdır(sil(l, 0, 1))"),
+            ("sil_degisken", "f = sil\nl = [1]\nyazdır(f(l, 0, 1))"),
+            ("sayi_yaz_degisken", "f = sayı_yaz\nyazdır(f(1, 2))"),
+        ]
+        self._denklik_dogrula(vakalar, red_yasak=True)
+        js = _node_toplu_calistir(self.motor_js, [kod for _, kod in vakalar])
+        for (ad, kod), r in zip(vakalar, js):
+            with self.subTest(ad=ad):
+                if ad != "en_kucuk_ascii":
+                    self.assertNotIn("en_kucuk", r["hata"])
+                self.assertNotIn("sayi_okunusu", r["hata"])
+        self.assertIn("'çıkar' işlevi", js[8]["hata"])
+        self.assertIn("'sayı_okunuşu' işlevi", js[9]["hata"])
+
+    def test_49_yerlesigi_ortulen_ad_cagrisinda_ipucu(self):
+        """Yerleşikle aynı adlı değişken çağrılınca tarayıcıda da ipucu yerleşiğin üstünün örtüldüğünü söyler
+        (2026-12-23); nitelik, liste öğesi, yerleşik olmayan ad ve pi genel ipucunu korur. Boş işlev değeri ve tanımsız
+        adla nokta çağrısı argümanlara geçmeden durur; yorumlayıcıyla birebir aynı."""
+        sec = "işlev seç(k)\n    eğer k ise\n        döndür (x, y) => x\n    döndür boş\n"
+        vakalar = [
+            ("yaz_sayi", "yaz = 30\nyaz(1)"),
+            ("uzunluk_sayi", "uzunluk = 5\nyazdır(uzunluk([1, 2]))"),
+            ("islevde_yerel", 'işlev f()\n    büyük_harf = "a"\n    döndür büyük_harf("b")\nyaz(f())'),
+            ("parametre", "işlev f(uzunluk)\n    döndür uzunluk([1])\nyaz(f(3))"),
+            ("ascii_ad", "en_kucuk = 3\nyaz(en_kucuk([1, 2]))"),
+            ("zincir_ad", "yaz = 30\nl = [1]\nl.ekle(2)ince(yaz)"),
+            ("bos_degisken", "uzunluk = boş\nuzunluk(1)"),
+            ("yerlesik_degil", "x = 5\nx(1)"),
+            ("sabit_pi", "yaz(pi(1))"),
+            ("liste_ogesi", "l = [5]\nl[0](1)"),
+            ("nitelik", "kalıp K:\n    uzunluk = 5\nk = K()\nk.uzunluk(1)"),
+            ("zincir_nitelik", "kalıp K:\n    uzunluk = 5\nk = K()\nl = [1]\nl.ekle(2)ince(k.uzunluk)"),
+            ("bos_islev_arguman", sec + 'f = seç(yanlış)\nl = [1]\nyaz("önce")\nf(l, yaz("argüman"))'),
+            ("bos_islev_ufcs", sec + 'f = seç(yanlış)\nl = [1]\nyaz("önce")\nl.f(yaz("argüman"))'),
+            ("sozluk_nokta", 's = {"a": 1}\ns.yok_böyle(yaz("argüman"))'),
+            ("dizi_tanimsiz_metot", 'l = [1]\nl.yok_böyle(yaz("argüman"))'),
+        ]
+        self._denklik_dogrula(vakalar, red_yasak=True)
+        js = _node_toplu_calistir(self.motor_js, [kod for _, kod in vakalar])
+        self.assertIn("'uzunluk' adlı değişken yerleşik 'uzunluk' işlevinin üstünü örtüyor.", js[1]["hata"])
+        self.assertIn("Yalnızca tanımlı işlevleri çağırabilirsin.", js[7]["hata"])
+        for r in js[12:]:
+            self.assertNotIn("argüman\n", r["cikti"])
+
+    def test_50_zincir_nitelik_isleyicisi_ve_hedef_argumanlardan_once(self):
+        """Zincirde nitelikle verilen işleyici (a()ince(x.ad)) değer olarak okunur: kalıpta yoksa, alıcı kalıp örneği
+        değilse ya da boşsa nitelik hatası, aynı adlı işlev olsa da (UFCS yok). Çağrılamayan hedef argümanlardan önce
+        denetlenir. Derleyici ve --hızlı da aynı (2026-12-23); tarayıcı motoru yorumlayıcıyla birebir."""
+        ust = 'işlev f(a, b)\n    döndür "işlev"\n'
+        vakalar = [
+            ("zincir_kalipta_yok", ust + 'kalıp K:\n    a = 1\nk = K(1)\nyaz("önce")\nyaz([1].ekle(2)ince(k.f))'),
+            ("zincir_metin", ust + 'm = "abc"\nyaz("önce")\nyaz([1].ekle(2)ince(m.f))'),
+            ("zincir_sozluk", ust + 's = {"a": 1}\nyaz("önce")\nyaz([1].ekle(2)ince(s.f))'),
+            ("zincir_bos_alici", 'işlev metot(a, b)\n    döndür "işlev"\nkalıp K:\n    a = 1\n    işlev metot(bu, x)\n'
+             '        döndür "metot"\nişlev seç(b)\n    eğer b ise\n        döndür K(1)\n    döndür boş\n'
+             'yaz([1].ekle(2)ince(seç(doğru).metot))\nyaz([1].ekle(2)ince(seç(yanlış).metot))'),
+            ("zincir_yerlesik_adi", 'l = [1, 2]\nyaz("önce")\nyaz([1].ekle(2)ince(l.uzunluk))'),
+            ("zincir_eklen", 'l = [1, 2]\nyaz("önce")\nyaz([1].ekle(2)ince(l.eklen))'),
+            ("zincir_alan_islev", 'kalıp Kutu:\n    işle = boş\nkutu = Kutu((x) => uzunluk(x) + 100)\n'
+             'yaz([1].ekle(2)ince(kutu.işle))'),
+            ("hedef_parametre", 'işlev u(f)\n    döndür f(yaz("argüman"))\nyaz("önce")\nu(5)'),
+            ("hedef_kalip_sayi_alani", 'kalıp K:\n    a = 1\nk = K(1)\nyaz("önce")\nk.a(yaz("argüman"))'),
+            ("hedef_indeks", 'l = [5]\nyaz("önce")\nl[0](yaz("argüman"))'),
+            ("hedef_cagri_sonucu", 'işlev g()\n    döndür 5\nyaz("önce")\ng()(yaz("argüman"))'),
+            ("hedef_akis", 'f = boş\nyaz("önce")\nyaz(f(yaz("argüman"))ıp)'),
+            ("hedef_kalipta_yok", 'kalıp K:\n    a = 1\nk = K(1)\nyaz("önce")\nk.bulunmayan(yaz("argüman"))'),
+        ]
+        self._denklik_dogrula(vakalar, red_yasak=True)
+        js = _node_toplu_calistir(self.motor_js, [kod for _, kod in vakalar])
+        self.assertIn("'K' nesnesinde 'f' adında bir özellik veya metot bulunamadı.", js[0]["hata"])
+        self.assertIn('Sözlükte nokta erişimi desteklenmiyor; s["f"] yaz.', js[2]["hata"])
+        self.assertEqual(js[3]["cikti"].strip(), "metot")
+        self.assertIn("'boş' nesnesinde nitelik erişimi yapılamaz.", js[3]["hata"])
+        self.assertEqual(js[6]["cikti"].strip(), "102")
+        for r in js[:6]:
+            self.assertNotIn("işlev", r["cikti"])
+        for r in js[7:]:
+            self.assertEqual(r["cikti"].strip(), "önce")
 
 
 if __name__ == "__main__":

@@ -92,11 +92,14 @@ AD = r"[A-Za-zÇĞİÖŞÜçğıöşü_][A-Za-z0-9ÇĞİÖŞÜçğıöşü_]*"
 
 def calistir(kod, dosya_adi):
     """Programı yorumlayıcıda çalıştırır; ekran çıktısını (ANSI renkleriyle) döndürür."""
+    # İletiler yalnız terminalde renkli: çıktı yönlendirildiği için renk FORCE_COLOR ile istenir
+    ortam = {k: v for k, v in os.environ.items() if k != "NO_COLOR"}
+    ortam["FORCE_COLOR"] = "1"
     with tempfile.TemporaryDirectory() as klasor:
         with open(os.path.join(klasor, dosya_adi), "w", encoding="utf-8") as f:
             f.write(kod)
         sonuc = subprocess.run([sys.executable, os.path.join(KOK, "ana.py"), dosya_adi], cwd=klasor,
-                               capture_output=True, text=True, encoding="utf-8")
+                               capture_output=True, text=True, encoding="utf-8", env=ortam)
     return sonuc.stdout + sonuc.stderr
 
 

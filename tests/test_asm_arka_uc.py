@@ -54,11 +54,13 @@ def ansi_temizle(metin: str) -> str:
 
 
 def calistir_referans(kod: str, dosya_adi: str = "<test>", girdi_metni: str | None = None):
+    """SistemYorumlayici ile çalıştırır; (rc, stdout, stderr) döner. Hata iletisi 'petek' komutundaki gibi standart
+    hataya düşer (uyarılar ayrı sınanır, üçüncü değerde yalnız hata iletisi bulunur)."""
     engellendi, cikti_denetim, rc_denetim, ast = sistem_kipi_calistirma_oncesi_denetle(
         kod, dosya_adi=dosya_adi, hizli=False, ast_ver=True
     )
     if engellendi:
-        return rc_denetim, cikti_denetim, ""
+        return rc_denetim, "", cikti_denetim
 
     f_out = io.StringIO()
     f_err = io.StringIO()
@@ -72,8 +74,7 @@ def calistir_referans(kod: str, dosya_adi: str = "<test>", girdi_metni: str | No
                 yorumlayici.yorumla(ast)
                 return 0, f_out.getvalue(), ""
             except PetekHatasi as ph:
-                print(ph.bicimlendir())
-                return 1, f_out.getvalue(), str(ph)
+                return 1, f_out.getvalue(), ph.bicimlendir() + "\n"
             except Exception as e:
                 return 1, f_out.getvalue(), str(e)
     finally:
@@ -83,7 +84,7 @@ def calistir_referans(kod: str, dosya_adi: str = "<test>", girdi_metni: str | No
 @unittest.skipUnless(ASM_HAZIR, "Sistemde /usr/bin/as veya bağlayıcı (gcc) bulunamadı.")
 class AsmDiferansiyelTaban(unittest.TestCase):
     def diferansiyel_sinav(self, kod: str, mesaj: str = "", girdi_metni: str | None = None):
-        rc_ref, out_ref, _ = calistir_referans(kod, dosya_adi="<test>", girdi_metni=girdi_metni)
+        rc_ref, out_ref, err_ref = calistir_referans(kod, dosya_adi="<test>", girdi_metni=girdi_metni)
         rc_asm, out_asm, err_asm = asm_derle_ve_calistir(kod, dosya_adi="<test>", girdi_metni=girdi_metni)
 
         if rc_ref == 0:
@@ -103,8 +104,14 @@ class AsmDiferansiyelTaban(unittest.TestCase):
                 1,
                 f"ASM çıkış kodu 1 olmalıydı (rc={rc_asm}) [{mesaj}]:\nSTDOUT:\n{out_asm}\nSTDERR:\n{err_asm}",
             )
-            asm_temiz = ansi_temizle(out_asm).strip()
-            ref_temiz = ansi_temizle(out_ref).strip()
+            # Tuzaktan önceki çıktı standart çıktıda, tuzak iletisi standart hatada birebir aynı olmalı
+            self.assertEqual(
+                ansi_temizle(out_asm).strip(),
+                ansi_temizle(out_ref).strip(),
+                f"Tuzak öncesi standart çıktı uyuşmuyor [{mesaj}]",
+            )
+            asm_temiz = ansi_temizle(err_asm).strip()
+            ref_temiz = ansi_temizle(err_ref).strip()
             self.assertEqual(
                 asm_temiz,
                 ref_temiz,
@@ -992,7 +999,7 @@ yazdır(hata + sonuç)
     def _uclu_motor_sinav(self, kod: str, mesaj: str = ""):
         """SistemYorumlayici == C11 (-Wall -Wextra -Werror) == x86-64 ASM birebir çıktı/tuzak eşliği."""
         from petek.c_arka_uc import c_uret, c_derleyici_bul
-        rc_ref, out_ref, _ = calistir_referans(kod, dosya_adi="<uclu>")
+        rc_ref, out_ref, err_ref = calistir_referans(kod, dosya_adi="<uclu>")
         rc_asm, out_asm, err_asm = asm_derle_ve_calistir(kod, dosya_adi="<uclu>")
 
         c_src = c_uret(kod, dosya_adi="<uclu>")
@@ -1008,7 +1015,7 @@ yazdır(hata + sonuç)
             )
             self.assertEqual(cp.returncode, 0, f"C11 -Wall -Wextra -Werror hatası [{mesaj}]:\n{cp.stderr or cp.stdout}")
             r_c = subprocess.run([bin_c], capture_output=True, text=True, timeout=30)
-            rc_c, out_c = r_c.returncode, r_c.stdout
+            rc_c, out_c, err_c = r_c.returncode, r_c.stdout, r_c.stderr
 
         if rc_ref == 0:
             self.assertEqual(rc_c, 0, f"C11 başarısız [{mesaj}]:\n{out_c}")
@@ -1019,8 +1026,11 @@ yazdır(hata + sonuç)
             self.assertEqual(rc_c, 1, f"C11 çıkış kodu 1 olmalıydı [{mesaj}]")
             self.assertEqual(rc_asm, 1, f"ASM çıkış kodu 1 olmalıydı [{mesaj}]")
             ref_t = ansi_temizle(out_ref).strip()
-            self.assertEqual(ansi_temizle(out_c).strip(), ref_t, f"C11 tuzak != REF [{mesaj}]")
-            self.assertEqual(ansi_temizle(out_asm).strip(), ref_t, f"ASM tuzak != REF [{mesaj}]")
+            self.assertEqual(ansi_temizle(out_c).strip(), ref_t, f"C11 tuzak öncesi çıktı != REF [{mesaj}]")
+            self.assertEqual(ansi_temizle(out_asm).strip(), ref_t, f"ASM tuzak öncesi çıktı != REF [{mesaj}]")
+            ref_h = ansi_temizle(err_ref).strip()
+            self.assertEqual(ansi_temizle(err_c).strip(), ref_h, f"C11 tuzak != REF [{mesaj}]")
+            self.assertEqual(ansi_temizle(err_asm).strip(), ref_h, f"ASM tuzak != REF [{mesaj}]")
 
     def test_54_uzaklik_yapisal_ve_uclu_eslik_asm(self):
         """0-tabanlı uzaklık: ASM'de dec olmadan cmp+jae ve _p_tuzak_uzaklik + üçlü motor okuma/yazma/tuzak eşliği."""
@@ -1596,6 +1606,38 @@ yazdır(s.n)
         self._uclu_motor_sinav(kod, "uclu_kurucu_yalniz_kur")
         _, out_ref, _ = calistir_referans(kod, dosya_adi="<uclu>")
         self.assertEqual(out_ref.splitlines(), ["10", "başlat çalıştı", "8", "5", "105"])
+
+    def test_67_yeni_sistem_yerlesikleri_asm_hedefinde_reddedilir(self):
+        """Dondurulmuş asm hedefi yeni dosya/klasör/süreç/komut yerleşiklerini açıkça reddeder."""
+        import tempfile
+        ana = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ana.py")
+        cagrilar = (
+            'dosya_bayt_oku("a")',
+            'dosya_bayt_yaz("a", [1])',
+            'bayttan_metin([65])',
+            'klasör_listele(".")',
+            'klasör_oluştur("a")',
+            'dosya_bilgisi("a")',
+            'dosya_kopyala("a", "b")',
+            'dosya_taşı("a", "b")',
+            'argümanlar()',
+            'ortam_al("PATH")',
+            'çıkış(0)',
+            'hata_yaz("x")',
+            'komut_çalıştır(["true"])',
+        )
+        with tempfile.TemporaryDirectory(prefix="petek_asm_red_") as td:
+            for i, cagri in enumerate(cagrilar):
+                yol = os.path.join(td, f"s_{i}.bal")
+                with open(yol, "w", encoding="utf-8") as fh:
+                    fh.write(f"# kip: sistem\n{cagri}\n")
+                r = subprocess.run(
+                    [sys.executable, ana, "derle", "--hedef=asm", yol],
+                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30,
+                )
+                self.assertNotEqual(r.returncode, 0, cagri)
+                birlesik = r.stdout + r.stderr
+                self.assertIn("desteklenmiyor", birlesik, f"{cagri}: {birlesik}")
 
 
 if __name__ == "__main__":

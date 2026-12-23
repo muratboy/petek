@@ -47,7 +47,7 @@ from petek.ayristirici import (
 from petek.hata import PetekHatasi, CalismaZamaniHatasi, DogrulamaHatasi, ZamanAsimiHatasi, istisna_turkce, ic_hata_mi, ic_hata_isaretle
 from petek.yerlesik import (
     varsayilan_ortami_olustur, turkce_tur_adi, YERLESIK_PARAMETRELERI, _VARSAYILAN_YOK,
-    GUVENLI_MODDA_KAPALI, _YERLESIK_ADLAR, yerlesik_kopya
+    GUVENLI_MODDA_KAPALI, _YERLESIK_ADLAR, yerlesik_kopya, _YERLESIK_BASLANGIC
 )
 from petek.calisma import (
     AriGorevi, PetekKuyrugu, _kalan_sure, SistemSonuc, sonuc_turlerini_ayir,
@@ -286,8 +286,8 @@ def _p_ortaklik_islev_cagir(hedef_adi, kok, kok_fn, adaylar, adli_args=None, sat
     return True
 
 
-def _p_cagir(hedef, hedef_adi, args, adli_args=None, satir=0, dosya_adi="<kod>", kaynak_kod="", yerlesik_param_ara=True, alici_adi=None, ortam=None):
-    """İşlev çağırma denetleyicisi."""
+def _p_cagir(hedef, hedef_adi, args, adli_args=None, satir=0, dosya_adi="<kod>", kaynak_kod="", yerlesik_param_ara=True, alici_adi=None, ortam=None, nitelik_mi=False):
+    """İşlev çağırma denetleyicisi. nitelik_mi: hedef bir nitelik değeridir (x.ad(), 'ince(x.ad)'), düz ad değil."""
     if isinstance(hedef, _p_OrtaklikIslevi):
         return _p_ortaklik_islev_cagir(
             hedef.hedef_adi, hedef.kok, hedef.kok_fn, list(args), adli_args=adli_args,
@@ -297,7 +297,7 @@ def _p_cagir(hedef, hedef_adi, args, adli_args=None, satir=0, dosya_adi="<kod>",
         raise CalismaZamaniHatasi(
             f"'{hedef_adi}' bir işlev değildir ({turkce_tur_adi(hedef)} türünde).",
             satir=satir, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod,
-            ipucu="Yalnızca tanımlı işlevleri çağırabilirsin."
+            ipucu=_c.islev_degil_ipucu(None if nitelik_mi else hedef_adi)
         )
 
     adli_args = adli_args or []
@@ -340,6 +340,8 @@ def _p_cagir(hedef, hedef_adi, args, adli_args=None, satir=0, dosya_adi="<kod>",
 
         if bilgi is not None:
             islev_gercek_adi, param_listesi = bilgi
+            if hedef_adi in getattr(hedef, "_petek_adlari", ()):  # iletide çağrıdaki ad (yorumlayici._hedefi_cagir)
+                islev_gercek_adi = hedef_adi
             parametreler = [p[0] for p in param_listesi]
             varsayilanlar = {p[0]: (lambda v=p[1]: v) for p in param_listesi if p[1] is not _VARSAYILAN_YOK}
 
@@ -390,8 +392,34 @@ def _p_cagir(hedef, hedef_adi, args, adli_args=None, satir=0, dosya_adi="<kod>",
         raise ph
 
 
-def _p_nitelik_cagir(alici, ad, ufcs_bulucu, args, adli_args=None, satir=0, dosya_adi="<kod>", kaynak_kod="", alici_adi=None, ortam=None, kok_bulucu=None):
-    """Nitelik çağrısı ve UFCS (Evrensel İşlev Çağrısı) denetleyicisi."""
+def _p_cagrilabilir(hedef, hedef_adi, satir=0, dosya_adi="<kod>", kaynak_kod=""):
+    """Çağrının hedefi argümanlar hesaplanmadan önce denetlenir (yorumlayıcıdaki sıra): çağrılamıyorsa argümanların yan
+    etkileri ve hataları görünmeden durulur. Çevirici bu denetimi yalnız yeniden bağlanabilen adlarda ve ad olmayan
+    hedeflerde üretir (bkz. _yeniden_baglanan_adlar). Ortaklık sarmalayıcısını _p_cagir çözer."""
+    if callable(hedef) or isinstance(hedef, _p_OrtaklikIslevi):
+        return hedef
+    raise CalismaZamaniHatasi(
+        f"'{hedef_adi}' bir işlev değildir ({turkce_tur_adi(hedef)} türünde).",
+        satir=satir, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod,
+        ipucu=_c.islev_degil_ipucu(hedef_adi)
+    )
+
+
+class _p_NitelikPlani:
+    """x.ad(...)'da ad x'in niteliği değilse çözümün sonucu (UFCS ya da ortaklık); bkz. _p_nitelik_hedef."""
+    __slots__ = ("tur", "fn", "alici", "kok")
+
+    def __init__(self, tur, fn, alici, kok=None):
+        self.tur = tur  # "ufcs", "ortaklik_alan", "ortaklik_islev"
+        self.fn = fn
+        self.alici = alici
+        self.kok = kok
+
+
+def _p_nitelik_hedef(alici, ad, ufcs_bulucu, satir=0, dosya_adi="<kod>", kaynak_kod="", alici_adi=None, kok_bulucu=None):
+    """Nitelik çağrısının (x.ad(...)) hedefini argümanlar hesaplanmadan önce çözer (yorumlayıcıdaki sıra): niteliğin
+    çağrılabilir değeri ya da _p_NitelikPlani (UFCS, ortaklık). Bulunamazsa ya da çağrılamıyorsa yorumlayıcının hatasını
+    argümanlara geçmeden verir. Çağrıyı _p_nitelik_hedefi_cagir yapar."""
     if isinstance(alici, dict) and not isinstance(alici, _c.ModulNesnesi):
         # 9.1: Sözlükte nokta çağrısı yalnızca görünür UFCS işlevleri içindir
         try:
@@ -399,11 +427,7 @@ def _p_nitelik_cagir(alici, ad, ufcs_bulucu, args, adli_args=None, satir=0, dosy
         except NameError:
             ufcs_fn = None
         if ufcs_fn is not _P_YOK and callable(ufcs_fn):
-            return _p_cagir(
-                ufcs_fn, ad, [alici] + list(args), adli_args=adli_args,
-                satir=satir, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod,
-                yerlesik_param_ara=True, alici_adi=alici_adi, ortam=ortam
-            )
+            return _p_NitelikPlani("ufcs", ufcs_fn, alici)
         kok = _c.ortaklik_koku(ad)
         if kok is not None and kok_bulucu is not None:
             try:
@@ -411,10 +435,7 @@ def _p_nitelik_cagir(alici, ad, ufcs_bulucu, args, adli_args=None, satir=0, dosy
             except NameError:
                 kok_fn = None
             if kok_fn is not _P_YOK and callable(kok_fn):
-                return _p_ortaklik_islev_cagir(
-                    ad, kok, kok_fn, [alici] + list(args), adli_args=adli_args,
-                    satir=satir, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod, ufcs=True, ortam=ortam
-                )
+                return _p_NitelikPlani("ortaklik_islev", kok_fn, alici, kok)
         if ad == "eklen":
             raise _c.tanimsiz_ad_hatasi(
                 ad, satir=satir, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod, cagri_mi=True
@@ -434,28 +455,18 @@ def _p_nitelik_cagir(alici, ad, ufcs_bulucu, args, adli_args=None, satir=0, dosy
         except NameError:
             ufcs_fn = None
         if ufcs_fn is not _P_YOK and callable(ufcs_fn):
-            return _p_cagir(
-                ufcs_fn, ad, [alici] + list(args), adli_args=adli_args,
-                satir=satir, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod,
-                yerlesik_param_ara=True, alici_adi=alici_adi, ortam=ortam
-            )
+            return _p_NitelikPlani("ufcs", ufcs_fn, alici)
         kok = _c.ortaklik_koku(ad)
         if kok is not None:
             if isinstance(alici, _p_OrnekNesnesi) and kok in alici.nitelikler:
-                return _p_ortaklik_alan_cagir(
-                    ad, kok, alici, list(args), adli_args=adli_args,
-                    satir=satir, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod
-                )
+                return _p_NitelikPlani("ortaklik_alan", None, alici, kok)
             if kok_bulucu is not None:
                 try:
                     kok_fn = kok_bulucu()
                 except NameError:
                     kok_fn = None
                 if kok_fn is not _P_YOK and callable(kok_fn):
-                    return _p_ortaklik_islev_cagir(
-                        ad, kok, kok_fn, [alici] + list(args), adli_args=adli_args,
-                        satir=satir, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod, ufcs=True, ortam=ortam
-                    )
+                    return _p_NitelikPlani("ortaklik_islev", kok_fn, alici, kok)
         if ad == "eklen":
             raise _c.tanimsiz_ad_hatasi(
                 ad, satir=satir, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod, cagri_mi=True
@@ -467,12 +478,45 @@ def _p_nitelik_cagir(alici, ad, ufcs_bulucu, args, adli_args=None, satir=0, dosy
         if not nitelik_hatasi.kaynak_kod:
             nitelik_hatasi.kaynak_kod = kaynak_kod
         raise nitelik_hatasi
+    if not callable(hedef):
+        raise CalismaZamaniHatasi(
+            f"'{ad}' bir işlev değildir ({turkce_tur_adi(hedef)} türünde).",
+            satir=satir, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod,
+            ipucu=_c.islev_degil_ipucu()
+        )
+    return hedef
 
+
+def _p_nitelik_hedefi_cagir(hedef, ad, args, adli_args=None, satir=0, dosya_adi="<kod>", kaynak_kod="", alici_adi=None, ortam=None):
+    """_p_nitelik_hedef'in çözdüğü hedefi hesaplanmış argümanlarla çağırır."""
+    if type(hedef) is _p_NitelikPlani:
+        if hedef.tur == "ufcs":
+            return _p_cagir(
+                hedef.fn, ad, [hedef.alici] + list(args), adli_args=adli_args,
+                satir=satir, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod,
+                yerlesik_param_ara=True, alici_adi=alici_adi, ortam=ortam
+            )
+        if hedef.tur == "ortaklik_alan":
+            return _p_ortaklik_alan_cagir(
+                ad, hedef.kok, hedef.alici, list(args), adli_args=adli_args,
+                satir=satir, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod
+            )
+        return _p_ortaklik_islev_cagir(
+            ad, hedef.kok, hedef.fn, [hedef.alici] + list(args), adli_args=adli_args,
+            satir=satir, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod, ufcs=True, ortam=ortam
+        )
     return _p_cagir(
         hedef, ad, args, adli_args=adli_args,
         satir=satir, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod,
-        yerlesik_param_ara=False, alici_adi=alici_adi, ortam=ortam
+        yerlesik_param_ara=False, alici_adi=alici_adi, ortam=ortam, nitelik_mi=True
     )
+
+
+def _p_nitelik_cagir(alici, ad, ufcs_bulucu, args, adli_args=None, satir=0, dosya_adi="<kod>", kaynak_kod="", alici_adi=None, ortam=None, kok_bulucu=None):
+    """Nitelik çağrısı ve UFCS (Evrensel İşlev Çağrısı) denetleyicisi; argümanlar hesaplanmış gelir. Önceden üretilmiş
+    (--python) kod için korunur; çevirici artık _p_nitelik_hedef ile _p_nitelik_hedefi_cagir üretir."""
+    hedef = _p_nitelik_hedef(alici, ad, ufcs_bulucu, satir, dosya_adi, kaynak_kod, alici_adi, kok_bulucu)
+    return _p_nitelik_hedefi_cagir(hedef, ad, args, adli_args, satir, dosya_adi, kaynak_kod, alici_adi, ortam)
 
 
 def _p_nitelik_al(nesne, ad, satir=0, dosya_adi="<kod>", kaynak_kod="", alici_adi=None, ortam=None):
@@ -703,14 +747,14 @@ def _p_akis_hata(ek, satir=0, sutun=0, dosya_adi="<kod>", kaynak_kod=""):
     )
 
 
-def _p_zincir_cagir(sonuc, isleyici_fn, hedef_adi, satir=0, dosya_adi="<kod>", kaynak_kod="", ortam=None):
+def _p_zincir_cagir(sonuc, isleyici_fn, hedef_adi, satir=0, dosya_adi="<kod>", kaynak_kod="", ortam=None, nitelik_mi=False):
     if sonuc is None:
         return None
     fn = isleyici_fn()
     return _p_cagir(
         fn, hedef_adi, [sonuc], adli_args=[],
         satir=satir, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod,
-        yerlesik_param_ara=True, ortam=ortam
+        yerlesik_param_ara=True, ortam=ortam, nitelik_mi=nitelik_mi
     )
 
 
@@ -743,12 +787,17 @@ class _P_CalismaOrtami:
         self.olmazsa_yakala = _p_olmazsa_yakala
         self.kisa_olmazsa = _p_kisa_olmazsa
         self.akis_hata = lambda ek, satir=0, sutun=0: _p_akis_hata(ek, satir=satir, sutun=sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod)
-        self.zincir_cagir = lambda sonuc, isleyici_fn, hedef_adi, satir=0: _p_zincir_cagir(
-            sonuc, isleyici_fn, hedef_adi, satir=satir, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod, ortam=self
+        self.zincir_cagir = lambda sonuc, isleyici_fn, hedef_adi, satir=0, nitelik_mi=False: _p_zincir_cagir(
+            sonuc, isleyici_fn, hedef_adi, satir=satir, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod, ortam=self,
+            nitelik_mi=nitelik_mi
         )
         self.sonuc_sarmala = _p_sonuc_sarmala
         self.cagir = lambda *a, **k: _p_cagir(*a, ortam=self, **k)
         self.nitelik_cagir = lambda *a, **k: _p_nitelik_cagir(*a, ortam=self, **k)
+        # Yorumlayıcıdaki sıra: çağrının hedefi argümanlardan önce çözülür ve denetlenir (üretilen kod konumsal geçer)
+        self.cagrilabilir = _p_cagrilabilir
+        self.nitelik_hedef = _p_nitelik_hedef
+        self.nitelik_hedefi_cagir = _p_nitelik_hedefi_cagir
         self.ortaklik_hedef_coz = _p_ortaklik_hedef_coz
         self.parametreleri_bagla = _p_parametreleri_bagla
         self.nitelik_al = lambda *a, **k: _p_nitelik_al(*a, ortam=self, **k)
@@ -1671,6 +1720,45 @@ class _YakalaGezici:
 # Python Çevirici Sınıfı (PythonCevirici)
 # ---------------------------------------------------------------------------
 
+def _yeniden_baglanan_adlar(ast):
+    """Programda işlev ya da kalıp tanımı dışında bir yolla bağlanan adlar (atama, bildirim, parametre, döngü ve kurucu
+    değişkeni, yakala ve olmazsa adı, süresince, kullan takma adı): bu adla yapılan çağrının hedefi çalışma anında
+    çağrılamayan bir değer olabilir, argümanlardan önce denetlenir (_p.cagrilabilir). Takma adsız 'kullan' modülün
+    adlarını getirdiğinden adlar bilinemez: None (bütün hedefler denetlenir)."""
+    adlar = {"bu", "kendisi"}
+    yigin = [ast]
+    while yigin:
+        x = yigin.pop()
+        if isinstance(x, (list, tuple)):
+            yigin.extend(x)
+            continue
+        if isinstance(x, dict):
+            yigin.extend(x.values())
+            continue
+        if not isinstance(x, Dugum):
+            continue
+        if isinstance(x, KullanDugumu) and not getattr(x, "takma_ad", None):
+            return None
+        if isinstance(x, (AtamaDugumu, CokluAtamaDugumu)):
+            for h in (x.hedefler if isinstance(x, CokluAtamaDugumu) else (x.hedef,)):
+                if isinstance(h, DegiskenDugumu):
+                    adlar.add(h.ad)
+                elif isinstance(h, str):
+                    adlar.add(h)
+        elif isinstance(x, (IslevTanimDugumu, KisaIslevDugumu)):
+            adlar.update(p for p in (x.parametreler or ()) if isinstance(p, str))
+        if not isinstance(x, (IslevTanimDugumu, KalipTanimDugumu, DegiskenDugumu)):
+            for alan in ("ad", "degisken_adi", "degisken_adi2", "hata_degiskeni", "hata_adi", "takma_ad"):
+                a = getattr(x, alan, None)
+                if isinstance(a, str):
+                    adlar.add(a)
+        for alan in _c._dugum_alanlari(type(x)):
+            alt = getattr(x, alan, None)
+            if isinstance(alt, (Dugum, list, tuple, dict)):
+                yigin.append(alt)
+    return adlar
+
+
 class PythonCevirici:
     """Petek AST düğümlerini Python kaynak koduna çevirir."""
 
@@ -1692,6 +1780,7 @@ class PythonCevirici:
         self._coklu_gecici = None
         self._islev_icinde_derinlik = 0
         self._ifade_satiri = 0  # çevrilen ifadenin bağlı olduğu Petek satırı (bkz. _ifade_uret)
+        self.yeniden_baglanan_adlar = None  # bkz. _yeniden_baglanan_adlar (None: bütün çağrı hedefleri denetlenir)
 
     def _secim_kosulu(self, hedef_var, desen):
         """Seçim dalı deseni için Python koşul kodu (desenler sırayla, ilk eşleşmede durur)."""
@@ -1783,6 +1872,7 @@ class PythonCevirici:
         self.kapsam_analizcisi = _KapsamAnalizcisi()
         self.kapsam_analizcisi.analiz_et(ast)
         self.mevcut_kapsam = self.kapsam_analizcisi.kok_kapsam
+        self.yeniden_baglanan_adlar = _yeniden_baglanan_adlar(ast)
         if self.kapsam_analizcisi.golge_ret is not None:
             r_satir, r_sutun, neden, *r_ipucu = self.kapsam_analizcisi.golge_ret
             raise CalismaZamaniHatasi(
@@ -2822,13 +2912,26 @@ class PythonCevirici:
             cagri_kod = self._ifade_uret(d.cagri)
             isleyici_kod = self._ifade_uret(d.isleyici)
             hedef_adi = getattr(d.isleyici, "ad", None) or getattr(d.isleyici, "nitelik", None) or "işlev"
-            return f"_p.zincir_cagir({cagri_kod}, lambda: ({isleyici_kod}), {repr(hedef_adi)}, satir={d.satir})"
+            # Düz ad değilse (x.ad, ifade) 'bir işlev değildir' ipucu yerleşik örtmesinden söz etmez
+            ek = "" if isinstance(d.isleyici, DegiskenDugumu) else ", nitelik_mi=True"
+            return f"_p.zincir_cagir({cagri_kod}, lambda: ({isleyici_kod}), {repr(hedef_adi)}, satir={d.satir}{ek})"
 
         elif isinstance(d, IslevCagrisiDugumu):
             return self._islev_cagrisi_uret(d)
 
         else:
             raise NotImplementedError(f"Bu yapı henüz Python'a çevrilemiyor: {type(d).__name__}")
+
+    def _dogrudan_cagrilabilir_mi(self, hedef):
+        """Çağrının hedefi okunduğunda ya çağrılabilir bir değer ya da tanımsız ad hatası mı: programda yalnız işlev ya
+        da kalıp tanımıyla bağlanan (ya da hiç bağlanmayan) ve sabit değerli bir yerleşiği adlandırmayan ad. Öyleyse
+        argüman öncesi denetim (_p.cagrilabilir) gerekmez; sık çağrılan işlev ve yerleşiklerde ek iş olmaz."""
+        if not isinstance(hedef, DegiskenDugumu) or self.yeniden_baglanan_adlar is None:
+            return False
+        if hedef.ad in self.yeniden_baglanan_adlar:
+            return False
+        deger = _YERLESIK_BASLANGIC.get(hedef.ad, _P_YOK)
+        return deger is _P_YOK or callable(deger)
 
     def _islev_cagrisi_uret(self, d, akis_dugum=None):
         if isinstance(d.hedef, DegiskenDugumu):
@@ -2864,19 +2967,21 @@ class PythonCevirici:
                     kok_ad_py = f"({kgad} if {kgad} is not _p_YOK else {kkad})" if kkos else kgad
                 else:
                     kok_ad_py = guvenli_ad(kok)
-                kok_ek = f", kok_bulucu=(lambda: {kok_ad_py})"
+                kok_ek = f", (lambda: {kok_ad_py})"
             alici_adi = getattr(d.hedef.hedef, "ad", None)
             alici_adi_repr = repr(alici_adi) if alici_adi else "None"
+
+            def nitelik_cagrisi(alici_ifadesi):
+                # Yorumlayıcıdaki sıra: alıcı, adın çözümü (nitelik, UFCS, ortaklık; yoksa ya da çağrılamıyorsa hata),
+                # ancak ondan sonra argümanlar
+                hedef = (f"_p.nitelik_hedef({alici_ifadesi}, {repr(ad)}, {ufcs_ifade}, {d.satir}, _p.dosya_adi, "
+                         f"_p.kaynak_kod, {alici_adi_repr}{kok_ek})")
+                return (f"_p.nitelik_hedefi_cagir({hedef}, {repr(ad)}, {args_str}, {adli_str}, {d.satir}, "
+                        f"_p.dosya_adi, _p.kaynak_kod, {alici_adi_repr}, _p)")
+
             if akis_dugum is not None:
-                ic = (
-                    f"_p.nitelik_cagir(_p_av, {repr(ad)}, {ufcs_ifade}, {args_str}, {adli_str}, "
-                    f"satir={d.satir}, dosya_adi=_p.dosya_adi, kaynak_kod=_p.kaynak_kod, alici_adi={alici_adi_repr}{kok_ek})"
-                )
-                return f"((lambda _p_av: ({ic}, _p_av)[1])({alici_kod}))"
-            return (
-                f"_p.nitelik_cagir({alici_kod}, {repr(ad)}, {ufcs_ifade}, {args_str}, {adli_str}, "
-                f"satir={d.satir}, dosya_adi=_p.dosya_adi, kaynak_kod=_p.kaynak_kod, alici_adi={alici_adi_repr}{kok_ek})"
-            )
+                return f"((lambda _p_av: ({nitelik_cagrisi('_p_av')}, _p_av)[1])({alici_kod}))"
+            return nitelik_cagrisi(alici_kod)
 
         if akis_dugum is not None and not konumsal_args:
             return f"_p.akis_hata({repr(akis_dugum.ek)}, {akis_dugum.satir}, {akis_dugum.sutun})"
@@ -2892,6 +2997,9 @@ class PythonCevirici:
             else:
                 kok_ad_py = guvenli_ad(kok)
             hedef_kod = f"_p.ortaklik_hedef_coz((lambda: {hedef_kod}), (lambda: {kok_ad_py}), {repr(hedef_adi)}, {repr(kok)})"
+        if not self._dogrudan_cagrilabilir_mi(d.hedef):
+            # Yorumlayıcıdaki sıra: hedef argümanlardan önce denetlenir (çağrılamıyorsa argümanlar hesaplanmaz)
+            hedef_kod = f"_p.cagrilabilir({hedef_kod}, {repr(hedef_adi)}, {d.satir}, _p.dosya_adi, _p.kaynak_kod)"
         if akis_dugum is not None:
             kalan_args = "[" + ", ".join(["_p_av"] + konumsal_args[1:]) + "]"
             ic = f"_p.cagir(_p_ah, {repr(hedef_adi)}, {kalan_args}, {adli_str}, satir={d.satir}, dosya_adi=_p.dosya_adi, kaynak_kod=_p.kaynak_kod)"

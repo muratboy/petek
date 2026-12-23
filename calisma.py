@@ -32,7 +32,7 @@ import inspect
 import re
 from decimal import Decimal, Context, ROUND_HALF_UP, InvalidOperation, DivisionByZero, Overflow as DecimalOverflow
 from fractions import Fraction
-from petek.hata import CalismaZamaniHatasi, TasmaHatasi, IndeksHatasi, AnahtarHatasi, en_yakin_oner, en_yakin_aday, turkce_kok_adaylari, INGILIZCE_SOZLUK, istisna_turkce
+from petek.hata import CalismaZamaniHatasi, TasmaHatasi, IndeksHatasi, AnahtarHatasi, en_yakin_oner, en_yakin_aday, turkce_kok_adaylari, INGILIZCE_SOZLUK, istisna_turkce, renkli_mi, boya
 from petek.belirtec import turkce_kucuk, ascii_katla
 
 
@@ -57,6 +57,15 @@ def ekrana_yaz(metin):
             sys.stdout.write(metin)
     else:
         sys.stdout.write(metin)
+
+
+def hataya_yaz(metin):
+    """Metni standart hataya (sys.stderr) tek parça yazar."""
+    if _EKRAN_KILIDI_GEREKLI:
+        with _EKRAN_KILIDI:
+            sys.stderr.write(metin)
+    else:
+        sys.stderr.write(metin)
 
 
 # ---------------------------------------------------------------------------
@@ -1339,8 +1348,9 @@ def sira_al(hedef, sira):
             )
         except TypeError:
             raise CalismaZamaniHatasi(
-                f"Geçersiz sözlük anahtarı türü: {turkce_tur_adi(sira)}"
-            )
+                f"Sözlük anahtarı olarak {turkce_tur_adi(sira)} türü kullanılamaz.",
+                ipucu="Sözlük anahtarları metin veya sayı gibi değişmez değerler olmalıdır."
+            ) from None
 
     t_indeks = tamsayiya_donustur(sira)
     if t_indeks is None:
@@ -2044,6 +2054,9 @@ def kurucu_alanlari_bagla(
 # Web oyun alanı gibi güvenli modda kapatılan, dosyaya / klavyeye / sisteme erişen işlevler
 _TEMEL_GUVENLI_MODDA_KAPALI = {
     "dosya_oku", "dosya_yaz", "dosya_ekle", "dosya_var_mı", "dosya_sil",
+    "dosya_bayt_oku", "dosya_bayt_yaz", "dosya_bilgisi", "dosya_kopyala", "dosya_taşı",
+    "klasör_listele", "klasör_oluştur",
+    "argümanlar", "ortam_al", "çıkış", "hata_yaz", "komut_çalıştır",
     "petek_oku", "petek_yaz", "çizim_kaydet", "temizle", "oku", "girdi",
     "sayı_oku", "csv_oku",
 }
@@ -2141,6 +2154,17 @@ def derinlik_siniri_iletisi(ad):
             "Yapıyı daha az iç içe kur ya da özyinelemenin durma koşulunu denetle.")
 
 
+def islev_degil_ipucu(ad=None):
+    """"'<ad>' bir işlev değildir" hatasının ipucu (yorumlayıcı, --hızlı, petek derle ve tarayıcı motoru aynı). Düz adla
+    çağrılan değer (nitelik değil) yerleşik bir işlevin adını taşıyorsa (yaz = 30 sonra yaz(1)) yerleşiğin üstünü örter."""
+    if ad is not None:
+        from petek.yerlesik import _YERLESIK_BASLANGIC
+        if callable(_YERLESIK_BASLANGIC.get(ad)):
+            return (f"'{ad}' adlı değişken yerleşik '{ad}' işlevinin üstünü örtüyor. "
+                    f"Değişkene başka bir ad ver; örneğin '{ad}_değeri'.")
+    return "Yalnızca tanımlı işlevleri çağırabilirsin."
+
+
 ORTAKLIK_SONEKLERI = ("_daş", "_deş", "_taş", "_teş", "_das", "_des", "_tas", "_tes")
 
 SISTEM_ORTAKLIK_HATA_MESAJI = "Ortaklık çağrısı ('_daş' / '_deş' / '_taş' / '_teş') sistem kipinde desteklenmiyor."
@@ -2224,6 +2248,7 @@ def kullanimdan_kalkma_uyarisi(
     satir=None,
     uyari_akisi=None,
     verilen_uyarilar=None,
+    renkli=None,
 ):
     """
     Kullanımdan kalkan (deprecated) dil yapıları için tek ve ortak uyarı mekanizması.
@@ -2236,23 +2261,27 @@ def kullanimdan_kalkma_uyarisi(
         if dedup in verilen_uyarilar:
             return
         verilen_uyarilar.add(dedup)
-    baslik = f"\033[1;33m🐝 [Petek Uyarısı] {dosya}{satir_str}\033[0m"
-    mesaj = f"  \033[1m{ileti}\033[0m"
+    akisi = uyari_akisi if uyari_akisi is not None else sys.stderr
+    r = renkli_mi(akisi) if renkli is None else renkli
+    baslik = boya(f"🐝 [Petek Uyarısı] {dosya}{satir_str}", "1;33", r)
+    mesaj = f"  {boya(ileti, '1', r)}"
     satirlar = [baslik, mesaj]
     if ipucu:
-        satirlar.append(f"  \033[1;32m🍯 Petek İpucu:\033[0m {ipucu}")
-    akisi = uyari_akisi if uyari_akisi is not None else sys.stderr
+        satirlar.append(f"  {boya('🍯 Petek İpucu:', '1;32', r)} {ipucu}")
     print("\n".join(satirlar), file=akisi)
 
 
-def kapsam_uyarisi_yaz(ad, dosya_adi="<kod>", satir=None, uyari_akisi=None):
-    """Kapsam uyarısını biçimlendirip akışa (veya sys.stderr'e) yazar."""
+def kapsam_uyarisi_yaz(ad, dosya_adi="<kod>", satir=None, uyari_akisi=None, renkli=None):
+    """Kapsam uyarısını biçimlendirip akışa (veya sys.stderr'e) yazar; renkli verilmezse akışa göre (renkli_mi)."""
     dosya = dosya_adi or "<kod>"
     satir_str = f" - Satır {satir}" if satir is not None else ""
-    baslik = f"\033[1;33m🐝 [Petek Uyarısı] {dosya}{satir_str}\033[0m"
-    mesaj = f"  \033[1m'{ad}' işlevin dışında tanımlı; bu atama dıştaki değişkeni değiştiriyor.\033[0m"
-    ipucu = f"  \033[1;32m🍯 Petek İpucu:\033[0m Yalnızca işlevin içinde kullanılacak yeni bir değişken için 'değişken {ad} = ...' yaz."
     akisi = uyari_akisi if uyari_akisi is not None else sys.stderr
+    r = renkli_mi(akisi) if renkli is None else renkli
+    baslik = boya(f"🐝 [Petek Uyarısı] {dosya}{satir_str}", "1;33", r)
+    ileti = f"'{ad}' işlevin dışında tanımlı; bu atama dıştaki değişkeni değiştiriyor."
+    mesaj = f"  {boya(ileti, '1', r)}"
+    ipucu = (f"  {boya('🍯 Petek İpucu:', '1;32', r)} Yalnızca işlevin içinde kullanılacak yeni bir değişken için "
+             f"'değişken {ad} = ...' yaz.")
     print(f"{baslik}\n{mesaj}\n{ipucu}", file=akisi)
 
 
@@ -2491,16 +2520,19 @@ def yerlesik_cagri_hatasi_isle(
 # Boş Aralık Uyarısı (B2)
 # ---------------------------------------------------------------------------
 
-def bos_aralik_uyarisi_yaz(baslangic, bitis, dosya_adi="<kod>", satir=None, uyari_akisi=None, aralik_cagrisi=False):
-    """Başlangıç > Bitiş olan sabit sayı aralığı için uyarı yazar."""
+def bos_aralik_uyarisi_yaz(baslangic, bitis, dosya_adi="<kod>", satir=None, uyari_akisi=None, aralik_cagrisi=False,
+                          renkli=None):
+    """Başlangıç > Bitiş olan sabit sayı aralığı için uyarı yazar; renkli verilmezse akışa göre (renkli_mi)."""
     dosya = dosya_adi or "<kod>"
     satir_str = f" - Satır {satir}" if satir is not None else ""
-    baslik = f"\033[1;33m🐝 [Petek Uyarısı] {dosya}{satir_str}\033[0m"
-    mesaj = f"  \033[1m{baslangic} .. {bitis} boş bir aralıktır.\033[0m"
+    akisi = uyari_akisi if uyari_akisi is not None else sys.stderr
+    r = renkli_mi(akisi) if renkli is None else renkli
+    baslik = boya(f"🐝 [Petek Uyarısı] {dosya}{satir_str}", "1;33", r)
+    ileti = f"{baslangic} .. {bitis} boş bir aralıktır."
+    mesaj = f"  {boya(ileti, '1', r)}"
     geri_sayim = (f"aralık({baslangic}, {bitis}, -1)" if aralik_cagrisi
                   else f"{baslangic} .. {bitis} arası -1 adım her i için")
-    ipucu = f"  \033[1;32m🍯 Petek İpucu:\033[0m Geri saymak için '{geri_sayim}' ya da 'ters({bitis} .. {baslangic})' yaz."
-    akisi = uyari_akisi if uyari_akisi is not None else sys.stderr
+    ipucu = f"  {boya('🍯 Petek İpucu:', '1;32', r)} Geri saymak için '{geri_sayim}' ya da 'ters({bitis} .. {baslangic})' yaz."
     print(f"{baslik}\n{mesaj}\n{ipucu}", file=akisi)
 
 
@@ -2541,7 +2573,7 @@ def _dugum_alanlari(sinif):
     return alanlar
 
 
-def bos_aralik_taramasi(ast, dosya_adi="<kod>", uyari_akisi=None):
+def bos_aralik_taramasi(ast, dosya_adi="<kod>", uyari_akisi=None, renkli=None):
     """
     AST içinde sabit sayı aralıklarını tarar.
     Başlangıç > Bitiş ve açık negatif adım yoksa uyarı verir.
@@ -2569,7 +2601,7 @@ def bos_aralik_taramasi(ast, dosya_adi="<kod>", uyari_akisi=None):
             if adm_d is None or (adm_val is not None and adm_val >= 0):
                 uyarilan_satirlar.add(satir)
                 bos_aralik_uyarisi_yaz(b_val, e_val, dosya_adi=dosya_adi, satir=satir, uyari_akisi=uyari_akisi,
-                                       aralik_cagrisi=aralik_cagrisi)
+                                       aralik_cagrisi=aralik_cagrisi, renkli=renkli)
 
     def gez(node):
         if node is None:

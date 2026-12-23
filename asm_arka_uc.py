@@ -86,7 +86,7 @@ from petek.ayristirici import (
     IfadeDeyimiDugumu,
     BelkiTurDugumu,
 )
-from petek.hata import PetekHatasi, istisna_turkce, dosya_hatasi_satiri
+from petek.hata import PetekHatasi, istisna_turkce, dosya_hatasi_satiri, renkli_mi, boya
 from petek.calisma import (
     SABIT_GENISLIK_ARALIKLARI,
     SISTEM_TAMSAYI_TURLERI,
@@ -296,23 +296,44 @@ ASM_CALISMA_ZAMANI_BASLIGI = r"""# [Petek x86-64] Doğrudan x86-64 Assembly Arka
 .LC_fmt_fg:
     .asciz "%g"
 .LC_tuzak_baslik_1:
-    .asciz "\033[1;33m\xf0\x9f\x90\x9d [Petek %s] %s"
+    .asciz "%s\xf0\x9f\x90\x9d [Petek %s] %s"
 .LC_tuzak_satir_fmt:
     .asciz " - Satır %d"
 .LC_tuzak_sutun_fmt:
     .asciz ", Sütun %d"
 .LC_tuzak_mesaj_fmt:
-    .asciz "\033[0m\n  \033[1m%s\033[0m\n"
+    .asciz "%s\n  %s%s%s\n"
 .LC_tuzak_satir_no_fmt:
     .asciz "%d | "
 .LC_tuzak_kod_fmt:
-    .asciz "  \033[36m%s\033[0m%s\n"
+    .asciz "  %s%s%s%s\n"
 .LC_tuzak_iki_bosluk:
     .asciz "  "
 .LC_tuzak_sapka:
-    .asciz "\033[1;33m^\033[0m\n"
+    .asciz "%s^%s\n"
 .LC_tuzak_ipucu_fmt:
-    .asciz "  \033[1;32m\xf0\x9f\x8d\xaf Petek İpucu:\033[0m %s\n"
+    .asciz "  %s\xf0\x9f\x8d\xaf Petek İpucu:%s %s\n"
+# Tuzak bloğunun renkleri (_p_renkli renksiz derse hepsinin yerine .LC_renk_bos)
+.LC_renk_sari:
+    .asciz "\033[1;33m"
+.LC_renk_kalin:
+    .asciz "\033[1m"
+.LC_renk_mavi:
+    .asciz "\033[36m"
+.LC_renk_yesil:
+    .asciz "\033[1;32m"
+.LC_renk_sifir:
+    .asciz "\033[0m"
+.LC_renk_bos:
+    .asciz ""
+.LC_ortam_no_color:
+    .asciz "NO_COLOR"
+.LC_ortam_force_color:
+    .asciz "FORCE_COLOR"
+.LC_ortam_term:
+    .asciz "TERM"
+.LC_ortam_dumb:
+    .asciz "dumb"
 
 .LC_tur_tasma_hatasi:
     .asciz "Taşma Hatası"
@@ -745,8 +766,55 @@ _p_i128_to_str:
     pop  rbp
     ret
 
+# [Petek x86-64] Renk kararı (_p_renkli; C çalışma anındaki p_renkli ve yorumlayıcıdaki hata.renkli_mi ile aynı kural):
+# NO_COLOR boş değilse renksiz, FORCE_COLOR boş değilse renkli; ikisi de yoksa TERM "dumb" ise renksiz, değilse
+# standart hata terminalse (isatty(2)) renkli. Dönüş: eax = 1 renkli, 0 renksiz
+_p_renkli:
+    push rbx
+    lea  rdi, [rip + .LC_ortam_no_color]
+    call getenv
+    test rax, rax
+    jz   .L_renk_force
+    cmp  byte ptr [rax], 0
+    jne  .L_renk_yok
+.L_renk_force:
+    lea  rdi, [rip + .LC_ortam_force_color]
+    call getenv
+    test rax, rax
+    jz   .L_renk_term
+    cmp  byte ptr [rax], 0
+    jne  .L_renk_var
+.L_renk_term:
+    lea  rdi, [rip + .LC_ortam_term]
+    call getenv
+    test rax, rax
+    jz   .L_renk_tty
+    mov  rdi, rax
+    lea  rsi, [rip + .LC_ortam_dumb]
+    call strcmp
+    test eax, eax
+    jz   .L_renk_yok
+.L_renk_tty:
+    mov  edi, 2
+    call isatty
+    test eax, eax
+    setne al
+    movzx eax, al
+    pop  rbx
+    ret
+.L_renk_var:
+    mov  eax, 1
+    pop  rbx
+    ret
+.L_renk_yok:
+    xor  eax, eax
+    pop  rbx
+    ret
+
 # [Petek x86-64] Birebir Türkçe Tuzak Bloğu Basıcı ve Çıkış (_p_tuzak_blok)
 # rdi=tur_adi, rsi=mesaj, rdx=satir, rcx=sutun, r8=ipucu
+# Yerel: [rbp-80] satır no tamponu (32 bayt); renkler (_p_renkli renksiz derse boş dizge):
+# [rbp-104] sarı, [rbp-112] kalın, [rbp-120] camgöbeği, [rbp-128] yeşil, [rbp-136] sıfırlama
 _p_tuzak_blok:
     push rbp
     mov  rbp, rsp
@@ -755,7 +823,7 @@ _p_tuzak_blok:
     push r13
     push r14
     push r15
-    sub  rsp, 56
+    sub  rsp, 104
     mov  r12, rdi
     mov  r13, rsi
     mov  r14, rdx
@@ -765,9 +833,38 @@ _p_tuzak_blok:
     xor  edi, edi
     call fflush
 
+    call _p_renkli
+    lea  rcx, [rip + .LC_renk_bos]
+    lea  rdx, [rip + .LC_renk_sari]
+    test eax, eax
+    cmovz rdx, rcx
+    mov  qword ptr [rbp - 104], rdx
+    lea  rdx, [rip + .LC_renk_kalin]
+    test eax, eax
+    cmovz rdx, rcx
+    mov  qword ptr [rbp - 112], rdx
+    lea  rdx, [rip + .LC_renk_mavi]
+    test eax, eax
+    cmovz rdx, rcx
+    mov  qword ptr [rbp - 120], rdx
+    lea  rdx, [rip + .LC_renk_yesil]
+    test eax, eax
+    cmovz rdx, rcx
+    mov  qword ptr [rbp - 128], rdx
+    lea  rdx, [rip + .LC_renk_sifir]
+    test eax, eax
+    cmovz rdx, rcx
+    mov  qword ptr [rbp - 136], rdx
+    # Tuzak bloğu standart hataya: program bundan sonra yalnız bu bloğu yazıp çıkar; dup2(2, 1) ile
+    # printf/putchar çıktısı stderr'in gittiği yere yönelir (C çalışma anındaki fprintf(stderr, ...) ile aynı)
+    mov  edi, 2
+    mov  esi, 1
+    call dup2
+
     lea  rdi, [rip + .LC_tuzak_baslik_1]
-    mov  rsi, r12
-    mov  rdx, qword ptr [rip + _p_dosya_adi]
+    mov  rsi, qword ptr [rbp - 104]
+    mov  rdx, r12
+    mov  rcx, qword ptr [rip + _p_dosya_adi]
     xor  eax, eax
     call printf
 
@@ -787,7 +884,10 @@ _p_tuzak_blok:
 
 .L_tuzak_baslik_son:
     lea  rdi, [rip + .LC_tuzak_mesaj_fmt]
-    mov  rsi, r13
+    mov  rsi, qword ptr [rbp - 136]
+    mov  rdx, qword ptr [rbp - 112]
+    mov  rcx, r13
+    mov  r8, qword ptr [rbp - 136]
     xor  eax, eax
     call printf
 
@@ -810,8 +910,10 @@ _p_tuzak_blok:
     call snprintf
 
     lea  rdi, [rip + .LC_tuzak_kod_fmt]
-    lea  rsi, [rbp - 80]
-    mov  rdx, r12
+    mov  rsi, qword ptr [rbp - 120]
+    lea  rdx, [rbp - 80]
+    mov  rcx, qword ptr [rbp - 136]
+    mov  r8, r12
     xor  eax, eax
     call printf
 
@@ -837,6 +939,8 @@ _p_tuzak_blok:
 
 .L_tuzak_sapka_bas:
     lea  rdi, [rip + .LC_tuzak_sapka]
+    mov  rsi, qword ptr [rbp - 104]
+    mov  rdx, qword ptr [rbp - 136]
     xor  eax, eax
     call printf
 
@@ -846,7 +950,9 @@ _p_tuzak_blok:
     cmp  byte ptr [rbx], 0
     je   .L_tuzak_cikis
     lea  rdi, [rip + .LC_tuzak_ipucu_fmt]
-    mov  rsi, rbx
+    mov  rsi, qword ptr [rbp - 128]
+    mov  rdx, qword ptr [rbp - 136]
+    mov  rcx, rbx
     xor  eax, eax
     call printf
 
@@ -11572,7 +11678,6 @@ def asm_kod_uret(kaynak: str, dosya_adi: str = "<kod>", sozlesmesiz: bool = Fals
     if hatalar:
         if len(hatalar) == 1:
             raise hatalar[0]
-        tum_bicimli = "\n".join(h.bicimlendir() for h in hatalar)
         ph = PetekHatasi(
             hatalar[0].mesaj,
             satir=hatalar[0].satir,
@@ -11580,7 +11685,7 @@ def asm_kod_uret(kaynak: str, dosya_adi: str = "<kod>", sozlesmesiz: bool = Fals
             dosya_adi=dosya_adi,
             kaynak_kod=kaynak,
         )
-        ph.bicimlendir = lambda: tum_bicimli
+        ph.bicimlendir = lambda renkli=True: "\n".join(h.bicimlendir(renkli) for h in hatalar)
         raise ph
 
     ureteci = AsmUretici(dosya_adi=dosya_adi, kaynak_kod=kaynak, sozlesmesiz=sozlesmesiz)
@@ -11656,7 +11761,7 @@ def asm_derle_ve_calistir(
         try:
             asm_derle(kaynak, ikili, dosya_adi=dosya_adi, yalnizca_asm=False, sozlesmesiz=sozlesmesiz)
         except PetekHatasi as ph:
-            return 1, ph.bicimlendir() + "\n", str(ph)
+            return 1, "", ph.bicimlendir() + "\n"
 
         if girdi_metni is not None:
             rp = subprocess.run(
@@ -11685,14 +11790,14 @@ def asm_derle_cli(
 ) -> int:
     """'petek derle --hedef=asm' alt komutunu yürütür. Çıkış kodu: 0 (başarı), 1 (hata)."""
     if not os.path.exists(dosya_yolu):
-        print(f"\033[1;31m[Hata]\033[0m '{dosya_yolu}' dosyası bulunamadı.", file=sys.stderr)
+        print(f"{boya('[Hata]', '1;31', renkli_mi())} '{dosya_yolu}' dosyası bulunamadı.", file=sys.stderr)
         return 1
 
     try:
         with open(dosya_yolu, "r", encoding="utf-8") as f:
             kaynak_kod = f.read()
     except Exception as e:
-        print(f"\033[1;31m[Dosya Okuma Hatası]\033[0m {dosya_hatasi_satiri('dosyası okunamadı', dosya_yolu, e)}", file=sys.stderr)
+        print(f"{boya('[Dosya Okuma Hatası]', '1;31', renkli_mi())} {dosya_hatasi_satiri('dosyası okunamadı', dosya_yolu, e, renkli_mi())}", file=sys.stderr)
         return 1
 
     kok = dosya_yolu[:-4] if dosya_yolu.endswith(".bal") else dosya_yolu
@@ -11711,11 +11816,11 @@ def asm_derle_cli(
             ph.dosya_adi = dosya_yolu
         if not ph.kaynak_kod:
             ph.kaynak_kod = kaynak_kod
-        print(ph.bicimlendir())
+        print(ph.bicimlendir(renkli_mi()), file=sys.stderr)
         return 1
     except Exception as e:
         # RuntimeError iletileri (as/bağlayıcı bulunamadı, as hatası) zaten Türkçe
-        print(f"\033[1;31m[Assembly Derleme Hatası]\033[0m {e if type(e) is RuntimeError else istisna_turkce(e)}", file=sys.stderr)
+        print(f"{boya('[Assembly Derleme Hatası]', '1;31', renkli_mi())} {e if type(e) is RuntimeError else istisna_turkce(e)}", file=sys.stderr)
         return 1
 
     if yalnizca_asm:

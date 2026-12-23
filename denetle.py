@@ -103,7 +103,7 @@ from petek.ayristirici import (
     SecimIfadesiDugumu,
     secim_desenleri,
 )
-from petek.hata import PetekHatasi, DenetimHatasi, INGILIZCE_SOZLUK, dosya_hatasi, dosya_hatasi_satiri, en_yakin_aday
+from petek.hata import PetekHatasi, DenetimHatasi, INGILIZCE_SOZLUK, dosya_hatasi, dosya_hatasi_satiri, en_yakin_aday, renkli_mi, boya
 from petek.calisma import (
     arguman_adini_coz, hal_eki_parametre_esle, SABIT_GENISLIK_ARALIKLARI,
     SISTEM_TAMSAYI_TURLERI, sonuc_turlerini_ayir, sozluk_turlerini_ayir,
@@ -586,33 +586,33 @@ class DenetimNotu:
         self.ipucu = ipucu
         self.seviye = seviye  # "not" veya "uyarı"
 
-    def bicimlendir(self):
+    def bicimlendir(self, renkli=True):
         if self.seviye == "uyarı":
             baslik = f"⚠️ [Petek Denetim Uyarısı] {self.dosya_adi}"
-            renk_kodu = "1;33m"
+            renk_kodu = "1;33"
         else:
             baslik = f"💡 [Petek Denetim Notu] {self.dosya_adi}"
-            renk_kodu = "1;36m"
+            renk_kodu = "1;36"
 
         if self.satir is not None:
             baslik += f" - Satır {self.satir}"
             if self.sutun is not None and self.sutun > 0:
                 baslik += f", Sütun {self.sutun}"
 
-        cikti = [f"\033[{renk_kodu}{baslik}\033[0m", f"  \033[1m{self.mesaj}\033[0m"]
+        cikti = [boya(baslik, renk_kodu, renkli), f"  {boya(self.mesaj, '1', renkli)}"]
 
         if self.kaynak_kod and self.satir is not None:
             satirlar = self.kaynak_kod.splitlines()
             if 0 < self.satir <= len(satirlar):
                 kod_satiri = satirlar[self.satir - 1]
                 satir_no = f"{self.satir} | "
-                cikti.append(f"  \033[36m{satir_no}\033[0m{kod_satiri}")
+                cikti.append(f"  {boya(satir_no, '36', renkli)}{kod_satiri}")
                 if self.sutun is not None and self.sutun > 0:
                     bosluk = " " * (len(satir_no) + self.sutun - 1)
-                    cikti.append(f"  {bosluk}\033[{renk_kodu}^\033[0m")
+                    cikti.append(f"  {bosluk}{boya('^', renk_kodu, renkli)}")
 
         if self.ipucu:
-            cikti.append(f"  \033[1;32m🍯 Petek İpucu:\033[0m {self.ipucu}")
+            cikti.append(f"  {boya('🍯 Petek İpucu:', '1;32', renkli)} {self.ipucu}")
 
         return "\n".join(cikti)
 
@@ -1070,9 +1070,10 @@ class Denetleyici:
             if isinstance(dugum.hedef, DegiskenDugumu):
                 ad = dugum.hedef.ad
                 ad_kucuk = turkce_kucuk(ad)
-                if ad_kucuk in YERLESIK_DONUS_TURLERI:
-                    return YERLESIK_DONUS_TURLERI[ad_kucuk], None
                 sembol = kapsam.bul(ad)
+                # Programdaki aynı adlı işlev, kalıp ya da değişken yerleşiğin üstünü örter: tür onundur
+                if ad_kucuk in YERLESIK_DONUS_TURLERI and (sembol is None or sembol.tur == "yerleşik"):
+                    return YERLESIK_DONUS_TURLERI[ad_kucuk], None
                 if isinstance(sembol, IslevSembolu) and sembol.donus_turu:
                     return sembol.donus_turu.metin(), None
                 if isinstance(sembol, KalipSembolu):
@@ -8339,9 +8340,11 @@ def _guvenli_kipte_yasak_kullan(dugum):
     return None
 
 
-def sistem_kipi_calistirma_oncesi_denetle(kaynak_kod, dosya_adi="<kod>", hizli=False, ast_ver=False, guvenli_mod=False):
+def sistem_kipi_calistirma_oncesi_denetle(kaynak_kod, dosya_adi="<kod>", hizli=False, ast_ver=False, guvenli_mod=False,
+                                         renkli=True):
     """
     Sistem kipindeki programlar için çalıştırma öncesi statik denetim geçidi.
+    renkli: iletiler ANSI renkli mi biçimlendirilsin (terminale yazan çağıran renkli_mi(akış) verir).
     guvenli_mod: web oyun alanı; 'cizim' dışındaki 'kullan' denetimden ÖNCE reddedilir (diske hiç dokunulmaz).
     Dönüş:
       ast_ver=False -> (engellendi: bool, cikti_metni: str or None, cikis_kodu: int)
@@ -8350,7 +8353,7 @@ def sistem_kipi_calistirma_oncesi_denetle(kaynak_kod, dosya_adi="<kod>", hizli=F
     try:
         kip, _ = kip_belirle(kaynak_kod, dosya_adi=dosya_adi)
     except PetekHatasi as ph:
-        res = (True, ph.bicimlendir(), 1)
+        res = (True, ph.bicimlendir(renkli), 1)
         return (*res, None) if ast_ver else res
 
     if kip != "sistem":
@@ -8368,7 +8371,7 @@ def sistem_kipi_calistirma_oncesi_denetle(kaynak_kod, dosya_adi="<kod>", hizli=F
                 dosya_adi=dosya_adi, kaynak_kod=kaynak_kod,
             ).ayristir()
         except PetekHatasi as ph:
-            res = (True, ph.bicimlendir(), 1)
+            res = (True, ph.bicimlendir(renkli), 1)
             return (*res, None) if ast_ver else res
         yasak = _guvenli_kipte_yasak_kullan(ham_ast)
         if yasak is not None:
@@ -8380,17 +8383,17 @@ def sistem_kipi_calistirma_oncesi_denetle(kaynak_kod, dosya_adi="<kod>", hizli=F
                 satir=yasak.satir or None, sutun=yasak.sutun or None, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod,
                 ipucu="Kendi .bal kovanlarını bilgisayarında çalıştır: python3 ana.py program.bal",
             )
-            res = (True, hata.bicimlendir(), 1)
+            res = (True, hata.bicimlendir(renkli), 1)
             return (*res, None) if ast_ver else res
 
     hatalar, notlar, ast = denetle_kaynak(kaynak_kod, dosya_adi=dosya_adi, ast_dondur=True)
     if hatalar:
         tum = sorted(notlar + hatalar, key=lambda t: (t.satir or 0, t.sutun or 0))
-        metin = "\n".join(t.bicimlendir() for t in tum)
+        metin = "\n".join(t.bicimlendir(renkli) for t in tum)
         res = (True, metin, 1)
         return (*res, None) if ast_ver else res
     else:
-        uyari_metin = ("\n".join(t.bicimlendir() for t in notlar)) if notlar else None
+        uyari_metin = ("\n".join(t.bicimlendir(renkli) for t in notlar)) if notlar else None
         res = (False, uyari_metin, 0)
         return (*res, ast) if ast_ver else res
 
@@ -8459,7 +8462,7 @@ def denetle_cli(hedefler):
     """
     dosyalar = dosyalari_topla(hedefler)
     if not dosyalar:
-        print("\033[1;33m[Bilgi]\033[0m Denetlenecek .bal dosyası bulunamadı.")
+        print(f"{boya('[Bilgi]', '1;33', renkli_mi(sys.stdout))} Denetlenecek .bal dosyası bulunamadı.")
         return 0
 
     toplam_hata = 0
@@ -8471,7 +8474,7 @@ def denetle_cli(hedefler):
             with open(dosya_yolu, "r", encoding="utf-8") as f:
                 kaynak_kod = f.read()
         except Exception as e:
-            print(f"\033[1;31m[Dosya Okuma Hatası]\033[0m {dosya_hatasi_satiri('dosyası okunamadı', dosya_yolu, e)}", file=sys.stderr)
+            print(f"{boya('[Dosya Okuma Hatası]', '1;31', renkli_mi())} {dosya_hatasi_satiri('dosyası okunamadı', dosya_yolu, e, renkli_mi())}", file=sys.stderr)
             toplam_hata += 1
             continue
 
@@ -8484,20 +8487,20 @@ def denetle_cli(hedefler):
     # Bütün tanılamalar sırayla basılsın
     cikis_akisi = sys.stderr if toplam_hata > 0 else sys.stdout
     for t in tum_tanilamalar:
-        print(t.bicimlendir(), file=cikis_akisi)
+        print(t.bicimlendir(renkli_mi(cikis_akisi)), file=cikis_akisi)
     cikis_akisi.flush()
 
     # Özet satırı en sonda gelsin
     if toplam_hata == 0:
         if toplam_not == 0:
-            print("\033[1;32m✓ Denetim: hata yok\033[0m")
+            print(f"{boya('✓ Denetim: hata yok', '1;32', renkli_mi(sys.stdout))}")
         else:
-            print(f"\033[1;32m✓ Denetim: hata yok, {toplam_not} not\033[0m")
+            print(f"{boya(f'✓ Denetim: hata yok, {toplam_not} not', '1;32', renkli_mi(sys.stdout))}")
         sys.stdout.flush()
         return 0
     else:
         not_eki = f", {toplam_not} not" if toplam_not > 0 else ""
         hata_kelimesi = "hata" if toplam_hata == 1 else "hata"
-        print(f"\033[1;31m✗ {toplam_hata} {hata_kelimesi}{not_eki}\033[0m", file=sys.stderr)
+        print(f"{boya(f'✗ {toplam_hata} {hata_kelimesi}{not_eki}', '1;31', renkli_mi())}", file=sys.stderr)
         sys.stderr.flush()
         return 1

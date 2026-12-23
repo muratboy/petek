@@ -66,12 +66,13 @@ def ansi_temizle(metin):
 
 
 def calistir_referans(kod, dosya_adi="<test>", girdi_metni=None):
-    """SistemYorumlayici ile kodu çalıştırır; (rc, stdout, stderr/hata) döner."""
+    """SistemYorumlayici ile kodu çalıştırır; (rc, stdout, stderr) döner. Hata iletisi 'petek' komutundaki gibi
+    standart hataya düşer (uyarılar ayrı sınanır, üçüncü değerde yalnız hata iletisi bulunur)."""
     engellendi, cikti_denetim, rc_denetim, ast = sistem_kipi_calistirma_oncesi_denetle(
         kod, dosya_adi=dosya_adi, hizli=False, ast_ver=True
     )
     if engellendi:
-        return rc_denetim, cikti_denetim, ""
+        return rc_denetim, "", cikti_denetim
 
     f_out = io.StringIO()
     f_err = io.StringIO()
@@ -85,8 +86,7 @@ def calistir_referans(kod, dosya_adi="<test>", girdi_metni=None):
                 yorumlayici.yorumla(ast)
                 return 0, f_out.getvalue(), ""
             except PetekHatasi as ph:
-                print(ph.bicimlendir())
-                return 1, f_out.getvalue(), str(ph)
+                return 1, f_out.getvalue(), ph.bicimlendir() + "\n"
             except Exception as e:
                 return 1, f_out.getvalue(), str(e)
     finally:
@@ -98,7 +98,7 @@ def calistir_c11(kod, dosya_adi="<test>", girdi_metni=None):
     try:
         c_src = c_uret(kod, dosya_adi=dosya_adi)
     except PetekHatasi as ph:
-        return 1, ph.bicimlendir() + "\n", str(ph)
+        return 1, "", ph.bicimlendir() + "\n"
 
     with tempfile.TemporaryDirectory() as td:
         c_yolu = os.path.join(td, "prog.c")
@@ -151,8 +151,11 @@ class DiferansiyelTestTabani(unittest.TestCase):
             self.assertEqual(out_c.strip(), out_ref.strip(), f"Çıktı uyuşmuyor [{mesaj}]")
         else:
             self.assertEqual(rc_c, 1, f"C çıkış kodu 1 olmalı (rc={rc_c}) [{mesaj}]")
-            c_temiz = ansi_temizle(out_c).strip()
-            ref_temiz = ansi_temizle(out_ref).strip()
+            # Tuzaktan önceki çıktı standart çıktıda, tuzak iletisi standart hatada birebir aynı olmalı
+            self.assertEqual(ansi_temizle(out_c).strip(), ansi_temizle(out_ref).strip(),
+                             f"Tuzak öncesi standart çıktı uyuşmuyor [{mesaj}]")
+            c_temiz = ansi_temizle(err_c).strip()
+            ref_temiz = ansi_temizle(err_ref).strip()
             self.assertEqual(c_temiz, ref_temiz, f"Tuzak çıktısı birebir uyuşmuyor [{mesaj}]:\n--- C:\n{c_temiz}\n--- Ref:\n{ref_temiz}")
 
 

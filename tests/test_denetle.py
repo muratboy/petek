@@ -461,6 +461,22 @@ class TestDenetleYanlisAlarmYok(unittest.TestCase):
         hatalar, notlar = denetle_kaynak(kod)
         self.assertEqual(len(hatalar), 0)
 
+    def test_yerlesikle_ayni_adli_islev_ve_kalip_kendi_turunu_verir(self):
+        # Programdaki aynı adlı işlev ya da kalıp yerleşiğin üstünü örter: dönüş türü yerleşiğin tablosundan alınmaz
+        for kod in (
+            "işlev tarih() sayı döndürür\n    döndür 5\ndeğişken x: sayı = tarih()\nyazdır(x)\n",
+            "işlev zaman() sayı döndürür\n    döndür 5\ndeğişken x: sayı = zaman()\nyazdır(x)\n",
+            "işlev büyük_harf(m) sayı döndürür\n    döndür 1\ndeğişken x: sayı = büyük_harf(\"a\")\nyazdır(x)\n",
+            "kalıp Tarih:\n    yıl = 0\ndeğişken t: Tarih = Tarih(2024)\nyazdır(t.yıl)\n",
+        ):
+            with self.subTest(kod=kod):
+                hatalar, _ = denetle_kaynak(kod)
+                self.assertEqual([h.mesaj for h in hatalar], [])
+        # Örtülmeyen yerleşikte tür yine denetlenir
+        hatalar, _ = denetle_kaynak("değişken x: sayı = tarih()\nyazdır(x)\n")
+        self.assertEqual(len(hatalar), 1)
+        self.assertIn("'metin' türünde değer", hatalar[0].mesaj)
+
     def test_buyuk_ondalik_sabit_ic_hata_vermez(self):
         # 28 basamaklı bağlamda Decimal % 1 InvalidOperation fırlatıyordu (1e28, 1e30, 31 basamaklı 1...0.0)
         for kod in ("x = 1e30\nyazdır(x * 10)\n", "yazdır(1e28, 1e400, 1e-400)\n",

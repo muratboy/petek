@@ -29,7 +29,7 @@ if "petek" not in sys.modules:
 from petek.belirtec import SozcukCozumleyici
 from petek.ayristirici import SozdizimCozumleyici
 from petek.yorumlayici import Yorumlayici
-from petek.hata import PetekHatasi, istisna_turkce
+from petek.hata import PetekHatasi, istisna_turkce, renkli_mi, boya
 from petek import cizim
 
 # Oyun alanında bir programın en fazla çalışabileceği süre (saniye) ve döndürülen en uzun çıktı
@@ -1367,7 +1367,7 @@ def sunucu_baslat(port=8080, tarayici_ac=True, baslangic_yolu="/"):
         except OSError as e:
             son_hata = e
     if sunucu is None:
-        print(f"\033[1;31m[Hata]\033[0m Web sunucusu başlatılamadı ({port}–{son_port} bağlantı noktaları): "
+        print(f"{boya('[Hata]', '1;31', renkli_mi())} Web sunucusu başlatılamadı ({port}–{son_port} bağlantı noktaları): "
               f"{istisna_turkce(son_hata)}", file=sys.stderr)
         sys.exit(1)
 

@@ -31,7 +31,7 @@ from petek.ayristirici import (
 )
 from petek.hata import (
     PetekHatasi, CalismaZamaniHatasi, DogrulamaHatasi, SozlesmeHatasi, ZamanAsimiHatasi, DonusIadesi,
-    KirKontrolu, DevamKontrolu, istisna_turkce, ic_hata_mi, ic_hata_isaretle
+    KirKontrolu, DevamKontrolu, istisna_turkce, ic_hata_mi, ic_hata_isaretle, renkli_mi, boya
 )
 from petek.calisma import (
     islem, tekli, dogru_mu, icinde, secim_aralik_eslesir_mi, sira_coz, sira_al, sira_ata, uzaklik_al,
@@ -39,6 +39,7 @@ from petek.calisma import (
     nitelik_ata, hata_metni, SistemSonuc, SistemBolge, sonuc_turlerini_ayir, SistemModulNesnesi,
     sistem_anahtar_hatasi, Kume, AriGorevi, PetekKuyrugu, parametreleri_bagla as _calisma_parametreleri_bagla,
     kurucu_alanlari_bagla, hal_eki_parametre_esle, tanimsiz_ad_hatasi, nitelik_bulunamadi_hatasi, derinlik_siniri_iletisi, kapali_islev,
+    islev_degil_ipucu,
     kisitlamalari_uygula, kapsam_uyarisi_yaz, modul_yukle, ortaklik_koku, ortaklik_hata_bilgisi,
     SISTEM_ORTAKLIK_HATA_MESAJI, SISTEM_ORTAKLIK_HATA_IPUCU, yerlesik_cagri_hatasi_isle, bos_aralik_taramasi,
     kullanimdan_kalkma_uyarisi, ModulNesnesi, sistem_tekli_islem, sistem_donustur, hazirla_sistem_islem,
@@ -612,16 +613,8 @@ class Yorumlayici:
         return metot(self, dugum)
 
     def _izle_yazdir(self, metin):
-        """İzleme satırını terminal ise soluk renkle, değilse renksiz basar."""
-        try:
-            renkli = sys.stdout.isatty()
-        except Exception:
-            renkli = False
-
-        if renkli:
-            print(f"\033[2m{metin}\033[0m")
-        else:
-            print(metin)
+        """İzleme satırını renkli çıktıda (renkli_mi: terminal, NO_COLOR/FORCE_COLOR) soluk renkle, değilse renksiz basar."""
+        print(boya(metin, "2", renkli_mi(sys.stdout)))
 
     def _izle_degisiklikleri_bas(self):
         """Mevcut kapsamda yeni oluşan veya değeri değişen kullanıcı değişkenlerini basar."""
@@ -1228,7 +1221,7 @@ class Yorumlayici:
             raise CalismaZamaniHatasi(
                 f"'{hedef_adi}' bir işlev değildir ({turkce_tur_adi(hedef)} türünde).",
                 satir=d.satir, sutun=d.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod,
-                ipucu="Yalnızca tanımlı işlevleri çağırabilirsin."
+                ipucu=islev_degil_ipucu(hedef_adi if isinstance(d.hedef, DegiskenDugumu) else None)
             )
 
         k_islev = hedef.islev if isinstance(hedef, BagliMetot) else (hedef if isinstance(hedef, KullaniciIslevi) else None)
@@ -1314,6 +1307,8 @@ class Yorumlayici:
 
             if bilgi is not None:
                 islev_gercek_adi, param_listesi = bilgi
+                if hedef_adi in getattr(hedef, "_petek_adlari", ()):  # iletide çağrıdaki ad (ör. en_kucuk, sil)
+                    islev_gercek_adi = hedef_adi
                 parametreler = [p[0] for p in param_listesi]
                 varsayilan_thunks = {p[0]: (lambda v=p[1]: v) for p in param_listesi if p[1] is not _VARSAYILAN_YOK}
 
@@ -1419,7 +1414,7 @@ class Yorumlayici:
                 f"'{hedef_adi}' bir işlev değildir ({turkce_tur_adi(isleyici)} türünde).",
                 satir=d.isleyici.satir, sutun=d.isleyici.sutun,
                 dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod,
-                ipucu="Yalnızca tanımlı işlevleri çağırabilirsin."
+                ipucu=islev_degil_ipucu(hedef_adi if isinstance(d.isleyici, DegiskenDugumu) else None)
             )
         return self._hedefi_cagir(isleyici, hedef_adi, [sonuc], [], d, yerlesik_param_ara=True)
 

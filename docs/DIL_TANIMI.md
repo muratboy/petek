@@ -462,9 +462,10 @@ Koşul ifadelerinde (`eğer`, `iken`, `olana kadar`, `ve`, `veya`, `değil`) bir
 - Kullanıcı `hata_fırlat("Hata mesajı")` ile özel çalışma zamanı hatası tetikleyebilir.
 - **Özyineleme Sınırı:** Sonsuz özyinelemeleri yakalamak için çağrı derinliği sınırlıdır (başvuru yorumlayıcısında yaklaşık 2.000 iç içe çağrı). Aşılınca eğitici bir hata iletisi basılır (`'f' işlevi kendini çok fazla çağırdı`); bu hata `dene` ile yakalanabilir. Derlenmiş programda (`petek derle`) sınır yığın boyutuna bağlıdır ve aşılması `dene` ile yakalanmayan, açık iletili bir bilinen farktır (`docs/DERLEME.md`).
 - Temel Hata Sınıfları: `SozcukHatasi`, `SozdizimHatasi`, `CalismaZamaniHatasi`, `DogrulamaHatasi` (`CalismaZamaniHatasi` alt sınıfı).
+- **Hata iletileri standart hataya (`stderr`) yazılır.** Yakalanmayan hata programı `1` koduyla durdurur; ileti, o ana dek yazılan çıktı boşaltıldıktan sonra standart hataya gider, programın çıktısı standart çıktıda kalır. Yorumlayıcı, `--hızlı` ve derlenmiş program aynıdır.
 - **Hata iletileri Türkçedir.** Python'dan ya da işletim sisteminden gelen hatalar da kullanıcıya ham İngilizce iletiyle değil, Türkçe karşılığıyla gösterilir (`hata.istisna_turkce`). Dosya hataları `'yol' dosyası okunamadı: erişim izni yok.` kalıbındadır (eylemler: `dosyası okunamadı`, `dosyasına yazılamadı`, `dosyasına ekleme yapılamadı`, `dosyası silinemedi`, `kovanı (modülü) okunamadı`); UTF-8 olmayan dosya `içerik UTF-8 biçiminde değil` iletisini verir. JSON hataları satır ve sütunla verilir (`Geçersiz JSON metni: bir değer bekleniyordu (satır 1, sütun 1).`). Çok derin iç içe yapılar ve bellek tükenmesi gibi beklenmeyen durumlar da konumlu Türkçe bir çalışma hatasıdır. Tanınmayan bir iç hata `Beklenmeyen iç hata (...)` çerçevesiyle, hata bildirimi için teknik ayrıntısıyla gösterilir; komut satırında `PETEK_HATA_AYIKLA=1` Python ayrıntısını (traceback) açar: beklenmeyen istisna olduğu gibi yükselir; Türkçe iletiye çevrilmiş bir iç hatanın (ör. yerleşik içindeki `KeyError`) altındaki Python dökümü de iletinin ardından `stderr`'e yazılır. Derlenmiş program aynı iletileri birebir verir.
 
-> **Testler:** `test_petek.py — test_dene_yakala_hata_yonetimi, test_hata_firlatma, test_ozyineleme_siniri_mesaji, test_dongu_disi_kir_ve_devam, TestOneri91, TestTurkceCalismaHatalari, TestYakalaDegiskeniYerel`, `test_derleme.py — test_turkce_calisma_hatalari_yorumlayici_ile_ayni, TestYakalaYerelDerleme`, `test_cevirici.py — TestCeviriciYakalaYerel`, `test_ogretici_motor.py — test_39_yakala_degiskeni_bloga_yerel`, `test_editor.py — test_lsp_yakala_degiskeni_bloga_yerel`
+> **Testler:** `test_petek.py — TestHataAkisiVeCikisKodu, test_dene_yakala_hata_yonetimi, test_hata_firlatma, test_ozyineleme_siniri_mesaji, test_dongu_disi_kir_ve_devam, TestOneri91, TestTurkceCalismaHatalari, TestYakalaDegiskeniYerel`, `test_derleme.py — test_turkce_calisma_hatalari_yorumlayici_ile_ayni, TestYakalaYerelDerleme`, `test_cevirici.py — TestCeviriciYakalaYerel`, `test_ogretici_motor.py — test_39_yakala_degiskeni_bloga_yerel`, `test_editor.py — test_lsp_yakala_degiskeni_bloga_yerel`
 
 ### 4.11 Modüller ve `kullan`
 - `kullan "dosya.bal"` veya `kullan modul` deyimi harici dosyaları ve dahili `"cizim"` kovanını ortama yükler.
@@ -482,7 +483,7 @@ Koşul ifadelerinde (`eğer`, `iken`, `olana kadar`, `ve`, `veya`, `değil`) bir
 
 ### 4.13 Güvenli Mod (Web Oyun Alanı Kısıtları)
 - Web oyun alanı veya korumalı çalışma ortamında `Yorumlayici(guvenli_mod=True)` ile başlatılır.
-- **Kapatılan İşlevler:** `dosya_oku`, `dosya_yaz`, `dosya_ekle`, `dosya_var_mı`, `dosya_sil`, `petek_oku`, `petek_yaz`, `çizim_kaydet`, `temizle`, `oku`, `girdi`, `sayı_oku`.
+- **Kapatılan İşlevler:** `dosya_oku`, `dosya_yaz`, `dosya_ekle`, `dosya_var_mı`, `dosya_sil`, `dosya_bayt_oku`, `dosya_bayt_yaz`, `dosya_bilgisi`, `dosya_kopyala`, `dosya_taşı`, `klasör_listele`, `klasör_oluştur`, `argümanlar`, `ortam_al`, `çıkış`, `hata_yaz`, `komut_çalıştır`, `petek_oku`, `petek_yaz`, `çizim_kaydet`, `temizle`, `oku`, `girdi`, `sayı_oku`, `csv_oku`.
 - **Modül Kısıtı:** Güvenli modda harici `.bal` dosyaları `kullan` ile yüklenemez; yalnızca dahili `"cizim"` kovanı kullanılabilir.
 - **Zaman Sınırı:** Sonsuz döngüleri durdurmak için 5 saniyelik çalıştırma süresi sınırı uygulanır.
 - **Basamak Sınırı:** Dev bir sayının metne çevrilmesi tek parça sürdüğü ve zaman sınırını aşabileceği için oyun alanında 4300 basamaktan uzun tam sayı metne (ya da metinden sayıya) çevrilemez; bilgisayardaki `petek` komutunda bu sınır yoktur (§4.4).
@@ -657,6 +658,14 @@ yaz(2 içinde A, alt_küme_mi({1, 2}, A))          # doğru doğru
 - `dosya_ekle(dosya_yolu, içerik)`: Dosyanın sonuna metin ekler.
 - `dosya_var_mı(dosya_yolu)`: Belirtilen yolda dosya olup olmadığını kontrol eder.
 - `dosya_sil(dosya_yolu)`: Dosyayı diskten siler.
+- `dosya_bayt_oku(dosya_yolu)`: Dosyayı ikili kipte okur ve 0..255 arası tam sayılardan oluşan liste döndürür (`baytlar(metin)` ile aynı gösterim).
+- `dosya_bayt_yaz(dosya_yolu, baytlar)`: 0..255 arası tam sayılardan oluşan bayt listesini ikili dosya olarak yazar.
+- `bayttan_metin(baytlar)`: 0..255 arası bayt listesini katı UTF-8 kuralıyla metne çevirir.
+- `klasör_listele(yol=".")`: Klasördeki öğe adlarını sıralı metin listesi olarak döndürür.
+- `klasör_oluştur(yol)`: Klasörü ara klasörleriyle oluşturur; zaten varsa hata vermez.
+- `dosya_bilgisi(yol)`: `{"boyut": tam, "değiştirilme": sayı, "klasör_mü": mantık}` sözlüğünü döndürür.
+- `dosya_kopyala(kaynak, hedef)`: Kaynak dosyayı hedefe ikili olarak kopyalar (hedef varsa üzerine yazar).
+- `dosya_taşı(kaynak, hedef)`: Kaynak dosya ya da klasörü hedefe taşır (varsa üzerine yazar).
 - `json_çöz(metin)`: JSON biçimli metni Petek dizi/sözlük yapısına dönüştürür.
 - `json_metin(değer, girinti=None)`: Petek değerini JSON metnine dönüştürür.
 - `csv_oku(yol, ayraç=boş)` / `csv_çöz(metin, ayraç=boş)` (karar: 2026-12-05): CSV verisini, başlık satırını anahtar yapan sözlüklerin dizisine çevirir. Dosya UTF-8 okunur (baştaki BOM atlanır; UTF-8 değilse Excel'in "CSV UTF-8" kaydı önerilir). Ayraç verilmezse ilk satırda en sık geçen `,`, `;` ya da sekme seçilir; Excel'in `sep=;` ilk satırı ayracı bildirir ve veriden sayılmaz. Alanların baştaki/sondaki boşlukları atılır; boş alan ve eksik alan `boş` olur; tümüyle boş satırlar atlanır. Sayıya benzeyen alan sayıya çevrilir: `12`, `-3`, `1.45`; `;` ayracında ondalık ayırıcı virgüldür (`3,5`) ve noktalı yazım metin kalır (`1.234` binlik ayracı olabilir). Bilgi kaybolmasın diye `0532` (baştaki sıfır), `+3`, `1e5`, `12.`, `.5` metin kalır. Başlıkta boş ya da tekrarlanan sütun adı, başlıktan fazla dolu alan ve kapanmamış tırnak satır numarasıyla hata verir; sondaki fazladan boş alanlar (`ad,yaş,`) yok sayılır. `csv_oku` web oyun alanında kapalıdır; `csv_çöz` çalışır. Derleyici (`petek derle`) ikisini de derler; alan değerleri orada çalışma anında boş, sayı ya da metin olan bir CSV değeridir ve işlemler yorumlayıcının kuralıyla yürür.
@@ -664,9 +673,15 @@ yaz(2 içinde A, alt_küme_mi({1, 2}, A))          # doğru doğru
 
 ### 5.7 Sistem ve Zaman
 - `bekle(saniye)`: Programın çalışmasını belirtilen saniye kadar duraklatır.
-- `zaman()`: Geçerli yerel zamanı `SS:DD:SS` biçiminde metin olarak döndürür.
+- `zaman()`: Geçerli yerel tarih ve saati `YYYY-AA-GG SS:DD:SS` biçiminde metin olarak döndürür.
+- `tarih()`: Bugünün yerel tarihini `YYYY-AA-GG` biçiminde metin olarak döndürür.
 - `zaman_damgası()`: Unix zaman damgasını saniye cinsinden döndürür.
 - `temizle()`: Terminal ekranını temizler.
+- `argümanlar()`: Betiğe (ya da derlenmiş programa) komut satırından verilen argüman listesini döndürür.
+- `ortam_al(ad, varsayılan=boş)`: Ortam değişkeninin değerini döndürür; tanımlı değilse `varsayılan`.
+- `çıkış(kod=0)`: Programı belirtilen tam sayı çıkış koduyla hemen sonlandırır (`dene ... yakala` ile yakalanmaz).
+- `hata_yaz(değer, ...)`: Değerleri aralarına boşluk koyarak standart hataya (`stderr`) yazar ve satır atlar.
+- `komut_çalıştır(komut, zaman_aşımı=boş)`: Dış programı kabuk kullanmadan argüman listesiyle çalıştırır; `{"kod": tam, "çıktı": metin, "hata": metin}` döndürür. Alt sürecin standart girdisi boştur (`/dev/null`), `stdout` ve `stderr` boruları eşzamanlı okunur; isteğe bağlı `zaman_aşımı` saniye cinsindendir.
 - `hata_fırlat(mesaj)`: Belirtilen iletiyle çalışma zamanı hatası fırlatır.
 - `doğrula(koşul, mesaj=boş)` (`dogrula`): `koşul` yanlışsıysa `DogrulamaHatasi` fırlatır (`dene ... yakala` ile yakalanabilir); doğruysa `boş` döndürür. (`petek test` sınav çalıştırıcısıyla birlikte kullanılır.)
 

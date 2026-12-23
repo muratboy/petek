@@ -2302,5 +2302,69 @@ class TestCeviriciYakalaYerel(unittest.TestCase):
                 self.assertEqual("Acaba 'mesaj' mı demek istedin?" in (y[2] or ""), oneri_var, y[2])
 
 
+class TestCeviriciHedefArgumanlardanOnce(unittest.TestCase):
+    """--hızlı'da çağrının hedefi argümanlardan önce çözülür ve denetlenir, yorumlayıcıdaki gibi (2026-12-23): çağrılamayan
+    değer, alıcının nitelik hatası, sözlükte nokta çağrısı ve 'eklen' argümanlar hesaplanmadan durur. Eskiden argümanların
+    yan etkileri (yaz) ve hataları hedefin hatasından önce görünürdü. Programda yeniden bağlanmayan işlev ve yerleşik
+    adlarının çağrısı denetimsiz (hızlı) yolda kalır."""
+
+    HATALI = (
+        ("yeniden_atama", 'f = x => x\nf = 5\nyaz("önce")\nf(yaz("argüman"))\n'),
+        ("parametre", 'işlev u(f)\n    döndür f(yaz("argüman"))\nyaz("önce")\nu(5)\n'),
+        ("yerel_yerlesik_adi", 'işlev g()\n    değişken uzunluk = 3\n    döndür uzunluk(yaz("argüman"))\nyaz("önce")\ng()\n'),
+        ("cagrilamayan_yerlesik", 'yaz("önce")\npi(yaz("argüman"))\n'),
+        ("yakala_degiskeni", 'dene\n    hata_fırlat("x")\nyakala h\n    yaz("önce")\n    h(yaz("argüman"))\n'),
+        ("coklu_atama", 'a, f = 1, 2\nyaz("önce")\nf(yaz("argüman"))\n'),
+        ("islev_sonra_atama", 'işlev f(x)\n    döndür x\nf = 5\nyaz("önce")\nf(yaz("argüman"))\n'),
+        ("tanimsiz", 'yaz("önce")\nbilinmeyen_islev(yaz("argüman"))\n'),
+        ("indeks_hedef", 'l = [5]\nyaz("önce")\nl[0](yaz("argüman"))\n'),
+        ("cagri_sonucu_hedef", 'işlev g()\n    döndür 5\nyaz("önce")\ng()(yaz("argüman"))\n'),
+        ("akis", 'f = boş\nyaz("önce")\nyaz(f(yaz("argüman"))ıp)\n'),
+        ("kalip_sayi_alani", 'kalıp K:\n    a = 1\nk = K(1)\nyaz("önce")\nk.a(yaz("argüman"))\n'),
+        ("kalip_bos_alani", 'kalıp K:\n    f = boş\nk = K()\nyaz("önce")\nk.f(yaz("argüman"))\n'),
+        ("kalipta_yok", 'kalıp K:\n    a = 1\nk = K(1)\nyaz("önce")\nk.bulunmayan(yaz("argüman"))\n'),
+        ("akis_nitelik", 'kalıp K:\n    a = 1\nk = K(1)\nyaz("önce")\nyaz(k.bulunmayan(yaz("argüman"))ıp)\n'),
+        ("sozluk", 's = {"a": 1}\nyaz(s.uzunluk())\nyaz("önce")\ns.bulunmayan(yaz("argüman"))\n'),
+        ("eklen", 'l = [1]\nyaz("önce")\nl.eklen(yaz("argüman"))\n'),
+        ("sayi_alici", 'n = 5\nyaz("önce")\nn.bulunmayan(yaz("argüman"))\n'),
+    )
+    CALISAN = (
+        ("metot", 'kalıp K:\n    a = 1\n    işlev m(bu, x)\n        döndür x + bu.a\nk = K(1)\nyaz(k.m(yaz("argüman") boşsa 2))\n'),
+        ("kalip_islev_alani", 'kalıp K:\n    f = boş\nk = K((x) => x * 3)\nyaz(k.f(yaz("argüman") boşsa 2))\n'),
+        ("ufcs", 'l = [1]\nl.ekle(uzunluk(yaz("argüman") boşsa "ab"))\nyaz(l, l.uzunluk(), "abc".büyük_harf())\n'),
+        ("ortaklik_alan", 'kalıp K:\n    ad = ""\na = K("x")\nyaz(a.ad_daş(K("x")), a.ad_daş(K(yaz("argüman") boşsa "y")))\n'),
+        ("ortaklik_islev", 'yaz("ab".uzunluk_daş("cd", "ef"), [1].uzunluk_daş([yaz("argüman")]))\n'),
+        ("ozyineleme", 'işlev fib(n)\n    eğer n < 2 ise\n        döndür n\n    döndür fib(n - 1) + fib(n - 2)\nyaz(fib(15))\n'),
+        ("ic_islev", 'işlev dış()\n    işlev iç(x)\n        döndür x * 2\n    döndür iç(yaz("argüman") boşsa 3)\nyaz(dış())\n'),
+        ("kisa_islev", 'g = (x) => x * 2\nh = g\nyaz(g(3), h(yaz("argüman") boşsa 4))\n'),
+        ("parametre_islev", 'işlev uygula(f, x)\n    döndür f(x)\nyaz(uygula((a) => a + 1, 1), uygula(uzunluk, "ab"))\n'),
+    )
+
+    def test_hedef_hatasi_argumanlardan_once(self):
+        for ad, kod in self.HATALI:
+            with self.subTest(ad):
+                y = _hata_ipucu("yorumlayici", kod)
+                self.assertIsNotNone(y[1], "yorumlayıcı hata vermeli")
+                self.assertTrue(y[0].startswith("önce") or y[0].startswith("1\nönce"), y[0])
+                self.assertNotIn("argüman", y[0])
+                self.assertEqual(_hata_ipucu("cevirici", kod), y)
+
+    def test_gecerli_cagrilar_ayni(self):
+        for ad, kod in self.CALISAN:
+            with self.subTest(ad):
+                y = _hata_ipucu("yorumlayici", kod)
+                self.assertEqual(y[1:], (None, None, None), y)
+                self.assertEqual(_hata_ipucu("cevirici", kod), y)
+
+    def test_yeniden_baglanmayan_ad_denetimsiz(self):
+        # Tek tanımlı işlev ve yerleşik çağrısı hızlı yolda; yeniden bağlanan ad ve ad olmayan hedef denetlenir
+        py_kod, _ = cevir("işlev kare(x)\n    döndür x * x\nyaz(kare(3), uzunluk([1]))\n")
+        self.assertNotIn("_p.cagrilabilir(", py_kod)
+        for kod in ("f = x => x\nf = 5\nf(1)\n", "işlev u(f)\n    döndür f(1)\n", "l = [5]\nl[0](1)\n"):
+            with self.subTest(kod=kod):
+                py_kod, _ = cevir(kod)
+                self.assertIn("_p.cagrilabilir(", py_kod)
+
+
 if __name__ == "__main__":
     unittest.main()
