@@ -33,6 +33,7 @@ if "petek" not in sys.modules:
 
 from petek import ayristirici, belirtec, hata, ogretici, web
 from petek.tests.test_cevirici import YENI_SOZDIZIMI_VAKALARI
+from petek.tests.test_ornekler import ari_sirasini_duzenle
 
 NODE = shutil.which("node")
 
@@ -166,7 +167,11 @@ class TestOgreticiMotor(unittest.TestCase):
             if js_r.get("rastgele") and rastgele_izin:
                 self.assertEqual(len(py_r["cikti"].splitlines()), len(js_r["cikti"].splitlines()), f"[{ad}] rastgele satır sayısı farkı")
                 continue
-            self.assertEqual(py_r["cikti"], js_r["cikti"], f"[{ad}] cikti farkı\nPY: {py_r['cikti']!r}\nJS: {js_r['cikti']!r}")
+            py_cikti, js_cikti = py_r["cikti"], js_r["cikti"]
+            if "arı başlat" in kod:
+                # Yorumlayıcıda arılar iş parçacığıdır: satırlarının sırası zamanlamaya bağlıdır
+                py_cikti, js_cikti = ("\n".join(ari_sirasini_duzenle(c.split("\n"))) for c in (py_cikti, js_cikti))
+            self.assertEqual(py_cikti, js_cikti, f"[{ad}] cikti farkı\nPY: {py_r['cikti']!r}\nJS: {js_r['cikti']!r}")
         return reddedilen
 
     def test_01_oniki_ders_cozumu_esitligi(self):
@@ -189,6 +194,9 @@ class TestOgreticiMotor(unittest.TestCase):
         'Editörde Dene' örnekleri ya birebir çalışır ya da açıkça reddedilir (sistem kipi, trigonometri gibi)."""
         web_ornekleri = [(f"web:{k}", v["kod"]) for k, v in web.ORNEKLER.items()]
         self._denklik_dogrula(web_ornekleri, red_yasak=True, rastgele_izin=True)
+        # Çevrimdışı motorda arıların sırası belirlidir: her arı, başlatıldığı yerde sonuna kadar çalışır
+        arilar = _node_toplu_calistir(self.motor_js, [web.ORNEKLER["arilar"]["kod"]])[0]["cikti"]
+        self.assertEqual([s.split()[1] for s in arilar.splitlines() if s.startswith("📦")], ["Maya", "Vızvız"])
         rehber = [(f"rehber:{k}", kod) for k, kod in ogretici.rehber_ornekleri()]
         self.assertGreater(len(rehber), 70)
         reddedilen = self._denklik_dogrula(rehber, red_yasak=False, rastgele_izin=True)

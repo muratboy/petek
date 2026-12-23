@@ -107,6 +107,12 @@ def degisken_ornek_calistir(dosya, girdi, klasor, kip=()):
     )
 
 
+def ari_sirasini_duzenle(satirlar):
+    """Aynı simgeyle başlayan art arda satırları (iki arının '🐝 … uçtu' ya da '📦 …' satırları) sıralar: aynı anda
+    çalışan arıların sırası iş parçacığı zamanlamasına bağlıdır, yüklü bir makinede değişebilir."""
+    return [s for _ilk, grup in itertools.groupby(satirlar, key=lambda s: s[:1]) for s in sorted(grup)]
+
+
 def degisken_cikti_duzenle(metin, duzenlemeler, klasor):
     """Çıktının değişen kısımlarını sabit biçime getirir: geçici klasörün yolu, saat, sayılar, art arda yinelenen
     satırlar ve aynı anda çalışan arıların satır sırası."""
@@ -122,8 +128,7 @@ def degisken_cikti_duzenle(metin, duzenlemeler, klasor):
     if "tekrar" in duzenlemeler:
         satirlar = [s for i, s in enumerate(satirlar) if i == 0 or s != satirlar[i - 1]]
     if "ari_sirasi" in duzenlemeler:
-        # Aynı simgeyle başlayan art arda satırlar (iki arının '🐝 … uçtu' ya da '📦 …' satırları) sıralanır.
-        satirlar = [s for _ilk, grup in itertools.groupby(satirlar, key=lambda s: s[:1]) for s in sorted(grup)]
+        satirlar = ari_sirasini_duzenle(satirlar)
     return "\n".join(satirlar) + "\n" if satirlar else ""
 
 
