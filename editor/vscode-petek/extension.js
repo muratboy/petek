@@ -302,12 +302,14 @@ class PetekIstemci {
             kokUri = this.vscode.workspace.workspaceFolders[0].uri.toString();
         }
 
+        // Yavaş ya da yoğun bir makinede sunucunun açılması saniyeler sürebilir: el sıkışma süresiz bekler.
+        // Süreç kapanırsa ya da sunucu durdurulursa bekleyen istek reddedilir.
         const denetim = yapilandirma.get('denetim', true);
         this.istekGonder('initialize', {
             rootUri: kokUri,
             capabilities: {},
             initializationOptions: { denetim: denetim }
-        }).then((sonuc) => {
+        }, 0).then((sonuc) => {
             this.sunucuHazir = true;
             this.cokmeSayisi = 0;
             this.bildirimGonder('initialized', {});
@@ -402,12 +404,7 @@ class PetekIstemci {
         this.sunucuHazir = false;
         this.bekleyenBelgeler.clear();
         this.altSurec = null;
-
-        for (const [id, istek] of this.bekleyenIstekler.entries()) {
-            clearTimeout(istek.zamanlayici);
-            istek.reject(new Error("Sunucu süreci kapandı"));
-        }
-        this.bekleyenIstekler.clear();
+        this.bekleyenIstekleriReddet("Sunucu süreci kapandı");
 
         if (this.istemliKapatildi) {
             return;
@@ -426,8 +423,17 @@ class PetekIstemci {
         }
     }
 
+    /** Kapanan ya da durdurulan sunucudan artık yanıt gelmeyecek istekleri bitirir. */
+    bekleyenIstekleriReddet(neden) {
+        for (const istek of this.bekleyenIstekler.values()) {
+            clearTimeout(istek.zamanlayici);
+            istek.reject(new Error(neden));
+        }
+        this.bekleyenIstekler.clear();
+    }
+
     /**
-     * JSON-RPC isteği gönderir ve yanıt için Promise döndürür (2 sn zaman aşımı).
+     * JSON-RPC isteği gönderir ve yanıt için Promise döndürür (2 sn zaman aşımı; 0: süresiz bekler).
      */
     istekGonder(yontem, parametreler, zamanAsimiMs = 2000) {
         if (!this.altSurec || !this.altSurec.stdin.writable) {
@@ -443,12 +449,12 @@ class PetekIstemci {
         };
 
         return new Promise((resolve, reject) => {
-            const zamanlayici = setTimeout(() => {
+            const zamanlayici = zamanAsimiMs > 0 ? setTimeout(() => {
                 if (this.bekleyenIstekler.has(istekId)) {
                     this.bekleyenIstekler.delete(istekId);
                     reject(new Error(`İstek zaman aşımına uğradı: ${yontem}`));
                 }
-            }, zamanAsimiMs);
+            }, zamanAsimiMs) : null;
 
             this.bekleyenIstekler.set(istekId, { resolve, reject, zamanlayici });
             try {
@@ -670,6 +676,12 @@ class PetekIstemci {
         this.derlemeOgesiniGoster(sonuc);
     }
 
+    /** Derlenemezliğin yeri: ' (Satır 4)'; neden 'kullan' ile yüklenen dosyadaysa ' (araclar.bal - Satır 4)'. */
+    derlenemezlikYeri(sonuc) {
+        if (!sonuc.satir) return '';
+        return ` (${sonuc.dosya ? `${path.basename(sonuc.dosya)} - ` : ''}Satır ${sonuc.satir})`;
+    }
+
     derlemeOgesiniGoster(sonuc) {
         const oge = this.derlemeOgesi;
         const durum = sonuc && sonuc.durum;
@@ -677,9 +689,8 @@ class PetekIstemci {
             oge.text = '$(zap) Derlenebilir';
             oge.tooltip = "Bu program 'petek derle' ile yerel koda derlenebilir (tıkla: derle).";
         } else if (durum === 'derlenemez') {
-            const konum = sonuc.satir ? ` (Satır ${sonuc.satir})` : '';
             oge.text = '$(circle-slash) Derlenemez';
-            oge.tooltip = `Henüz derlenemiyor: ${sonuc.neden}${konum}\nProgram yorumlayıcıda çalışır (tıkla: ayrıntı).`;
+            oge.tooltip = `Henüz derlenemiyor: ${sonuc.neden}${this.derlenemezlikYeri(sonuc)}\nProgram yorumlayıcıda çalışır (tıkla: ayrıntı).`;
         } else if (durum === 'sistem') {
             oge.text = '$(zap) Sistem kipi';
             oge.tooltip = sonuc.neden || 'Sistem kipi dosyası.';
@@ -700,12 +711,13 @@ class PetekIstemci {
             return;
         }
         if (sonuc.durum !== 'derlenemez') return;
-        const konum = sonuc.satir ? ` (Satır ${sonuc.satir})` : '';
         const secenekler = sonuc.satir ? ['Satıra Git', 'Yorumlayıcıda Çalıştır'] : ['Yorumlayıcıda Çalıştır'];
         const secim = await this.vscode.window.showInformationMessage(
-            `Bu program henüz derlenemiyor: ${sonuc.neden}${konum}. Yorumlayıcıda olduğu gibi çalışır.`, ...secenekler);
+            `Bu program henüz derlenemiyor: ${sonuc.neden}${this.derlenemezlikYeri(sonuc)}. Yorumlayıcıda olduğu gibi çalışır.`, ...secenekler);
         if (secim === 'Satıra Git') {
-            const editor = this.vscode.window.activeTextEditor;
+            const editor = sonuc.dosya
+                ? await this.vscode.window.showTextDocument(await this.vscode.workspace.openTextDocument(this.vscode.Uri.file(sonuc.dosya)))
+                : this.vscode.window.activeTextEditor;
             const konumNesnesi = new this.vscode.Position(sonuc.satir - 1, Math.max(0, (sonuc.sutun || 1) - 1));
             editor.selection = new this.vscode.Selection(konumNesnesi, konumNesnesi);
             const ortala = this.vscode.TextEditorRevealType ? this.vscode.TextEditorRevealType.InCenter : undefined;
@@ -1589,6 +1601,7 @@ class PetekIstemci {
                     surec.kill();
                 } catch (e) {}
             }
+            this.bekleyenIstekleriReddet("Sunucu durduruldu");
         }
 
         if (this.derlenebilirlikZamanlayici) {

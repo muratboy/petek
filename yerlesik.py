@@ -4,6 +4,7 @@ Petek Programlama Dili - Dahili (Yerleşik) Fonksiyonlar ve Yardımcılar
 
 import sys
 import os
+import re
 import errno
 
 if "petek" not in sys.modules:
@@ -26,12 +27,12 @@ import math
 import random
 import shutil
 import stat
-import subprocess
+import threading
 import types
 from decimal import Decimal, Context, ROUND_HALF_UP, InvalidOperation
 from petek.calisma import (
     turkce_tur_adi, tamsayiya_donustur, sayi_metinlestir, metne, deger_metinlestir,
-    deger_temsil, TURKCE_ALFABE, turkce_sira_anahtari, sayi_mi_kontrol,
+    deger_temsil, TURKCE_ALFABE, turkce_sira_anahtari, sayi_mi_kontrol, sayi_beklenir,
     AriGorevi, PetekKuyrugu, GUVENLI_MODDA_KAPALI, dogru_mu, islem,
     sayiyi_yaziya_cevir, yazidan_sayiya_cevir,
     egitim_bit_ve, egitim_bit_veya, egitim_bit_ozel_veya, egitim_bit_degil,
@@ -39,7 +40,8 @@ from petek.calisma import (
 )
 from fractions import Fraction
 from petek.hata import (
-    CalismaZamaniHatasi, DogrulamaHatasi, dosya_hatasi, istisna_turkce, ic_hata_isaretle, ilk_harf_kucuk, json_hatasi_turkce
+    CalismaZamaniHatasi, DogrulamaHatasi, dosya_hatasi, istisna_turkce, ic_hata_isaretle, ilk_harf_kucuk, json_hatasi_turkce,
+    JSON_SAYISIZ_ILETISI, JSON_VEKIL_ILETISI,
 )
 from petek.belirtec import turkce_kucuk, ascii_katla
 from petek import cizim
@@ -118,6 +120,12 @@ _TEMEL_YERLESIK_PARAMETRELERI = {
     "sinüs": [("açı", _VARSAYILAN_YOK)],
     "kosinüs": [("açı", _VARSAYILAN_YOK)],
     "tanjant": [("açı", _VARSAYILAN_YOK)],
+    "arksinüs": [("sayı", _VARSAYILAN_YOK)],
+    "arkkosinüs": [("sayı", _VARSAYILAN_YOK)],
+    "arktanjant": [("dikey", _VARSAYILAN_YOK), ("yatay", 1)],
+    "ln": [("sayı", _VARSAYILAN_YOK)],
+    "logaritma": [("sayı", _VARSAYILAN_YOK), ("taban", 10)],
+    "üstel": [("üs", _VARSAYILAN_YOK)],
     "taban": [("sayı", _VARSAYILAN_YOK)],
     "tavan": [("sayı", _VARSAYILAN_YOK)],
     "küçük_harf": [("metin", _VARSAYILAN_YOK)],
@@ -127,6 +135,7 @@ _TEMEL_YERLESIK_PARAMETRELERI = {
     "başlar_mı": [("metin", _VARSAYILAN_YOK), ("önek", _VARSAYILAN_YOK)],
     "biter_mi": [("metin", _VARSAYILAN_YOK), ("sonek", _VARSAYILAN_YOK)],
     "içerir_mi": [("metin", _VARSAYILAN_YOK), ("parça", _VARSAYILAN_YOK)],
+    "bul": [("koleksiyon", _VARSAYILAN_YOK), ("aranan", _VARSAYILAN_YOK), ("başlangıç", 0)],
     "petek_oku": [("yol", _VARSAYILAN_YOK)],
     "petek_yaz": [("yol", _VARSAYILAN_YOK), ("içerik", _VARSAYILAN_YOK)],
     "dosya_oku": [("yol", _VARSAYILAN_YOK)],
@@ -134,7 +143,7 @@ _TEMEL_YERLESIK_PARAMETRELERI = {
     "dosya_ekle": [("yol", _VARSAYILAN_YOK), ("içerik", _VARSAYILAN_YOK)],
     "dosya_var_mı": [("yol", _VARSAYILAN_YOK)],
     "dosya_sil": [("yol", _VARSAYILAN_YOK)],
-    "dosya_bayt_oku": [("yol", _VARSAYILAN_YOK)],
+    "dosya_bayt_oku": [("yol", _VARSAYILAN_YOK), ("başlangıç", 0), ("adet", None)],
     "dosya_bayt_yaz": [("yol", _VARSAYILAN_YOK), ("baytlar", _VARSAYILAN_YOK)],
     "bayttan_metin": [("baytlar", _VARSAYILAN_YOK)],
     "klasör_listele": [("yol", ".")],
@@ -142,10 +151,25 @@ _TEMEL_YERLESIK_PARAMETRELERI = {
     "dosya_bilgisi": [("yol", _VARSAYILAN_YOK)],
     "dosya_kopyala": [("kaynak", _VARSAYILAN_YOK), ("hedef", _VARSAYILAN_YOK)],
     "dosya_taşı": [("kaynak", _VARSAYILAN_YOK), ("hedef", _VARSAYILAN_YOK)],
+    "sembolik_bağ_oluştur": [("hedef", _VARSAYILAN_YOK), ("yol", _VARSAYILAN_YOK)],
+    "sembolik_bağ_oku": [("yol", _VARSAYILAN_YOK)],
     "argümanlar": [],
     "ortam_al": [("ad", _VARSAYILAN_YOK), ("varsayılan", None)],
     "çıkış": [("kod", 0)],
-    "komut_çalıştır": [("komut", _VARSAYILAN_YOK), ("zaman_aşımı", None)],
+    "komut_çalıştır": [("komut", _VARSAYILAN_YOK), ("zaman_aşımı", None), ("girdi", None)],
+    "süreç_başlat": [("komut", _VARSAYILAN_YOK)],
+    "süreç_yaz": [("no", _VARSAYILAN_YOK), ("satır", _VARSAYILAN_YOK)],
+    "süreç_oku": [("no", _VARSAYILAN_YOK), ("zaman_aşımı", None)],
+    "süreç_girdiyi_kapat": [("no", _VARSAYILAN_YOK)],
+    "süreç_bitir": [("no", _VARSAYILAN_YOK), ("süre", None)],
+    "http_dinle": [("kapı", 0)],
+    "http_bekle": [("kapı", _VARSAYILAN_YOK), ("süre", None)],
+    "http_başlık": [("no", _VARSAYILAN_YOK), ("ad", _VARSAYILAN_YOK)],
+    "http_gövde": [("no", _VARSAYILAN_YOK)],
+    "http_yanıt_başlığı": [("no", _VARSAYILAN_YOK), ("ad", _VARSAYILAN_YOK), ("değer", _VARSAYILAN_YOK)],
+    "http_yanıtla": [("no", _VARSAYILAN_YOK), ("kod", _VARSAYILAN_YOK), ("içerik", ""), ("tür", "txt")],
+    "http_dosya_gönder": [("no", _VARSAYILAN_YOK), ("yol", _VARSAYILAN_YOK), ("tür", None)],
+    "http_kapat": [("kapı", _VARSAYILAN_YOK)],
     "json_çöz": [("metin", _VARSAYILAN_YOK)],
     "bekle": [("saniye", _VARSAYILAN_YOK)],
     "hata_fırlat": [("mesaj", _VARSAYILAN_YOK)],
@@ -207,6 +231,12 @@ _TEMEL_YERLESIK_DONUS_TURLERI = {
     "sinüs": "sayı",
     "kosinüs": "sayı",
     "tanjant": "sayı",
+    "arksinüs": "sayı",
+    "arkkosinüs": "sayı",
+    "arktanjant": "sayı",
+    "ln": "sayı",
+    "logaritma": "sayı",
+    "üstel": "sayı",
     "taban": "tam",
     "tavan": "tam",
     "say": "tam",
@@ -230,6 +260,7 @@ _TEMEL_YERLESIK_DONUS_TURLERI = {
     "başlar_mı": "mantık",
     "biter_mi": "mantık",
     "içerir_mi": "mantık",
+    "bul": "herhangi",
     "dosya_var_mı": "mantık",
     "dosya_bayt_oku": "dizi",
     "dosya_bayt_yaz": "mantık",
@@ -239,32 +270,86 @@ _TEMEL_YERLESIK_DONUS_TURLERI = {
     "dosya_bilgisi": "sözlük",
     "dosya_kopyala": "mantık",
     "dosya_taşı": "mantık",
+    "sembolik_bağ_oluştur": "mantık",
+    "sembolik_bağ_oku": "herhangi",
+    "dosya_yaz": "mantık",
+    "petek_yaz": "mantık",
+    "dosya_ekle": "mantık",
+    "dosya_sil": "mantık",
     "argümanlar": "dizi",
     "ortam_al": "herhangi",
     "çıkış": "boş",
     "hata_yaz": "boş",
+    "bekle": "boş",
+    "doğrula": "boş",
+    "temizle": "boş",
     "komut_çalıştır": "sözlük",
+    "süreç_başlat": "sayı",
+    "süreç_yaz": "boş",
+    "süreç_oku": "herhangi",
+    "süreç_girdiyi_kapat": "boş",
+    "süreç_bitir": "sayı",
+    "http_dinle": "sayı",
+    "http_bekle": "herhangi",
+    "http_başlık": "herhangi",
+    "http_gövde": "dizi",
+    "http_yanıt_başlığı": "boş",
+    "http_yanıtla": "boş",
+    "http_dosya_gönder": "mantık",
+    "http_kapat": "mantık",
     "metin": "metin",
     "tür": "metin",
     "büyük_harf": "metin",
     "küçük_harf": "metin",
     "kırp": "metin",
+    "değiştir": "metin",
     "birleştir": "metin",
+    "ek": "metin",
     "json_metin": "metin",
     "sayı_yaz": "metin",
     "sayı_okunuşu": "metin",
     "oku": "metin",
+    "girdi": "metin",
+    "sayı_oku": "sayı",
     "dosya_oku": "metin",
     "petek_oku": "metin",
     "dizi": "dizi",
+    "liste": "dizi",
     "aralık": "dizi",
     "böl": "dizi",
     "sırala": "dizi",
+    "sıralan": "dizi",
     "tersle": "dizi",
+    "terslen": "dizi",
     "tekil": "dizi",
+    "tekilleş": "dizi",
     "ekli": "dizi",
+    "eşle": "dizi",
+    "süz": "dizi",
+    "süzül": "dizi",
+    "anahtarlar": "dizi",
+    "değerler": "dizi",
+    "kesir": "kesir",
     "sözlük": "sözlük",
     "grupla": "sözlük",
+    "arı_başlat": "arı_görevi",
+    "petek_kuyruğu": "petek_kuyruğu",
+    "petek": "petek_kuyruğu",
+    "ileri": "dizi",
+    "geri": "dizi",
+    "git": "dizi",
+    "konum": "dizi",
+    "petek_çiz": "dizi",
+    "açı": "sayı",
+    "sağa_dön": "sayı",
+    "sola_dön": "sayı",
+    "renk": "metin",
+    "kalem_kaldır": "mantık",
+    "kalem_indir": "mantık",
+    "çizim_kaydet": "metin",
+    "çizim_svg": "metin",
+    "çizim_temizle": "boş",
+    "ekrana_çiz": "boş",
     "yaz": "boş",
     "yazdır": "boş",
     "kopya": "herhangi",
@@ -532,7 +617,7 @@ def yerlesik_cikar(koleksiyon, indeks=-1):
         raise CalismaZamaniHatasi("İlk argüman bir dizi veya sözlük olmalıdır.")
     t_indeks = tamsayiya_donustur(indeks)
     if t_indeks is None:
-        raise CalismaZamaniHatasi("Dizi indeksi bir tamsayı olmalıdır.")
+        raise sayi_beklenir("Dizi indeksi bir tamsayı olmalıdır.", indeks)
     indeks = t_indeks
     try:
         return koleksiyon.pop(indeks)
@@ -566,7 +651,7 @@ def yerlesik_aralik(baslangic, bitis, adim=1):
     t_bit = tamsayiya_donustur(bitis)
     t_adm = tamsayiya_donustur(adim)
     if t_bas is None or t_bit is None or t_adm is None:
-        raise CalismaZamaniHatasi("Aralık parametreleri tamsayı olmalıdır.")
+        raise sayi_beklenir("Aralık parametreleri tamsayı olmalıdır.", baslangic, bitis, adim)
     baslangic, bitis, adim = t_bas, t_bit, t_adm
     if adim == 0:
         raise CalismaZamaniHatasi("Aralık adımı 0 olamaz.")
@@ -626,7 +711,7 @@ def yerlesik_rastgele(alt, ust):
     t_alt = tamsayiya_donustur(alt)
     t_ust = tamsayiya_donustur(ust)
     if t_alt is None or t_ust is None:
-        raise CalismaZamaniHatasi("'rastgele' işlevinin sınırları tamsayı olmalıdır.")
+        raise sayi_beklenir("'rastgele' işlevinin sınırları tamsayı olmalıdır.", alt, ust)
     alt, ust = t_alt, t_ust
     if alt > ust:
         alt, ust = ust, alt
@@ -657,7 +742,7 @@ def yerlesik_temizle():
 def yerlesik_bekle(saniye):
     """Belirtilen saniye kadar programı bekletir."""
     if not isinstance(saniye, (int, float, Decimal, Fraction)):
-        raise CalismaZamaniHatasi("Bekleme süresi bir sayı olmalıdır.")
+        raise sayi_beklenir("Bekleme süresi bir sayı olmalıdır.", saniye)
     time.sleep(max(0, float(saniye)))
     return None
 
@@ -665,7 +750,7 @@ def yerlesik_bekle(saniye):
 def yerlesik_mutlak(sayi):
     """Sayının mutlak değerini döndürür."""
     if not isinstance(sayi, (int, float, Decimal, Fraction)):
-        raise CalismaZamaniHatasi("Mutlak değer için bir sayı gereklidir.")
+        raise sayi_beklenir("Mutlak değer için bir sayı gereklidir.", sayi)
     return abs(sayi)
 
 
@@ -705,7 +790,7 @@ def yerlesik_kesir(pay, payda=None):
 
 def _kesir_parcasi(sayi, islev_adi):
     if isinstance(sayi, bool) or not isinstance(sayi, (int, Decimal, Fraction)):
-        raise CalismaZamaniHatasi(f"'{islev_adi}' işlevi bir sayı bekler, {turkce_tur_adi(sayi)} verildi.")
+        raise sayi_beklenir(f"'{islev_adi}' işlevi bir sayı bekler, {turkce_tur_adi(sayi)} verildi.", sayi)
     return Fraction(sayi)
 
 
@@ -829,10 +914,10 @@ def yerlesik_yuvarla(sayi, basamak=0):
     if isinstance(sayi, Fraction):
         sayi = _kesir_ondalik(sayi)
     if not isinstance(sayi, (int, float, Decimal)):
-        raise CalismaZamaniHatasi("Yuvarlama için bir sayı gereklidir.")
+        raise sayi_beklenir("Yuvarlama için bir sayı gereklidir.", sayi)
     t_basamak = tamsayiya_donustur(basamak)
     if t_basamak is None:
-        raise CalismaZamaniHatasi("Yuvarlama basamağı tamsayı olmalıdır.")
+        raise sayi_beklenir("Yuvarlama basamağı tamsayı olmalıdır.", basamak)
     basamak = t_basamak
 
     d = Decimal(str(sayi)) if isinstance(sayi, float) else (Decimal(sayi) if isinstance(sayi, int) else sayi)
@@ -851,7 +936,7 @@ def yerlesik_karekok(sayi):
     if isinstance(sayi, Fraction):
         sayi = _kesir_ondalik(sayi)
     if not isinstance(sayi, (int, float, Decimal)):
-        raise CalismaZamaniHatasi("Karekök için bir sayı gereklidir.")
+        raise sayi_beklenir("Karekök için bir sayı gereklidir.", sayi)
     if sayi < 0:
         raise CalismaZamaniHatasi("Negatif sayıların karekökü alınamaz.")
     d = Decimal(str(sayi)) if isinstance(sayi, float) else (Decimal(sayi) if isinstance(sayi, int) else sayi)
@@ -886,8 +971,10 @@ def yerlesik_dosya_yaz(dosya_yolu, icerik):
     if not isinstance(dosya_yolu, str):
         raise CalismaZamaniHatasi("Dosya yolu bir metin olmalıdır.")
     try:
+        metin = deger_metinlestir(icerik)
+        metin.encode("utf-8")  # yazılamayan içerik, var olan dosya boşaltılmadan bildirilir
         with open(dosya_yolu, "w", encoding="utf-8") as f:
-            f.write(deger_metinlestir(icerik))
+            f.write(metin)
         return True
     except OSError as e:
         mesaj, ipucu = dosya_hatasi("dosyasına yazılamadı", dosya_yolu, e)
@@ -923,8 +1010,8 @@ def yerlesik_dosya_sil(dosya_yolu):
     if not isinstance(dosya_yolu, str):
         raise CalismaZamaniHatasi("Dosya yolu bir metin olmalıdır.")
     try:
-        if os.path.exists(dosya_yolu):
-            if os.path.isdir(dosya_yolu):  # derlenmiş programla aynı: klasör silinmez (EISDIR)
+        if os.path.lexists(dosya_yolu):  # sembolik bağın kendisi silinir, gösterdiği dosya ya da klasör durur
+            if os.path.isdir(dosya_yolu) and not os.path.islink(dosya_yolu):  # derlenmiş programla aynı: klasör silinmez (EISDIR)
                 raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), dosya_yolu)
             os.remove(dosya_yolu)
             return True
@@ -951,13 +1038,35 @@ def _bayt_listesini_coz(baytlar, islev_adi):
     return bytes(tampon)
 
 
-def yerlesik_dosya_bayt_oku(dosya_yolu):
-    """Belirtilen dosyayı ikili kipte okur ve 0..255 bayt listesi döndürür."""
+def _sifirdan_kucuk_olmayan(deger, ad):
+    """Konum ya da adet argümanı: 0 ya da daha büyük tam sayı; değilse Türkçe hata."""
+    t = tamsayiya_donustur(deger)
+    if t is None or t < 0:
+        raise CalismaZamaniHatasi(f"{ad} 0 ya da daha büyük bir tam sayı olmalıdır.")
+    return t
+
+
+def yerlesik_dosya_bayt_oku(dosya_yolu, baslangic=0, adet=None):
+    """Belirtilen dosyayı ikili kipte okur ve 0..255 bayt listesi döndürür. baslangic ve adet verilirse yalnız o bölüm
+    okunur; dosya daha kısaysa var olan baytlar döner."""
     if not isinstance(dosya_yolu, str):
         raise CalismaZamaniHatasi(f"Dosya yolu bir metin olmalıdır, {turkce_tur_adi(dosya_yolu)} verildi.")
+    baslangic = min(_sifirdan_kucuk_olmayan(baslangic, "'dosya_bayt_oku' başlangıcı"), 2 ** 63 - 1)
+    if adet is not None:
+        adet = _sifirdan_kucuk_olmayan(adet, "'dosya_bayt_oku' adedi")
     try:
         with open(dosya_yolu, "rb") as f:
-            return list(f.read())
+            if baslangic:
+                f.raw.seek(baslangic)
+            if adet is None:
+                return list(f.read())
+            veri = bytearray()
+            while len(veri) < adet:  # parça parça: dosyadan büyük bir adet belleği doldurmasın
+                parca = f.read(min(adet - len(veri), 1 << 20))
+                if not parca:
+                    break
+                veri += parca
+            return list(veri)
     except FileNotFoundError:
         raise CalismaZamaniHatasi(f"'{dosya_yolu}' dosyası bulunamadı.", ipucu="Dosya yolunun ve adının doğruluğunu kontrol et.") from None
     except OSError as e:
@@ -1052,9 +1161,13 @@ def yerlesik_dosya_kopyala(kaynak, hedef):
         st = os.stat(kaynak)
         if stat.S_ISDIR(st.st_mode):
             raise IsADirectoryError(errno.EISDIR, os.strerror(errno.EISDIR), kaynak)
+        if os.path.exists(hedef) and os.path.samefile(kaynak, hedef):  # yazmak için açmak dosyayı boşaltırdı
+            raise CalismaZamaniHatasi(f"'{kaynak}' dosyası kopyalanamadı: kaynak ile hedef aynı dosya.")
         with open(kaynak, "rb") as kf, open(hedef, "wb") as hf:
             shutil.copyfileobj(kf, hf)
         return True
+    except CalismaZamaniHatasi:
+        raise
     except OSError as e:
         hatali_yol = getattr(e, "filename", None) or kaynak
         mesaj, ipucu = dosya_hatasi("dosyası kopyalanamadı", hatali_yol, e)
@@ -1063,18 +1176,76 @@ def yerlesik_dosya_kopyala(kaynak, hedef):
         raise ic_hata_isaretle(CalismaZamaniHatasi(f"'{kaynak}' dosyası kopyalanamadı: {ilk_harf_kucuk(istisna_turkce(e))}"), e) from None
 
 
+def _aygitlar_arasi_tasi(kaynak, hedef):
+    """Dosyayı başka diske ya da bölüme taşır: hedefin klasöründe geçici kopya, tek adımda yerine koyma, sonra kaynağı silme.
+    Yarıda kalırsa hedefteki eski dosya da kaynak da durur. İzinler ve değiştirilme zamanı korunur."""
+    gecici = os.path.join(os.path.dirname(hedef), f".petek-tasi-{os.getpid()}")
+    with open(kaynak, "rb") as k:
+        bilgi = os.fstat(k.fileno())
+        hf = os.open(gecici, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
+        try:
+            with os.fdopen(hf, "wb") as h:
+                shutil.copyfileobj(k, h, 1 << 20)
+                h.flush()
+                os.fsync(h.fileno())
+            try:
+                os.chmod(gecici, stat.S_IMODE(bilgi.st_mode))
+                os.utime(gecici, ns=(bilgi.st_atime_ns, bilgi.st_mtime_ns))
+            except OSError:
+                pass   # izin ya da zaman tutmayan diskte de taşınır
+            os.replace(gecici, hedef)
+        except BaseException:
+            os.unlink(gecici)
+            raise
+    os.unlink(kaynak)
+
+
 def yerlesik_dosya_tasi(kaynak, hedef):
     """Kaynak dosyayı ya da klasörü hedef yola taşır (varsa üzerine yazar)."""
     if not isinstance(kaynak, str) or not isinstance(hedef, str):
         raise CalismaZamaniHatasi("Dosya yolu bir metin olmalıdır.")
     try:
-        os.replace(kaynak, hedef)
+        try:
+            os.replace(kaynak, hedef)
+        except OSError as e:
+            if e.errno != errno.EXDEV or not stat.S_ISREG(os.lstat(kaynak).st_mode):
+                raise
+            _aygitlar_arasi_tasi(kaynak, hedef)
         return True
     except OSError as e:
         mesaj, ipucu = dosya_hatasi("dosyası taşınamadı", kaynak, e)
         raise CalismaZamaniHatasi(mesaj, ipucu=ipucu) from None
     except Exception as e:
         raise ic_hata_isaretle(CalismaZamaniHatasi(f"'{kaynak}' dosyası taşınamadı: {ilk_harf_kucuk(istisna_turkce(e))}"), e) from None
+
+
+def yerlesik_sembolik_bag_olustur(hedef, yol):
+    """yol adında, hedefi gösteren bir sembolik bağ oluşturur (yol zaten varsa hata verir; hedefin var olması gerekmez)."""
+    if not isinstance(hedef, str) or not isinstance(yol, str):
+        raise CalismaZamaniHatasi("Dosya yolu bir metin olmalıdır.")
+    try:
+        os.symlink(hedef, yol)
+        return True
+    except OSError as e:
+        mesaj, ipucu = dosya_hatasi("sembolik bağı oluşturulamadı", yol, e)
+        raise CalismaZamaniHatasi(mesaj, ipucu=ipucu) from None
+    except Exception as e:
+        raise ic_hata_isaretle(CalismaZamaniHatasi(f"'{yol}' sembolik bağı oluşturulamadı: {ilk_harf_kucuk(istisna_turkce(e))}"), e) from None
+
+
+def yerlesik_sembolik_bag_oku(yol):
+    """Sembolik bağın gösterdiği hedefi yazıldığı gibi döndürür; yol bir sembolik bağ değilse (ya da yoksa) boş döndürür."""
+    if not isinstance(yol, str):
+        raise CalismaZamaniHatasi("Dosya yolu bir metin olmalıdır.")
+    try:
+        return os.readlink(yol)
+    except OSError as e:
+        if e.errno in (errno.EINVAL, errno.ENOENT):
+            return None
+        mesaj, ipucu = dosya_hatasi("sembolik bağı okunamadı", yol, e)
+        raise CalismaZamaniHatasi(mesaj, ipucu=ipucu) from None
+    except Exception as e:
+        raise ic_hata_isaretle(CalismaZamaniHatasi(f"'{yol}' sembolik bağı okunamadı: {ilk_harf_kucuk(istisna_turkce(e))}"), e) from None
 
 
 # -------------------------------------------------------------
@@ -1108,10 +1279,10 @@ def yerlesik_ortam_al(ad, varsayilan=None):
 def yerlesik_cikis(kod=0):
     """Programı belirtilen tam sayı çıkış koduyla sonlandırır."""
     if isinstance(kod, bool):
-        raise CalismaZamaniHatasi("'çıkış' kodu bir tam sayı olmalıdır.")
+        raise sayi_beklenir("'çıkış' kodu bir tam sayı olmalıdır.", kod)
     t = kod if isinstance(kod, int) else tamsayiya_donustur(kod)
     if t is None:
-        raise CalismaZamaniHatasi("'çıkış' kodu bir tam sayı olmalıdır.")
+        raise sayi_beklenir("'çıkış' kodu bir tam sayı olmalıdır.", kod)
     try:
         sys.stdout.flush()
     except Exception:
@@ -1130,21 +1301,36 @@ def yerlesik_hata_yaz(*argumanlar):
     return None
 
 
-def yerlesik_komut_calistir(komut, zaman_asimi=None):
-    """Dış programı kabuk kullanmadan (argüman listesiyle) çalıştırır; {'kod', 'çıktı', 'hata'} döndürür."""
+def _komut_denetle(ad, komut):
+    """Dış program çalıştıran yerleşiklerin argüman listesi: ilk öğesi program adı olan, boş olmayan metin listesi."""
     if not isinstance(komut, list):
         raise CalismaZamaniHatasi(
-            f"'komut_çalıştır' argüman listesi bekliyor, {turkce_tur_adi(komut)} verildi.",
-            ipucu='Örnek: komut_çalıştır(["echo", "merhaba"])'
+            f"'{ad}' argüman listesi bekliyor, {turkce_tur_adi(komut)} verildi.",
+            ipucu=f'Örnek: {ad}(["echo", "merhaba"])'
         )
     if not komut:
-        raise CalismaZamaniHatasi("'komut_çalıştır' boş komut listesiyle çağrılamaz.")
+        raise CalismaZamaniHatasi(f"'{ad}' boş komut listesiyle çağrılamaz.")
     for oge in komut:
         if not isinstance(oge, str):
-            raise CalismaZamaniHatasi("'komut_çalıştır' komut listesindeki her öğe metin olmalıdır.")
+            raise CalismaZamaniHatasi(f"'{ad}' komut listesindeki her öğe metin olmalıdır.")
     if not komut[0]:
-        raise CalismaZamaniHatasi("'komut_çalıştır' program adı boş olamaz.")
+        raise CalismaZamaniHatasi(f"'{ad}' program adı boş olamaz.")
 
+
+def _komut_baslatma_hatasi(program, e):
+    """Dış program başlatılamadığında Python istisnasının Petek hatası."""
+    if isinstance(e, FileNotFoundError):
+        return CalismaZamaniHatasi(f"'{program}' komutu bulunamadı.")
+    if isinstance(e, OSError):
+        mesaj, ipucu = dosya_hatasi("komutu çalıştırılamadı", program, e)
+        return CalismaZamaniHatasi(mesaj, ipucu=ipucu)
+    return ic_hata_isaretle(CalismaZamaniHatasi(f"'{program}' komutu çalıştırılamadı: {ilk_harf_kucuk(istisna_turkce(e))}"), e)
+
+
+def yerlesik_komut_calistir(komut, zaman_asimi=None, girdi=None):
+    """Dış programı kabuk kullanmadan (argüman listesiyle) çalıştırır; {'kod', 'çıktı', 'hata'} döndürür. girdi: programın
+    standart girdisine verilecek metin (yoksa girdi boştur)."""
+    _komut_denetle("komut_çalıştır", komut)
     sure = None
     if zaman_asimi is not None:
         if isinstance(zaman_asimi, bool) or not isinstance(zaman_asimi, (int, float, Decimal, Fraction)):
@@ -1152,27 +1338,25 @@ def yerlesik_komut_calistir(komut, zaman_asimi=None):
         sure = float(zaman_asimi)
         if not math.isfinite(sure) or sure <= 0.0:
             raise CalismaZamaniHatasi("'komut_çalıştır' zaman aşımı pozitif bir sayı olmalıdır.")
+    if girdi is not None and not isinstance(girdi, str):
+        raise CalismaZamaniHatasi(f"'komut_çalıştır' girdisi bir metin olmalıdır, {turkce_tur_adi(girdi)} verildi.")
 
+    import subprocess
     try:
         proc = subprocess.run(
             komut,
-            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             timeout=sure,
             shell=False,
+            **({"stdin": subprocess.DEVNULL} if girdi is None else {"input": girdi.encode("utf-8", "replace")}),
         )
     except subprocess.TimeoutExpired:
         raise CalismaZamaniHatasi(
             f"'{komut[0]}' komutu zaman aşımına uğradı ({deger_metinlestir(zaman_asimi)} sn)."
         ) from None
-    except FileNotFoundError:
-        raise CalismaZamaniHatasi(f"'{komut[0]}' komutu bulunamadı.") from None
-    except OSError as e:
-        mesaj, ipucu = dosya_hatasi("komutu çalıştırılamadı", komut[0], e)
-        raise CalismaZamaniHatasi(mesaj, ipucu=ipucu) from None
     except Exception as e:
-        raise ic_hata_isaretle(CalismaZamaniHatasi(f"'{komut[0]}' komutu çalıştırılamadı: {ilk_harf_kucuk(istisna_turkce(e))}"), e) from None
+        raise _komut_baslatma_hatasi(komut[0], e) from None
 
     return {
         "kod": int(proc.returncode),
@@ -1182,15 +1366,276 @@ def yerlesik_komut_calistir(komut, zaman_asimi=None):
 
 
 # -------------------------------------------------------------
+# Çalışan programla konuşma (ayrıntı: surec.py)
+# -------------------------------------------------------------
+
+SUREC_NO_ILETISI = "'{}' süreç numarası bir tam sayı olmalıdır."
+SUREC_SURE_ILETISI = "'{}' süresi 0 ya da daha büyük bir sayı olmalıdır."
+SUREC_YOK_IPUCU = 'Önce programı başlat: no = süreç_başlat(["sort"])'
+
+
+def _surec(ad, no):
+    """Numarası verilen süreç: (tam sayı numara, surec.Surec)."""
+    from petek import surec
+    t = tamsayiya_donustur(no)
+    if t is None:
+        raise CalismaZamaniHatasi(SUREC_NO_ILETISI.format(ad))
+    s = surec.bul(t)
+    if s is None:
+        raise CalismaZamaniHatasi(f"{t} numaralı süreç yok ya da bitirildi.", ipucu=SUREC_YOK_IPUCU)
+    return t, s
+
+
+def _surec_suresi(ad, sure):
+    if sure is None:
+        return None
+    if isinstance(sure, bool) or not isinstance(sure, (int, float, Decimal, Fraction)):
+        raise CalismaZamaniHatasi(SUREC_SURE_ILETISI.format(ad))
+    sn = float(sure)
+    if not math.isfinite(sn) or sn < 0.0:
+        raise CalismaZamaniHatasi(SUREC_SURE_ILETISI.format(ad))
+    return min(sn, threading.TIMEOUT_MAX)
+
+
+def _ciktiyi_bosalt():
+    """Karşıdakini beklemeden önce: çıktısı boruya giden programın yazdıkları görünsün."""
+    try:
+        sys.stdout.flush()
+    except (OSError, ValueError):
+        pass
+
+
+def yerlesik_surec_baslat(komut):
+    """Dış programı başlatır ve bitmesini beklemeden süreç numarasını döndürür."""
+    from petek import surec
+    _komut_denetle("süreç_başlat", komut)
+    _ciktiyi_bosalt()
+    try:
+        return surec.baslat(komut)
+    except Exception as e:
+        raise _komut_baslatma_hatasi(komut[0], e) from None
+
+
+def yerlesik_surec_yaz(no, satir):
+    """Başlatılan programın girdisine bir satır yazar (sonuna satır sonu eklenir)."""
+    no, s = _surec("süreç_yaz", no)
+    if not isinstance(satir, str):
+        raise CalismaZamaniHatasi(f"'süreç_yaz' satırı bir metin olmalıdır, {turkce_tur_adi(satir)} verildi.")
+    if not s.girdi_acik:
+        raise CalismaZamaniHatasi(f"{no} numaralı sürecin girdisi kapatıldı, artık yazılamaz.")
+    if not s.yaz(satir.encode("utf-8", "replace") + b"\n"):
+        raise CalismaZamaniHatasi(f"'{s.ad}' komutu artık girdi okumuyor: bitmiş ya da girdisini kapatmış.")
+    return None
+
+
+def yerlesik_surec_oku(no, zaman_asimi=None):
+    """Başlatılan programın çıktısından sıradaki satırı okur; çıktı bittiyse boş döndürür."""
+    from petek import surec
+    _no, s = _surec("süreç_oku", no)
+    sure = _surec_suresi("süreç_oku", zaman_asimi)
+    _ciktiyi_bosalt()
+    try:
+        satir = s.oku(sure)
+    except surec.ZamanAsimi:
+        raise CalismaZamaniHatasi(f"'{s.ad}' komutu zaman aşımına uğradı ({deger_metinlestir(zaman_asimi)} sn).") from None
+    return None if satir is None else satir.decode("utf-8", errors="replace")
+
+
+def yerlesik_surec_girdiyi_kapat(no):
+    """Başlatılan programın girdisini kapatır: program girdisinin bittiğini görür, çıktısı okunmayı sürdürür."""
+    _surec("süreç_girdiyi_kapat", no)[1].girdiyi_kapat()
+    return None
+
+
+def yerlesik_surec_bitir(no, sure=None):
+    """Programın girdisini kapatıp bitmesini bekler (süre dolarsa zorla durdurur); çıkış kodunu döndürür."""
+    from petek import surec
+    no, s = _surec("süreç_bitir", no)
+    sure = _surec_suresi("süreç_bitir", sure)
+    _ciktiyi_bosalt()
+    kod = s.bitir(sure)
+    surec.unut(no)
+    return int(kod)
+
+
+# -------------------------------------------------------------
+# HTTP sunucusu (yalnız bu bilgisayardan erişilir; ayrıntı: ag.py)
+# -------------------------------------------------------------
+
+HTTP_KAPI_ILETISI = "'{}' kapısı 0 ile 65535 arasında bir tam sayı olmalıdır."
+HTTP_NO_ILETISI = "'{}' istek numarası bir tam sayı olmalıdır."
+HTTP_SURE_ILETISI = "'http_bekle' süresi 0 ya da daha büyük bir sayı olmalıdır."
+HTTP_KOD_ILETISI = "'http_yanıtla' kodu 200 ile 599 arasında bir tam sayı olmalıdır."
+HTTP_KAPI_DOLU_IPUCU = "Bu kapıyı başka bir program kullanıyor: onu kapat ya da başka bir kapı seç (0 yazarsan boş bir kapı bulunur)."
+HTTP_KAPI_IZIN_IPUCU = "1024'ten küçük kapılar yönetici izni ister; 8000 gibi bir kapı seç."
+HTTP_TUR_IPUCU = 'Örnek: "html", "json", "txt" ya da "image/png"'
+
+
+def _http_kapi(ad, kapi):
+    t = tamsayiya_donustur(kapi)
+    if t is None or not 0 <= t <= 65535:
+        raise CalismaZamaniHatasi(HTTP_KAPI_ILETISI.format(ad))
+    return t
+
+
+def _http_istek(ad, no):
+    t = tamsayiya_donustur(no)
+    if t is None:
+        raise CalismaZamaniHatasi(HTTP_NO_ILETISI.format(ad))
+    from petek import ag
+    bag = ag.istek(t)
+    if bag is None:
+        raise CalismaZamaniHatasi(f"{t} numaralı HTTP isteği yok ya da zaten yanıtlandı.")
+    return bag
+
+
+def _http_metin(ad, ne, deger):
+    if not isinstance(deger, str):
+        raise CalismaZamaniHatasi(f"'{ad}' {ne} bir metin olmalıdır, {turkce_tur_adi(deger)} verildi.")
+    return deger
+
+
+def _http_turu(ad, tur):
+    from petek import ag
+    sonuc = ag.icerik_turu(_http_metin(ad, "içerik türü", tur))
+    if sonuc is None:
+        raise CalismaZamaniHatasi(f"'{ad}' içerik türü tanınmıyor: '{tur}'.", ipucu=HTTP_TUR_IPUCU)
+    return sonuc
+
+
+def yerlesik_http_dinle(kapi=0):
+    """Yalnız bu bilgisayardan erişilen bir HTTP sunucusu başlatır ve dinlenen kapıyı döndürür (0: boş bir kapı bulunur)."""
+    from petek import ag
+    kapi = _http_kapi("http_dinle", kapi)
+    try:
+        return ag.dinle(kapi)
+    except OSError as e:
+        mesaj, ipucu = dosya_hatasi("kapısı dinlenemedi", kapi, e)
+        if e.errno in (errno.EADDRINUSE, errno.EACCES):
+            ipucu = HTTP_KAPI_DOLU_IPUCU if e.errno == errno.EADDRINUSE else HTTP_KAPI_IZIN_IPUCU
+        raise CalismaZamaniHatasi(mesaj, ipucu=ipucu) from None
+
+
+def yerlesik_http_bekle(kapi, sure=None):
+    """Kapıya gelecek sıradaki isteği bekler: {'no', 'yöntem', 'yol', 'sorgu'}; süre (sn) dolarsa boş döndürür."""
+    from petek import ag
+    kapi = _http_kapi("http_bekle", kapi)
+    if sure is not None:
+        if isinstance(sure, bool) or not isinstance(sure, (int, float, Decimal, Fraction)):
+            raise CalismaZamaniHatasi(HTTP_SURE_ILETISI)
+        sure = float(sure)
+        if not math.isfinite(sure) or sure < 0.0:
+            raise CalismaZamaniHatasi(HTTP_SURE_ILETISI)
+    if not ag.dinliyor_mu(kapi):
+        raise CalismaZamaniHatasi(f"{kapi} kapısı dinlenmiyor.", ipucu="Önce sunucuyu başlat: kapı = http_dinle(8000)")
+    try:
+        sys.stdout.flush()              # çıktısı boruya giden sunucunun yazdıkları beklerken görünsün
+    except (OSError, ValueError):
+        pass
+    try:
+        bag = ag.bekle(kapi, sure)
+    except OSError as e:
+        mesaj, ipucu = dosya_hatasi("kapısına gelen bağlantı alınamadı", kapi, e)
+        raise CalismaZamaniHatasi(mesaj, ipucu=ipucu) from None
+    if bag is None:
+        return None
+    return {"no": bag.no, "yöntem": bag.yontem, "yol": bag.yol, "sorgu": bag.sorgu}
+
+
+def yerlesik_http_baslik(no, ad):
+    """İsteğin başlığını (büyük/küçük harf ayrımı olmadan) döndürür; istekte yoksa boş."""
+    bag = _http_istek("http_başlık", no)
+    deger = bag.basliklar.get(_http_metin("http_başlık", "başlık adı", ad).encode("utf-8", "replace").lower().decode("utf-8"))
+    return None if deger is None else deger.decode("utf-8", errors="replace")
+
+
+def yerlesik_http_govde(no):
+    """İsteğin gövdesini 0..255 bayt listesi olarak döndürür (metin için: bayttan_metin)."""
+    from petek import ag
+    return list(ag.govde(_http_istek("http_gövde", no)))
+
+
+def yerlesik_http_yanit_basligi(no, ad, deger):
+    """Yanıta başlık ekler; http_yanıtla ya da http_dosya_gönder'den önce çağrılır."""
+    from petek import ag
+    bag = _http_istek("http_yanıt_başlığı", no)
+    _http_metin("http_yanıt_başlığı", "başlık adı", ad)
+    _http_metin("http_yanıt_başlığı", "başlık değeri", deger)
+    if not ag.ad_gecerli_mi(ad):
+        raise CalismaZamaniHatasi(f"'http_yanıt_başlığı' başlık adı geçersiz: '{ad}'.", ipucu='Örnek: "Cache-Control"')
+    if ad.lower() in ag.SUNUCU_BASLIKLARI:
+        raise CalismaZamaniHatasi(f"'{ad}' başlığını sunucu kendisi yazar.", ipucu="İçerik türü için 'tür' argümanını kullan.")
+    if not ag.deger_gecerli_mi(deger):
+        raise CalismaZamaniHatasi("'http_yanıt_başlığı' başlık değerinde satır sonu ya da denetim karakteri olamaz.")
+    bag.ek_basliklar.append((ad, deger))
+    return None
+
+
+def yerlesik_http_yanitla(no, kod, icerik="", tur="txt"):
+    """İsteği yanıtlar; içerik metin ya da bayt listesidir, tür 'html' gibi kısa ad ya da 'image/png' gibi tam tür olabilir."""
+    from petek import ag
+    bag = _http_istek("http_yanıtla", no)
+    k = tamsayiya_donustur(kod)
+    if k is None or not 200 <= k <= 599:
+        raise CalismaZamaniHatasi(HTTP_KOD_ILETISI)
+    if isinstance(icerik, str):
+        baytlar = icerik.encode("utf-8")
+    elif isinstance(icerik, list):
+        baytlar = _bayt_listesini_coz(icerik, "http_yanıtla")
+    else:
+        raise CalismaZamaniHatasi(f"'http_yanıtla' içeriği metin ya da bayt listesi olmalıdır, {turkce_tur_adi(icerik)} verildi.")
+    ag.yanitla(bag, k, _http_turu("http_yanıtla", tur), baytlar)
+    return None
+
+
+def yerlesik_http_dosya_gonder(no, yol, tur=None):
+    """İsteği dosyayla yanıtlar (bölüm isteği ve önbellek denetimi dahil). Öyle bir dosya yoksa yanlış döndürür ve
+    istek yanıt beklemeyi sürdürür; tür verilmezse dosya uzantısından bulunur."""
+    from petek import ag
+    bag = _http_istek("http_dosya_gönder", no)
+    if not isinstance(yol, str):
+        raise CalismaZamaniHatasi("Dosya yolu bir metin olmalıdır.")
+    if tur is not None:
+        tur = _http_turu("http_dosya_gönder", tur)
+    if "\0" in yol:
+        return False
+    try:
+        return ag.dosya_gonder(bag, yol, tur)
+    except OSError as e:
+        mesaj, ipucu = dosya_hatasi("dosyası okunamadı", yol, e)
+        raise CalismaZamaniHatasi(mesaj, ipucu=ipucu) from None
+
+
+def yerlesik_http_kapat(kapi):
+    """Sunucuyu kapatır (başlamış yanıtların gitmesini en çok 5 saniye bekler); kapı dinlenmiyorsa yanlış döndürür."""
+    from petek import ag
+    return ag.kapat(_http_kapi("http_kapat", kapi))
+
+
+# -------------------------------------------------------------
 # JSON / Veri Dönüşüm Fonksiyonları
 # -------------------------------------------------------------
+
+_JSON_VEKIL_KACISI = re.compile(r"\\u[dD][89a-fA-F]")
+
+
+def _json_sayisiz(_ad):
+    raise CalismaZamaniHatasi(JSON_SAYISIZ_ILETISI)
+
 
 def yerlesik_json_coz(metin):
     """JSON formatındaki metni Petek sözlük/liste yapısına dönüştürür."""
     if not isinstance(metin, str):
         raise CalismaZamaniHatasi(f"JSON çözme işlemi için metin gereklidir, {turkce_tur_adi(metin)} verildi.")
     try:
-        return json.loads(metin, parse_float=Decimal)
+        deger = json.loads(metin, parse_float=Decimal, parse_constant=_json_sayisiz)
+        if _JSON_VEKIL_KACISI.search(metin):  # tek başına vekil: metni geri kodlamak yakalar
+            json.dumps(deger, ensure_ascii=False, default=_json_varsayilan).encode("utf-8")
+        return deger
+    except CalismaZamaniHatasi:
+        raise
+    except UnicodeEncodeError:
+        raise CalismaZamaniHatasi(JSON_VEKIL_ILETISI) from None
     except json.JSONDecodeError as e:
         raise CalismaZamaniHatasi(f"Geçersiz JSON metni: {json_hatasi_turkce(e)}.") from None
     except RecursionError:
@@ -1205,6 +1650,22 @@ def _json_varsayilan(obj):
             return int(obj)
         return float(obj)
     raise CalismaZamaniHatasi(f"'{turkce_tur_adi(obj)}' türündeki değer JSON metnine dönüştürülemez.")
+
+
+def _json_anahtarlari_tamla(v, gorulen):
+    """Tam değerli Decimal anahtarları int yapar ({2.5 * 2: 1} -> "5"): Petek'te 5 ile 5.0 aynı sayıdır, Python json'ı
+    ise Decimal anahtarı reddeder. Paylaşılan ve kendini içeren yapılar korunur."""
+    if not isinstance(v, (list, dict)):
+        return v
+    if id(v) in gorulen:
+        return gorulen[id(v)]
+    yeni = gorulen[id(v)] = type(v)() if type(v) in (list, dict) else [] if isinstance(v, list) else {}
+    if isinstance(v, list):
+        yeni.extend(_json_anahtarlari_tamla(x, gorulen) for x in v)
+    else:
+        for k, x in v.items():
+            yeni[int(k) if isinstance(k, Decimal) and k == k.to_integral_value() else k] = _json_anahtarlari_tamla(x, gorulen)
+    return yeni
 
 
 def yerlesik_json_metin(deger, girinti=None):
@@ -1230,7 +1691,10 @@ def yerlesik_json_metin(deger, girinti=None):
             )
 
     try:
-        return json.dumps(deger, ensure_ascii=False, indent=girinti, default=_json_varsayilan)
+        try:
+            return json.dumps(deger, ensure_ascii=False, indent=girinti, default=_json_varsayilan)
+        except TypeError:  # desteklenmeyen anahtar türü
+            return json.dumps(_json_anahtarlari_tamla(deger, {}), ensure_ascii=False, indent=girinti, default=_json_varsayilan)
     except Exception as e:
         if isinstance(e, CalismaZamaniHatasi):
             raise
@@ -1344,6 +1808,8 @@ def yerlesik_csv_oku(dosya_yolu, ayrac=None):
     except OSError as e:
         mesaj, ipucu = dosya_hatasi("dosyası okunamadı", dosya_yolu, e)
         raise CalismaZamaniHatasi(mesaj, ipucu=ipucu) from None
+    except Exception as e:
+        raise ic_hata_isaretle(CalismaZamaniHatasi(f"'{dosya_yolu}' dosyası okunamadı: {ilk_harf_kucuk(istisna_turkce(e))}"), e) from None
     return _csv_coz(metin, ayrac, "csv_oku", dosya_yolu)
 
 
@@ -1430,6 +1896,25 @@ def yerlesik_biter_mi(metin, sonek):
     if not isinstance(metin, str):
         return False
     return metin.endswith(metne(sonek))
+
+
+def yerlesik_bul(hedef, aranan, baslangic=0):
+    """Aranan parçanın metindeki ya da öğenin dizideki ilk sırasını (başlangıçtan sonra) döndürür; yoksa boş döndürür."""
+    if not isinstance(hedef, (str, list)):
+        raise CalismaZamaniHatasi(f"'bul' işlevi bir metin ya da dizi bekliyor, {turkce_tur_adi(hedef)} verildi.")
+    if isinstance(hedef, str) and not isinstance(aranan, str):
+        raise CalismaZamaniHatasi(
+            f"'bul' bir metnin içinde yalnız metin arayabilir, {turkce_tur_adi(aranan)} verildi.",
+            ipucu="Sayıyı aramak için önce metne çevir: bul(m, metin(5))"
+        )
+    baslangic = _sifirdan_kucuk_olmayan(baslangic, "'bul' başlangıcı")
+    if isinstance(hedef, str):
+        sira = hedef.find(aranan, baslangic)
+        return None if sira < 0 else sira
+    try:
+        return hedef.index(aranan, min(baslangic, len(hedef)))
+    except ValueError:
+        return None
 
 
 def yerlesik_icerir_mi(hedef, aranan):
@@ -1908,9 +2393,7 @@ def yerlesik_suzul(dizi, islev):
 
 def _sayi_arguman_denetle(deger, islev_adi):
     if isinstance(deger, bool) or not isinstance(deger, (int, float, Decimal, Fraction)):
-        raise CalismaZamaniHatasi(
-            f"'{islev_adi}' işlevi bir sayı bekliyor, {turkce_tur_adi(deger)} verildi."
-        )
+        raise sayi_beklenir(f"'{islev_adi}' işlevi bir sayı bekliyor, {turkce_tur_adi(deger)} verildi.", deger)
 
 
 def yerlesik_cift_mi(sayi):
@@ -2039,9 +2522,7 @@ def yerlesik_mantik_mi(deger):
 
 def _sayi_normalize(deger, islev_adi):
     if isinstance(deger, bool) or not isinstance(deger, (int, float, Decimal, Fraction)):
-        raise CalismaZamaniHatasi(
-            f"'{islev_adi}' işlevi yalnızca sayılarla çalışır, {turkce_tur_adi(deger)} verildi."
-        )
+        raise sayi_beklenir(f"'{islev_adi}' işlevi yalnızca sayılarla çalışır, {turkce_tur_adi(deger)} verildi.", deger)
     if isinstance(deger, float):
         return Decimal(str(deger))
     return deger
@@ -2156,7 +2637,7 @@ def yerlesik_yakin_mi(a, b, tolerans=Decimal("0.000000001")):
     """
     sayi_mi_kontrol(a, b, "yakın_mı")
     if not isinstance(tolerans, (int, float, Decimal, Fraction)):
-        raise CalismaZamaniHatasi(f"'yakın_mı' toleransı bir sayı olmalıdır, {turkce_tur_adi(tolerans)} verildi.")
+        raise sayi_beklenir(f"'yakın_mı' toleransı bir sayı olmalıdır, {turkce_tur_adi(tolerans)} verildi.", tolerans)
     a, b, tolerans = _kesir_ondalik(a), _kesir_ondalik(b), _kesir_ondalik(tolerans)
     if isinstance(a, float) or isinstance(b, float) or isinstance(tolerans, float):
         fa = float(a)
@@ -2345,35 +2826,121 @@ def yerlesik_zaman_damgasi():
 def yerlesik_sinus(derece):
     """Açının (derece cinsinden) sinüsünü hesaplar."""
     if not isinstance(derece, (int, float, Decimal, Fraction)):
-        raise CalismaZamaniHatasi("Açı bir sayı olmalıdır.")
+        raise sayi_beklenir("Açı bir sayı olmalıdır.", derece)
     return Decimal(str(math.sin(math.radians(float(derece)))))
 
 
 def yerlesik_kosinus(derece):
     """Açının (derece cinsinden) kosinüsünü hesaplar."""
     if not isinstance(derece, (int, float, Decimal, Fraction)):
-        raise CalismaZamaniHatasi("Açı bir sayı olmalıdır.")
+        raise sayi_beklenir("Açı bir sayı olmalıdır.", derece)
     return Decimal(str(math.cos(math.radians(float(derece)))))
 
 
 def yerlesik_tanjant(derece):
     """Açının (derece cinsinden) tanjantını hesaplar."""
     if not isinstance(derece, (int, float, Decimal, Fraction)):
-        raise CalismaZamaniHatasi("Açı bir sayı olmalıdır.")
+        raise sayi_beklenir("Açı bir sayı olmalıdır.", derece)
     return Decimal(str(math.tan(math.radians(float(derece)))))
+
+
+def _gercek_sayi_al(deger, mesaj):
+    """Logaritma, üstel ve ters trigonometri işlevlerinin argümanını 64 bitlik gerçek sayıya çevirir."""
+    if not isinstance(deger, (int, float, Decimal, Fraction)):
+        raise sayi_beklenir(mesaj, deger)
+    try:
+        sonuc = float(deger)
+    except OverflowError:
+        sonuc = math.inf
+    if math.isinf(sonuc):
+        raise CalismaZamaniHatasi("Sayı, gerçek sayıya çevrilemeyecek kadar büyük.")
+    return sonuc
+
+
+def _dereceye_cevir(radyan):
+    """Ters trigonometrinin sonucunu dereceye çevirir; 15 basamakta tam görünen açı tamdır (30.000000000000004 → 30)."""
+    derece = math.degrees(radyan)
+    tam = float(round(derece))
+    return Decimal(str(tam if abs(derece - tam) < 1e-15 * abs(tam) else derece))
+
+
+def yerlesik_arksinus(sayi):
+    """Sinüsü verilen sayı olan açıyı derece cinsinden (-90 .. 90) hesaplar: arksinüs(0.5) → 30."""
+    x = _gercek_sayi_al(sayi, "Arksinüs için bir sayı gereklidir.")
+    if not -1.0 <= x <= 1.0:
+        raise CalismaZamaniHatasi("Arksinüs yalnız -1 ile 1 arasındaki sayılar için hesaplanır.")
+    return _dereceye_cevir(math.asin(x + 0.0))
+
+
+def yerlesik_arkkosinus(sayi):
+    """Kosinüsü verilen sayı olan açıyı derece cinsinden (0 .. 180) hesaplar: arkkosinüs(0.5) → 60."""
+    x = _gercek_sayi_al(sayi, "Arkkosinüs için bir sayı gereklidir.")
+    if not -1.0 <= x <= 1.0:
+        raise CalismaZamaniHatasi("Arkkosinüs yalnız -1 ile 1 arasındaki sayılar için hesaplanır.")
+    return _dereceye_cevir(math.acos(x))
+
+
+def yerlesik_arktanjant(dikey, yatay=1):
+    """Tanjantı verilen sayı olan açıyı (-90 .. 90) ya da (yatay, dikey) noktasının yönünü (-180 .. 180) derece verir."""
+    d = _gercek_sayi_al(dikey, "Arktanjant için bir sayı gereklidir.")
+    y = _gercek_sayi_al(yatay, "Arktanjant için bir sayı gereklidir.")
+    return _dereceye_cevir(math.atan2(d + 0.0, y + 0.0))  # + 0.0: eksi sıfır yönü değiştirmez
+
+
+def _logaritmasi_alinabilir_mi(deger, gercek):
+    """Logaritmanın tanım aralığını denetler (deger: verilen sayı, gercek: 64 bitlik karşılığı)."""
+    if deger <= 0:
+        raise CalismaZamaniHatasi("Sıfırın ve negatif sayıların logaritması alınamaz.")
+    if gercek == 0.0:
+        raise CalismaZamaniHatasi("Sayı, gerçek sayıya çevrilemeyecek kadar küçük.")
+
+
+def yerlesik_ln(sayi):
+    """Sayının doğal logaritmasını (e tabanında) hesaplar."""
+    x = _gercek_sayi_al(sayi, "Logaritma için bir sayı gereklidir.")
+    _logaritmasi_alinabilir_mi(sayi, x)
+    return Decimal(str(math.log(x)))
+
+
+def yerlesik_logaritma(sayi, taban=10):
+    """Sayının verilen tabandaki logaritmasını hesaplar: logaritma(1000) → 3, logaritma(8, 2) → 3."""
+    x = _gercek_sayi_al(sayi, "Logaritma için bir sayı gereklidir.")
+    t = _gercek_sayi_al(taban, "Logaritma tabanı bir sayı olmalıdır.")
+    _logaritmasi_alinabilir_mi(sayi, x)
+    if t <= 0.0 or t == 1.0:
+        raise CalismaZamaniHatasi("Logaritma tabanı 0'dan büyük ve 1'den farklı olmalıdır.")
+    if t == 10.0:
+        sonuc = math.log10(x)
+    elif t == 2.0:
+        sonuc = math.log2(x)
+    else:
+        sonuc = math.log(x) / math.log(t)
+        # Tam kuvvetlerde bölmenin yuvarlaması kalmasın: logaritma(125, 5) → 3 (2.9999… ya da 3.0000…4 değil)
+        tam = float(round(sonuc))
+        if abs(sonuc - tam) < 1e-9 and abs(tam) <= 1024 and t ** tam == x:
+            sonuc = tam
+    return Decimal(str(sonuc))
+
+
+def yerlesik_ustel(us):
+    """e sayısının verilen kuvvetini (e^x) hesaplar; ln'nin tersi."""
+    x = _gercek_sayi_al(us, "Üstel işlev için bir sayı gereklidir.")
+    if x > 709.782712893384:
+        raise CalismaZamaniHatasi("Üstel işlevin sonucu çok büyük: üs en çok 709 olabilir.")
+    return Decimal(str(math.exp(x)))
 
 
 def yerlesik_taban(sayi):
     """Sayının taban tam sayısını (floor) verir."""
     if not isinstance(sayi, (int, float, Decimal, Fraction)):
-        raise CalismaZamaniHatasi("Argüman bir sayı olmalıdır.")
+        raise sayi_beklenir("Argüman bir sayı olmalıdır.", sayi)
     return int(math.floor(sayi))
 
 
 def yerlesik_tavan(sayi):
     """Sayının tavan tam sayısını (ceil) verir."""
     if not isinstance(sayi, (int, float, Decimal, Fraction)):
-        raise CalismaZamaniHatasi("Argüman bir sayı olmalıdır.")
+        raise sayi_beklenir("Argüman bir sayı olmalıdır.", sayi)
     return int(math.ceil(sayi))
 
 
@@ -2517,6 +3084,8 @@ def varsayilan_ortami_olustur():
         "dosya_bilgisi": yerlesik_dosya_bilgisi,
         "dosya_kopyala": yerlesik_dosya_kopyala,
         "dosya_taşı": yerlesik_dosya_tasi,
+        "sembolik_bağ_oluştur": yerlesik_sembolik_bag_olustur,
+        "sembolik_bağ_oku": yerlesik_sembolik_bag_oku,
         "petek_oku": yerlesik_dosya_oku,
         "petek_yaz": yerlesik_dosya_yaz,
 
@@ -2526,6 +3095,19 @@ def varsayilan_ortami_olustur():
         "çıkış": yerlesik_cikis,
         "hata_yaz": yerlesik_hata_yaz,
         "komut_çalıştır": yerlesik_komut_calistir,
+        "süreç_başlat": yerlesik_surec_baslat,
+        "süreç_yaz": yerlesik_surec_yaz,
+        "süreç_oku": yerlesik_surec_oku,
+        "süreç_girdiyi_kapat": yerlesik_surec_girdiyi_kapat,
+        "süreç_bitir": yerlesik_surec_bitir,
+        "http_dinle": yerlesik_http_dinle,
+        "http_bekle": yerlesik_http_bekle,
+        "http_başlık": yerlesik_http_baslik,
+        "http_gövde": yerlesik_http_govde,
+        "http_yanıt_başlığı": yerlesik_http_yanit_basligi,
+        "http_yanıtla": yerlesik_http_yanitla,
+        "http_dosya_gönder": yerlesik_http_dosya_gonder,
+        "http_kapat": yerlesik_http_kapat,
 
         # JSON / Veri Dönüşüm
         "json_çöz": yerlesik_json_coz,
@@ -2545,6 +3127,7 @@ def varsayilan_ortami_olustur():
         "başlar_mı": yerlesik_baslar_mi,
         "biter_mi": yerlesik_biter_mi,
         "içerir_mi": yerlesik_icerir_mi,
+        "bul": yerlesik_bul,
 
         # Zaman ve İleri Matematik
         "zaman": yerlesik_zaman,
@@ -2553,6 +3136,12 @@ def varsayilan_ortami_olustur():
         "sinüs": yerlesik_sinus,
         "kosinüs": yerlesik_kosinus,
         "tanjant": yerlesik_tanjant,
+        "arksinüs": yerlesik_arksinus,
+        "arkkosinüs": yerlesik_arkkosinus,
+        "arktanjant": yerlesik_arktanjant,
+        "ln": yerlesik_ln,
+        "logaritma": yerlesik_logaritma,
+        "üstel": yerlesik_ustel,
         "taban": yerlesik_taban,
         "tavan": yerlesik_tavan,
         "bayt_sayısı": yerlesik_bayt_sayisi,
@@ -2592,6 +3181,13 @@ def varsayilan_ortami_olustur():
 
 _YERLESIK_BASLANGIC = varsayilan_ortami_olustur()
 _YERLESIK_ADLAR = set(_YERLESIK_BASLANGIC.keys()) | {"kullan"}
+
+# Argümanındaki işlevi çağıran yerleşikler: çağrıları kullanıcı kodu çalıştırabilir (bkz. cevirici._UstDuzeyGezici)
+ISLEV_CAGIRAN_YERLESIKLER = frozenset(
+    ad for asil in ("eşle", "süz", "süzül", "sırala", "sıralan", "grupla", "say", "hepsi_mi", "herhangi_mi",
+                    "en_büyük", "en_küçük", "arı_başlat")
+    for ad in (asil, ascii_katla(asil))
+)
 
 # Sistem kipine özgü dönüşüm adları
 SISTEM_DONUSUMLERI = {

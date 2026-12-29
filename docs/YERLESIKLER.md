@@ -22,6 +22,7 @@ Aşağıdaki imzalarda `=` sonrası parametrenin varsayılan değeridir. Her bö
 - [Dosya ve veri](#dosya-ve-veri)
 - [Hatalar ve sınama](#hatalar-ve-sınama)
 - [Zaman ve sistem](#zaman-ve-sistem)
+- [HTTP sunucusu](#http-sunucusu)
 - [Arı Çizim](#arı-çizim)
 - [İşçi arılar ve kuyruk](#i̇şçi-arılar-ve-kuyruk)
 - [Bit işlemleri ve sistem kipi yardımcıları](#bit-işlemleri-ve-sistem-kipi-yardımcıları)
@@ -75,6 +76,10 @@ doğru yanlış doğru doğru
 | `taban(sayı)`, `tavan(sayı)` | Aşağı ve yukarı en yakın tam sayı. |
 | `karekök(sayı)` | Karekök. |
 | `sinüs(açı)`, `kosinüs(açı)`, `tanjant(açı)` | Trigonometri; açı **derece** cinsinden. |
+| `arksinüs(sayı)`, `arkkosinüs(sayı)` | Sinüsü ya da kosinüsü verilen açı, **derece** cinsinden; sayı -1 ile 1 arasında olmalı. |
+| `arktanjant(dikey, yatay=1)` | Tanjantı verilen açı (`arktanjant(1)` → `45`); iki sayıyla o yönün açısı, -180 ile 180 derece arasında (`arktanjant(1, -1)` → `135`). |
+| `logaritma(sayı, taban=10)`, `ln(sayı)` | Verilen tabanda (yazılmazsa 10) ve doğal (*e* tabanında) logaritma; sayı sıfırdan büyük olmalı. |
+| `üstel(üs)` | *e* sayısının kuvveti, eˣ; `ln`'nin tersi. |
 | `rastgele(alt, üst)` | İki uç dahil rastgele bir tam sayı. |
 | `yakın_mı(a, b, tolerans=0.000000001)` | İki sayı arasındaki fark toleranstan küçük mü? |
 | `çift_mi`, `tek_mi`, `asal_mı`, `pozitif_mi`, `negatif_mi` | Sayı yüklemleri. |
@@ -85,6 +90,8 @@ doğru yanlış doğru doğru
 ```petek
 yaz(mutlak(-7), yuvarla(2.5), yuvarla(3.14159, 2), taban(-2.5), tavan(2.1))
 yaz(karekök(81), sinüs(30), tanjant(45), yuvarla(PI, 4))
+yaz(arksinüs(0.5), arkkosinüs(0.5), arktanjant(1), arktanjant(1, -1))
+yaz(logaritma(1000), logaritma(32, 2), üstel(0), yuvarla(ln(10), 4))
 yaz(çift_mi(10), asal_mı(97), 15.tek_mi(), yakın_mı(0.1 + 0.2, 0.3))
 zar = rastgele(1, 6)
 yaz(1 <= zar <= 6)
@@ -93,6 +100,8 @@ yaz(1 <= zar <= 6)
 ```çıktı
 7 3 3.14 -3 3
 9 0.5 1 3.1416
+30 60 45 135
+3 5 1 2.3026
 doğru doğru doğru doğru
 doğru
 ```
@@ -142,6 +151,7 @@ dörtte üç 3/4'ü
 | `grupla(dizi, anahtar)` | Elemanları `anahtar(eleman)` değerine göre bir sözlükte toplar. |
 | `hepsi_mi(dizi, ölçüt=boş)`, `herhangi_mi(dizi, ölçüt=boş)` | Hepsi mi / en az biri mi ölçütü sağlıyor? |
 | `içerir_mi(koleksiyon, değer)` | Değer koleksiyonda var mı? (`değer l içinde` ile aynı) |
+| `bul(dizi, değer, başlangıç=0)` | Değerin listedeki ilk sırası; aramaya `başlangıç` sırasından başlar, yoksa `boş` verir. |
 
 ```petek
 l = [4, 8, 15, 16, 23, 42]
@@ -217,6 +227,7 @@ yaz(birleşim(A, B), kesişim(A, B), fark(A, B), alt_küme_mi({1, 2}, A))
 | `değiştir(metin, eski, yeni)` | Bütün `eski` parçaları `yeni` ile değiştirir. |
 | `kırp(metin)` | Baştaki ve sondaki boşlukları atar. |
 | `başlar_mı(metin, önek)`, `biter_mi(metin, sonek)`, `içerir_mi(metin, parça)` | Metin denetimleri. |
+| `bul(metin, parça, başlangıç=0)` | Parçanın metindeki ilk yeri (karakter sırası); yoksa `boş`. Bulunduktan sonrası: `metin[yer + 1:]`. |
 | `büyük_harf(metin)`, `küçük_harf(metin)` | Türkçe kurallarla harf dönüşümü (`i` ↔ `İ`, `ı` ↔ `I`). |
 | `biçimle(değer, basamak=boş, genişlik=0, hizala=boş)` | Sabit ondalık basamak, en az genişlik ve `"sol"` / `"sağ"` / `"orta"` hizalama. |
 | `karakterler(metin)`, `karakter_sayısı(metin)` | Karakter listesi ve sayısı. |
@@ -228,6 +239,9 @@ yaz(böl("a,b,c", ","), birleştir(["a", "b"], " + "), değiştir("bal", "b", "d
 yaz("[" + kırp("  arı ") + "]", büyük_harf("ılık"), küçük_harf("IŞIK"))
 yaz("[" + biçimle(3.5, basamak: 2, genişlik: 7) + "]", "[" + biçimle("orta", genişlik: 8, hizala: "orta") + "]")
 yaz(karakterler("bal"), karakter_sayısı("çiçek"), bayt_sayısı("çiçek"))
+satır = "ad=Ayşe=Nur"
+yer = bul(satır, "=")
+yaz(satır[:yer], satır[yer + 1:], bul(satır, "=", yer + 1), bul(satır, "?"))
 ```
 
 ```çıktı
@@ -236,6 +250,7 @@ Ankara'ya kitabı 40'tan İzmir'de 2'nci Ankaralı 3'er
 [arı] ILIK ışık
 [   3.50] [  orta  ]
 ["b", "a", "l"] 5 7
+ad Ayşe=Nur 7 boş
 ```
 
 ## Dosya ve veri
@@ -246,12 +261,14 @@ Ankara'ya kitabı 40'tan İzmir'de 2'nci Ankaralı 3'er
 | `dosya_yaz(yol, içerik)` | Dosyayı baştan yazar (yoksa oluşturur). |
 | `dosya_ekle(yol, içerik)` | Dosyanın sonuna ekler. |
 | `dosya_var_mı(yol)` | Dosya ya da klasör var mı? |
-| `dosya_sil(yol)` | Dosyayı siler. |
-| `dosya_bayt_oku(yol)` | Dosyayı ikili kipte okur; 0..255 arası bayt listesi döndürür (`baytlar(metin)` ile aynı biçim). |
+| `dosya_sil(yol)` | Dosyayı siler; dosya yoksa `yanlış` verir. Sembolik bağda yalnız bağı siler, gösterdiği dosya durur. |
+| `dosya_bayt_oku(yol, başlangıç=0, adet=boş)` | Dosyayı ikili kipte okur; 0..255 arası bayt listesi döndürür (`baytlar(metin)` ile aynı biçim). `başlangıç` ve `adet` verilirse yalnız o bölümü okur: büyük bir dosyanın ilk 8 baytı `dosya_bayt_oku(yol, 0, 8)`. |
 | `dosya_bayt_yaz(yol, baytlar)` | 0..255 arası bayt listesini ikili dosya olarak yazar. |
 | `dosya_bilgisi(yol)` | `{"boyut": tam, "değiştirilme": sayı, "klasör_mü": mantık}` sözlüğünü döndürür (`değiştirilme` Unix saniye). |
-| `dosya_kopyala(kaynak, hedef)` | Kaynak dosyayı hedef yola ikili olarak kopyalar (hedef varsa üzerine yazar). |
-| `dosya_taşı(kaynak, hedef)` | Kaynak dosya ya da klasörü hedef yola taşır (varsa üzerine yazar). |
+| `dosya_kopyala(kaynak, hedef)` | Kaynak dosyayı hedef yola ikili olarak kopyalar (hedef varsa üzerine yazar; hedef kaynağın kendisiyse hata verir). |
+| `dosya_taşı(kaynak, hedef)` | Kaynak dosya ya da klasörü hedef yola taşır (varsa üzerine yazar). Dosya başka diske de taşınır; klasör yalnız aynı disk içinde. |
+| `sembolik_bağ_oluştur(hedef, yol)` | `yol` adında, `hedef`i gösteren bir sembolik bağ oluşturur; `yol` zaten varsa hata verir. |
+| `sembolik_bağ_oku(yol)` | Bağın gösterdiği hedefi verir; `yol` bir sembolik bağ değilse ya da yoksa `boş`. |
 | `klasör_listele(yol=".")` | Klasördeki dosya ve alt klasör adlarını sıralı liste olarak döndürür. |
 | `klasör_oluştur(yol)` | Klasörü ara klasörleriyle birlikte oluşturur; zaten varsa hata vermez. |
 | `json_metin(değer, girinti=boş)` | Değeri JSON metnine çevirir (`doğru` → `true`, `boş` → `null`). |
@@ -322,7 +339,7 @@ Doğrulama geçti.
 | `ortam_al(ad, varsayılan=boş)` | Ortam değişkeninin değerini döndürür; tanımlı değilse `varsayılan`. |
 | `çıkış(kod=0)` | Programı belirtilen tam sayı çıkış koduyla hemen sonlandırır (`dene ... yakala` ile yakalanmaz). |
 | `hata_yaz(değer, ...)` | Değerleri aralarına boşluk koyarak standart hataya (`stderr`) yazar ve satır atlar. |
-| `komut_çalıştır(komut, zaman_aşımı=boş)` | Dış programı **kabuk kullanmadan** argüman listesiyle (`["echo", "merhaba"]`) çalıştırır; `{"kod": tam, "çıktı": metin, "hata": metin}` döndürür. Alt sürecin standart girdisi boştur (`/dev/null`); `zaman_aşımı` saniye cinsindendir. |
+| `komut_çalıştır(komut, zaman_aşımı=boş, girdi=boş)` | Dış programı **kabuk kullanmadan** argüman listesiyle (`["echo", "merhaba"]`) çalıştırır; `{"kod": tam, "çıktı": metin, "hata": metin}` döndürür. `girdi` programın okuyacağı metindir (verilmezse girdi boştur); `zaman_aşımı` saniye cinsindendir. |
 
 `komut_çalıştır` kabuk (`sh`) başlatmaz: `$HOME`, `*`, `;`, `|` gibi kabuk karakterleri genişletilmez ve doğrudan programa argüman olarak gider. Web oyun alanında ve tarayıcıdaki defterde bu sistem işlevleri kapalıdır.
 
@@ -330,11 +347,90 @@ Doğrulama geçti.
 yaz(ortam_al("OLMAYAN_ORNEK_DEG", "varsayılan"), argümanlar())
 sonuc = komut_çalıştır(["echo", "merhaba"])
 yaz(sonuc["kod"], kırp(sonuc["çıktı"]))
+sıralı = komut_çalıştır(["sort"], girdi: "kiraz\narmut\n")
+yaz(böl(kırp(sıralı["çıktı"]), "\n"))
 ```
 
 ```çıktı
 varsayılan []
 0 merhaba
+["armut", "kiraz"]
+```
+
+### Çalışan programla konuşma
+
+`komut_çalıştır` programın bitmesini bekler. Uzun süre açık kalan ve soru yanıtladıkça sürdürülen bir program için:
+
+| İşlev | Ne yapar |
+|---|---|
+| `süreç_başlat(komut)` | Programı başlatır ve beklemeden süreç numarasını döndürür. Hata çıktısı bu programınkiyle aynı yere yazılır. |
+| `süreç_yaz(no, satır)` | Programın girdisine bir satır yazar (satır sonunu kendisi ekler). Program artık okumuyorsa hata verir. |
+| `süreç_oku(no, zaman_aşımı=boş)` | Programın yazdığı sıradaki satır; çıktı bittiyse `boş`. Satır `zaman_aşımı` saniyede gelmezse hata verir. |
+| `süreç_girdiyi_kapat(no)` | "Girdi bitti" der: `sort` gibi girdinin sonunu bekleyen programlar bundan sonra yanıt verir. |
+| `süreç_bitir(no, süre=boş)` | Girdiyi kapatır, programın bitmesini bekler ve çıkış kodunu döndürür; `süre` saniyede bitmezse zorla durdurur. |
+
+```petek
+no = süreç_başlat(["cat"])
+süreç_yaz(no, "merhaba")
+yaz(süreç_oku(no))
+süreç_yaz(no, "yine ben")
+yaz(süreç_oku(no), süreç_bitir(no))
+```
+
+```çıktı
+merhaba
+yine ben 0
+```
+
+- Başka programların çoğu, çıktısı bir programa bağlıyken satırları biriktirip toplu gönderir; yanıt gelmiyorsa o programda her satırdan sonra çıktıyı boşalt (Python'da `print(..., flush=True)` ya da `python3 -u`).
+- `süreç_bitir(no, 0)` programı beklemeden durdurur.
+
+## HTTP sunucusu
+
+Tarayıcıdan açılan bir sayfa ya da küçük bir hizmet. Sunucuya yalnız bu bilgisayardan erişilir (`127.0.0.1`).
+
+| İşlev | Ne yapar |
+|---|---|
+| `http_dinle(kapı=0)` | Sunucuyu başlatır ve dinlenen kapıyı döndürür; `0` boş bir kapı buldurur. Kapı bu programda zaten açıksa bir şey değişmez. |
+| `http_bekle(kapı, süre=boş)` | Sıradaki isteği bekler: `{"no": tam, "yöntem": metin, "yol": metin, "sorgu": metin}`. `süre` saniye içinde istek gelmezse `boş`. |
+| `http_başlık(no, ad)` | İsteğin başlığı (büyük/küçük harf ayrımı yok); istekte yoksa `boş`. |
+| `http_gövde(no)` | İsteğin gövdesi, 0–255 arası bayt listesi (metin için `bayttan_metin(http_gövde(no))`). |
+| `http_yanıt_başlığı(no, ad, değer)` | Yanıta başlık ekler; yanıttan önce çağrılır. |
+| `http_yanıtla(no, kod, içerik="", tür="txt")` | İsteği yanıtlar. İçerik metin ya da bayt listesidir; `tür` `"html"`, `"json"`, `"png"` gibi bir uzantı ya da `"image/png"` gibi tam tür olabilir. |
+| `http_dosya_gönder(no, yol, tür=boş)` | İsteği dosyayla yanıtlar; tür uzantıdan bulunur. Öyle bir dosya yoksa `yanlış` döndürür ve istek hâlâ yanıt bekler. |
+| `http_kapat(kapı)` | Sunucuyu kapatır; başlamış yanıtların gitmesini en çok 5 saniye bekler. Kapı dinlenmiyorsa `yanlış`. |
+
+`site` klasöründeki dosyaları sunan ve bir adreste JSON veren program:
+
+```text
+kapı = http_dinle(8000)
+yaz("http://localhost:{kapı} (kapatmak için Ctrl+C)")
+sayaç = 0
+doğru iken
+    istek = http_bekle(kapı)
+    no, yol = istek["no"], istek["yol"]
+    eğer yol == "/" ise
+        yol = "/index.html"
+    eğer yol == "/sayaç" ise
+        sayaç += 1
+        http_yanıtla(no, 200, json_metin({"sayaç": sayaç}), "json")
+    yoksa eğer http_dosya_gönder(no, "site" + yol) == yanlış ise
+        http_yanıtla(no, 404, "Böyle bir sayfa yok: {yol}")
+```
+
+- Bağlantılar ve dosya gönderimi `http_bekle` içinde ilerler: yavaş ya da duraklatılmış bir indirme öteki istekleri bekletmez. Uzun bir hesap yapan program o sırada yanıt veremez.
+- `yol` çözülmüş gelir (`%20` yerine boşluk) ve hep `/` ile başlar; `..` parçası taşıyan istek programa ulaşmadan `400` alır, bu yüzden `"site" + yol` klasörün dışına çıkmaz (klasördeki sembolik bağlar izlenir).
+- `http_dosya_gönder` ses ve videoda ileri sarma (`Range`) ile önbellek denetimini (`ETag`) kendisi yapar.
+- `localhost` ya da `127.0.0.1` dışında bir adla gelen istek `403` alır. Veri değiştiren bir adreste `http_başlık(no, "Origin")` değerine de bak: başka bir sitenin sayfası da bu bilgisayardaki sunucuya istek gönderebilir.
+- İstek gövdesi en çok 16 MB olabilir. Web oyun alanında ve tarayıcıdaki defterde bu işlevler kapalıdır.
+
+```petek
+kapı = http_dinle()
+yaz(kapı > 0, http_bekle(kapı, 0.1), http_kapat(kapı))
+```
+
+```çıktı
+doğru boş doğru
 ```
 
 ## Arı Çizim

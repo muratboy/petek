@@ -54,11 +54,15 @@ Aynı program hangi yoldan çalışırsa çalışsın aynı sonucu vermelidir. B
 | `ayristirici.py` | Ayrıştırıcı ve AST düğümleri; sözdizimi hataları ve düzeltme önerileri. |
 | `yorumlayici.py` | Ağaç yürüten yorumlayıcı, kapsam ve ortam yönetimi, kalıplar, işçi arılar; sistem kipi yorumlayıcısı. |
 | `calisma.py` | İşleçler, indeks/dilim, aralık gibi ortak çalışma anı işlemleri (AST'den bağımsız). |
+| `ag.py` | HTTP sunucusu yerleşiklerinin çalışma anı (tek döngü, beklemesiz soketler); C karşılığı `c_arka_uc.C_HTTP`. |
+| `surec.py` | Çalışan programla konuşma yerleşiklerinin çalışma anı (`süreç_*`); C karşılığı `c_arka_uc.C_SUREC_KONUSMA`. |
 | `yerlesik.py` | Yerleşik işlevler ve varsayılan ortam; yerleşiklerin parametre ve dönüş türü tabloları. |
 | `hata.py` | Hata sınıfları, hata iletisi biçimi, ipuçları, Python/OS iletilerinin Türkçe karşılıkları. |
 | `cevirici.py` | AST → Python çevirici (`--hızlı`, `petek python`). |
 | `denetle.py` | Statik tür, kapsam, çağrı ve aralık denetleyicisi (`petek denetle`); sistem kipinin tür kuralları. |
+| `kesin_hata.py` | Her değerde hata veren işlemi, türün temsilci değerleriyle çalışma anı işlevlerini deneyerek bulur; denetleyici ve derleyici ortak kullanır. |
 | `tur_cikarimi.py` | Tür yazılmamış kod için tür çıkarımı: sabit noktalı, akışa duyarsız, liste öğeleri için birleşim-bul (union-find), monomorflaştırma. |
+| `ic_islev.py` | İşlevin içinde tanımlanan işlevleri, yakaladıkları değişkenlerle birlikte dosya düzeyine taşır; `tur_cikarimi.py` çözümlemeden önce çağırır. |
 | `c_arka_uc.py` | C11 kod üreteci ve gömülü C çalışma anı; `petek derle`. |
 | `asm_arka_uc.py` | Sistem kipi için doğrudan x86-64 Assembly arka ucu. |
 | `cizim.py` | Arı Çizim motoru: terminal önizlemesi ve SVG çıktısı. |
@@ -92,6 +96,8 @@ Test paketleri `tests/` klasöründedir; kurulan pakete girmezler.
 | `tests/test_derleme.py` | Tür çıkarımlı derleme: yorumlayıcı = derlenmiş ikili, açık retler. |
 | `tests/test_c_arka_uc.py`, `test_asm_arka_uc.py`, `test_sistem.py`, `test_oz_derleyici.py` | Sistem kipi: kurallar, C ve Assembly arka uçları, öz-sözcük çözümleyici. |
 | `tests/test_ogretici_motor.py` | Tarayıcı motoru = yorumlayıcı. |
+| `tests/test_surec.py` | Dış program yerleşikleri (`komut_çalıştır` girdisi, `süreç_*`): bütün kiplerde aynı çıktı. |
+| `tests/test_http.py` | HTTP sunucusu: yorumlayıcı, `--hızlı` ve derlenmiş programın yanıtları bayt bayt aynı. |
 | `tests/test_defter.py` | Defter biçimi, çalıştırma anlamı, komut satırı, Python ve JavaScript uygulamalarının denkliği. |
 | `tests/test_editor.py` | VS Code eklentisi: dilbilgisi ve anahtar kelime kapsamı, JavaScript LSP istemcisi, Test Gezgini ve defter görünümü (Node.js testleri). |
 

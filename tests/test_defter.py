@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 MEVCUT_DIZIN = Path(__file__).resolve().parent.parent
@@ -174,6 +175,14 @@ class TestDefterCalistirma(unittest.TestCase):
         self.assertNotIn("\x1b[", uyari["cikti"])
         self.assertEqual(defter.cikti_birlestir(s[0]), "1\n2\n" + s[0]["hata"])
 
+    def test_yerlesik_adli_degisken(self):
+        """Yerleşiğin adını taşıyan değişken gözler arasında yaşar; işlevdeki aynı adlı değişken yerleşiği bozmaz."""
+        s = gozleri_calistir(["işlev f(l)\n    toplam = 0\n    her x içinde l\n        toplam += x\n    döndür toplam",
+                              "yazdır(f([1, 2]), toplam([3]))", "toplam += 1", "toplam = 5", "toplam += 1\nyazdır(toplam)"])
+        self.assertEqual([g["cikti"] for g in s], ["", "3 3", "", "", "6"])
+        self.assertIn("önce '=' ile bir başlangıç değeri ver", s[2]["hata"])
+        self.assertEqual([bool(g["hata"]) for g in s], [False, False, True, False, False])
+
     def test_klavye_temizle_ve_sistem_kipi(self):
         s = gozleri_calistir(['ad = oku("Adın?")', "girdi()", "sayı_oku()", "yazdır(1)\ntemizle()\nyazdır(2)",
                               "# kip: sistem\nyazdır(1)"])
@@ -247,6 +256,9 @@ class TestDefterCalistirmaJsDenkligi(unittest.TestCase):
             ["5 .. 1 arası her i için\n    yazdır(i)", "yazdır(1)\nyazdır(1 / 0)"],
             ["işlev f()\n    temizle = 3\n    döndür temizle", "yazdır(f())"],
             ['1 .. 60000 arası her i için\n    yazdır("x")'],
+            # Adı yerleşik bir işlevinki olan değişken: ilk göze kadar yerleşik, işlevde atanırsa işlevin yereli
+            ["işlev f(l)\n    toplam = 0\n    her x içinde l\n        toplam += x\n    döndür toplam", "yazdır(f([1, 2]), toplam([3]))",
+             "toplam += 1", "toplam = 5", "yazdır(toplam, f([4]))", "toplam += 1\nyazdır(toplam)", "yazdır(toplam([1]))"],
         ]  # dosya işlevleri kasıtlı olarak farklı: tarayıcıda kapalı (test_js_acik_retleri)
         self.assertGreaterEqual(self._karsilastir(vakalar), 25)
 
@@ -312,6 +324,40 @@ class TestDefterCli(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.yol.read_text(encoding="utf-8"), once)
         self.assertTrue((self.dizin / "ders.html").exists())
+
+    VEKIL = '# Ders\n\nNotlarım.\n\n```petek\nyaz(ortam_al("PETEK_BOZUK"))\n```\n'
+
+    def test_yazilamayan_cikti_defteri_bosaltmaz(self):
+        """2026-12-24: UTF-8'e çevrilemeyen çıktıda defter boş bir dosyaya dönüşüyordu."""
+        self.yol.write_text(self.VEKIL, encoding="utf-8")
+        for ek in ((), ("--html",)):
+            with self.subTest(ek=ek):
+                with unittest.mock.patch.dict(os.environ, {"PETEK_BOZUK": "\udcff"}):  # UTF-8 olmayan bayt
+                    r = _cli("defter", str(self.yol), *ek)
+                self.assertEqual((r.returncode, r.stdout), (1, ""))
+                self.assertIn("eşi olmayan vekil karakter (U+DCFF)", r.stderr)
+                self.assertEqual(self.yol.read_text(encoding="utf-8"), self.VEKIL)
+        self.assertEqual([p.name for p in self.dizin.iterdir()], ["ders.defter"])
+
+    def test_calisirken_degisen_defter_ezilmez(self):
+        """Gözler çalışırken kaydedilen değişikliğin üzerine yazılmaz."""
+        self.yol.write_text('```petek\ndosya_ekle("ders.defter", "\\nYeni notum.\\n")\nyaz(1)\n```\n', encoding="utf-8")
+        r = _cli("defter", str(self.yol))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("gözler çalışırken değişti; çıktılar yazılmadı.", r.stderr)
+        self.assertTrue(self.yol.read_text(encoding="utf-8").endswith("yaz(1)\n```\n\nYeni notum.\n"))
+
+    @unittest.skipUnless(os.name == "posix", "POSIX dosya izinleri gerekli")
+    def test_bag_ve_izin_korunur(self):
+        self.yol.chmod(0o640)
+        bag = self.dizin / "bag.defter"
+        bag.symlink_to(self.yol)
+        r = _cli("defter", str(bag))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(bag.is_symlink())
+        self.assertIn("```çıktı\n42\n```", self.yol.read_text(encoding="utf-8"))
+        self.assertEqual(self.yol.stat().st_mode & 0o777, 0o640)
+        self.assertEqual(sorted(p.name for p in self.dizin.iterdir()), ["bag.defter", "ders.defter"])
 
     def test_json_kipi(self):
         r = _cli("defter", "--json", girdi=json.dumps({"gozler": ["x = 2", "yazdır(x * 21)", "yazdır(ç)"]}))

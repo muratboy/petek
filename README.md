@@ -107,7 +107,7 @@ Kodu satır satır denemek için etkileşimli kabuğu aç: `python3 ana.py`. Son
 Petek bir hata bulduğunda ne olduğunu, nerede olduğunu ve nasıl düzeltileceğini Türkçe söyler:
 
 <p align="center">
-  <img src="docs/gorseller/hata-iletisi.svg" alt="Petek hata iletisi: Çalışma Zamanı Hatası, yaş.bal, satır 2, sütun 15. Metin ile sayı doğrudan toplanamaz. Hatalı satır gösterilir ve artı işaretinin altına bir ok konur. Petek İpucu: metne çevirmek için metin(...) kullan ya da değeri metnin içine yaz.">
+  <img src="docs/gorseller/hata-iletisi.svg" alt="Petek hata iletisi: Çalışma Zamanı Hatası, yaş.bal, satır 2, sütun 15. Metin ile sayı doğrudan toplanamaz. Hatalı satır gösterilir ve artı işaretinin altına bir ok konur. Petek İpucu: birleştirmek için metin(...) kullan ya da değeri metnin içine yaz; toplamak için metni sayı(...) ile çevir.">
 </p>
 
 Öneriler yazdığın koddan üretilir. Başka dillerden gelen alışkanlıklarda doğru yazımı gösterir (`2 ^ 3` yerine `2 ** 3`, `l[1 .. 3]` yerine `l[1:4]`), yanlış yazılmış adlarda en yakın adı bulur (`uzunlk` yerine `uzunluk`).

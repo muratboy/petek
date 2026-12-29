@@ -29,8 +29,10 @@ import os
 import argparse
 import fnmatch
 import re
+import shlex
 import difflib
 import contextlib
+import functools
 import io
 import json
 import time
@@ -48,11 +50,12 @@ if "petek" not in sys.modules:
             _spec.loader.exec_module(_mod)
 
 from petek import __version__
-from petek.belirtec import SozcukCozumleyici
+from petek.belirtec import SozcukCozumleyici, kip_belirle
 from petek.ayristirici import SozdizimCozumleyici
 from petek.yorumlayici import Yorumlayici, beklenmeyen_hatayi_cevir
-from petek.cevirici import cevir, cevir_ve_calistir
-from petek.hata import PetekHatasi, DonusIadesi, KirKontrolu, DevamKontrolu, istisna_turkce, dosya_hatasi_satiri, ilk_harf_kucuk, renkli_mi, boya
+from petek.cevirici import cevir, cevir_ve_calistir, petek_hatasi_yap
+from petek.hata import (PetekHatasi, DonusIadesi, KirKontrolu, DevamKontrolu, istisna_turkce, dosya_hatasi_satiri, ilk_harf_kucuk, renkli_mi, boya,
+                        en_yakin_aday, uzerine_yazma_engeli)
 from petek.kabuk import kabuk_baslat
 
 
@@ -63,6 +66,7 @@ Kullanım:
   petek <dosya.bal>                 -> Belirtilen Petek kaynak dosyasını çalıştırır
   petek --hızlı <dosya.bal>         -> Python'a çevirip hızlı çalıştırır (veya: --hizli)
   petek <dosya.bal> --hızlı         -> Bayrak sırasından bağımsız hızlı çalıştırma
+  petek <dosya.bal> -- --seçenek    -> '--' sonrasındaki her şeyi programa verir (programda: argümanlar())
   petek --izle <dosya.bal>          -> Adım adım izleme moduyla çalıştırır
   petek <dosya.bal> --izle          -> Bayrak sırasından bağımsız izleme modu
   petek --python <dosya.bal>        -> Programın Python karşılığını standart çıktıya yazar
@@ -95,7 +99,6 @@ _ARGPARSE_ILETILERI = (
     (r"argument ([^:]+): ignored explicit argument (.+)", "'{0}' seçeneği değer almaz ({1} verildi)."),
     (r"argument ([^:]+): invalid \w+ value: (.+)", "'{0}' için geçersiz değer: {1}."),
     (r"argument ([^:]+): not allowed with argument (.+)", "'{0}' seçeneği '{1}' ile birlikte kullanılamaz."),
-    (r"ambiguous option: (\S+) could match (.+)", "Belirsiz seçenek: '{0}' şunlardan biri olabilir: {1}."),
     (r"the following arguments are required: (.+)", "Şu argümanlar gerekli: {0}."),
 )
 
@@ -127,10 +130,38 @@ def _hata_bas(metin):
     print(metin, file=sys.stderr)
 
 
-def dosya_oku(dosya_yolu):
+def _bulunamayan_dosya_ipucu(yol, sonraki=()):
+    """Bulunamayan program dosyası için öneri: eksik '.bal', yanlış yazılmış alt komut ya da dosya adı (yoksa None).
+    sonraki: komut satırında yoldan sonra gelen argümanlar ('petek çalıştır p.bal')."""
+    if os.path.isfile(yol + ".bal"):
+        return f"Bunu mu demek istedin: '{yol}.bal'?"
+    if re.fullmatch(r"\w+", yol):
+        komut = en_yakin_aday(yol, list(_ALT_KOMUTLAR))
+        if komut:
+            return f"Bunu mu demek istedin: 'petek {komut}'?"
+        if sonraki and sonraki[0].endswith(".bal") and os.path.isfile(sonraki[0]):
+            return f"Programı çalıştırmak için dosyanın adını yazman yeter: petek {_kabukta_yazimi(sonraki[0])}"
+    klasor, ad = os.path.split(yol)
+    try:
+        adaylar = {d[:-4]: d for d in os.listdir(klasor or ".") if d.endswith(".bal")}
+    except OSError:
+        return None
+    yakin = en_yakin_aday(ad[:-4] if ad.endswith(".bal") else ad, list(adaylar))
+    return f"Bunu mu demek istedin: '{os.path.join(klasor, adaylar[yakin])}'?" if yakin else None
+
+
+def _dosya_yok(yol, sonraki=()):
+    """Bulunamayan dosyanın iletisini ve önerisini yazıp 1 koduyla çıkar."""
+    _hata_bas(f"{boya('[Hata]', '1;31', renkli_mi())} '{yol}' dosyası bulunamadı.")
+    ipucu = _bulunamayan_dosya_ipucu(yol, sonraki)
+    if ipucu:
+        _hata_bas(f"  {boya('🍯 Petek İpucu:', '1;32', renkli_mi())} {ipucu}")
+    sys.exit(1)
+
+
+def dosya_oku(dosya_yolu, sonraki=()):
     if not os.path.exists(dosya_yolu):
-        _hata_bas(f"{boya('[Hata]', '1;31', renkli_mi())} '{dosya_yolu}' dosyası bulunamadı.")
-        sys.exit(1)
+        _dosya_yok(dosya_yolu, sonraki)
 
     try:
         with open(dosya_yolu, "r", encoding="utf-8") as f:
@@ -142,7 +173,7 @@ def dosya_oku(dosya_yolu):
 
 def dosya_calistir(dosya_yolu, izle=False, betik_argumanlari=None):
     """Verilen .bal dosyasını okur ve yorumlayıcı ile çalıştırır."""
-    kaynak_kod = dosya_oku(dosya_yolu)
+    kaynak_kod = dosya_oku(dosya_yolu, betik_argumanlari or ())
 
     from petek.denetle import sistem_kipi_calistirma_oncesi_denetle
     engellendi, cikti, cikis_kodu, s_ast = sistem_kipi_calistirma_oncesi_denetle(
@@ -210,7 +241,7 @@ def _hata_ayikla_dokumu(hata):
 
 def dosya_hizli_calistir(dosya_yolu, betik_argumanlari=None):
     """Verilen .bal dosyasını Python'a çevirir ve hızlı çalıştırır."""
-    kaynak_kod = dosya_oku(dosya_yolu)
+    kaynak_kod = dosya_oku(dosya_yolu, betik_argumanlari or ())
 
     from petek.denetle import sistem_kipi_calistirma_oncesi_denetle
     engellendi, cikti, cikis_kodu = sistem_kipi_calistirma_oncesi_denetle(kaynak_kod, dosya_adi=dosya_yolu, hizli=True,
@@ -244,6 +275,10 @@ def dosya_python_yaz(dosya_yolu):
     """Verilen .bal dosyasının Python karşılığını standart çıktıya basar."""
     kaynak_kod = dosya_oku(dosya_yolu)
     try:
+        if kip_belirle(kaynak_kod, dosya_adi=dosya_yolu)[0] == "sistem":
+            print("Sistem kipindeki program Python'a çevrilemez; 'petek program.bal' ile çalıştır ya da "
+                  "'petek derle program.bal' ile derle.", file=sys.stderr)
+            sys.exit(1)
         py_kod, _ = cevir(kaynak_kod, dosya_adi=dosya_yolu)
         print(py_kod, end="")
     except PetekHatasi as yh:
@@ -377,6 +412,17 @@ def _ornek_sinavlari(ast, yorumlayici, modul_globals):
 
 
 _YOK = object()
+
+
+def _hizli_sinav(islev, ortam):
+    """--hızlı'da sınav işlevi çevrilmiş programın dışından çağrılır: hatası burada Petek hatasına çevrilir (yorumlayıcıdaki
+    gibi satırı ve ipucuyla). ortam: programın çalışma ortamı (_p)."""
+    def calistir():
+        try:
+            return islev()
+        except Exception as e:
+            raise petek_hatasi_yap(e, ortam) from None
+    return calistir
 
 
 def _hata_kaydi(hata, dosya_yolu):
@@ -566,13 +612,15 @@ def _testleri_calistir(hedefler, hizli, kayit):
                 if callable(val) and getattr(val, "_petek_islev", False):
                     orig = guvensiz_ad_orijinal(ad)
                     if orig.startswith("test_") or orig.startswith("sına_") or orig.startswith("sina_"):
-                        test_islevleri.append((orig, val))
+                        test_islevleri.append((orig, _hizli_sinav(val, modul_globals["_p"])))
         elif yorumlayici_nesnesi:
+            # Parametre isteyen sınav işlevinin hatası (çağıran satır yok) tanım satırını gösterir
+            tanim_satirlari = {getattr(d, "ad", None): d.satir for d in (s_ast or ast).deyimler}
             for ad, val in list(yorumlayici_nesnesi._ana_ortam.degerler.items()):
                 if isinstance(val, KullaniciIslevi):
                     islev_adi = getattr(val, "ad", ad)
                     if islev_adi.startswith("test_") or islev_adi.startswith("sına_") or islev_adi.startswith("sina_"):
-                        test_islevleri.append((islev_adi, val))
+                        test_islevleri.append((islev_adi, functools.partial(val, satir=tanim_satirlari.get(ad, 0))))
 
         ornekler = _ornek_sinavlari(ast, yorumlayici_nesnesi, modul_globals if hizli else None)
         bulunamayanlar = []
@@ -684,6 +732,7 @@ def _arguman_ayristirici_olustur():
         prog="petek",
         description="Petek Programlama Dili - Ana Komut Satırı Arayüzü (CLI)",
         add_help=False,
+        allow_abbrev=False,  # kısaltma, programa verilmek istenen seçeneği Petek komutuna çevirirdi ('--te' -> '--test')
     )
     parser.add_argument("-h", "--help", "--yardım", "--yardim", action="store_true", dest="help")
     parser.add_argument("-v", "--version", "--sürüm", "--surum", action="store_true", dest="version")
@@ -699,7 +748,7 @@ def _arguman_ayristirici_olustur():
     parser.add_argument("--denetle", action="store_true", dest="denetle")
     parser.add_argument("--derle", action="store_true", dest="derle")
     parser.add_argument("-o", "--çıktı", "--cikti", dest="cikti", default=None)
-    parser.add_argument("--hedef", dest="hedef", choices=("c", "asm"), default="c")
+    parser.add_argument("--hedef", dest="hedef", choices=("c", "asm"), default=None)
     parser.add_argument("--asm", action="store_true", dest="hedef_asm")
     parser.add_argument("--yalnızca-asm", "--yalnizca-asm", action="store_true", dest="yalnizca_asm")
     parser.add_argument("--c", action="store_true", dest="yalnizca_c")
@@ -707,6 +756,120 @@ def _arguman_ayristirici_olustur():
     parser.add_argument("--hızlı-gerçek", "--hizli-gercek", action="store_true", dest="hizli_gercek")
     parser.add_argument("kalan", nargs="*")
     return parser
+
+
+# İlk sözcük olarak yazılan alt komutlar
+_ALT_KOMUTLAR = {
+    "defter": "defter", "web": "web", "oyun_alani": "web", "oyun_alanı": "web", "ogretici": "ogretici", "öğretici": "ogretici",
+    "tutorial": "ogretici", "html-ogretici": "ogretici", "ogretici-html": "ogretici", "html": "html", "disa_aktar": "html", "lsp": "lsp",
+    "denetle": "denetle", "derle": "derle", "test": "test", "sınav": "test", "sinav": "test", "python": "python",
+}
+
+# Yalnız belli komutlarda anlamı olan seçenekler (args alanı, yazılışı, komutlar; "" = program çalıştırma)
+_SECENEK_KOMUTLARI = (
+    ("hizli", "--hızlı", ("", "test")),
+    ("izle", "--izle", ("",)),
+    ("json", "--json", ("test", "defter")),
+    ("html", "--html", ("html", "ogretici", "defter")),
+    ("cikti", "-o", ("derle", "defter")),
+    ("hedef", "--hedef", ("derle",)),
+    ("hedef_asm", "--asm", ("derle",)),
+    ("yalnizca_asm", "--yalnızca-asm", ("derle",)),
+    ("yalnizca_c", "--c", ("derle",)),
+    ("sozlesmesiz", "--sözleşmesiz", ("derle",)),
+    ("hizli_gercek", "--hızlı-gerçek", ("derle",)),
+)
+
+# Tek başına bir komut olan bayraklar, _ana'daki öncelik sırasıyla
+_KOMUT_BAYRAKLARI = ("web", "ogretici", "html", "lsp", "denetle", "derle", "test", "python")
+
+# Komutun en çok aldığı konumsal argüman ('derle dosya.bal'); burada olmayan komut sınırsızdır ya da kendisi denetler
+_EN_COK_ARGUMAN = {"web": 1, "ogretici": 1, "html": 1, "lsp": 0, "derle": 1, "python": 1}
+
+
+def _komut_adi(args):
+    """Komut satırının alt komutu ('derle', 'test' …); program çalıştırılıyorsa ''. İlk sözcük bayraktan önce gelir."""
+    kalan = args.kalan
+    ilk = kalan[0] if kalan else ""
+    if ilk.endswith(".defter") or (_ALT_KOMUTLAR.get(ilk) == "html" and len(kalan) > 1 and kalan[1].endswith(".defter")):
+        return "defter"
+    if ilk in _ALT_KOMUTLAR:
+        return _ALT_KOMUTLAR[ilk]
+    return next((ad for ad in _KOMUT_BAYRAKLARI if getattr(args, ad)), "")
+
+
+def _komut_satiri_hatasi(ileti, *ipuclari):
+    """Komut satırı hatasını ve düzeltme ipuçlarını yazar; kullanım hatasının çıkış kodunu (2) döndürür."""
+    print(f"{boya('[Hata]', '1;31', renkli_mi())} {ileti}", file=sys.stderr)
+    for ipucu in ipuclari:
+        if ipucu:
+            print(f"  {boya('🍯 Petek İpucu:', '1;32', renkli_mi())} {ipucu}", file=sys.stderr)
+    print("Yardım için: python3 ana.py --help", file=sys.stderr)
+    return 2
+
+
+def _kabukta_yazimi(arguman):
+    """Argümanın kabukta yazılacak hâli: boşluk ya da özel karakter varsa tırnaklı."""
+    return arguman if re.fullmatch(r"[\w@%+=:,./~-]+", arguman) else shlex.quote(arguman)
+
+
+def _programa_secenek_ipucu(argv):
+    """Seçenek '.bal' dosyasından sonra yazıldıysa programa vermenin yolu: 'petek p.bal -- --x' (yoksa None)."""
+    yer = next((i for i, a in enumerate(argv) if a.endswith(".bal")), None)
+    if yer is None:
+        return None
+    petekin = [a for a in argv if a in ("--hızlı", "--hizli", "--izle")]
+    programin = [a for a in argv[yer + 1:] if a not in petekin and a != "--"]
+    if not any(a.startswith("-") for a in programin):
+        return None
+    return "Programa seçenek vermek için araya '--' koy: " + " ".join(
+        ["petek", *petekin, _kabukta_yazimi(argv[yer]), "--", *map(_kabukta_yazimi, programin)])
+
+
+def _komut_satirini_dogrula(parser, args, taninmayan, argv):
+    """Tanınmayan seçeneği, komutla ilgisi olmayan seçeneği ve fazla argümanı sessizce yok saymaz: ileti yazıp 2 döndürür;
+    komut satırı düzgünse None."""
+    komut, kalan = _komut_adi(args), args.kalan
+    program_ipucu = _programa_secenek_ipucu(argv) if kalan and kalan[0].endswith(".bal") else None
+    taninmayan = [a for a in taninmayan if a.startswith("-")] or taninmayan
+    if taninmayan:
+        adlar = {s.lstrip("-"): s for e in parser._actions for s in e.option_strings if s.startswith("--")}
+        yakin = en_yakin_aday(taninmayan[0].split("=", 1)[0].lstrip("-"), list(adlar))
+        return _komut_satiri_hatasi(argparse_iletisi_turkce("unrecognized arguments: " + " ".join(taninmayan)),
+                                    f"Bunu mu demek istedin: '{adlar[yakin]}'?" if yakin else None, program_ipucu)
+    if args.help or args.version or (kalan and kalan[0] in ("yardım", "yardim")):
+        return None
+    baska = next((ad for ad in _KOMUT_BAYRAKLARI if ad not in (komut, "html") and getattr(args, ad)), None)
+    if baska:
+        return _komut_satiri_hatasi(f"'petek {komut}' ile '--{baska}' birlikte kullanılamaz; tek komut yaz.", program_ipucu)
+    for alan, yazilis, komutlar in _SECENEK_KOMUTLARI:
+        if getattr(args, alan) and komut not in komutlar:
+            nerede = f"'petek {komut}' ile" if komut else "program çalıştırırken"
+            yerler = [f"'petek {k}'" if k else "program çalıştırma" for k in komutlar]
+            yerler = " ve ".join([", ".join(yerler[:-1])] * (len(yerler) > 1) + yerler[-1:])
+            return _komut_satiri_hatasi(f"'{yazilis}' seçeneği {nerede} kullanılmaz; {yerler} içindir.", program_ipucu)
+    en_cok = _EN_COK_ARGUMAN.get(komut)
+    if en_cok is not None:
+        arguman = kalan[1:] if kalan and kalan[0] in _ALT_KOMUTLAR else kalan
+        if komut == "ogretici" and arguman[:1] == ["html"]:
+            arguman = arguman[1:]
+        if len(arguman) > en_cok:
+            return _komut_satiri_hatasi(f"Fazla argüman: {' '.join(map(_kabukta_yazimi, arguman[en_cok:]))} "
+                                        f"('petek {komut}' {'tek argüman alır' if en_cok else 'argüman almaz'}).")
+    return None
+
+
+def _html_hedefi_engeli(hedef, komut, argv):
+    """HTML üreten komut başka bir dosyanın (çoğu zaman programın kendisinin) üzerine yazmaz: ileti yazıp 1 döndürür, uygunsa None."""
+    engel = uzerine_yazma_engeli(hedef, "html")
+    if engel is None:
+        return None
+    _hata_bas(f"{boya('[Hata]', '1;31', renkli_mi())} {engel}")
+    for ipucu in (f"'petek {komut}' bir HTML dosyası üretir; hedefin adını .html uzantısıyla ver: petek {komut} sayfa.html",
+                  _programa_secenek_ipucu(argv)):
+        if ipucu:
+            _hata_bas(f"  {boya('🍯 Petek İpucu:', '1;32', renkli_mi())} {ipucu}")
+    return 1
 
 
 def _port_coz(metin):
@@ -771,7 +934,10 @@ def _ana(argv=None):
         return 0
 
     parser = _arguman_ayristirici_olustur()
-    args = parser.parse_intermixed_args(argv)
+    args, taninmayan = parser.parse_known_intermixed_args(argv)
+    kullanim_hatasi = _komut_satirini_dogrula(parser, args, taninmayan, argv)
+    if kullanim_hatasi is not None:
+        return kullanim_hatasi
 
     # 1. Yardım (-h, --help, yardım, yardim)
     if args.help or (args.kalan and args.kalan[0] in ("yardım", "yardim")):
@@ -821,6 +987,9 @@ def _ana(argv=None):
             if kalan and kalan[0] in ("html", "--html"):
                 kalan.pop(0)
             hedef = kalan[0] if kalan else "docs/ogretici.html"
+            engel = _html_hedefi_engeli(hedef, "ogretici --html", argv)
+            if engel is not None:
+                return engel
             from petek.ogretici import statik_ogretici_olustur
             yol = statik_ogretici_olustur(hedef)
             print(f"🐝 [Petek Öğretici] Bağımsız HTML öğretici oluşturuldu: {yol}")
@@ -840,6 +1009,9 @@ def _ana(argv=None):
         kalan = list(args.kalan)
         kalan.pop(0)
         hedef = kalan[0] if kalan else "docs/ogretici.html"
+        engel = _html_hedefi_engeli(hedef, "ogretici --html", argv)
+        if engel is not None:
+            return engel
         from petek.ogretici import statik_ogretici_olustur
         yol = statik_ogretici_olustur(hedef)
         print(f"🐝 [Petek Öğretici] Bağımsız HTML öğretici oluşturuldu: {yol}")
@@ -852,6 +1024,9 @@ def _ana(argv=None):
         if kalan and kalan[0] in ("html", "disa_aktar"):
             kalan.pop(0)
         hedef = kalan[0] if kalan else "petek_oyun_alani.html"
+        engel = _html_hedefi_engeli(hedef, "html", argv)
+        if engel is not None:
+            return engel
         yol = statik_oyun_alani_olustur(hedef)
         print(f"🐝 [Petek Web Oyun Alanı] Bağımsız HTML oluşturuldu: {yol}")
         return 0
@@ -880,7 +1055,8 @@ def _ana(argv=None):
             print("Kullanım: petek derle <dosya.bal> [-o <çıktı>] [--hedef=c|asm] [--asm] [--c] [--yalnızca-asm] [--sözleşmesiz]", file=sys.stderr)
             return 1
         dosya_yolu = kalan[0]
-        from petek.belirtec import kip_belirle
+        if not os.path.exists(dosya_yolu):
+            _dosya_yok(dosya_yolu)
         try:
             with open(dosya_yolu, "r", encoding="utf-8") as f:
                 icerik = f.read()
@@ -903,7 +1079,8 @@ def _ana(argv=None):
                 print("İpucu: Eğitim kipindeki programı Assembly bayrağı olmadan derle: petek derle program.bal", file=sys.stderr)
                 return 1
             from petek.c_arka_uc import derle_egitim_cli
-            return derle_egitim_cli(dosya_yolu, cikti=args.cikti, c_birak=args.yalnizca_c, hizli_gercek=args.hizli_gercek)
+            return derle_egitim_cli(dosya_yolu, cikti=args.cikti, c_birak=args.yalnizca_c, hizli_gercek=args.hizli_gercek,
+                                    sozlesmesiz=args.sozlesmesiz)
 
         hedef = "asm" if asm_istendi else "c"
         if hedef == "asm":

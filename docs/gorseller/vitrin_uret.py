@@ -256,20 +256,41 @@ def vitrin_svg(surum):
     return pencere(genislik, yukseklik, "vitrin.bal — Petek", "\n".join(parcalar), aciklama)
 
 
+def satira_bol(parcalar, en):
+    """Pencereye sığmayan satırı sözcük arasından böler; süren satır, satırın kendi girintisiyle başlar."""
+    metin = "".join(parca for _r, _k, parca in parcalar)
+    if len(metin) <= en:
+        return [parcalar]
+    kesim = metin.rfind(" ", 0, en + 1)
+    ilk, kalan, yer = [], [], 0
+    for renk, kalin, parca in parcalar:
+        bas = max(0, kesim - yer)
+        if parca[:bas]:
+            ilk.append((renk, kalin, parca[:bas]))
+        if parca[bas:]:
+            kalan.append((renk, kalin, parca[bas:]))
+        yer += len(parca)
+    renk, kalin, parca = kalan[0]
+    girinti = metin[:len(metin) - len(metin.lstrip())]
+    kalan[0] = (renk, kalin, girinti + parca.lstrip())
+    return [ilk] + satira_bol(kalan, en)
+
+
 def hata_svg():
     satirlar = calistir(HATALI, HATALI_AD).rstrip("\n").split("\n")
     yazi, aralik, p = 14, 22, 24
     genislik = 960
-    yukseklik = p * 2 + 40 + (len(satirlar) + 1) * aralik + 36
+    gorunen = [g for satir in satirlar for g in satira_bol(ansi_parcalari(satir), 100)]
+    yukseklik = p * 2 + 40 + (len(gorunen) + 1) * aralik + 36
     ust = p + 40
     parcalar = [f'    <g font-family="{YAZI_AILESI}" font-size="{yazi}" xml:space="preserve" style="white-space:pre">',
                 f'      <text x="{p + 22}" y="{ust + 30}"><tspan fill="{SATIR_NO}">$ </tspan>'
                 f'<tspan fill="{YAZI}">petek {escape(HATALI_AD)}</tspan></text>']
-    for n, satir in enumerate(satirlar, 1):
+    for n, satir in enumerate(gorunen, 1):
         y = ust + 30 + n * aralik
         ici = "".join(
             f'<tspan fill="{renk}"{KALIN if kalin else ""}>{escape(parca)}</tspan>'
-            for renk, kalin, parca in ansi_parcalari(satir))
+            for renk, kalin, parca in satir)
         parcalar.append(f'      <text x="{p + 22}" y="{y}">{ici}</text>')
     parcalar.append("    </g>")
     duz = [re.sub(r"\x1b\[[0-9;]*m", "", s).strip() for s in satirlar]

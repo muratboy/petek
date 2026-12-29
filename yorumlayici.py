@@ -38,9 +38,10 @@ from petek.calisma import (
     uzaklik_ata, dilim, metne, gez, gez_ikili, aralik_degerleri, tekrar_sayisi, nitelik_al,
     nitelik_ata, hata_metni, SistemSonuc, SistemBolge, sonuc_turlerini_ayir, SistemModulNesnesi,
     sistem_anahtar_hatasi, Kume, AriGorevi, PetekKuyrugu, parametreleri_bagla as _calisma_parametreleri_bagla,
-    kurucu_alanlari_bagla, hal_eki_parametre_esle, tanimsiz_ad_hatasi, nitelik_bulunamadi_hatasi, derinlik_siniri_iletisi, kapali_islev,
-    islev_degil_ipucu,
-    kisitlamalari_uygula, kapsam_uyarisi_yaz, modul_yukle, ortaklik_koku, ortaklik_hata_bilgisi,
+    kurucu_alanlari_bagla, hal_eki_parametre_esle, tanimsiz_ad_hatasi, kalip_uyesi_ipucu, nitelik_bulunamadi_hatasi, nokta_hatasi_ipucu,
+    NOKTA_ERISIMI_IPUCU, SABIT_IPUCU, SOZLUK_NOKTA_CAGRISI_IPUCU, derinlik_siniri_iletisi, ozyineleme_iletisi, kapali_islev,
+    islev_degil_iletisi, islev_degil_ipucu, modul_disi_ipucu,
+    kisitlamalari_uygula, kapsam_uyarisi_yaz, modul_yukle, KovanTablosu, ortaklik_koku, ortaklik_hata_bilgisi,
     SISTEM_ORTAKLIK_HATA_MESAJI, SISTEM_ORTAKLIK_HATA_IPUCU, yerlesik_cagri_hatasi_isle, bos_aralik_taramasi,
     kullanimdan_kalkma_uyarisi, ModulNesnesi, sistem_tekli_islem, sistem_donustur, hazirla_sistem_islem,
     sistem_sarmal_topla, sistem_sarmal_cikar, sistem_sarmal_carp, sistem_doygun_topla, sistem_doygun_cikar,
@@ -51,7 +52,7 @@ from petek.calisma import (
 )
 from petek.yerlesik import (
     varsayilan_ortami_olustur, turkce_tur_adi, deger_metinlestir, deger_temsil, YERLESIK_PARAMETRELERI,
-    _VARSAYILAN_YOK, yerlesik_kopya, _YERLESIK_ADLAR, _YERLESIK_BASLANGIC, SISTEM_DONUSUMLERI,
+    _VARSAYILAN_YOK, yerlesik_kopya, _YERLESIK_ADLAR, SISTEM_DONUSUMLERI,
     SISTEM_SAR_DOY_ISLEVLERI, yerlesik_oku, yerlesik_ekle, yerlesik_cikar, yerlesik_dogrula, yerlesik_bos_mu
 )
 
@@ -84,7 +85,16 @@ class Ortam:
         self.sabitler = set()
         self.ebeveyn = ebeveyn
         self.yerel_atama = yerel_atama
+        self.yerlesikler = None  # kök ortamda yerleşik adların ilk değerleri (bkz. yerlesikleri_belirle)
         self.ad = ad or ("Küresel" if ebeveyn is None else "Yerel")
+
+    def yerlesikleri_belirle(self):
+        """Ortamdaki adları yerleşik sayar: program üst düzeyde yeniden tanımlamadıkça bunlar değişken değildir."""
+        self.yerlesikler = dict(self.degerler)
+
+    def yerlesik_mi(self, ad):
+        """Bu ortamdaki 'ad' hâlâ yerleşiği mi gösteriyor (program ona başka değer vermedi mi)?"""
+        return self.yerlesikler is not None and ad in self.yerlesikler and self.degerler[ad] is self.yerlesikler[ad]
 
     def tanimla(self, ad, deger, sabit=False, satir=0, sutun=0, dosya_adi="<kod>", kaynak_kod=""):
         """Mevcut kapsamda yeni değişken tanımlar."""
@@ -92,19 +102,20 @@ class Ortam:
             raise CalismaZamaniHatasi(
                 f"'{ad}' bir sabittir, değeri sonradan değiştirilemez.",
                 satir=satir, sutun=sutun, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod,
-                ipucu="Sabit olarak tanımlanan değerler sabittir."
+                ipucu=SABIT_IPUCU
             )
         self.degerler[ad] = deger
         if sabit:
             self.sabitler.add(ad)
 
     def ata(self, ad, deger, satir=0, sutun=0, dosya_adi="<kod>", kaynak_kod=""):
-        """Var olan bir değişkenin değerini günceller veya yoksa oluşturur."""
+        """Var olan bir değişkenin değerini günceller veya yoksa oluşturur (yerleşik ad dıştaki değişken sayılmaz:
+        işlevde 'toplam = 0' yerel değişken açar, öteki işlevlerin 'toplam(...)' çağrısı bozulmaz)."""
         if ad in self.sabitler:
             raise CalismaZamaniHatasi(
                 f"'{ad}' bir sabittir, değeri sonradan değiştirilemez.",
                 satir=satir, sutun=sutun, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod,
-                ipucu="Sabit olarak tanımlanan değerler sabittir."
+                ipucu=SABIT_IPUCU
             )
 
         if self.yerel_atama:
@@ -123,9 +134,11 @@ class Ortam:
                     raise CalismaZamaniHatasi(
                         f"'{ad}' bir sabittir, değeri sonradan değiştirilemez.",
                         satir=satir, sutun=sutun, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod,
-                        ipucu="Sabit olarak tanımlanan değerler sabittir."
+                        ipucu=SABIT_IPUCU
                     )
                 if ad in mevcut_ortam.degerler:
+                    if mevcut_ortam.yerlesik_mi(ad):
+                        break
                     mevcut_ortam.degerler[ad] = deger
                     return
                 mevcut_ortam = mevcut_ortam.ebeveyn
@@ -150,8 +163,21 @@ class Ortam:
             sutun=sutun,
             dosya_adi=dosya_adi,
             kaynak_kod=kaynak_kod,
-            cagri_mi=cagri_mi
+            cagri_mi=cagri_mi,
+            uye_ipucu=self._uye_ipucu(ad)
         )
+
+    def _uye_ipucu(self, ad):
+        """Metottaki ya da alanın başlangıç değerindeki tanımsız ad, nesnenin alanı ya da metoduysa nedenini söyleyen ipucu."""
+        ortam = self
+        while ortam is not None and "bu" not in ortam.degerler:
+            ortam = ortam.ebeveyn
+        kalip = getattr(ortam.degerler["bu"], "kalip", None) if ortam is not None else None
+        if kalip is None:
+            return None
+        if ortam.yerel_atama:  # alanın başlangıç değeri
+            return kalip_uyesi_ipucu(ad, kalip.alan_adlari, kalip.metotlar, alan_baslangici=True)
+        return kalip_uyesi_ipucu(ad, [*kalip.alan_adlari, *kalip.eklenen_alanlar], kalip.metotlar)
 
     def bul_veya_yok(self, ad, varsayilan=None):
         """Değişkenin değerini hata fırlatmadan kapsam zincirinde arar; yoksa varsayilan döndürür."""
@@ -162,6 +188,14 @@ class Ortam:
             mevcut = mevcut.ebeveyn
         return varsayilan
 
+    def gorunen_degerler(self):
+        """Kapsam zincirinde görünen adlar ve değerleri (içteki kapsam dıştakini örter)."""
+        degerler, ortam = {}, self
+        while ortam is not None:
+            degerler = {**ortam.degerler, **degerler}
+            ortam = ortam.ebeveyn
+        return degerler
+
     def tum_degiskenleri_al(self):
         """Kapsam zincirindeki tüm değişken ve işlev adlarını listeler."""
         isimler = set(self.degerler.keys())
@@ -171,13 +205,13 @@ class Ortam:
 
 
 class YakalaOrtami(Ortam):
-    """'yakala h' bloğunun kapsamı: yalnız hata değişkenini tutar (bloğa yerel; dıştaki aynı adlı değişkene
-    dokunmaz, bloktan sonra görünmez). Bloklar kapsam açmadığından başka adların tanımı ve ataması bir üst kapsamın
-    kuralıyla yapılır. Bu blokta oluşturulan kapanışlar hata değişkenini görür."""
+    """'yakala h' ve 'süresince k' bloklarının kapsamı: yalnız o değişkeni tutar (bloğa yerel; dıştaki aynı adlı
+    değişkene dokunmaz, bloktan sonra görünmez). Bloklar kapsam açmadığından başka adların tanımı ve ataması bir üst
+    kapsamın kuralıyla yapılır. Bu blokta oluşturulan kapanışlar blok değişkenini görür."""
     gecirgen = True
 
-    def __init__(self, ebeveyn, ad, deger):
-        super().__init__(ebeveyn=ebeveyn, ad="yakala")
+    def __init__(self, ebeveyn, ad, deger, blok="yakala"):
+        super().__init__(ebeveyn=ebeveyn, ad=blok)
         self.degerler[ad] = deger
 
     def tanimla(self, ad, deger, sabit=False, satir=0, sutun=0, dosya_adi="<kod>", kaynak_kod=""):
@@ -223,12 +257,15 @@ class KullaniciIslevi:
         return thunks
 
     def __call__(self, *argumanlar, adli_argumanlar=None, satir=0, sutun=0, geri_yazicilar=None, ornek=None):
-        return self._cagir(argumanlar, adli_argumanlar, satir, sutun, geri_yazicilar, ornek)
+        return self._cagir(argumanlar, adli_argumanlar, satir, sutun, geri_yazicilar, None, ornek)
 
-    def _cagir(self, argumanlar, adli_argumanlar=None, satir=0, sutun=0, geri_yazicilar=None, ornek=None, kurucu=False):
+    def _cagir(self, argumanlar, adli_argumanlar=None, satir=0, sutun=0, geri_yazicilar=None, cagiran=None, ornek=None,
+               kurucu=False):
         """İşlev, metot ve kurucu çağrılarının tek gövdesi (RAII çerçevesi ve Sonuç sarmalaması hepsinde aynı).
         ornek: metot ya da kurucunun nesnesi ('bu'/'kendisi'). kurucu: açıkça yazılmış alıcı parametresi
-        ('kur(bu, x)') sayılmaz; iletiler 'kur(x)' der (derleyici ve tarayıcı motoruyla birebir)."""
+        ('kur(bu, x)') sayılmaz; iletiler 'kur(x)' der (derleyici ve tarayıcı motoruyla birebir).
+        cagiran: çağrıyı yapan yorumlayıcı (satir ve sutun onun dosyasındadır; kovandaki işleve yanlış argüman
+        verilince hata çağıran satırı gösterir)."""
         adli_argumanlar = adli_argumanlar or []
         parametreler = self.parametreler
         varsayilanlar = self._varsayilan_thunks
@@ -242,6 +279,8 @@ class KullaniciIslevi:
         else:
             kapsam_adi = f"metot {self.ad}"
 
+        if cagiran is None:
+            cagiran = self.yorumlayici
         baglanan = _calisma_parametreleri_bagla(
             islev_adi=self.ad,
             parametreler=parametreler,
@@ -250,8 +289,8 @@ class KullaniciIslevi:
             adli_argumanlar=adli_argumanlar,
             satir=satir,
             sutun=sutun,
-            dosya_adi=self.yorumlayici.dosya_adi,
-            kaynak_kod=self.yorumlayici.kaynak_kod,
+            dosya_adi=cagiran.dosya_adi,
+            kaynak_kod=cagiran.kaynak_kod,
             is_kalip=False
         )
 
@@ -306,18 +345,19 @@ class KullaniciIslevi:
 
 class KalipNesnesi:
     """Petek dilinde 'kalıp' veya 'hücre' ile tanımlanan sınıf nesnesi."""
-    def __init__(self, ad, alan_deyimleri, metotlar, kapanis_ortami, yorumlayici, gorunen_ad=None):
+    def __init__(self, ad, alan_deyimleri, metotlar, kapanis_ortami, yorumlayici, gorunen_ad=None, eklenen_alanlar=()):
         self.ad = ad
         self.gorunen_ad = gorunen_ad or ad
         self.alan_deyimleri = alan_deyimleri
+        self.eklenen_alanlar = eklenen_alanlar
         self.metotlar = metotlar
         self.kapanis_ortami = kapanis_ortami
         self.yorumlayici = yorumlayici
 
         # Tanım sırasına göre alan adlarını çıkar
         self.alan_adlari = []
-        for d in self.alan_deyimleri:
-            ad_alan = self._deyimden_alan_adi(d)
+        self._deyim_alanlari = [self._deyimden_alan_adi(d) for d in self.alan_deyimleri]
+        for ad_alan in self._deyim_alanlari:
             if ad_alan and ad_alan not in self.alan_adlari:
                 self.alan_adlari.append(ad_alan)
 
@@ -337,39 +377,45 @@ class KalipNesnesi:
     def __call__(self, *argumanlar, adli_argumanlar=None, satir=0, sutun=0):
         return self._cagir(argumanlar, adli_argumanlar, satir, sutun)
 
-    def _cagir(self, argumanlar, adli_argumanlar=None, satir=0, sutun=0):
+    def _cagir(self, argumanlar, adli_argumanlar=None, satir=0, sutun=0, cagiran=None):
         adli_argumanlar = adli_argumanlar or []
-        ornek = _SistemOrnekNesnesi(self) if isinstance(self.yorumlayici, SistemYorumlayici) else OrnekNesnesi(self)
+        sistem_mi = isinstance(self.yorumlayici, SistemYorumlayici)
+        ornek = _SistemOrnekNesnesi(self) if sistem_mi else OrnekNesnesi(self)
 
         eski_ortam = self.yorumlayici.ortam
         ornek_ortami = Ortam(ebeveyn=self.kapanis_ortami, yerel_atama=True, ad=f"kalıp {self.ad}")
         ornek_ortami.tanimla("bu", ornek)
         ornek_ortami.tanimla("kendisi", ornek)
 
+        degerler, nitelikler = ornek_ortami.degerler, ornek.nitelikler
         try:
             self.yorumlayici.ortam = ornek_ortami
-            for deyim in self.alan_deyimleri:
+            for deyim, alan in zip(self.alan_deyimleri, self._deyim_alanlari):
                 self.yorumlayici.calistir(deyim)
-            for k, v in ornek_ortami.degerler.items():
+                if alan in degerler and not sistem_mi:
+                    nitelikler[alan] = degerler[alan]  # sonraki alanların başlangıç değeri 'bu.<alan>' diye de okuyabilir
+            for k, v in degerler.items():
                 if k not in ("bu", "kendisi"):
-                    ornek.nitelikler[k] = yerlesik_kopya(v)
+                    nitelikler[k] = yerlesik_kopya(nitelikler.get(k, v))
         finally:
             self.yorumlayici.ortam = eski_ortam
 
         kurucu = None
         # Sistem kipinde kurucu yalnız 'kur'dur (C, Assembly ve denetleyici ile aynı); 'başlat' sıradan metottur
-        for kur_adi in (("kur",) if isinstance(self.yorumlayici, SistemYorumlayici) else KURUCU_ADLARI):
+        for kur_adi in (("kur",) if sistem_mi else KURUCU_ADLARI):
             if kur_adi in self.metotlar:
                 kurucu = self.metotlar[kur_adi]
                 break
 
         if kurucu:
             if isinstance(kurucu, KullaniciIslevi):
-                kurucu._cagir(argumanlar, adli_argumanlar, satir, sutun, None, ornek, True)
+                kurucu._cagir(argumanlar, adli_argumanlar, satir, sutun, None, cagiran, ornek, True)
             else:
                 kurucu(ornek, *argumanlar, satir=satir, sutun=sutun)
         else:
             # Kendiliğinden kurucu: alanlar tek kaynaktan (calisma.py) bağlanır
+            if cagiran is None:
+                cagiran = self.yorumlayici
             baglanan = kurucu_alanlari_bagla(
                 kalip_adi=self.ad,
                 alan_adlari=self.alan_adlari,
@@ -377,8 +423,8 @@ class KalipNesnesi:
                 adli_argumanlar=adli_argumanlar,
                 satir=satir,
                 sutun=sutun,
-                dosya_adi=self.yorumlayici.dosya_adi,
-                kaynak_kod=self.yorumlayici.kaynak_kod
+                dosya_adi=cagiran.dosya_adi,
+                kaynak_kod=cagiran.kaynak_kod
             )
             ornek.nitelikler.update(baglanan)
 
@@ -403,7 +449,7 @@ class OrnekNesnesi:
 
         raise nitelik_bulunamadi_hatasi(
             self.kalip.ad, ad, list(self.nitelikler.keys()) + list(self.kalip.metotlar.keys()),
-            satir=satir, sutun=sutun, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod
+            satir=satir, sutun=sutun, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod, olusmamis=ad in self.kalip.alan_adlari
         )
 
     def nitelik_ata(self, ad, deger):
@@ -448,15 +494,15 @@ class BagliMetot:
     def __call__(self, *argumanlar, adli_argumanlar=None, satir=0, sutun=0, geri_yazicilar=None):
         return self._cagir(argumanlar, adli_argumanlar, satir, sutun, geri_yazicilar)
 
-    def _cagir(self, argumanlar, adli_argumanlar=None, satir=0, sutun=0, geri_yazicilar=None):
+    def _cagir(self, argumanlar, adli_argumanlar=None, satir=0, sutun=0, geri_yazicilar=None, cagiran=None):
         if not isinstance(self.islev, KullaniciIslevi):
             return self.islev(*argumanlar)
 
         params = self.islev.parametreler
         if params and params[0] in ('bu', 'kendisi'):
-            return self.islev._cagir((self.ornek, *argumanlar), adli_argumanlar, satir, sutun, geri_yazicilar, self.ornek)
+            return self.islev._cagir((self.ornek, *argumanlar), adli_argumanlar, satir, sutun, geri_yazicilar, cagiran, self.ornek)
         # Alıcısı yazılmamış metot ('işlev f(x)'): aynı gövde, nesne yalnız 'bu'/'kendisi' olarak bağlanır
-        return self.islev._cagir(argumanlar, adli_argumanlar, satir, sutun, geri_yazicilar, self.ornek)
+        return self.islev._cagir(argumanlar, adli_argumanlar, satir, sutun, geri_yazicilar, cagiran, self.ornek)
 
     def __repr__(self):
         return f"<bağlı metot {self.islev.ad}>"
@@ -464,7 +510,7 @@ class BagliMetot:
 
 class Yorumlayici:
     """AST düğümlerini yorumlayan ve yürüten sınıf."""
-    def __init__(self, dosya_adi="<kod>", kaynak_kod="", ortam=None, guvenli_mod=False, zaman_siniri=None, izle=False, uyari_akisi=None, izle_kaydi=False, cikti_okuyucu=None, bitis_zamani=None):
+    def __init__(self, dosya_adi="<kod>", kaynak_kod="", ortam=None, guvenli_mod=False, zaman_siniri=None, izle=False, uyari_akisi=None, izle_kaydi=False, cikti_okuyucu=None, bitis_zamani=None, kovan_tablosu=None):
         """guvenli_mod: dosya, klavye, sistem ve dış modül işlevlerini kapatır (web oyun alanı).
         zaman_siniri: saniye; aşılırsa program ZamanAsimiHatasi ile durdurulur.
         bitis_zamani: verilirse süre ondan sayılır (kovan yorumlayıcısı ana programın süresini paylaşır)."""
@@ -500,9 +546,39 @@ class Yorumlayici:
                 init_ortam.tanimla(ad, deger)
             init_ortam.tanimla("kullan", lambda hedef: self._modul_yukle(hedef, iceri_aktar=False))
             self._kisitlamalari_uygula(init_ortam.degerler)
+            init_ortam.yerlesikleri_belirle()
         self._ana_ortam = init_ortam
         self._yerel.ortam = init_ortam
         self._dagitim_onbellegi = {}
+        self._kovanlar = {}  # gerçek yol -> (metin, işlenmiş kaynak, AST); ana program ve bütün kovanları paylaşır
+        self._kovan_tablosu = kovan_tablosu if kovan_tablosu is not None else KovanTablosu()
+
+    def _nokta_ipucu(self, ad, alici, cagri_mi):
+        """'x.ad' hatasının ipucu; öneri araması yalnız hata gösterilirken yapılır (hata.PetekHatasi.ipucu)."""
+        ortam = self.ortam
+        return lambda: nokta_hatasi_ipucu(ad, alici, ortam.gorunen_degerler(), cagri_mi)
+
+    def _nokta_hatasi(self, hata, d, alici, cagri_mi):
+        """nitelik_al'ın hatasına x.ad düğümünün (d) konumunu, kalıp örneği olmayan alıcıda ipucunu ekler."""
+        if hata.nokta_ipucu_alir:
+            hata.ipucu = self._nokta_ipucu(d.nitelik, alici, cagri_mi)
+        return self._konum_ekle(hata, d)
+
+    def _nitelik_oku(self, d, nesne):
+        """x.ad (d) okuması; nesne: alıcının değeri."""
+        if isinstance(nesne, dict) and not isinstance(nesne, ModulNesnesi):
+            alici_adi = getattr(d.hedef, "ad", None) or "sözlük"
+            raise self._konum_ekle(
+                CalismaZamaniHatasi(
+                    f'Sözlükte nokta erişimi desteklenmiyor; {alici_adi}["{d.nitelik}"] yaz.',
+                    ipucu=self._nokta_ipucu(d.nitelik, nesne, cagri_mi=False)
+                ),
+                d
+            )
+        try:
+            return nitelik_al(nesne, d.nitelik)
+        except CalismaZamaniHatasi as e:
+            raise self._nokta_hatasi(e, d, nesne, cagri_mi=False)
 
     def _konum_ekle(self, hata, d):
         """Konumsuz çalışma zamanı hatasına AST düğümünün konum bilgilerini ekler."""
@@ -536,7 +612,7 @@ class Yorumlayici:
         ortam = self.ortam
         while getattr(ortam, 'gecirgen', False):
             if ad in ortam.degerler:
-                return  # 'yakala' bloğunun kendi hata değişkeni
+                return  # 'yakala' ya da 'süresince' bloğunun kendi değişkeni
             ortam = ortam.ebeveyn
         if ortam is self._ana_ortam:
             return
@@ -550,11 +626,8 @@ class Yorumlayici:
         mevcut = ortam.ebeveyn
         while mevcut is not None:
             if ad in mevcut.degerler:
-                if mevcut is self._ana_ortam and ad in _YERLESIK_BASLANGIC and mevcut.degerler[ad] is _YERLESIK_BASLANGIC[ad]:
-                    pass
-                else:
-                    disarida_var = True
-                    break
+                disarida_var = not mevcut.yerlesik_mi(ad)
+                break
             mevcut = mevcut.ebeveyn
         if not disarida_var:
             return
@@ -782,18 +855,31 @@ class Yorumlayici:
     # -------------------------------------------------------------
     # Ziyaretçi (Visitor) Metotları: Değerler
     # -------------------------------------------------------------
+    def _canli_modul(self):
+        return ModulNesnesi(
+            depo=self._ana_ortam.degerler,
+            sabitler=self._ana_ortam.sabitler,
+            yerlesikler=self._ana_ortam.yerlesikler,
+        )
+
     def _ziyaret_ProgramDugumu(self, d):
         bos_aralik_taramasi(d, dosya_adi=self.dosya_adi, uyari_akisi=self.uyari_akisi)
+        ana_kayit = self._kovan_tablosu.ana_program_baslat(self.dosya_adi, self._canli_modul())
+        basarili = False
         try:
             # Deyimler büyük bir veri yığını parçasında çalışır: özyineleme parça sınırında gidip gelip
             # her çağrıda bellek eşlemesin (calisma.genis_veri_yigininda)
-            return genis_veri_yigininda(self._program_deyimlerini_calistir, d.deyimler)
+            sonuc = genis_veri_yigininda(self._program_deyimlerini_calistir, d.deyimler)
+            basarili = True
+            return sonuc
         except (PetekHatasi, DonusIadesi, KirKontrolu, DevamKontrolu, BrokenPipeError):
             raise
         except Exception as e:
             # Beklenmeyen Python istisnası (bellek, derinlik, ondalık taşma...): ham İngilizce ileti yerine
             # Türkçe ileti ve traceback'teki en derin yorumla(dugum) çerçevesinin konumu
             raise beklenmeyen_hatayi_cevir(e, self) from e
+        finally:
+            self._kovan_tablosu.ana_program_bitir(ana_kayit, basarili=basarili)
 
     def _program_deyimlerini_calistir(self, deyimler):
         sonuc = None
@@ -828,8 +914,9 @@ class Yorumlayici:
 
     def _ziyaret_ListeUreticiDugumu(self, d):
         koleksiyon = self.yorumla(d.koleksiyon)
+        ad2 = d.degisken_adi2
         try:
-            ogeler = gez(koleksiyon)
+            ogeler = gez(koleksiyon) if ad2 is None else gez_ikili(koleksiyon)
         except CalismaZamaniHatasi as e:
             raise self._konum_ekle(e, d)
 
@@ -840,7 +927,11 @@ class Yorumlayici:
         try:
             self.ortam = uretici_ortami
             for eleman in ogeler:
-                uretici_ortami.tanimla(d.degisken_adi, eleman)
+                if ad2 is None:
+                    uretici_ortami.tanimla(d.degisken_adi, eleman)
+                else:
+                    uretici_ortami.tanimla(d.degisken_adi, eleman[0])
+                    uretici_ortami.tanimla(ad2, eleman[1])
                 if d.kosul is not None:
                     if not dogru_mu(self.yorumla(d.kosul)):
                         continue
@@ -860,8 +951,9 @@ class Yorumlayici:
 
     def _ziyaret_SozlukUreticiDugumu(self, d):
         koleksiyon = self.yorumla(d.koleksiyon)
+        ad2 = d.degisken_adi2
         try:
-            ogeler = gez(koleksiyon)
+            ogeler = gez(koleksiyon) if ad2 is None else gez_ikili(koleksiyon)
         except CalismaZamaniHatasi as e:
             raise self._konum_ekle(e, d)
 
@@ -871,7 +963,11 @@ class Yorumlayici:
         try:
             self.ortam = uretici_ortami
             for eleman in ogeler:
-                uretici_ortami.tanimla(d.degisken_adi, eleman)
+                if ad2 is None:
+                    uretici_ortami.tanimla(d.degisken_adi, eleman)
+                else:
+                    uretici_ortami.tanimla(d.degisken_adi, eleman[0])
+                    uretici_ortami.tanimla(ad2, eleman[1])
                 if d.kosul is not None:
                     if not dogru_mu(self.yorumla(d.kosul)):
                         continue
@@ -1061,10 +1157,7 @@ class Yorumlayici:
         elif isinstance(dugum, NitelikErisimDugumu):
             nesne = self.yorumla(dugum.hedef)
             nitelik = dugum.nitelik
-            try:
-                deger = nitelik_al(nesne, nitelik)
-            except CalismaZamaniHatasi as e:
-                raise self._konum_ekle(e, dugum)
+            deger = self._nitelik_oku(dugum, nesne)
             def _yaz(yeni_deger):
                 nitelik_ata(nesne, nitelik, yeni_deger)
             return deger, _yaz
@@ -1095,7 +1188,7 @@ class Yorumlayici:
                 raise CalismaZamaniHatasi(
                     f'Sözlükte nokta erişimi desteklenmiyor; sözlük["{kok}"] yaz.',
                     satir=d.satir, sutun=d.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod,
-                    ipucu="Nokta erişimi yalnızca kalıp alanları, metotlar ve modüller içindir."
+                    ipucu=NOKTA_ERISIMI_IPUCU
                 )
             try:
                 vi = nitelik_al(bi, kok)
@@ -1173,7 +1266,7 @@ class Yorumlayici:
                     raise self._konum_ekle(
                         CalismaZamaniHatasi(
                             f'Sözlükte nokta erişimi desteklenmiyor; {alici_adi}["{hedef_adi}"](...) yaz.',
-                            ipucu="Sözlükte nokta çağrısı yalnızca yerleşik veya tanımlı işlevler (UFCS) içindir."
+                            ipucu=self._nokta_ipucu(hedef_adi, alici, cagri_mi=True)
                         ),
                         d.hedef
                     )
@@ -1183,6 +1276,10 @@ class Yorumlayici:
                     yerlesik_param_ara = False
                 except CalismaZamaniHatasi as nitelik_hatasi:
                     ufcs_fn = self.ortam.bul_veya_yok(hedef_adi, _BULUNAMADI)
+                    if type(alici) is ModulNesnesi:  # ad alanı: dışarıdaki işlev modülün kendisiyle çağrılmaz
+                        if not getattr(nitelik_hatasi, "yukleniyor_hatasi", False) and ufcs_fn is not _BULUNAMADI and callable(ufcs_fn):
+                            nitelik_hatasi.ipucu = modul_disi_ipucu(hedef_adi)
+                        raise self._konum_ekle(nitelik_hatasi, d.hedef)
                     if ufcs_fn is not _BULUNAMADI and callable(ufcs_fn):
                         hedef = ufcs_fn
                         ufcs_alici = alici
@@ -1212,16 +1309,17 @@ class Yorumlayici:
                                 hedef_adi, satir=d.hedef.satir, sutun=d.hedef.sutun,
                                 dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod, cagri_mi=True
                             )
-                        raise self._konum_ekle(nitelik_hatasi, d.hedef)
+                        raise self._nokta_hatasi(nitelik_hatasi, d.hedef, alici, cagri_mi=True)
         else:
             hedef = self.yorumla(d.hedef)
             hedef_adi = getattr(d.hedef, 'ad', 'işlev')
 
         if not callable(hedef):
             raise CalismaZamaniHatasi(
-                f"'{hedef_adi}' bir işlev değildir ({turkce_tur_adi(hedef)} türünde).",
+                islev_degil_iletisi(hedef_adi, turkce_tur_adi(hedef)),
                 satir=d.satir, sutun=d.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod,
-                ipucu=islev_degil_ipucu(hedef_adi if isinstance(d.hedef, DegiskenDugumu) else None)
+                ipucu=islev_degil_ipucu(hedef_adi if isinstance(d.hedef, DegiskenDugumu) else None, turkce_tur_adi(hedef),
+                                        not d.argumanlar)
             )
 
         k_islev = hedef.islev if isinstance(hedef, BagliMetot) else (hedef if isinstance(hedef, KullaniciIslevi) else None)
@@ -1281,7 +1379,7 @@ class Yorumlayici:
         # CPython 3.12'nin 1500'lük C özyineleme sınırına (Py_C_RECURSION_LIMIT) takılmadan saf Python çerçevesinde ilerler.
         if isinstance(hedef, (KullaniciIslevi, BagliMetot)):
             try:
-                return hedef._cagir(konumsal_argumanlar, adli_argumanlar, d.satir, d.sutun, geri_yazicilar)
+                return hedef._cagir(konumsal_argumanlar, adli_argumanlar, d.satir, d.sutun, geri_yazicilar, self)
             except RecursionError:
                 raise self._ozyineleme_hatasi(d) from None
 
@@ -1291,12 +1389,12 @@ class Yorumlayici:
     def _hedefi_cagir(self, hedef, hedef_adi, konumsal_argumanlar, adli_argumanlar, d, yerlesik_param_ara=True, geri_yazicilar=None):
         if isinstance(hedef, (KullaniciIslevi, BagliMetot)):
             try:
-                return hedef._cagir(konumsal_argumanlar, adli_argumanlar, d.satir, d.sutun, geri_yazicilar)
+                return hedef._cagir(konumsal_argumanlar, adli_argumanlar, d.satir, d.sutun, geri_yazicilar, self)
             except RecursionError:
                 raise self._ozyineleme_hatasi(d) from None
         elif isinstance(hedef, KalipNesnesi):
             try:
-                return hedef._cagir(konumsal_argumanlar, adli_argumanlar, d.satir, d.sutun)
+                return hedef._cagir(konumsal_argumanlar, adli_argumanlar, d.satir, d.sutun, self)
             except RecursionError:
                 raise self._ozyineleme_hatasi(d) from None
         else:
@@ -1411,25 +1509,18 @@ class Yorumlayici:
         hedef_adi = getattr(d.isleyici, "ad", None) or getattr(d.isleyici, "nitelik", "işlev")
         if not callable(isleyici):
             raise CalismaZamaniHatasi(
-                f"'{hedef_adi}' bir işlev değildir ({turkce_tur_adi(isleyici)} türünde).",
+                islev_degil_iletisi(hedef_adi, turkce_tur_adi(isleyici)),
                 satir=d.isleyici.satir, sutun=d.isleyici.sutun,
                 dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod,
-                ipucu=islev_degil_ipucu(hedef_adi if isinstance(d.isleyici, DegiskenDugumu) else None)
+                ipucu=islev_degil_ipucu(hedef_adi if isinstance(d.isleyici, DegiskenDugumu) else None, turkce_tur_adi(isleyici))
             )
         return self._hedefi_cagir(isleyici, hedef_adi, [sonuc], [], d, yerlesik_param_ara=True)
 
     def _ozyineleme_hatasi(self, d, yerlesik=False):
         ad = getattr(d.hedef, 'ad', None) or getattr(d.hedef, 'nitelik', None) or "işlev"
-        if yerlesik:
-            mesaj, ipucu = derinlik_siniri_iletisi(ad)
-            return CalismaZamaniHatasi(mesaj, satir=d.satir, sutun=d.sutun, dosya_adi=self.dosya_adi,
-                                       kaynak_kod=self.kaynak_kod, ipucu=ipucu)
-        return CalismaZamaniHatasi(
-            f"'{ad}' işlevi kendini çok fazla çağırdı, program durduruldu.",
-            satir=d.satir, sutun=d.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod,
-            ipucu="Durma koşulu eksik olabilir mi? Özyinelemeli işlev, kendini yeniden çağırmadan önce "
-                  "'eğer n <= 1 ise döndür 1' gibi bir bitiş durumunu denetlemelidir."
-        )
+        mesaj, ipucu = derinlik_siniri_iletisi(ad) if yerlesik else ozyineleme_iletisi(ad)
+        return CalismaZamaniHatasi(mesaj, satir=d.satir, sutun=d.sutun, dosya_adi=self.dosya_adi,
+                                   kaynak_kod=self.kaynak_kod, ipucu=ipucu)
 
     def _ziyaret_KisaIslevDugumu(self, d):
         govde = [DondurDugumu(d.govde, satir=d.satir, sutun=d.sutun)]
@@ -1463,20 +1554,7 @@ class Yorumlayici:
             raise self._konum_ekle(e, d)
 
     def _ziyaret_NitelikErisimDugumu(self, d):
-        hedef = self.yorumla(d.hedef)
-        if isinstance(hedef, dict) and not isinstance(hedef, ModulNesnesi):
-            alici_adi = getattr(d.hedef, "ad", None) or "sözlük"
-            raise self._konum_ekle(
-                CalismaZamaniHatasi(
-                    f'Sözlükte nokta erişimi desteklenmiyor; {alici_adi}["{d.nitelik}"] yaz.',
-                    ipucu="Nokta erişimi yalnızca kalıp alanları, metotlar ve modüller içindir."
-                ),
-                d
-            )
-        try:
-            return nitelik_al(hedef, d.nitelik)
-        except CalismaZamaniHatasi as e:
-            raise self._konum_ekle(e, d)
+        return self._nitelik_oku(d, self.yorumla(d.hedef))
 
     # -------------------------------------------------------------
     # Ziyaretçi Metotları: Deyimler ve Akış Kontrolü
@@ -1490,7 +1568,7 @@ class Yorumlayici:
                 yeni_deger = self.yorumla(d.deger)
             else:
                 eski_deger = self.ortam.getir(
-                    ad, satir=d.satir, sutun=d.sutun,
+                    ad, satir=d.hedef.satir, sutun=d.hedef.sutun,
                     dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod
                 )
                 deger = self.yorumla(d.deger)
@@ -1512,7 +1590,7 @@ class Yorumlayici:
                 raise self._konum_ekle(
                     CalismaZamaniHatasi(
                         f'Sözlükte nokta erişimi desteklenmiyor; {alici_adi}["{nitelik}"] yaz.',
-                        ipucu="Nokta erişimi yalnızca kalıp alanları, metotlar ve modüller içindir."
+                        ipucu=NOKTA_ERISIMI_IPUCU
                     ),
                     d
                 )
@@ -1622,7 +1700,7 @@ class Yorumlayici:
                     raise self._konum_ekle(
                         CalismaZamaniHatasi(
                             f'Sözlükte nokta erişimi desteklenmiyor; {alici_adi}["{nitelik}"] yaz.',
-                            ipucu="Nokta erişimi yalnızca kalıp alanları, metotlar ve modüller içindir."
+                            ipucu=NOKTA_ERISIMI_IPUCU
                         ),
                         hedef,
                     )
@@ -1825,27 +1903,34 @@ class Yorumlayici:
         takma_ad = getattr(d, "takma_ad", None)
         return self._modul_yukle(hedef, satir=d.satir, sutun=d.sutun, iceri_aktar=True, takma_ad=takma_ad)
 
-    def _alt_modul_calistir(self, bulunan_yol, kaynak):
+    def _alt_modul_calistir(self, bulunan_yol, kaynak, modul):
         from petek.belirtec import SozcukCozumleyici
         from petek.ayristirici import SozdizimCozumleyici
 
-        alt_cozumleyici = SozcukCozumleyici(kaynak, dosya_adi=bulunan_yol)
-        kaynak = alt_cozumleyici.kaynak_kod
-        alt_belirtecler = alt_cozumleyici.belirtecleri_al()
-        alt_ayristirici = SozdizimCozumleyici(alt_belirtecler, dosya_adi=bulunan_yol, kaynak_kod=kaynak)
-        alt_ast = alt_ayristirici.ayristir()
+        gercek_yol = os.path.realpath(bulunan_yol)
+        kayit = self._kovanlar.get(gercek_yol)
+        if kayit is None or kayit[0] != kaynak:
+            alt_cozumleyici = SozcukCozumleyici(kaynak, dosya_adi=bulunan_yol)
+            alt_belirtecler = alt_cozumleyici.belirtecleri_al()
+            alt_ayristirici = SozdizimCozumleyici(alt_belirtecler, dosya_adi=bulunan_yol, kaynak_kod=alt_cozumleyici.kaynak_kod)
+            kayit = self._kovanlar[gercek_yol] = (kaynak, alt_cozumleyici.kaynak_kod, alt_ayristirici.ayristir())
+        _, kaynak, alt_ast = kayit
 
-        # Kovan, ana programın güvenli kipini ve süre sınırını paylaşır (içindeki sonsuz döngü de durdurulur)
+        # Kovan, ana programın güvenli kipini, süre sınırını ve kovan tablosunu paylaşır
         alt_yorumlayici = Yorumlayici(
             dosya_adi=bulunan_yol, kaynak_kod=kaynak, uyari_akisi=self.uyari_akisi,
             guvenli_mod=self.guvenli_mod, zaman_siniri=self.zaman_siniri, bitis_zamani=self._bitis_zamani,
+            kovan_tablosu=self._kovan_tablosu,
         )
-        baslangic = dict(alt_yorumlayici.ortam.degerler)
+        alt_yorumlayici._kovanlar = self._kovanlar
+        # Canlı ad alanı kovan çalışmadan önce bağlanır (dairesel 'kullan' o ana kadarki adları görür)
+        modul.bagla(
+            alt_yorumlayici._ana_ortam.degerler,
+            alt_yorumlayici._ana_ortam.sabitler,
+            alt_yorumlayici._ana_ortam.yerlesikler,
+        )
         alt_yorumlayici.yorumla(alt_ast)
-        return {
-            k: v for k, v in alt_yorumlayici.ortam.degerler.items()
-            if k not in baslangic or baslangic[k] is not v
-        }
+        return modul
 
     def _modul_yukle(self, hedef, satir=0, sutun=0, iceri_aktar=False, takma_ad=None):
         modul_sozluk, baglanacak_adlar = modul_yukle(
@@ -1857,6 +1942,7 @@ class Yorumlayici:
             sutun=sutun,
             guvenli_mod=self.guvenli_mod,
             bitis_zamani=self._bitis_zamani,
+            kovan_tablosu=self._kovan_tablosu,
         )
         konum = dict(satir=satir, sutun=sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod)
         if takma_ad:
@@ -1991,6 +2077,7 @@ class Yorumlayici:
             kapanis_ortami=self.ortam,
             yorumlayici=self,
             gorunen_ad=getattr(d, 'gorunen_ad', None),
+            eklenen_alanlar=d.eklenen_alanlar,
         )
         self.ortam.tanimla(d.ad, kalip_nesnesi, satir=d.satir, sutun=d.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod)
         return kalip_nesnesi
@@ -2030,10 +2117,8 @@ class Yorumlayici:
     def _ziyaret_SuresinceDugumu(self, d):
         kaynak = self.yorumla(d.kaynak)
         eski_ortam = self.ortam
-        yeni_ortam = Ortam(ebeveyn=eski_ortam, ad="süresince")
-        yeni_ortam.tanimla(d.ad, kaynak)
         try:
-            self.ortam = yeni_ortam
+            self.ortam = YakalaOrtami(eski_ortam, d.ad, kaynak, blok="süresince")
             for deyim in d.govde:
                 self.calistir(deyim)
         finally:
@@ -2041,7 +2126,7 @@ class Yorumlayici:
             if isinstance(kaynak, OrnekNesnesi):
                 for y_ad in ("bırakılınca", "birakilinca"):
                     if y_ad in kaynak.kalip.metotlar:
-                        BagliMetot(kaynak, kaynak.kalip.metotlar[y_ad])()
+                        BagliMetot(kaynak, kaynak.kalip.metotlar[y_ad])._cagir((), None, d.satir, d.sutun, None, self)
                         break
             elif isinstance(kaynak, SistemBolge):
                 kaynak.kapat()
@@ -2093,6 +2178,11 @@ class SistemYorumlayici(Yorumlayici):
         )
         if ortam is None:
             self._sistem_ortami_kur()
+
+    def _nokta_ipucu(self, ad, alici, cagri_mi):
+        if not isinstance(alici, dict):
+            return None
+        return SOZLUK_NOKTA_CAGRISI_IPUCU if cagri_mi else NOKTA_ERISIMI_IPUCU
 
     def _ziyaret_EngelliCagriDugumu(self, d):
         raise CalismaZamaniHatasi(

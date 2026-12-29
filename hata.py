@@ -54,19 +54,71 @@ def renksiz(metin):
     return re.sub(r"\033\[[0-9;]*m", "", metin)
 
 
+class DosyaSatiri(int):
+    """'kullan' ile yüklenen dosyadaki bir satırın numarası: sayı gibi davranır, hangi dosyanın satırı olduğunu da bilir.
+    Derleyici yüklenen dosyaları ana programla tek ağaçta işler; bir düğümün satırıyla verilen her ileti böylece
+    doğru dosyayı gösterir. Toplama ve çıkarma (biçimli metnin içindeki ifadenin satırı) aynı dosyada kalır."""
+
+    def __new__(cls, satir, dosya_adi, kaynak_kod=None):
+        s = super().__new__(cls, satir)
+        s.dosya_adi = dosya_adi
+        s.kaynak_kod = kaynak_kod
+        return s
+
+    def __add__(self, n):
+        return DosyaSatiri(int(self) + n, self.dosya_adi, self.kaynak_kod)
+
+    def __sub__(self, n):
+        return DosyaSatiri(int(self) - n, self.dosya_adi, self.kaynak_kod)
+
+    def __deepcopy__(self, _bellek):
+        return self  # int gibi değişmez
+
+
+def satirlari_dosyaya_bagla(belirtecler, dosya_adi, kaynak_kod):
+    """Yüklenen dosyanın belirteçlerine (dolayısıyla düğümlerine) hangi dosyadan geldiklerini işler."""
+    son = None
+    for b in belirtecler:
+        if son is None or b.satir != son:
+            son = DosyaSatiri(b.satir, dosya_adi, kaynak_kod)
+        b.satir = son
+    return belirtecler
+
+
+def satir_yeri(satir):
+    """Satırın iletideki yazımı: 'Satır 5'; yüklenen dosyanınsa hata başlığındaki gibi '<yol>/kovan.bal - Satır 5'."""
+    dosya = getattr(satir, "dosya_adi", None)
+    return f"{dosya} - Satır {satir}" if dosya else f"Satır {satir}"
+
+
 class PetekHatasi(Exception):
     """Petek dilindeki tüm hataların temel sınıfı."""
     # Tanınmayan bir Python istisnasından çevrildiyse doğru: 'dene' ve 'olmazsa' yakalamaz (ic_hata_mi, ic_hata_isaretle)
     ic_hata = False
+    # Kalıp örneği olmayan alıcıda 'x.ad' hatası (calisma.nitelik_al): ipucunu motor ekler (calisma.nokta_ipucu)
+    nokta_ipucu_alir = False
 
     def __init__(self, mesaj, satir=None, sutun=None, dosya_adi=None, kaynak_kod=None, ipucu=None):
         self.mesaj = mesaj
         self.satir = satir
         self.sutun = sutun
-        self.dosya_adi = dosya_adi or "<kod>"
-        self.kaynak_kod = kaynak_kod
+        # Dosyası verilmeyen hata, satırı yüklenen bir dosyadan geliyorsa o dosyanındır (DosyaSatiri)
+        self.dosya_adi = dosya_adi or getattr(satir, "dosya_adi", None) or "<kod>"
+        self.kaynak_kod = kaynak_kod or getattr(satir, "kaynak_kod", None)
         self.ipucu = ipucu
         super().__init__(mesaj)
+
+    @property
+    def ipucu(self):
+        """İpucu metni ya da None. İşlev verildiyse ilk okunduğunda hesaplanır: 'dene' ile yakalanan hatanın ipucu
+        gösterilmez, öneri araması boşuna yapılmaz."""
+        if callable(self._ipucu):
+            self._ipucu = self._ipucu()
+        return self._ipucu
+
+    @ipucu.setter
+    def ipucu(self, deger):
+        self._ipucu = deger
 
     def bicimlendir(self, renkli=True):
         """Hatayı başlık, ileti, kaynak satırı ve ipucuyla biçimlendirir; renkli=False ise ANSI renk kodsuz
@@ -197,8 +249,74 @@ INGILIZCE_SOZLUK = {
     "false": "yanlış",
     "none": "boş",
     "null": "boş",
+    "pass": "boş",
     "self": "bu",
+    "else": "değilse",
+    "default": "değilse",
 }
+
+# Yalnız çağrılan adda bakılan karşılıklar (max(l), m.upper(), l.length): 'max' ya da 'count' adında bir değişken
+# unutulmuş olabileceğinden düz değer okumasında kullanılmaz. Anlamı ya da argüman sırası farklı olan imzasıyla yazılır.
+INGILIZCE_CAGRILAR = {
+    "upper": "büyük_harf", "uppercase": "büyük_harf", "touppercase": "büyük_harf",
+    "lower": "küçük_harf", "lowercase": "küçük_harf", "tolowercase": "küçük_harf",
+    "strip": "kırp", "trim": "kırp",
+    "split": "böl", "join": "birleştir(dizi, ayraç)", "replace": "değiştir",
+    "startswith": "başlar_mı", "endswith": "biter_mi", "contains": "içerir_mi", "includes": "içerir_mi",
+    "find": "bul", "index": "bul", "indexof": "bul",
+    "add": "ekle", "push": "ekle", "pop": "çıkar",
+    "remove": "sil(koleksiyon, sıra)", "delete": "sil(koleksiyon, sıra)",
+    "clear": "temizlen", "copy": "kopya", "count": "say", "unique": "tekil",
+    "sort": "sıralan", "reverse": "terslen", "reversed": "ters",
+    "keys": "anahtarlar", "values": "değerler", "get": "al",
+    "map": "eşle", "filter": "süz", "any": "herhangi_mi", "all": "hepsi_mi",
+    "length": "uzunluk", "size": "uzunluk",
+    "sum": "toplam", "max": "en_büyük", "min": "en_küçük", "mean": "ortalama", "average": "ortalama",
+    "set": "küme", "union": "birleşim", "intersection": "kesişim", "difference": "fark",
+    "sqrt": "karekök", "floor": "taban", "ceil": "tavan", "sin": "sinüs", "cos": "kosinüs", "tan": "tanjant",
+    "asin": "arksinüs", "acos": "arkkosinüs", "atan": "arktanjant", "atan2": "arktanjant(dikey, yatay)",
+    "arcsin": "arksinüs", "arccos": "arkkosinüs", "arctan": "arktanjant",
+    "log": "ln(sayı)", "log10": "logaritma(sayı)", "log2": "logaritma(sayı, 2)", "exp": "üstel(sayı)",
+    "random": "rastgele", "randint": "rastgele", "format": "biçimle",
+    "write": "yaz", "println": "yaz", "printf": "yaz", "sleep": "bekle", "exit": "çıkış", "quit": "çıkış",
+}
+
+# Biten deyimin ya da değerin ardından satır sürüyorsa ('a and b', 'x eşittir 5', 'let x = 5') ayrıştırıcının ipucu.
+# Anahtarlar küçük harfli; {0} yazılan sözcüğün, {1} ardından gelenin yerine geçer. ASCII'ye katlanarak aranmaz: 'iş', 'is' değildir.
+# Değerin ardından gelen sözcük: işleç ya da bağlaç yerine yazılmıştır.
+ARA_SOZCUK_IPUCLARI = {
+    sozcuk: "Petek'te `{0}` yerine `" + karsilik + "` yazılır."
+    for karsilik, sozcukler in {
+        "ve": "and", "veya": "or yada veyahut", "ise": "then", "yoksa": "else", "içinde": "in", "olarak": "as",
+        "==": "is eşit esit eşittir esittir eşitse esitse",
+        ">": "büyük buyuk büyüktür buyuktur büyükse buyukse", "<": "küçük kucuk küçüktür kucuktur küçükse kucukse",
+        "+": "artı arti", "-": "eksi", "*": "çarpı carpi", "/": "bölü bolu", "%": "mod",
+    }.items() for sozcuk in sozcukler.split()
+}
+ARA_SOZCUK_IPUCLARI["ya"] = "Petek'te `ya da` yerine `veya` yazılır."
+ARA_SOZCUK_IPUCLARI["if"] = "Koşul başa yazılır: `koşul ise yaz(1)`. Koşula bağlı değer `koşul ise a yoksa b` biçimindedir."
+ARA_SOZCUK_IPUCLARI.update(dict.fromkeys(("kere", "defa"), "Tekrar için `5 kez tekrarla`, çarpma için `*` yazılır."))
+ARA_SOZCUK_IPUCLARI.update(dict.fromkeys(("den", "dan", "ten", "tan"), "Sayı aralığı `1 .. 10 arası her i için` biçiminde yazılır."))
+# Ardından bir ad ya da değer gelen ilk sözcük: başka dillerin bildirimleri
+BAS_SOZCUK_IPUCLARI = {
+    "let": "Petek'te `{0}` yazılmaz: `{1} = ...` ya da `değişken {1} = ...`.",
+    "var": "Petek'te `{0}` yazılmaz: `{1} = ...` ya da `değişken {1} = ...`.",
+    "const": "Petek'te `{0}` yerine `sabit` yazılır: `sabit {1} = ...`.",
+    **dict.fromkeys(("int", "float", "double", "str", "string", "char", "bool", "boolean", "auto"),
+                    "Değişkenin türü önüne yazılmaz: `{1} = ...` yeter."),
+    **dict.fromkeys(("function", "func", "fn", "fun", "void"), "İşlev `işlev ad(x)` biçiminde tanımlanır."),
+    **dict.fromkeys(("from", "include", "require", "using"), "Kovan ya da dosya `kullan \"ad\"` ile yüklenir."),
+    **dict.fromkeys(("switch", "match"), "Seçim `x değerine göre:` biçiminde yazılır."),
+    **dict.fromkeys(("raise", "throw"), "Hata vermek için `hata_fırlat(\"ileti\")` kullan."),
+    **dict.fromkeys(("global", "nonlocal"), "`{0}` gerekmez: işlevin içindeki atama, dışarıdaki aynı adlı değişkeni değiştirir."),
+    "not": "Petek'te `{0}` yerine `değil` yazılır: değil {1}",
+    "lambda": "Kısa işlev `x => x * 2` biçiminde yazılır.",
+    "del": "Öğe silmek için `sil(koleksiyon, sıra)` kullan.",
+    "assert": "Koşulu sınamak için `doğrula(koşul)` kullan.",
+}
+
+# 'metin ad = "Ali"': tür adı değişkenin önüne yazılmış olabilir, 'metin_ad' adı da bölünmüş olabilir.
+TUR_SOZCUKLERI = ("metin", "sayı", "tam", "ondalık", "gerçek", "mantık", "dizi", "liste", "sözlük", "küme")
 
 _TURKCE_CEKIM_EKLERI = (
     "larından", "lerinden", "lardan", "lerden",
@@ -281,8 +399,10 @@ def _turkce_harfli_mi(ad):
 
 def _asil_yazimlar(adaylar):
     """Bir adın Türkçe harfli yazımı da adaylar arasındaysa Türkçe harfsiz eş yazımını ('cikar', 'yanlis') atar:
-    öneri her zaman asıl yazımla verilir. Kalanların sırası korunur."""
-    adaylar = list(adaylar)  # iki kez dolaşılır; üreteç de gelebilir
+    öneri her zaman asıl yazımla verilir. Ayrıştırıcının döngüde ürettiği gizli ad da önerilmez. Kalanların sırası korunur."""
+    from petek.belirtec import gizli_ad_mi
+
+    adaylar = [a for a in adaylar if not (isinstance(a, str) and gizli_ad_mi(a))]
     turkce_katlilar = {_bicimler(a)[1] for a in adaylar if isinstance(a, str) and _turkce_harfli_mi(a)}
     return [a for a in adaylar
             if not (isinstance(a, str) and not _turkce_harfli_mi(a) and _bicimler(a)[1] in turkce_katlilar)]
@@ -353,8 +473,13 @@ def _yazim_olcer(hazir):
     return olc
 
 
+# Yazım hatası önerisinin en küçük benzerlik oranı: altında kalan adlar ilgisizdir ('artır' -> 'tarih' 0.6, 'ozel' -> 'sözlük' 0.6)
+YAZIM_ESIGI = 0.7
+
+
 def en_yakin_aday(aranan, adaylar):
-    """Yazım hatalarında ve çekim eki almış sözcüklerde en yakın değişken/işlev adını bulur (yoksa None)."""
+    """Yazım hatalarında ve çekim eki almış sözcüklerde en yakın değişken/işlev adını bulur (yoksa None).
+    Eşit puanda büyük ad kazanır: sonuç adayların sırasına bağlı değildir (yorumlayıcıda bir kümeden gelirler)."""
     if not aranan or not adaylar:
         return None
     adaylar = _asil_yazimlar(adaylar)
@@ -367,7 +492,7 @@ def en_yakin_aday(aranan, adaylar):
         if not isinstance(aday, str) or not aday:
             continue
         puan = _kok_puani(hazir, aday)
-        if puan is not None and (en_iyi_puan is None or puan > en_iyi_puan):
+        if puan is not None and (en_iyi_puan is None or (puan, aday) > (en_iyi_puan, en_iyi_aday)):
             en_iyi_puan = puan
             en_iyi_aday = aday
 
@@ -382,7 +507,7 @@ def en_yakin_aday(aranan, adaylar):
     for aday in adaylar:
         if not isinstance(aday, str) or not aday:
             continue
-        oran = olc(aday, 0.6 if en_iyi is None else en_iyi[0])
+        oran = olc(aday, YAZIM_ESIGI if en_iyi is None else en_iyi[0])
         if oran is not None and (en_iyi is None or (oran, aday) > en_iyi):
             en_iyi = (oran, aday)
     return en_iyi[1] if en_iyi else None
@@ -392,8 +517,7 @@ def en_yakin_aday_sirasi(aranan, adaylar):
     """en_yakin_aday'ın adayların her alt kümesi için geçerli sıralaması: [(aday, ikizler), ...].
     adaylar'ın herhangi bir A alt kümesinde en_yakin_aday(aranan, A), sıradaki ilk adaydır öyle ki aday A'dadır ve
     ikizlerinden (Türkçe harfli eş yazımları; _asil_yazimlar onlar varken harfsiz yazımı atar) hiçbiri A'da değildir.
-    Derleyici, yalnız bazı alanları bulunan kalıp örneğinin önerisini çalışma anında bununla seçer.
-    (Eşit kök puanında adaylar'daki sıra korunur: alt küme aynı sırayla dolaşılıyor sayılır.)"""
+    Derleyici, yalnız bazı alanları bulunan kalıp örneğinin önerisini çalışma anında bununla seçer."""
     from petek.belirtec import ascii_katla
 
     if not aranan:
@@ -410,17 +534,22 @@ def en_yakin_aday_sirasi(aranan, adaylar):
 
     olc = _yazim_olcer(hazir)
     birinci, ikinci = [], []
-    for sira, aday in enumerate(tekil):
+    for aday in tekil:
         puan = _kok_puani(hazir, aday)
         if puan is not None:
-            birinci.append((puan, -sira, aday))
+            birinci.append((puan, aday))
         else:
-            oran = olc(aday, 0.6)
+            oran = olc(aday, YAZIM_ESIGI)
             if oran is not None:
                 ikinci.append((oran, aday))
     birinci.sort(reverse=True)
     ikinci.sort(reverse=True)
-    return [(a, ikizler(a)) for _p, _s, a in birinci] + [(a, ikizler(a)) for _o, a in ikinci]
+    return [(a, ikizler(a)) for _p, a in birinci] + [(a, ikizler(a)) for _o, a in ikinci]
+
+
+def oneri_cumlesi(aday):
+    """Yazım hatası önerisinin cümlesi. Ad sondadır: soru eki (mı/mi/mu/mü) ada göre değişmek zorunda kalmaz."""
+    return f"Bunu mu demek istedin: '{aday}'?"
 
 
 def en_yakin_oner(aranan, adaylar):
@@ -428,7 +557,7 @@ def en_yakin_oner(aranan, adaylar):
     aday = en_yakin_aday(aranan, adaylar)
     if aday is None:
         return None
-    return f"'{aranan}' tanımlı değil. Acaba '{aday}' mı demek istedin?"
+    return f"'{aranan}' tanımlı değil. {oneri_cumlesi(aday)}"
 
 
 # -------------------------------------------------------------
@@ -488,6 +617,7 @@ for _ad, _aciklama, _ipucu in ERRNO_ACIKLAMALARI:
 
 UTF8_DEGIL_ACIKLAMASI = "içerik UTF-8 biçiminde değil"
 UTF8_DEGIL_IPUCU = "Dosyayı UTF-8 kodlamasıyla kaydet (düzenleyicinde 'Farklı Kaydet' → 'UTF-8')."
+NUL_ACIKLAMASI = "metin boş karakter (NUL) içeremez"  # dosya yolu ve komut argümanı
 
 
 def sistem_hatasi_aciklamasi(kod):
@@ -514,7 +644,7 @@ def dosya_hatasi(eylem, yol, hata):
 _PY_TUR_ADLARI = {
     "int": "sayı", "float": "sayı", "Decimal": "sayı", "complex": "karmaşık sayı",
     "str": "metin", "list": "dizi", "dict": "sözlük", "bool": "mantık", "NoneType": "boş", "None": "boş",
-    "tuple": "demet", "set": "küme", "frozenset": "küme", "bytes": "bayt dizisi", "bytearray": "bayt dizisi",
+    "Fraction": "kesir", "tuple": "demet", "set": "küme", "frozenset": "küme", "Kume": "küme", "bytes": "bayt dizisi", "bytearray": "bayt dizisi",
     "function": "işlev", "builtin_function_or_method": "işlev", "method": "işlev", "KullaniciIslevi": "işlev",
     "BagliMetot": "işlev", "OrnekNesnesi": "hücre", "_SistemOrnekNesnesi": "hücre", "_p_OrnekNesnesi": "hücre", "KalipNesnesi": "kalıp",
     "_p_KalipNesnesi": "kalıp", "ModulNesnesi": "modül", "AriGorevi": "arı_görevi", "PetekKuyrugu": "petek_kuyruğu",
@@ -565,7 +695,7 @@ _DEGER_HATASI_KALIPLARI = (
      lambda m: f"Sayı çok fazla basamak içeriyor (oyun alanında en çok {m[1]} basamak; bilgisayarındaki petek komutunda bu sınır yok)."),
     (r"empty separator", lambda m: "Ayraç boş olamaz."),
     (r"substring not found", lambda m: "Aranan metin bulunamadı."),
-    (r"embedded null (?:byte|character)", lambda m: "Metin boş karakter (NUL) içeremez."),
+    (r"embedded null (?:byte|character)", lambda m: f"{ilk_harf_buyuk(NUL_ACIKLAMASI)}."),
     (r"Circular reference detected", lambda m: "Yapı kendini içeriyor (döngüsel başvuru)."),
     (r"chr\(\) arg not in range", lambda m: "Karakter kodu 0 ile 1114111 arasında olmalıdır."),
     (r"negative shift count", lambda m: "Kaydırma miktarı negatif olamaz."),
@@ -621,7 +751,7 @@ def ilk_harf_buyuk(metin):
 
 def ilk_harf_kucuk(metin):
     """Türkçe kurala göre ilk harfi küçültür (İ -> i, I -> ı); cümle ortasına iç ileti yerleştirirken."""
-    if not metin:
+    if not metin or metin[1:2].isupper():  # "JSON'da ...", "UTF-8 ..."
         return metin
     ilk = {"İ": "i", "I": "ı"}.get(metin[0], metin[0].lower())
     return ilk + metin[1:]
@@ -633,6 +763,12 @@ def _kaliptan_cevir(kaliplar, metin):
         if m:
             return ilk_harf_buyuk(uret(m))
     return None
+
+
+# json_çöz'ün Python'dan ayrıldığı iki yer (üç motorda ve derlenmiş programda aynı ileti): Python'un json'ı bunları kabul eder,
+# ama NaN Petek'te bir sayı değildir, tek başına vekil de yazdırılabilen bir karakter değildir
+JSON_SAYISIZ_ILETISI = "Geçersiz JSON metni: JSON'da NaN, Infinity ve -Infinity değerleri yoktur."
+JSON_VEKIL_ILETISI = "Geçersiz JSON metni: \\uD800 - \\uDFFF kaçış dizileri yalnızca çift olarak (\\uD83D\\uDE00) bir karakter gösterir."
 
 
 def json_hatasi_turkce(e):
@@ -754,3 +890,45 @@ def dosya_hatasi_satiri(eylem, yol, hata, renkli=True):
         return f"'{yol}' dosyası bulunamadı."
     mesaj, ipucu = dosya_hatasi(eylem, yol, hata)
     return mesaj + (f"\n  {boya('🍯 Petek İpucu:', '1;32', renkli)} {ipucu}" if ipucu else "")
+
+
+# Derlenmiş programın ilk baytları: ELF (Linux), PE (Windows), Mach-O (macOS)
+_PROGRAM_IMZALARI = (b"\x7fELF", b"MZ", b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xfe\xed\xfa\xce",
+                     b"\xca\xfe\xba\xbe")
+
+
+def uzerine_yazma_engeli(yol, tur):
+    """Çıktı üreten komutlar kullanıcının dosyasını silmesin: 'yol' Petek kaynak dosyası adıysa ya da var olan ve başka türden
+    bir dosyaysa Türkçe neden, yazılabilirse None. tur: 'html', 'program' (derlenmiş ikili), 'uretilen' (C ya da Assembly).
+    Boş dosyanın ve /dev/null gibi özel dosyaların üzerine yazılabilir."""
+    uzanti = os.path.splitext(yol)[1].lower()
+    if uzanti in (".bal", ".defter"):
+        return f"'{yol}' bir Petek {'programının' if uzanti == '.bal' else 'defterinin'} adı; çıktı onun üzerine yazılmaz."
+    if tur == "program" and os.path.isdir(yol):
+        return f"'{yol}' adında bir klasör var; derlenen program bu ada yazılamaz."
+    try:
+        if not os.path.isfile(yol) or os.path.getsize(yol) == 0:
+            return None
+        with open(yol, "rb") as f:
+            bas = f.read(512)
+    except OSError:
+        return None  # yazma denemesi nedeni kendisi bildirir
+    if tur == "html":
+        uygun = uzanti in (".html", ".htm") or bas.lstrip(b"\xef\xbb\xbf \t\r\n").lower().startswith((b"<!doctype html", b"<html"))
+        beklenen = "bir HTML dosyası"
+    elif tur == "program":
+        uygun, beklenen = bas.startswith(_PROGRAM_IMZALARI), "derlenmiş bir program"
+    else:
+        uygun, beklenen = b"Petek" in bas.split(b"\n", 1)[0], "Petek'in ürettiği bir dosya"
+    return None if uygun else f"'{yol}' zaten var ve {beklenen} değil; üzerine yazılmadı."
+
+
+def derleme_ciktisi_engeli(dosya_yolu, ikili_yolu, uretilen_yolu=None, renkli=True):
+    """'petek derle' çıktılarının (ikili ve varsa üretilen C/Assembly dosyası) yazılmasını engelleyen neden ve ipucu,
+    hazır ileti olarak; engel yoksa None."""
+    engel = ikili_yolu and uzerine_yazma_engeli(ikili_yolu, "program")
+    ipucu = f"Çıktı için başka bir ad ver: petek derle {dosya_yolu} -o <ad>"
+    if not engel and uretilen_yolu:
+        engel = uzerine_yazma_engeli(uretilen_yolu, "uretilen")
+        ipucu = f"Üretilen kod bu ada yazılır; önce '{uretilen_yolu}' dosyasını yeniden adlandır ya da taşı."
+    return f"{boya('[Hata]', '1;31', renkli)} {engel}\n  {boya('🍯 Petek İpucu:', '1;32', renkli)} {ipucu}" if engel else None

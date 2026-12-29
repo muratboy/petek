@@ -15,10 +15,10 @@ Petek programlama dili (`.bal`) için Visual Studio Code ve VSCodium sözdizimi 
   - 17 hazır Türkçe kod parçacığı (`islev`, `kalip`, `eger`, `egerd`, `her`, `her2`, `icin`, `iken`, `kez`, `sec`, `dene`, `sabit`, `yaz`, `kisa`, `uretici`, `dogrula`, `kullan`).
   - Editör başlık çubuğundan tek tıkla çalıştırma (`▶`), `--hızlı` çalıştırma, `petek denetle` ve `petek derle` komutları.
 - **Yerleşik Dil Sunucusu (`petek lsp`):**
-  - Canlı `petek denetle` tanılamaları, akıllı tamamlama (`.`, `kalıp` örnekleri dahil), üst yorumlu (`##`/`#`) ve tür çıkarımlı bilgi balonu (**Hover**), Belge Sembolleri (**Outline**), **Tanıma Git (`F12`)** ve **İmza Yardımı (`(` / `,`)**.
+  - Canlı `petek denetle` tanılamaları, akıllı tamamlama (`.`, `kalıp` örnekleri dahil), üst yorumlu (`##`/`#`) ve tür çıkarımlı bilgi balonu (**Hover**), Belge Sembolleri (**Outline**), **Tanıma Git (`F12`)** ve **İmza Yardımı (`(` / `,`)**. Hepsi imlecin bulunduğu işlevin parametrelerini, bloklarda ve döngülerde bağlanan adları, iç işlevleri ve `kullan` ile yüklenen kovanların üyelerini de bilir; kovandaki bir işlevde **Tanıma Git** o kovanın dosyasını açar.
   - **Belge İçi Vurgulama (Document Highlight):** İmleç altındaki sembolün tüm okuma/yazma noktalarını vurgular.
   - **Tüm Başvuruları Bul (`Shift+F12`)** ve **Kapsam-Duyarlı Yeniden Adlandırma (`F2`)**: Yerel parametre, değişken, işlev ve `kalıp` alan/metotlarını güvenle yeniden adlandırır.
-  - **Tek Tıkla Hızlı Düzeltmeler (`Ctrl+.`):** `eklen` → `ekle`/`ekli`, sözlükte `s.a` → `s["a"]`, İngilizce → Türkçe ve yazım hatası düzeltmeleri.
+  - **Tek Tıkla Hızlı Düzeltmeler (`Ctrl+.`):** `eklen` → `ekle`/`ekli`, sözlükte `s.a` → `s["a"]`, metotta unutulan `bu.` (`bal` → `bu.bal`), unutulan parantez (`l.uzunluk` → `l.uzunluk()`), İngilizce → Türkçe (`l.append(3)` → `l.ekle(3)`) ve yazım hatası düzeltmeleri (kovan üyelerinde ve nokta çağrılarında da).
   - **Satır İçi İpuçları (Inlay Hints):** Tür yazılmamış değişkenlerde çıkarılan tür (`: tam`, `: metin`) ve çok argümanlı çağrılarda parametre adları.
   - **Belge Biçimlendirme (`Shift+Alt+F`):** Metin, yorum ve `2'şer` gibi üleştirmeleri bozmadan boşluk, virgül, işleç ve sekmeleri düzenler.
   - **Modül Bağlantıları:** `kullan "araclar"` satırındaki modül adına `Ctrl+tıklayınca` modül dosyası açılır (yorumlayıcının arama kuralıyla: belgenin klasöründe `ad`, sonra `ad.bal`).
@@ -33,7 +33,7 @@ Petek programlama dili (`.bal`) için Visual Studio Code ve VSCodium sözdizimi 
   - Yeni defter: **Petek: Yeni Defter** (ya da **Dosya → Yeni Dosya...**). Arka planda `petek defter --json` kullanılır (komut `petek.sunucu.komut` ayarından).
   - Bu aşamada dil sunucusu özellikleri defter gözlerinde kapalıdır (her göz tek başına denetlenseydi önceki gözlerdeki adlar "tanımsız" görünürdü); gözlerde sözdizimi renklendirmesi çalışır. Biçim ve komut satırı için bkz. [docs/DEFTER.md](../../docs/DEFTER.md).
   - `.defter` dosyaları Gezgin'de kendi spiral defter simgesiyle görünür. Metin olarak açıldığında (ör. **Reopen Editor With... → Text Editor**) anlatım Markdown, ` ```petek ` gözleri Petek olarak renklendirilir.
-- **Derlenebilirlik Göstergesi:** Durum çubuğu etkin dosyanın `petek derle` ile yerel koda derlenip derlenemeyeceğini gösterir (`⚡ Derlenebilir` / `⊘ Derlenemez`). Derlenemiyorsa ipucu nedeni ve satırı söyler; tıklayınca satıra gidilir ya da program yorumlayıcıda çalıştırılır. C derleyicisi çağrılmaz, derleyicinin kendi ret kararı kullanılır.
+- **Derlenebilirlik Göstergesi:** Durum çubuğu etkin dosyanın `petek derle` ile yerel koda derlenip derlenemeyeceğini gösterir (`⚡ Derlenebilir` / `⊘ Derlenemez`). Derlenemiyorsa ipucu nedeni ve satırı (neden `kullan` ile yüklenen bir dosyadaysa o dosyayı da) söyler; tıklayınca satıra gidilir ya da program yorumlayıcıda çalıştırılır. C derleyicisi çağrılmaz, derleyicinin kendi ret kararı kullanılır.
 - **Komutlar:** `Petek: Etkileşimli Kabuğu (REPL) Aç` ve `Petek: Öğreticiyi Aç` (12 derslik çevrimdışı öğretici tarayıcıda açılır; sunucu ya da port gerekmez).
 
 ---

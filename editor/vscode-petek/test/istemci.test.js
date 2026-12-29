@@ -677,11 +677,34 @@ async function testleriCalistir() {
             await di.derlenebilirlikGuncelle();
             assert.strictEqual(oge.text, '$(zap) Derlenebilir');
             assert.ok(oge.gorunur);
-            belge.metinGuncelle('yazdır(1)\ndeğişken s = {"a": 1, "b": "x"}\n');
+            belge.metinGuncelle('yazdır(1)\ndeğişken s = {"a": 1, "b": küme([1])}\n');
             di.belgeDegisti(belge);
             await di.derlenebilirlikGuncelle(); // bekleyen didChange önce iletilir
             assert.strictEqual(oge.text, '$(circle-slash) Derlenemez');
             assert.ok(oge.tooltip.includes('(Satır 2)'), oge.tooltip);
+            // Neden 'kullan' ile yüklenen dosyadaysa ipucu o dosyayı söyler, 'Satıra Git' onu açar; dosya düzelince gösterge de düzelir
+            const kovanYolu = path.join(geciciDizin, 'kovan.bal');
+            fs.writeFileSync(kovanYolu, 'işlev f(x)\n    döndür x\ndeğişken s = {"a": 1, "b": küme([1])}\n');
+            belge.metinGuncelle('kullan "kovan"\nyazdır(f(1))\n');
+            di.belgeDegisti(belge);
+            await di.derlenebilirlikGuncelle();
+            assert.strictEqual(oge.text, '$(circle-slash) Derlenemez');
+            assert.ok(oge.tooltip.includes('(kovan.bal - Satır 3)'), oge.tooltip);
+            const eskiMesaj = sahteVscode.window.showInformationMessage;
+            const secimler = [];
+            sahteVscode.window.showInformationMessage = async (m, ...secenekler) => { secimler.push(m); return secenekler[0]; };
+            sahteVscode.Selection = class { constructor(sabitUc, etkinUc) { this.active = etkinUc; } };
+            sahteVscode.workspace.openTextDocument = async (uri) => ({ uri });
+            const kovanDuzenleyici = { revealRange() {} };
+            sahteVscode.window.showTextDocument = async (b) => { kovanDuzenleyici.document = b; return kovanDuzenleyici; };
+            await di.derlenebilirlikAyrinti();
+            sahteVscode.window.showInformationMessage = eskiMesaj;
+            assert.ok(secimler[0].includes('(kovan.bal - Satır 3). Yorumlayıcıda'), secimler[0]);
+            assert.strictEqual(kovanDuzenleyici.document.uri.fsPath, kovanYolu);
+            assert.strictEqual(kovanDuzenleyici.selection.active.line, 2);
+            fs.writeFileSync(kovanYolu, 'işlev f(x)\n    döndür x\n');
+            await di.derlenebilirlikGuncelle();
+            assert.strictEqual(oge.text, '$(zap) Derlenebilir');
             sahteVscode.window.activeTextEditor = { document: { languageId: 'python', uri: SahteUri.parse('file:///x.py') } };
             await di.derlenebilirlikGuncelle();
             assert.ok(!oge.gorunur, 'Petek dışı belgede gösterge gizlenmeli');
@@ -692,7 +715,7 @@ async function testleriCalistir() {
             delete dinamikAyarlar['petek.derlenebilirlikGostergesi'];
             await di.durdur();
             sahteVscode.window.activeTextEditor = undefined;
-            console.log("  ✓ Derlenebilirlik göstergesi: derlenebilir → derlenemez (ret satırıyla), petek dışı belge ve ayar kapalıyken gizli.");
+            console.log("  ✓ Derlenebilirlik göstergesi: derlenebilir → derlenemez (ret satırıyla, yüklenen dosyadaysa o dosyayla), petek dışı belge ve ayar kapalıyken gizli.");
 
             // e.3 Kabuk (REPL) kendi terminalinde CLI ile açılır
             const terminaller = [];
@@ -800,7 +823,47 @@ async function testleriCalistir() {
         }
     }
 
-    console.log("\n🎉 TÜM TESTLER BAŞARIYLA TAMAMLANDI (6/6)!");
+    // ---------------------------------------------------------
+    // (g) Geç açılan sunucu: el sıkışma 2 saniyelik istek süresine bağlı değildir
+    // ---------------------------------------------------------
+    console.log("\n[7/7] Geç Açılan Sunucu:");
+    {
+        // stdin'den gelen ilk iletiye (initialize, id: 1) verilen süre sonra yanıt veren küçük sunucu; süre yoksa susar
+        const sunucu = (gecikmeMs) => [process.execPath, '-e', `
+            const govde = JSON.stringify({ jsonrpc: '2.0', id: 1, result: { capabilities: {} } });
+            process.stdin.resume();
+            process.stdin.once('data', () => {
+                if (${gecikmeMs} > 0) setTimeout(() => process.stdout.write(
+                    'Content-Length: ' + Buffer.byteLength(govde) + '\\r\\n\\r\\n' + govde), ${gecikmeMs});
+            });
+        `];
+        const gi = new PetekIstemci({ subscriptions: [] }, sahteVscode);
+        const gunluk = [];
+        gi.gunlukYaz = (satir) => gunluk.push(satir);
+        try {
+            dinamikAyarlar['petek.sunucu.komut'] = sunucu(2600);
+            const baslangic = Date.now();
+            gi.baslat();
+            await kosulBekle(() => gi.sunucuHazir, 20000);
+            assert.ok(Date.now() - baslangic >= 2500, "sunucu yanıt vermeden hazır sayılmamalı");
+            assert.ok(!gunluk.some((s) => s.includes('El sıkışma hatası')), gunluk.join('\n'));
+            console.log("  ✓ 2 saniyeden geç yanıt veren sunucu beklendi ve hazır oldu.");
+            await gi.durdur();
+
+            // Hiç yanıt vermeyen sunucu durdurulunca bekleyen el sıkışma da biter
+            dinamikAyarlar['petek.sunucu.komut'] = sunucu(0);
+            gi.baslat();
+            assert.strictEqual(gi.bekleyenIstekler.size, 1);
+            await gi.durdur();
+            assert.strictEqual(gi.sunucuHazir, false);
+            assert.strictEqual(gi.bekleyenIstekler.size, 0, "durdurulan sunucunun bekleyen isteği kalmamalı");
+            console.log("  ✓ Yanıt vermeyen sunucu durdurulunca bekleyen istek bırakılmadı.");
+        } finally {
+            await gi.durdur();
+        }
+    }
+
+    console.log("\n🎉 TÜM TESTLER BAŞARIYLA TAMAMLANDI (7/7)!");
 }
 
 testleriCalistir().then(() => {

@@ -107,6 +107,19 @@ class TestKipBildirimi(unittest.TestCase):
         self.assertEqual(kip, "sistem")
         self.assertEqual(satir, 1)
 
+    def test_11b_girintili_satir_ici_ve_koddan_sonra_yorum_kurali(self):
+        # Girintili ya da kod satırındaki '# kip:' her yerde sıradan yorumdur
+        self.assertEqual(kip_belirle("işlev f(kip)\n    # kip: 0 veya 1\n    döndür kip\n"), ("eğitim", 0))
+        self.assertEqual(kip_belirle("    # kip: sistem\nyaz(1)\n"), ("eğitim", 0))
+        self.assertEqual(kip_belirle("x = 1 # kip: sistem\n"), ("eğitim", 0))
+        # İlk koddan sonra girintisiz: bilinmeyen değer yorum, bilinen kip adı hata
+        self.assertEqual(kip_belirle("x = 1\n# kip: 0 veya 1\n"), ("eğitim", 0))
+        for gec in ("sistem", "eğitim", "egitim"):
+            with self.subTest(gec=gec):
+                with self.assertRaises(SozcukHatasi) as cm:
+                    kip_belirle(f"x = 1\n# kip: {gec}\n")
+                self.assertIn("Kip bildirimi dosyanın başında, ilk koddan önce olmalı.", cm.exception.mesaj)
+
 
 class TestR1TamsayilarArasiOrtukDonusum(unittest.TestCase):
     """R1: Tamsayılar arası örtük dönüşüm kuralları."""

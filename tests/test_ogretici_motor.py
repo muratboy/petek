@@ -305,8 +305,8 @@ class TestOgreticiMotor(unittest.TestCase):
         reddedilecekler = [
             ("sistem_kipi", "# kip: sistem\ndeğişken x: tam32 = 1\nyazdır(x)\n"),
             ("kesirli_us", "yazdır(2 ** 0.5)\n"),
-            ("desteklenmeyen_yerlesik", "yazdır(bit_değil(1))\n"),
-            ("desteklenmeyen_yerlesik_geri_cagir", "yazdır(eşle([1, 2], bit_değil))\n"),
+            ("desteklenmeyen_yerlesik", "yazdır(bayttan_metin([65]))\n"),
+            ("desteklenmeyen_yerlesik_geri_cagir", "yazdır(eşle([[65], [66]], bayttan_metin))\n"),
             ("saat_ve_tarih", "yazdır(tarih(), zaman())\n"),
             ("bos_kuyruk_bekle", "k = petek_kuyruğu()\nyazdır(k.al())\n"),
             ("dolu_kuyruk_bekle", "k = petek_kuyruğu(1)\nk.koy(1)\nk.koy(2)\n"),
@@ -721,6 +721,8 @@ yazdır(uzunluk(d), say, k)
         sayı, json_metin) yorumlayıcıyla birebir; motor Python'un sınırını artık taklit edip reddetmiyor."""
         from petek.tests.test_petek import TestKiyasBulgulari
         self._denklik_dogrula([("buyuk_tam", TestKiyasBulgulari.BUYUK_TAM_SAYI_KODU)], red_yasak=True)
+        self._denklik_dogrula([(ifade, f"yaz({ifade})\n") for ifade, _boy in TestKiyasBulgulari.COK_BUYUK_USLER]
+                              + [("sinirin_alti", TestKiyasBulgulari.US_SINIRININ_ALTI)], red_yasak=True)
 
     def test_26_eksik_yerlesikler_ve_adim_siniri(self):
         """Bulgu 8 (karar 2026-12-12): eşle, süz, asal_mı, sayı_yaz ile anahtarlı sırala/en_büyük/en_küçük çevrimdışı
@@ -760,7 +762,7 @@ yazdır(uzunluk(d), say, k)
         ]
         self._denklik_dogrula(vakalar, red_yasak=True)
         # Desteklenmeyen yerleşik başka bir yerleşiğe işlev olarak verildiğinde açık ret (sessiz fark yok)
-        js_r = _node_toplu_calistir(self.motor_js, ['yazdır(eşle([1, 2], bit_değil))\n'])[0]
+        js_r = _node_toplu_calistir(self.motor_js, ['yazdır(eşle([[65], [66]], bayttan_metin))\n'])[0]
         self.assertFalse(js_r["destek"], js_r)
         self.assertIn("desteklenmiyor", js_r["neden"])
         # Adım sınırı: varsayılan 4 milyon; çağıran küçültebilir ya da kaldırabilir
@@ -897,7 +899,7 @@ process.stdout.write(JSON.stringify(s.map(r => [r.cikti, !!r.zaman_asimi])));
              'yazdır(eşle([[1, 2], [3]], toplam))\n'
              'yazdır(eşle([[3, 1], [2]], sırala))\n'
              'yazdır(eşle([10, 20], ileri))\n'
-             'yazdır(eşle([], bit_değil))\n'),
+             'yazdır(eşle([], bayttan_metin))\n'),
             ("yerlesik_suz_sirala_en_uc",
              'yazdır(süz([1, 2, 3, 4, 5], çift_mi))\n'
              'yazdır(sırala(["bbb", "a", "cc"], anahtar: uzunluk))\n'
@@ -1096,7 +1098,7 @@ process.stdout.write(JSON.stringify(s.map(r => [r.cikti, !!r.zaman_asimi])));
             self.assertEqual(js_r.get("ast"), py_ast, kod)
 
     def test_38_nitelik_onerisi_ve_tek_kurucu(self):
-        """Kalıpta olmayan özellik/metot için 'Acaba ... mı demek istedin?' önerisi ve örnekteki adlar; bir kalıpta
+        """Kalıpta olmayan özellik/metot için 'Bunu mu demek istedin: ...?' önerisi ve örnekteki adlar; bir kalıpta
         iki kurucu adı ('kur' + 'başlat') sözdizimi hatası, 'oluştur' sıradan metot: iki motor birebir, JS reddetmez."""
         from petek.tests.test_cevirici import NITELIK_ONERI_VAKALARI
         vakalar = [(ad, kod) for ad, kod, _o in NITELIK_ONERI_VAKALARI]
@@ -1221,6 +1223,80 @@ process.stdout.write(JSON.stringify(girdiler.map(([desenler, kod]) => desenler.f
         ]
         self._denklik_dogrula(vakalar, red_yasak=True)
 
+    def test_44b_logaritma_ve_ustel_denkligi(self):
+        """ln, logaritma ve üstel çevrimdışı motorda Python başvuru yorumlayıcısıyla birebir aynıdır."""
+        vakalar = [
+            ("logaritma_ve_ustel",
+             'yaz(ln(1), ln(10), ln(2.718281828459045), logaritma(1000), logaritma(0.001), logaritma(8, 2), logaritma(125, 5), logaritma(1024, taban: 4), logaritma(2, 10), logaritma(5, 0.2))\n'
+             'yaz(üstel(0), üstel(1), üstel(-1), ustel(709), üstel(-800), ln(üstel(2.5)), (100).logaritma(), kesir(1, 8) -> logaritma(2))\n'
+             'yaz(logaritma(125, 5) == 3, tür(ln(2)), eşle([1, 10, 100], v => logaritma(v)))\n'
+             'işlev dene_(f)\n'
+             '    dene\n'
+             '        yaz(f())\n'
+             '    yakala h\n'
+             '        yaz("hata:", h)\n'
+             'dene_(() => ln(0))\n'
+             'dene_(() => ln(-2.5))\n'
+             'dene_(() => ln(kesir(-1, 3)))\n'
+             'dene_(() => logaritma(0))\n'
+             'dene_(() => logaritma(5, 1))\n'
+             'dene_(() => logaritma(5, 0))\n'
+             'dene_(() => logaritma(5, -2))\n'
+             'dene_(() => logaritma(-5, -2))\n'
+             'dene_(() => üstel(710))\n'
+             'değişken b = boş\n'
+             'eğer uzunluk("a") == 2 ise\n'
+             '    b = 3.5\n'
+             'dene_(() => ln(b))\n'
+             'dene_(() => üstel(b))\n'
+             'dene_(() => logaritma(10, b))\n'
+             'değişken i = 0\n'
+             'i < 12 iken\n'
+             '    yaz(biçimle(ln(i * 7.3 + 0.01), 9), biçimle(logaritma(i * 1.7 + 0.2), 9), logaritma(2 ** i, 2), logaritma(3 ** i, 3), biçimle(üstel(i / 3 - 5), 9))\n'
+             '    i += 1\n'),
+            ("logaritma_golgeleme", 'ln = 5\nişlev logaritma(x)\n    döndür x * 2\nyaz(ln, logaritma(4))\n'),
+            ("logaritma_metin", 'yaz(logaritma("100"))\n'),
+            ("logaritma_taban_metin", 'yaz(logaritma(100, "10"))\n'),
+            ("ustel_metin", 'yaz(üstel("1"))\n'),
+            ("ln_tasma", 'yaz(ln(10 ** 400))\n'),
+            ("ln_dar", 'yaz(ln(1 / 10.0 ** 400))\n'),
+        ]
+        self._denklik_dogrula(vakalar, red_yasak=True)
+
+    def test_44c_ters_trigonometri_denkligi(self):
+        """arksinüs, arkkosinüs ve arktanjant çevrimdışı motorda Python başvuru yorumlayıcısıyla birebir aynıdır."""
+        vakalar = [
+            ("ters_trigonometri",
+             'yaz(arksinüs(0), arksinüs(0.5), arksinüs(1), arksinus(-0.5), arkkosinüs(0.5), arkkosinüs(1), arkkosinus(-1), arkkosinüs(0))\n'
+             'yaz(arktanjant(1), arktanjant(-1), arktanjant(1, 1), arktanjant(1, -1), arktanjant(-1, -1), arktanjant(1, 0), arktanjant(0, -1), arktanjant(0, 0))\n'
+             'yaz(arktanjant(dikey: 3, yatay: 4), (3).arktanjant(4), kesir(1, 2) -> arksinüs, arktanjant(kesir(1, 2), 2.5), arktanjant(-0.0, -1), arksinüs(-0.0))\n'
+             'yaz(arksinüs(0.5) == 30, arktanjant(1) == 45, tür(arktanjant(2)), eşle([0, 1], arkkosinüs), eşle([0, 1], arktanjant), arktanjant(0.00000000000001))\n'
+             'işlev dene_(f)\n'
+             '    dene\n'
+             '        yaz(f())\n'
+             '    yakala h\n'
+             '        yaz("hata:", h)\n'
+             'dene_(() => arksinüs(1.01))\n'
+             'dene_(() => arkkosinüs(-2))\n'
+             'dene_(() => arkkosinüs(kesir(4, 3)))\n'
+             'değişken b = boş\n'
+             'eğer uzunluk("a") == 2 ise\n'
+             '    b = 0.5\n'
+             'dene_(() => arksinüs(b))\n'
+             'dene_(() => arkkosinüs(b))\n'
+             'dene_(() => arktanjant(b))\n'
+             'dene_(() => arktanjant(1, b))\n'
+             'değişken i = -12\n'
+             'i <= 12 iken\n'
+             '    yaz(biçimle(arksinüs(i / 12), 9), biçimle(arkkosinüs(i / 12), 9), biçimle(arktanjant(i * 0.7), 9), biçimle(arktanjant(i, 5 - i), 9), yuvarla(arktanjant(sinüs(i * 15), kosinüs(i * 15)), 9))\n'
+             '    i += 1\n'),
+            ("arksinus_metin", 'yaz(arksinüs("1"))\n'),
+            ("arktanjant_metin", 'yaz(arktanjant(1, "1"))\n'),
+            ("arktanjant_tasma", 'yaz(arktanjant(10 ** 400))\n'),
+            ("arksinus_golgeleme", 'arksinüs = 5\nişlev arktanjant(x)\n    döndür x * 2\nyaz(arksinüs, arktanjant(4))\n'),
+        ]
+        self._denklik_dogrula(vakalar, red_yasak=True)
+
     def test_45_kullan_ad_olarak_denkligi(self):
         """kullan <modül> <ad> olarak ve eski kullan <modül> olarak <ad> Python ≡ JS AST ve çalışma denkliği."""
         vakalar = [
@@ -1265,13 +1341,42 @@ process.stdout.write(JSON.stringify(girdiler.map(([desenler, kod]) => desenler.f
             ("sys_dosya_bilgisi", 'dosya_bilgisi("a.bin")\n'),
             ("sys_dosya_kopyala", 'dosya_kopyala("a", "b")\n'),
             ("sys_dosya_tasi", 'dosya_taşı("a", "b")\n'),
+            ("sys_sembolik_bag_olustur", 'sembolik_bağ_oluştur("a", "b")\n'),
+            ("sys_sembolik_bag_oku", 'sembolik_bağ_oku("a")\n'),
             ("sys_argumanlar", 'argümanlar()\n'),
             ("sys_ortam_al", 'ortam_al("PATH")\n'),
             ("sys_cikis", 'çıkış(0)\n'),
             ("sys_hata_yaz", 'hata_yaz("x")\n'),
             ("sys_komut", 'komut_çalıştır(["true"])\n'),
+            ("sys_süreç_başlat", 'süreç_başlat(["true"])\n'),
+            ("sys_süreç_yaz", 'süreç_yaz(1, "a")\n'),
+            ("sys_süreç_oku", 'süreç_oku(1)\n'),
+            ("sys_süreç_girdiyi_kapat", 'süreç_girdiyi_kapat(1)\n'),
+            ("sys_süreç_bitir", 'süreç_bitir(1)\n'),
+            ("sys_http_dinle", 'http_dinle(0)\n'),
+            ("sys_http_bekle", 'http_bekle(1)\n'),
+            ("sys_http_baslik", 'http_başlık(1, "a")\n'),
+            ("sys_http_govde", 'http_gövde(1)\n'),
+            ("sys_http_yanit_basligi", 'http_yanıt_başlığı(1, "a", "b")\n'),
+            ("sys_http_yanitla", 'http_yanıtla(1, 200)\n'),
+            ("sys_http_dosya_gonder", 'http_dosya_gönder(1, "a")\n'),
+            ("sys_http_kapat", 'http_kapat(1)\n'),
         ]
         self._denklik_dogrula(kapalilar, red_yasak=True)
+
+    def test_47b_bul(self):
+        """bul (2026-12-28): metinde karakter, dizide öğe sırası; yoksa boş. Emoji bir karakterdir (JS'de iki birim)."""
+        self._denklik_dogrula([
+            ("bul_metin", 'm = "🐝 çiçek 🐝 arı"\nyazdır(bul(m, "🐝"), bul(m, "🐝", 1), bul(m, "arı"), m.bul("ç", 3), bul(m, "yok"), '
+                          'bul(m, ""), bul(m, "", 13), bul(m, "", 14), bul(m, "a", 4 / 2))\n'),
+            ("bul_dizi", 'l = [3, 5, "a", 5, [1], boş, doğru]\nyazdır(bul(l, 5), l.bul(5, 2), bul(l, 5.0), bul(l, "a"), bul(l, [1]), '
+                         'bul(l, boş), bul(l, 9), bul(l, 3, 40), bul([], 1), bul(koleksiyon: l, aranan: 5, başlangıç: 2))\n'),
+            ("bul_tur", 'bul({"a": 1}, "a")\n'),
+            ("bul_parca", 'bul("a1", 1)\n'),
+            ("bul_eksi", 'bul("abc", "a", -1)\n'),
+            ("bul_kesirli", 'bul([1], 1, 0.5)\n'),
+            ("bul_ingilizce", '"abc".find("b")\n'),
+        ], red_yasak=True)
 
     def test_48_yerlesik_iletisinde_cagrilan_ad(self):
         """Türkçe adlı yerleşiğin bağlama iletisi tarayıcıda da iç ASCII adı göstermez (2026-12-23): çağrıdaki ad
@@ -1300,7 +1405,7 @@ process.stdout.write(JSON.stringify(girdiler.map(([desenler, kod]) => desenler.f
 
     def test_49_yerlesigi_ortulen_ad_cagrisinda_ipucu(self):
         """Yerleşikle aynı adlı değişken çağrılınca tarayıcıda da ipucu yerleşiğin üstünün örtüldüğünü söyler
-        (2026-12-23); nitelik, liste öğesi, yerleşik olmayan ad ve pi genel ipucunu korur. Boş işlev değeri ve tanımsız
+        (2026-12-23); nitelik, liste öğesi, yerleşik olmayan ad ve pi değerin türüne göre ipucu alır. Boş işlev değeri ve tanımsız
         adla nokta çağrısı argümanlara geçmeden durur; yorumlayıcıyla birebir aynı."""
         sec = "işlev seç(k)\n    eğer k ise\n        döndür (x, y) => x\n    döndür boş\n"
         vakalar = [
@@ -1324,7 +1429,7 @@ process.stdout.write(JSON.stringify(girdiler.map(([desenler, kod]) => desenler.f
         self._denklik_dogrula(vakalar, red_yasak=True)
         js = _node_toplu_calistir(self.motor_js, [kod for _, kod in vakalar])
         self.assertIn("'uzunluk' adlı değişken yerleşik 'uzunluk' işlevinin üstünü örtüyor.", js[1]["hata"])
-        self.assertIn("Yalnızca tanımlı işlevleri çağırabilirsin.", js[7]["hata"])
+        self.assertIn("Çarpma için araya '*' yaz: 2 * (x + 1)", js[7]["hata"])
         for r in js[12:]:
             self.assertNotIn("argüman\n", r["cikti"])
 
@@ -1362,6 +1467,129 @@ process.stdout.write(JSON.stringify(girdiler.map(([desenler, kod]) => desenler.f
             self.assertNotIn("işlev", r["cikti"])
         for r in js[7:]:
             self.assertEqual(r["cikti"].strip(), "önce")
+
+    def _ast_dogrula(self, vakalar):
+        """İki ayrıştırıcı aynı ağacı kurar; programı biri reddediyorsa öteki de reddeder."""
+        js_sonuclar = _node_toplu_calistir(self.motor_js, [kod for _, kod in vakalar], islev="ayristirJson")
+        for (ad, kod), js_r in zip(vakalar, js_sonuclar):
+            with self.subTest(ad):
+                sc = belirtec.SozcukCozumleyici(kod, dosya_adi="<oyun_alanı>")
+                try:
+                    py_ast = _py_ast_json(ayristirici.SozdizimCozumleyici(
+                        sc.belirtecleri_al(), dosya_adi="<oyun_alanı>", kaynak_kod=sc.kaynak_kod).ayristir())
+                except hata.PetekHatasi:
+                    py_ast = None
+                self.assertNotIn("ic_hata", js_r)
+                self.assertEqual(js_r.get("ast"), py_ast)
+
+    def test_51_dongude_cozme_ic_tirnak_ve_kalip_uyesi(self):
+        """2026-12-24: 'her (x, y) içinde ...', metnin {…} bölümünde metnin kendi tırnağı ve metotta unutulan 'bu.';
+        çıktı, ileti, konum, ipucu ve ağaç yorumlayıcıyla birebir."""
+        from petek.tests.test_cevirici import DONGU_COZME_VAKALARI, IC_TIRNAK_VAKALARI, KALIP_UYESI_VAKALARI
+        for vakalar in (DONGU_COZME_VAKALARI, IC_TIRNAK_VAKALARI, KALIP_UYESI_VAKALARI):
+            vakalar = [(v[0], v[1]) for v in vakalar]
+            self._denklik_dogrula(vakalar, red_yasak=True)
+            self._ast_dogrula(vakalar)
+        # Döngünün iç adı öneride görünmez
+        kod = 'her (x, y) içinde [[1, 2]]\n    yaz(_öğe_1_4)\n'
+        self._denklik_dogrula([("gizli_ad", kod)], red_yasak=True)
+        self.assertNotIn("demek istedin", _node_toplu_calistir(self.motor_js, [kod])[0]["hata"])
+
+    def test_52_bit_islemleri(self):
+        """bit_ve, bit_veya, bit_özel_veya, bit_değil, sola_kaydır ve sağa_kaydır tarayıcıda da çalışır (2026-12-24):
+        eksi ve büyük sayılar, kaydırma sınırları, değişkenden ve UFCS ile çağrı, hata iletileri yorumlayıcıyla birebir."""
+        sayilar = "[0, 1, -1, 5, -8, 255, 2 ** 31, -(2 ** 31), 2 ** 53 + 1, 2 ** 64 - 1, -(2 ** 70)]"
+        ikili = "".join(f"    yaz([{ad}(a, b) her b için {sayilar}])\n" for ad in ("bit_ve", "bit_veya", "bit_özel_veya"))
+        vakalar = [
+            ("ikili", f"her a içinde {sayilar}\n{ikili}"),
+            ("degil", f"yaz([bit_değil(a) her a için {sayilar}])\n"),
+            ("kaydirma", f"her a içinde {sayilar}\n    yaz([sola_kaydır(a, n) her n için [0, 1, 7, 64]])\n"
+                         "    yaz([sağa_kaydır(a, n) her n için [0, 1, 7, 64, 100]])\n"),
+            ("ascii_ve_ufcs", "yaz(bit_degil(5), sola_kaydir(3, 2), (12).bit_ve(10), (1).sola_kaydır(4))\n"),
+            ("degiskenden", "f = bit_özel_veya\nyaz(f(6, 3), eşle([1, 2, 3], bit_değil))\n"),
+            ("tam_deger_ondalik", "yaz(bit_ve(6.0, 3))\n"),
+        ]
+        vakalar += [(f"hata_{i}", kod) for i, kod in enumerate([
+            "yaz(bit_ve(1.5, 2))\n", 'yaz(bit_veya("a", 2))\n', "yaz(bit_özel_veya(boş, 2))\n", "yaz(bit_değil([1]))\n",
+            "yaz(sola_kaydır(1, -1))\n", "yaz(sağa_kaydır(1, -1))\n", "yaz(sola_kaydır(1, 1.5))\n",
+            "yaz(sola_kaydır(1, 10 ** 9))\n", "yaz(sağa_kaydır(1, 10 ** 9))\n", "yaz(bit_ve(1))\n", "yaz(bit_değil(1, 2))\n",
+            "yaz(bit_ve(doğru, 1))\n",
+        ])]
+        self._denklik_dogrula(vakalar, red_yasak=True)
+        js = _node_toplu_calistir(self.motor_js, ["yaz(bit_ve(12, 10), bit_veya(12, 10), bit_özel_veya(12, 10), bit_değil(12), "
+                                                  "sola_kaydır(3, 4), sağa_kaydır(-9, 1))\n"])[0]
+        self.assertEqual(js["cikti"], "8 14 6 -13 48 -5")
+
+    def test_53_kovan_iletileri(self):
+        """Yüklenen modülde olmayan ad için yakın ad önerisi tarayıcıda da yorumlayıcıdaki gibi (2026-12-24)."""
+        vakalar = [
+            ("yakin_islev", 'kullan "cizim" c olarak\nc.ilerii(5)\n'),
+            ("yakin_deger", 'kullan "cizim" c olarak\nyaz(c.konm)\n'),
+            ("uzak_ad", 'kullan "cizim" c olarak\nc.bambaşka(2)\n'),
+            ("yakala", 'kullan "cizim" c olarak\ndene\n    yaz(c.konm)\nyakala h\n    yaz(h)\n'),
+        ]
+        self._denklik_dogrula(vakalar, red_yasak=True)
+        js = _node_toplu_calistir(self.motor_js, [kod for _, kod in vakalar])
+        self.assertIn("Bunu mu demek istedin: 'ileri'?", js[0]["hata"])
+        self.assertNotIn("demek istedin", js[2]["hata"])
+
+    def test_54_yerlesik_adli_degisken_ve_kume_kurucu(self):
+        """2026-12-24: adı yerleşik bir işlevinki olan değişkenler, işlevlerin metni ve küme kurucu ipuçları tarayıcıda da
+        yorumlayıcıdaki gibi; 'süresince' bloğu tarayıcıda desteklenmez, sessizce değil açıkça reddedilir."""
+        from petek.tests.test_cevirici import (
+            ISLEV_KAPSAMI_VAKALARI, ISLEV_METNI_VAKALARI, KUME_KURUCU_VAKALARI, SURESINCE_VAKALARI, YERLESIK_AD_VAKALARI
+        )
+        for vakalar in (YERLESIK_AD_VAKALARI, ISLEV_KAPSAMI_VAKALARI, ISLEV_METNI_VAKALARI, KUME_KURUCU_VAKALARI):
+            vakalar = [(v[0], v[1]) for v in vakalar]
+            self._denklik_dogrula(vakalar, red_yasak=True)
+            self._ast_dogrula(vakalar)
+        for r in _node_toplu_calistir(self.motor_js, [v[1] for v in SURESINCE_VAKALARI]):
+            self.assertFalse(r["destek"])
+            self.assertIn("'süresince' bloğu", r["neden"])
+
+    def test_55_nokta_ipuclari_alan_baslangici_ve_kopya(self):
+        """2026-12-24: noktayla yazılan yanlış adın ipucu, alanın başlangıç değerinde önceki alan, 'yeni' ve kalıp dışında 'bu';
+        ortak ve kendini içeren yapıların kopyası ve eşit puanlı ad önerisi (eskiden motor bunları reddederdi)."""
+        from petek.tests.test_cevirici import (
+            ALAN_BASLANGICI_VAKALARI, CAGRI_HEDEFI_VAKALARI, KOPYA_VAKALARI, NOKTA_VAKALARI, OZEL_AD_VAKALARI,
+        )
+        for vakalar in (NOKTA_VAKALARI, ALAN_BASLANGICI_VAKALARI, OZEL_AD_VAKALARI, KOPYA_VAKALARI, CAGRI_HEDEFI_VAKALARI):
+            self._denklik_dogrula([(v[0], v[1]) for v in vakalar], red_yasak=True)
+        self._denklik_dogrula([("esit_puan", "kapıda = 1\nkapıla = 2\nyaz(kapıya)\n"),
+                               ("esit_puan_ters", "kapıla = 1\nkapıda = 2\nyaz(kapıya)\n")], red_yasak=True)
+
+    def test_56_satir_sonu_ve_yazim_ipuclari(self):
+        """2026-12-24: süren satırın hatası, başka dillerden alışılan yazımların ve karakterlerin ipucu tarayıcıda da aynı."""
+        from petek.tests.test_cevirici import SATIR_SONU_GECERLI, SATIR_SONU_VAKALARI, sozcuk_ve_karakter_ipuclari
+        vakalar = SATIR_SONU_VAKALARI + SATIR_SONU_GECERLI + sozcuk_ve_karakter_ipuclari()
+        self._denklik_dogrula([(v[0], v[0]) for v in vakalar], red_yasak=True)
+
+    def test_57_dort_motorun_ortak_vakalari(self):
+        """2026-12-24: 'koşul değilse', beklenmeyen girinti, kopuk dallar, 'olmalı', işlenen ipuçları, 'x [1, 2] içinde',
+        zincirli karşılaştırma ve öğe türü sonradan belli olan kaplar tarayıcıda da yorumlayıcıdaki gibi; ağaç da aynı."""
+        from petek.tests.test_cevirici import DORT_MOTOR_VAKALARI
+        vakalar = [(v[0], v[1]) for v in DORT_MOTOR_VAKALARI]
+        self._denklik_dogrula(vakalar, red_yasak=True)
+        self._ast_dogrula(vakalar)
+
+    def test_58_kip_yorum_kurali(self):
+        """Girintili, satır içi ve ilk koddan sonra tanınmayan '# kip:' sıradan yorumdur; ilk koddan sonra girintisiz
+        bilinen kip adı ('sistem'/'eğitim'/'egitim') hata verir (tarayıcı motoru da kip_belirle ile aynı)."""
+        gecerli = [
+            'işlev f(kip)\n    # kip: 0 veya 1\n    döndür kip\nyaz(f(1))\n',
+            'x = 1 # kip: sistem\nyaz(x)\n',
+            'x = 1\n# kip: aciklama\nyaz(x)\n',
+        ]
+        for r in _node_toplu_calistir(self.motor_js, gecerli):
+            self.assertTrue(r["destek"], r)
+            self.assertEqual(r["hata"], "", r)
+            self.assertEqual(r["cikti"], "1")
+        for r in _node_toplu_calistir(self.motor_js, ['x = 1\n# kip: sistem\n', 'x = 1\n# kip: eğitim\n']):
+            self.assertTrue(r["destek"], r)
+            self.assertIn("Kip bildirimi dosyanın başında, ilk koddan önce olmalı.", r["hata"] or "")
+        for r in _node_toplu_calistir(self.motor_js, ['# kip: sistm\n']):
+            self.assertTrue(r["destek"], r)
+            self.assertIn("Bilinmeyen kip 'sistm'", r["hata"] or "")
 
 
 if __name__ == "__main__":

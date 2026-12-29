@@ -158,15 +158,15 @@ typedef struct {
 - **İşlev Dönüşü ve Yazdırma:** `belki T` döndüren işlevler doğrudan struct döndürür. Yazdırma işleminde değer varsa hedef türün yazdırma yordamı, yoksa `"boş"` dizesi yazdırılır.
 
 ### 3.9 Metin İşlemleri ve Arena Bellek Modeli
-Metinler C tarafında UTF-8 kodlanmış, NUL (`\0`) sonlandırmalı `const char*` dizileri olarak tutulur:
+Metinler C tarafında UTF-8 kodlanmış, NUL (`\0`) sonlandırmalı `const char*` dizileri olarak tutulur. Metnin içindeki U+0000 karakteri bellekte `C0 80` bayt çiftiyle durur: bu çift geçerli UTF-8'de bulunmaz, kod noktası okuyucuları da onu 0 diye çözer. Metin sabiti, `karakter(0)` ve `girdi()` bu gösterimi üretir; ekrana ve `baytlar()` dizisine asıl `00` baytı gider. `p_sifir_var` bayrağı sayesinde böyle bir karakter oluşmayan programda çıktı yolları metni taramaz:
 1. **Arena Bellek Ayırıcı:** Dinamik metin işlemleri (birleştirme `+`, değer olarak biçimli metin `"{x}"`, `girdi()`, `metin(x)`), dinamik diziler (`T dizisi`) ve `m.karakterler()` için program düzeyinde blok zincirli artan bir bellek arenası (`p_arena_chunk`, `p_arena_alloc`) kullanılır.
    > [!NOTE]
    > Bu arena ayırıcı, Aşama E'deki açık ayırıcı ve yerleşik bellek yönetimi mimarisine (K14) kadar geçerli geçici bellek modelidir.
    Program sonlandığında `atexit(p_arena_free_all)` ile ayrılmış bütün bellek blokları işletim sistemine geri iade edilir.
-2. **Metin Karşılaştırmaları:** `<, <=, >, >=, ==, !=` işleçleri doğrudan bayt sırasına göre (`strcmp`) karşılaştırılır. UTF-8 kodlamasında bayt sırası Unicode skaler değer sırası ile özdeş olduğundan bu işlem standartlara tam uygundur.
+2. **Metin Karşılaştırmaları:** `<, <=, >, >=, ==, !=` işleçleri doğrudan bayt sırasına göre (`strcmp`) karşılaştırılır. UTF-8 kodlamasında bayt sırası Unicode skaler değer sırası ile özdeş olduğundan bu işlem standartlara tam uygundur. Sıralama işleçleri U+0000'ı en küçük karakter sayar (`p_metin_kars`).
 3. **Alt Metin (`içinde`):** C standart kütüphanesindeki `strstr` işleviyle aranır.
 4. **Uzunluk Yerleşikleri:**
-   - `bayt_sayısı(m)`: `strlen(m)` ile bayt uzunluğu.
+   - `bayt_sayısı(m)`: `strlen(m)` ile bayt uzunluğu; U+0000 tek bayt sayılır.
    - `karakter_sayısı(m)`: UTF-8 devam baytlarını (`(c & 0xC0) != 0x80`) sayan O(N) algoritma.
    - Hem doğrudan hem UFCS (`m.bayt_sayısı()`) olarak çağrılabilir.
 5. **Girdi Okuma (`girdi`):**

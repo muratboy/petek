@@ -86,7 +86,7 @@ from petek.ayristirici import (
     IfadeDeyimiDugumu,
     BelkiTurDugumu,
 )
-from petek.hata import PetekHatasi, istisna_turkce, dosya_hatasi_satiri, renkli_mi, boya
+from petek.hata import PetekHatasi, istisna_turkce, dosya_hatasi_satiri, derleme_ciktisi_engeli, renkli_mi, boya
 from petek.calisma import (
     SABIT_GENISLIK_ARALIKLARI,
     SISTEM_TAMSAYI_TURLERI,
@@ -302,11 +302,13 @@ ASM_CALISMA_ZAMANI_BASLIGI = r"""# [Petek x86-64] Doğrudan x86-64 Assembly Arka
 .LC_tuzak_sutun_fmt:
     .asciz ", Sütun %d"
 .LC_tuzak_mesaj_fmt:
-    .asciz "%s\n  %s%s%s\n"
+    .asciz "%s\n  %s"
+.LC_tuzak_mesaj_son_fmt:
+    .asciz "%s\n"
 .LC_tuzak_satir_no_fmt:
     .asciz "%d | "
 .LC_tuzak_kod_fmt:
-    .asciz "  %s%s%s%s\n"
+    .asciz "  %s%s%s"
 .LC_tuzak_iki_bosluk:
     .asciz "  "
 .LC_tuzak_sapka:
@@ -811,6 +813,67 @@ _p_renkli:
     pop  rbx
     ret
 
+# Programın metni tuzak iletisine girerken: rdi=veri_ptr, rsi=uzunluk -> rax=NUL sonlu kopya. Metindeki U+0000,
+# C çalışma zamanındaki gibi C0 80 çiftiyle taşınır (geçerli UTF-8'de bulunmaz); _p_tuzak_yaz geri çevirir.
+_p_tuzak_metni:
+    push rbp
+    mov  rbp, rsp
+    push r12
+    push r13
+    mov  r12, rdi
+    mov  r13, rsi
+    lea  rdi, [rsi + rsi + 1]
+    call _p_arena_alloc
+    mov  rdx, rax
+    xor  ecx, ecx
+.L_tzm_loop:
+    cmp  rcx, r13
+    jae  .L_tzm_son
+    movzx esi, byte ptr [r12 + rcx]
+    inc  rcx
+    test esi, esi
+    jnz  .L_tzm_yaz
+    mov  byte ptr [rdx], 0xC0
+    inc  rdx
+    mov  esi, 0x80
+.L_tzm_yaz:
+    mov  byte ptr [rdx], sil
+    inc  rdx
+    jmp  .L_tzm_loop
+.L_tzm_son:
+    mov  byte ptr [rdx], 0
+    pop  r13
+    pop  r12
+    pop  rbp
+    ret
+
+# rdi=NUL sonlu metin; C0 80 çifti U+0000 olarak basılır
+_p_tuzak_yaz:
+    push rbp
+    mov  rbp, rsp
+    push rbx
+    sub  rsp, 8
+    mov  rbx, rdi
+.L_tzy_loop:
+    movzx edi, byte ptr [rbx]
+    test edi, edi
+    jz   .L_tzy_son
+    inc  rbx
+    cmp  edi, 0xC0
+    jne  .L_tzy_bas
+    cmp  byte ptr [rbx], 0x80
+    jne  .L_tzy_bas
+    inc  rbx
+    xor  edi, edi
+.L_tzy_bas:
+    call putchar
+    jmp  .L_tzy_loop
+.L_tzy_son:
+    add  rsp, 8
+    pop  rbx
+    pop  rbp
+    ret
+
 # [Petek x86-64] Birebir Türkçe Tuzak Bloğu Basıcı ve Çıkış (_p_tuzak_blok)
 # rdi=tur_adi, rsi=mesaj, rdx=satir, rcx=sutun, r8=ipucu
 # Yerel: [rbp-80] satır no tamponu (32 bayt); renkler (_p_renkli renksiz derse boş dizge):
@@ -886,8 +949,12 @@ _p_tuzak_blok:
     lea  rdi, [rip + .LC_tuzak_mesaj_fmt]
     mov  rsi, qword ptr [rbp - 136]
     mov  rdx, qword ptr [rbp - 112]
-    mov  rcx, r13
-    mov  r8, qword ptr [rbp - 136]
+    xor  eax, eax
+    call printf
+    mov  rdi, r13
+    call _p_tuzak_yaz
+    lea  rdi, [rip + .LC_tuzak_mesaj_son_fmt]
+    mov  rsi, qword ptr [rbp - 136]
     xor  eax, eax
     call printf
 
@@ -913,9 +980,12 @@ _p_tuzak_blok:
     mov  rsi, qword ptr [rbp - 120]
     lea  rdx, [rbp - 80]
     mov  rcx, qword ptr [rbp - 136]
-    mov  r8, r12
     xor  eax, eax
     call printf
+    mov  rdi, r12
+    call _p_tuzak_yaz
+    mov  edi, 10
+    call putchar
 
     cmp  r15, 0
     jle  .L_tuzak_ipucu_kontrol
@@ -1411,7 +1481,7 @@ _p_tuzak_kaydirma:
     lea  r8, [rip + .LC_ipucu_kaydirma]
     call _p_tuzak_blok
 
-# rdi=kosul, rsi=mesaj_ptr, rdx=satir, rcx=sutun
+# rdi=kosul, rsi=mesaj_ptr_or_null, rdx=satir, rcx=sutun, r8=mesaj_uzunlugu
 _p_dogrula:
     test rdi, rdi
     jnz  .L_dogrula_ok
@@ -1419,8 +1489,17 @@ _p_dogrula:
     mov  rbp, rsp
     test rsi, rsi
     jz   .L_dogrula_def
-    cmp  byte ptr [rsi], 0
-    jne  .L_dogrula_go
+    test r8, r8
+    jz   .L_dogrula_def
+    push rdx
+    push rcx
+    mov  rdi, rsi
+    mov  rsi, r8
+    call _p_tuzak_metni
+    mov  rsi, rax
+    pop  rcx
+    pop  rdx
+    jmp  .L_dogrula_go
 .L_dogrula_def:
     lea  rsi, [rip + .LC_msg_dogrula_varsayilan]
 .L_dogrula_go:
@@ -3708,6 +3787,10 @@ _p_donustur_int_metin:
     pop  rbp
     ret
 .L_dim_gecersiz:
+    mov  rdi, r12
+    mov  rsi, r13
+    call _p_tuzak_metni
+    mov  r12, rax
     lea  rdi, [rbp - 360]
     mov  esi, 256
     lea  rdx, [rip + .LC_msg_metin_donusum_fmt]
@@ -3787,6 +3870,10 @@ _p_donustur_uint_metin:
     pop  rbp
     ret
 .L_dum_gecersiz:
+    mov  rdi, r12
+    mov  rsi, r13
+    call _p_tuzak_metni
+    mov  r12, rax
     lea  rdi, [rbp - 360]
     mov  esi, 256
     lea  rdx, [rip + .LC_msg_metin_donusum_fmt]
@@ -4023,6 +4110,10 @@ _p_donustur_gercek_metin:
     pop  rbp
     ret
 .L_dgm_fail:
+    mov  rdi, r12
+    mov  rsi, r13
+    call _p_tuzak_metni
+    mov  r12, rax
     lea  r8, [rip + .LC_tn_gercek64]
     lea  rcx, [rip + .LC_tn_gercek32]
     test r14, r14
@@ -4434,6 +4525,9 @@ _p_donustur_karakter_metin:
     pop  rbp
     ret
 .L_dkm_err:
+    mov  rdi, r12
+    call _p_tuzak_metni
+    mov  r12, rax
     lea  rdi, [rbp - 280]
     mov  esi, 256
     lea  rdx, [rip + .LC_msg_tek_karakter_degil_fmt]
@@ -4514,10 +4608,13 @@ _p_tuzak_anahtar_yok:
     lea  rdi, [rbp - 64]
     mov  esi, 39
     call _p_buf_putc
+    mov  rdi, r12
+    mov  rsi, r13
+    call _p_tuzak_metni
+    mov  r12, rax
     lea  rdi, [rbp - 64]
     mov  rsi, r12
-    mov  rdx, r13
-    call _p_buf_put_mem
+    call _p_buf_puts
     lea  rdi, [rbp - 64]
     lea  rsi, [rip + .LC_msg_anahtar_yok_son]
     call _p_buf_puts
@@ -5094,7 +5191,7 @@ class AsmUretici:
         self._yerel_ofset += boyut
         return self._yerel_ofset
 
-    def _asm_dizgi_kacis(self, s: str) -> str:
+    def _asm_dizgi_kacis(self, s: str, sifir: str = "\\000") -> str:
         out = []
         for b in s.encode("utf-8"):
             if b == 34:
@@ -5109,6 +5206,8 @@ class AsmUretici:
                 out.append("\\r")
             elif 32 <= b <= 126:
                 out.append(chr(b))
+            elif b == 0:
+                out.append(sifir)
             else:
                 out.append(f"\\{b:03o}")
         return "".join(out)
@@ -7330,7 +7429,8 @@ class AsmUretici:
         kaynak_satirlari = self.kaynak_kod.splitlines()
         for idx, ks in enumerate(kaynak_satirlari):
             rodata_satirlar.append(f".LC_src_line_{idx}:")
-            rodata_satirlar.append(f'    .asciz "{self._asm_dizgi_kacis(ks)}"')
+            kacis = self._asm_dizgi_kacis(ks, sifir="\\300\\200")  # bkz. _p_tuzak_yaz
+            rodata_satirlar.append(f'    .asciz "{kacis}"')
 
         rodata_satirlar.append("    .align 8")
         rodata_satirlar.append("_p_dosya_adi:")
@@ -9119,6 +9219,9 @@ class AsmUretici:
             if dugum.mesaj is not None:
                 self._ifade_uret(dugum.mesaj, beklenen_tur="metin")
                 self._emit("    mov  rdi, rax")
+                self._emit("    mov  rsi, rdx")
+                self._emit("    call _p_tuzak_metni")
+                self._emit("    mov  rdi, rax")
             else:
                 self._emit("    xor  edi, edi")
             self._emit(f"    mov  esi, {dugum.satir}")
@@ -10712,6 +10815,7 @@ class AsmUretici:
             if len(raw_args) > 1:
                 self._ifade_uret(_arg0(1), beklenen_tur="metin")
                 self._emit("    mov  rsi, rax")
+                self._emit("    mov  r8, rdx")
             else:
                 self._emit("    xor  esi, esi")
             self._emit(f"    mov  rdi, qword ptr [rbp - {t_k}]")
@@ -11802,6 +11906,10 @@ def asm_derle_cli(
 
     kok = dosya_yolu[:-4] if dosya_yolu.endswith(".bal") else dosya_yolu
     hedef_yol = cikti if cikti else (kok + ".s" if yalnizca_asm else kok)
+    engel = derleme_ciktisi_engeli(dosya_yolu, None if yalnizca_asm else hedef_yol, hedef_yol if yalnizca_asm else None, renkli_mi())
+    if engel:
+        print(engel, file=sys.stderr)
+        return 1
 
     try:
         uret_yol = asm_derle(

@@ -429,6 +429,34 @@ class TestEditorVSCode(unittest.TestCase):
         tanilar = [t for y, p in yayinlanan if y == "textDocument/publishDiagnostics" for t in p["diagnostics"]]
         self.assertFalse([t for t in tanilar if "modülü bulunamadı" in t["message"]], tanilar[:3])
 
+    def test_lsp_kullan_ile_gelen_adlar(self):
+        """Düzenleyici 'dene' içindeki 'kullan'ın getirdiği adları tanır; 'kullan'dan önceki kullanımı kendi
+        satırında gösterir. Kovan dosyası değişince belge yeni hâline göre denetlenir (2026-12-23)."""
+        import tempfile
+        from petek import lsp as lsp_modulu
+
+        def tanilar(kod):
+            sunucu.belgeler[uri] = kod
+            yayinlanan.clear()
+            sunucu.tani_yayinla(uri)
+            return [(t["range"]["start"]["line"], t["message"]) for y, p in yayinlanan
+                    if y == "textDocument/publishDiagnostics" for t in p["diagnostics"]]
+
+        sunucu, yayinlanan = lsp_modulu.PetekDilSunucusu(), []
+        sunucu.bildirim_gonder = lambda yontem, parametreler: yayinlanan.append((yontem, parametreler))
+        with tempfile.TemporaryDirectory(prefix="petek_lsp_kullan_") as td:
+            uri = Path(td, "ana.bal").as_uri()
+            Path(td, "kovan.bal").write_text("N = 1\nişlev f(x) = x\n", encoding="utf-8")
+            gecerli = 'dene\n    kullan "kovan"\nyakala h\n    yaz(h)\nyaz(f(N))\nN = 5\n'
+            self.assertEqual(tanilar(gecerli), [])
+            (satir, ileti), = tanilar('yaz(N)\nkullan "kovan"\n')
+            self.assertEqual(satir, 0)
+            self.assertIn("'N' adını, onu getiren 'kullan' satırından önce kullanıyorsun.", ileti)
+            Path(td, "kovan.bal").write_text("N = 1\nişlev f(x, y) = x\n", encoding="utf-8")
+            (satir, ileti), = tanilar(gecerli)
+            self.assertEqual(satir, 4)
+            self.assertIn("'y' parametresine değer verilmedi.", ileti)
+
     def test_lsp_dilim_ve_cok_boyut_hizli_duzeltmeleri(self):
         """Eski '[a .. b]' dilimi ve 'm[1, 2]' tanıları, ipucundaki öneriyi uygulayan hızlı düzeltme sunar (2026-12-01)."""
         from petek import lsp as lsp_modulu
@@ -470,7 +498,7 @@ class TestEditorVSCode(unittest.TestCase):
         sunucu = PetekDilSunucusu(girdi_akisi=io.BytesIO(), cikti_akisi=io.BytesIO())
         istek = lambda uri: sunucu.petek_derlenebilirlik({"textDocument": {"uri": uri}})
         sunucu.belgeler["file:///tmp/a.bal"] = "değişken x = 2\nyazdır(x ** 10)\n"
-        sunucu.belgeler["file:///tmp/b.bal"] = 'yazdır(1)\ndeğişken s = {"a": 1, "b": "x"}\n'
+        sunucu.belgeler["file:///tmp/b.bal"] = 'yazdır(1)\ndeğişken s = {"a": 1, "b": küme([1])}\n'
         sunucu.belgeler["file:///tmp/c.bal"] = "# kip: sistem\nişlev ana() -> tam32:\n    döndür 0\n"
         sunucu.belgeler["file:///tmp/d.bal"] = "yazdır((1\n"
         stdout = io.StringIO()
@@ -491,6 +519,31 @@ class TestEditorVSCode(unittest.TestCase):
         self.assertIs(istek("file:///tmp/b.bal"), b)  # önbellek
         sunucu.belgeler["file:///tmp/b.bal"] = "yazdır(1)\n"
         self.assertEqual(istek("file:///tmp/b.bal"), {"durum": "derlenebilir"})
+
+    def test_lsp_derlenebilirlik_yuklenen_dosyadaki_neden(self):
+        """Derlenemezliğin nedeni 'kullan' ile yüklenen dosyadaysa sonuç o dosyayı da verir; dosya düzelince ana belge
+        değişmese de sonuç değişir (önbellek yalnız başka dosya yüklemeyen programa)."""
+        import io
+        import tempfile
+        from pathlib import Path
+        from petek.lsp import PetekDilSunucusu
+
+        with tempfile.TemporaryDirectory(prefix="petek_lsp_modul_") as td:
+            kovan, ana = Path(td, "kovan.bal"), Path(td, "ana.bal")
+            sunucu = PetekDilSunucusu(girdi_akisi=io.BytesIO(), cikti_akisi=io.BytesIO())
+            sunucu.belgeler[ana.as_uri()] = 'kullan "kovan"\nyaz(k(1))\n'
+
+            def istek(icerik):
+                kovan.write_text(icerik, encoding="utf-8")
+                sonuc = sunucu.petek_derlenebilirlik({"textDocument": {"uri": ana.as_uri()}})
+                return tuple(sonuc.get(a) for a in ("durum", "dosya", "satir"))
+
+            self.assertEqual(istek('işlev k(a)\n    döndür {"a": 1, "b": küme([1])}\n'), ("derlenemez", str(kovan), 2))
+            self.assertEqual(istek("işlev k(a)\n    döndür [0] * 3\n"), ("hatali", str(kovan), 2))
+            self.assertEqual(istek("işlev k(a)\n    döndür = a\n"), ("hatali", str(kovan), 2))
+            self.assertEqual(istek("işlev k(a) = a\n"), ("derlenebilir", None, None))
+            sunucu.belgeler[ana.as_uri()] = 'kullan "kovan"\nyaz([0] * 3)\n'
+            self.assertEqual(istek("işlev k(a) = a\n"), ("hatali", None, 2))
 
     def test_lsp_anlamsal_renklendirme_tanima_git_ve_imza_yardimi(self):
         """LSP semantik belirteçler, tanıma git (definition), imza yardımı ve üye hover doğrulaması."""
@@ -1177,6 +1230,27 @@ class TestEditorVSCode(unittest.TestCase):
         tamamlama = sunucu.textDocument_completion({"textDocument": {"uri": uri}, "position": {"line": 1, "character": 0}})
         self.assertIn("olmazsa", {oge["label"] for oge in tamamlama["items"]})
 
+    def test_baglamsal_sozcukler_onerilir_ve_aciklanir(self):
+        """Yalnız yerinde özel anlam taşıyan sözcükler ('olmalı', 'süresince', 'örnekler', 'döndürür') tamamlamada
+        önerilir ve üzerine gelince açıklanır; kullanıcının aynı adlı değişkeni kendi bilgisini gösterir (2026-12-24)."""
+        from petek.lsp import BAGLAMSAL_KELIMELER, PetekDilSunucusu
+        sunucu = PetekDilSunucusu()
+        uri = "file:///baglamsal.bal"
+        for sozcuk in BAGLAMSAL_KELIMELER:
+            with self.subTest(sozcuk):
+                sunucu.belgeler[uri] = sozcuk[:3]
+                ogeler = sunucu.textDocument_completion({"textDocument": {"uri": uri}, "position": {"line": 0, "character": 3}})
+                self.assertIn(sozcuk, {oge["label"] for oge in ogeler["items"]})
+        sunucu.belgeler[uri] = ('işlev kare(x: tam) tam döndürür\n    x > 0 olmalı "artı olmalı"\n    döndür x * x\n'
+                                "örnekler\n    kare(3) == 9\n")
+        for satir, sutun, baslik in ((0, 26, "Dönüş Türü"), (1, 12, "Sözleşme"), (3, 2, "Örnekler Bloğu")):
+            with self.subTest(baslik):
+                bilgi = sunucu.textDocument_hover({"textDocument": {"uri": uri}, "position": {"line": satir, "character": sutun}})
+                self.assertIn(baslik, bilgi["contents"]["value"])
+        sunucu.belgeler[uri] = "örnekler = 3\nyaz(örnekler)\n"
+        bilgi = sunucu.textDocument_hover({"textDocument": {"uri": uri}, "position": {"line": 1, "character": 6}})
+        self.assertIn("değişken örnekler", bilgi["contents"]["value"])
+
     def test_lsp_kaynak_dizinini_bildirir(self):
         """initialize yanıtı sunucunun Python kaynak dizinini bildirir: VS Code istemcisi oradaki .py dosyaları
         değişince (Petek güncellendi) dil sunucusunu kendiliğinden yeniden başlatır."""
@@ -1247,6 +1321,269 @@ class TestEditorVSCode(unittest.TestCase):
         self.assertEqual(def_yip["range"]["start"]["line"], 0)
         # SignatureHelp: bul(2)ince( içinde işlev 'ince' imzası gelmemeli
         self.assertIsNone(sunucu.textDocument_signatureHelp({"textDocument": {"uri": uri}, "position": {"line": 6, "character": 15}}))
+
+    def _duzeltme_uygula(self, sunucu, uri, kod, tani):
+        """Tanının tercih edilen hızlı düzeltmesini metne uygular."""
+        eylemler = sunucu.textDocument_codeAction({"textDocument": {"uri": uri}, "range": tani["range"],
+                                                   "context": {"diagnostics": [tani]}})
+        self.assertEqual(len(eylemler), 1, eylemler)
+        (degisiklik,), = eylemler[0]["edit"]["changes"].values()
+        satirlar = kod.split("\n")
+        bas, son = degisiklik["range"]["start"], degisiklik["range"]["end"]
+        s = satirlar[bas["line"]].encode("utf-16-le")
+        satirlar[bas["line"]] = (s[:2 * bas["character"]] + degisiklik["newText"].encode("utf-16-le") + s[2 * son["character"]:]).decode("utf-16-le")
+        return eylemler[0]["title"], "\n".join(satirlar)
+
+    def test_lsp_unutulan_bu_ve_kovan_uyesi_duzeltmesi(self):
+        """Metotta 'bu.' olmadan yazılan üyeye 'bu.' ekleyen, kovanda ya da kalıpta yanlış yazılan üye adını düzelten hızlı
+        düzeltme (2026-12-24): düzeltilen program tanısız kalır."""
+        import tempfile
+        from petek import lsp as lsp_modulu
+
+        sunucu, yayinlanan = lsp_modulu.PetekDilSunucusu(), []
+        sunucu.bildirim_gonder = lambda yontem, parametreler: yayinlanan.append((yontem, parametreler))
+
+        def tanilar(kod):
+            sunucu.belgeler[uri] = kod
+            yayinlanan.clear()
+            sunucu.tani_yayinla(uri)
+            return [t for y, p in yayinlanan if y == "textDocument/publishDiagnostics" for t in p["diagnostics"]]
+
+        vakalar = [
+            ("kalıp Kutu\n    en = 1\n    işlev alan()\n        döndür \"🐝\" + metin(en)\nyaz(Kutu().alan())\n",
+             "'bu.en' olarak düzelt", '        döndür "🐝" + metin(bu.en)'),
+            ("kalıp Kutu\n    işlev kare() = 5\n    işlev iki()\n        döndür kare() * 2\nyaz(Kutu().iki())\n",
+             "'bu.kare' olarak düzelt", "        döndür bu.kare() * 2"),
+            ('kullan "kovan" k olarak\nyaz(k.kesk(3))\n', "'kesik' olarak düzelt", "yaz(k.kesik(3))"),
+            ('kullan "kovan" k olarak\nyaz(k.SINR)\n', "'SINIR' olarak düzelt", "yaz(k.SINIR)"),
+        ]
+        with tempfile.TemporaryDirectory(prefix="petek_lsp_uye_") as td:
+            uri = Path(td, "ana.bal").as_uri()
+            Path(td, "kovan.bal").write_text("SINIR = 4\nişlev kesik(x) = x\n", encoding="utf-8")
+            for kod, baslik, satir in vakalar:
+                with self.subTest(baslik=baslik):
+                    tani, = tanilar(kod)
+                    gelen, yeni = self._duzeltme_uygula(sunucu, uri, kod, tani)
+                    self.assertEqual(gelen, baslik)
+                    self.assertIn(satir, yeni.split("\n"))
+                    self.assertEqual(tanilar(yeni), [])
+
+    def test_lsp_nokta_duzeltmeleri(self):
+        """Noktayla yazılan yanlış ad (2026-12-24): İngilizce ad, yazım yanlışı, unutulan parantez ve sözlükte nokta için hızlı
+        düzeltme; önerilen düzeltmeden sonra program tanısız kalır. Argüman sırası değişen karşılıkta düzeltme önerilmez."""
+        from petek.lsp import PetekDilSunucusu
+
+        sunucu, yayinlanan, uri = PetekDilSunucusu(), [], "file:///nokta.bal"
+        sunucu.bildirim_gonder = lambda yontem, parametreler: yayinlanan.append((yontem, parametreler))
+
+        def tanilar(kod):
+            sunucu.belgeler[uri] = kod
+            yayinlanan.clear()
+            sunucu.tani_yayinla(uri)
+            return [t for y, p in yayinlanan if y == "textDocument/publishDiagnostics" for t in p["diagnostics"]]
+
+        for kod, baslik, satir in [
+            ('l = [1]\nyaz("🐝", l.uzunluk)\n', "'.uzunluk()' olarak düzelt (işlevi çağırır)", 'yaz("🐝", l.uzunluk())'),
+            ("l = [1]\nyaz(l.length)\n", "Türkçe 'uzunluk()' olarak değiştir", "yaz(l.uzunluk())"),
+            ("l = [1]\nl.append(3)\n", "Türkçe 'ekle' olarak değiştir", "l.ekle(3)"),
+            ("işlev f(x)\n    döndür x.length()\nyaz(f([1]))\n", "Türkçe 'uzunluk' olarak değiştir", "    döndür x.uzunluk()"),
+            ("l = [1]\nyaz(l.uzunlk())\n", "'uzunluk' olarak düzelt", "yaz(l.uzunluk())"),
+            ("yaz(max([1, 2]))\n", "Türkçe 'en_büyük' olarak değiştir", "yaz(en_büyük([1, 2]))"),
+            ('s = {"ad": x => x + 1}\nyaz(s.ad(3))\n', 's["ad"] biçimine çevir', 'yaz(s["ad"](3))'),
+        ]:
+            with self.subTest(baslik=baslik, kod=kod):
+                tani, = tanilar(kod)
+                gelen, yeni = self._duzeltme_uygula(sunucu, uri, kod, tani)
+                self.assertEqual(gelen, baslik)
+                self.assertIn(satir, yeni.split("\n"))
+                self.assertEqual(tanilar(yeni), [])
+        for kod in ('yaz(", ".join(["a"]))\n', "l = [1]\nl.remove(1)\n", "yaz(yeni(3))\n"):
+            with self.subTest(kod=kod):
+                tani, = tanilar(kod)
+                self.assertEqual(sunucu.textDocument_codeAction({"textDocument": {"uri": uri}, "range": tani["range"],
+                                                                 "context": {"diagnostics": [tani]}}), [])
+        # Sözlükte iki anlam da olabilir: anahtar okuması önde, işlev çağrısı seçenek
+        kod = 's = {"ad": 1}\nyaz(s.uzunluk)\n'
+        tani, = tanilar(kod)
+        eylemler = sunucu.textDocument_codeAction({"textDocument": {"uri": uri}, "range": tani["range"], "context": {"diagnostics": [tani]}})
+        self.assertEqual([(e["title"], e["isPreferred"]) for e in eylemler],
+                         [("'.uzunluk()' olarak düzelt (işlevi çağırır)", False), ('s["uzunluk"] biçimine çevir', True)])
+
+    def test_lsp_dongude_cozme(self):
+        """'her (x, y) içinde l': çözülen adlar sıradan değişkendir (başvuru, yeniden adlandırma, renklendirme); öğenin iç
+        adı hiçbir yanıtta görünmez."""
+        from petek.lsp import PetekDilSunucusu, SEMANTIK_TURLER
+
+        kod = ("noktalar = [[1, 2], [3, 4]]\nher (gen, yük) içinde noktalar\n    alan = gen * yük\n    yaz(alan)\n"
+               "işlev f(l)\n    her i, (p, q) içinde l\n        yaz(i, p, q)\nf(noktalar)\nyaz(gen)\n")
+        sunucu, uri = PetekDilSunucusu(), "file:///cozme.bal"
+        sunucu.belgeler[uri] = kod
+        sunucu.ast_onbellegi[uri] = sunucu._belge_ast_al(uri)
+        belge = {"textDocument": {"uri": uri}}
+
+        def konumlu(satir, sutun, **ek):
+            return {**belge, "position": {"line": satir, "character": sutun}, **ek}
+
+        basvurular = sunucu.textDocument_references(konumlu(1, 5, context={"includeDeclaration": True}))
+        self.assertEqual([r["range"]["start"]["line"] for r in basvurular], [1, 2, 8])
+        yeniden = sunucu.textDocument_rename(konumlu(5, 12, newName="sol"))
+        self.assertEqual([(e["range"]["start"]["line"], e["range"]["start"]["character"]) for e in yeniden["changes"][uri]],
+                         [(5, 12), (6, 15)])
+        yanitlar = [basvurular, yeniden, sunucu.textDocument_documentSymbol(belge),
+                    sunucu.textDocument_inlayHint({**belge, "range": {"start": {"line": 0, "character": 0}, "end": {"line": 9, "character": 0}}})]
+        for satir, sutun in ((1, 5), (1, 10), (2, 11), (3, 4), (5, 12), (6, 8), (8, 4)):
+            yanitlar += [sunucu.textDocument_completion(konumlu(satir, sutun)), sunucu.textDocument_hover(konumlu(satir, sutun)),
+                         sunucu.textDocument_documentHighlight(konumlu(satir, sutun))]
+        self.assertNotIn("_öğe_", json.dumps(yanitlar, ensure_ascii=False))
+        veri, satirlar, s, c, renkli = sunucu.textDocument_semanticTokens_full(belge)["data"], kod.split("\n"), 0, 0, []
+        for i in range(0, len(veri), 5):
+            ds, dc, uz, tur, _mod = veri[i:i + 5]
+            s, c = s + ds, c + dc if ds == 0 else dc
+            renkli.append((s, satirlar[s][c:c + uz], SEMANTIK_TURLER[tur]))
+        for ad in ("gen", "yük"):
+            self.assertIn((1, ad, "variable"), renkli)
+
+
+class TestLspYerelAdlarVeKovanUyeleri(unittest.TestCase):
+    """2026-12-24: tamamlama, açıklama, imza yardımı ve tanıma gitme; parametreleri, işlevlerin ve blokların içinde bağlanan
+    adları, iç işlevleri ve 'kullan' ile yüklenen kovanın üyelerini de bilir."""
+
+    KOVAN = ("# İki sayının ortalaması.\nişlev ortalama(a, b = 2)\n    döndür (a + b) / 2\nişlev _iç(x) = x\nEŞİK = 3\n"
+             "kalıp Nokta\n    x = 0\n")
+    KOD = ('kullan "kovan1" kv olarak\nkullan "kovan1"\ngenel = 1\nişlev hesapla(ilk_sayı, son_sayı)\n'
+           "    toplam_değer = ilk_sayı + son_sayı\n    her sıra içinde 1 .. 3\n        ara_değer = sıra * 2\n        yaz(ara_değer)\n"
+           "    işlev içteki(çarpan)\n        dene\n            döndür çarpan * toplam_değer\n        yakala hata_metni\n            yaz(hata_metni)\n"
+           "    genel = genel + 1\n    döndür içteki(2)\neğer genel == 1 ise\n    blokta = 5\nyaz(kv.ortalama(1, 2), blokta)\n")
+
+    def setUp(self):
+        import tempfile
+        from petek.lsp import PetekDilSunucusu
+        td = tempfile.TemporaryDirectory(prefix="petek_lsp_yerel_")
+        self.addCleanup(td.cleanup)
+        Path(td.name, "kovan1.bal").write_text(self.KOVAN, encoding="utf-8")
+        self.kovan_uri = Path(td.name, "kovan1.bal").as_uri()
+        self.sunucu, self.uri = PetekDilSunucusu(), Path(td.name, "ana.bal").as_uri()
+        self.sunucu.bildirim_gonder = lambda *a: None
+        self.ac(self.KOD)
+
+    def ac(self, kod):
+        self.kod = kod
+        self.sunucu.textDocument_didOpen({"textDocument": {"uri": self.uri, "text": kod}})
+
+    def yer(self, satir, parca, icinde=1):
+        """1 tabanlı satırda 'parca'nın 'icinde'. karakterinden sonrası"""
+        return {"textDocument": {"uri": self.uri}, "position": {"line": satir - 1, "character": self.kod.split("\n")[satir - 1].index(parca) + icinde}}
+
+    def tamamla(self, satir, parca, icinde=1):
+        return {o["label"]: o for o in self.sunucu.textDocument_completion(self.yer(satir, parca, icinde))["items"]}
+
+    def tanim(self, satir, parca, icinde=1):
+        t = self.sunucu.textDocument_definition(self.yer(satir, parca, icinde))
+        return t and (t["uri"], t["range"]["start"]["line"] + 1, t["range"]["start"]["character"])
+
+    def test_tamamlama(self):
+        o = self.tamamla(8, "yaz(ara", 0)
+        self.assertEqual([o[ad]["detail"] for ad in ("ilk_sayı", "toplam_değer", "sıra", "ara_değer", "içteki")],
+                         ["parametre", "değişken", "değişken", "değişken", "işlev (çarpan)"])
+        self.assertNotIn("çarpan", o)
+        self.assertNotIn("hata_metni", o)
+        self.assertEqual(o["ortalama"]["detail"], "işlev (a, b = ...)")
+        self.assertTrue({"genel", "blokta", "EŞİK", "Nokta", "kv", "hesapla"} <= set(o))
+        self.assertNotIn("_iç", o)
+        o = self.tamamla(13, "yaz(hata", 0)
+        self.assertTrue({"çarpan", "hata_metni", "toplam_değer"} <= set(o))
+        o = self.tamamla(18, "yaz(kv", 0)
+        self.assertIn("blokta", o)
+        self.assertNotIn("toplam_değer", o)
+        self.assertEqual(set(self.tamamla(18, "kv.", 3)), {"ortalama", "EŞİK", "Nokta"})
+
+    def test_tanima_git_aciklama_ve_imza(self):
+        for satir, parca, icinde, beklenen in (
+            (5, "ilk_sayı", 1, (self.uri, 4, 14)), (8, "ara_değer", 1, (self.uri, 7, 8)), (11, "toplam_değer", 1, (self.uri, 5, 4)),
+            (13, "hata_metni", 1, (self.uri, 12, 15)), (14, "genel + ", 1, (self.uri, 3, 0)), (15, "içteki", 1, (self.uri, 9, 10)),
+            (18, "blokta", 1, (self.uri, 17, 4)), (18, "ortalama", 1, (self.kovan_uri, 2, 6)),
+        ):
+            with self.subTest(satir=satir, parca=parca):
+                self.assertEqual(self.tanim(satir, parca, icinde), beklenen)
+
+        def aciklama(satir, parca):
+            return self.sunucu.textDocument_hover(self.yer(satir, parca))["contents"]["value"]
+        self.assertIn("(parametre) ilk_sayı", aciklama(5, "ilk_sayı"))
+        self.assertIn("değişken ara_değer", aciklama(8, "ara_değer"))
+        self.assertIn("işlev içteki(çarpan)", aciklama(15, "içteki"))
+        self.assertIn("işlev kv.ortalama(a, b = ...)\n```\n\nİki sayının ortalaması.", aciklama(18, "ortalama"))
+        for satir, parca, imza, sira in ((18, "1, 2", "işlev kv.ortalama(a, b = ...)", 1), (15, "2)", "işlev içteki(çarpan)", 0)):
+            y = self.sunucu.textDocument_signatureHelp(self.yer(satir, parca, 4 if sira else 1))
+            self.assertEqual((y["signatures"][0]["label"], y["activeParameter"]), (imza, sira))
+
+    def test_kovan_degisince_yeniden_okunur(self):
+        self.assertNotIn("yeni_işlev", self.tamamla(18, "kv.", 3))
+        yol = Path(self.kovan_uri[7:]) if os.name != "nt" else None
+        if yol is None:
+            self.skipTest("dosya adresi")
+        yol.write_text(self.KOVAN + "işlev yeni_işlev() = 1\n", encoding="utf-8")
+        self.assertIn("yeni_işlev", self.tamamla(18, "kv.", 3))
+
+    def test_suresince(self):
+        """'süresince k': k'nin kullanımları yalnız bloktadır, blokta atanan ad dışarıda da aynı değişkendir."""
+        self.ac('kalıp Kutu\n    ad = "a"\nk = 7\nKutu() süresince k\n    iç = 5\n    yaz(k.ad, iç)\n    k = 9\nyaz(iç, k)\n')
+
+        def kullanimlar(satir, parca, icinde=0):
+            r = self.sunucu.textDocument_references({**self.yer(satir, parca, icinde), "context": {"includeDeclaration": True}})
+            return [x["range"]["start"]["line"] + 1 for x in r]
+        self.assertEqual(kullanimlar(6, "k.ad"), [4, 6, 7])
+        self.assertEqual(kullanimlar(8, "k)"), [3, 8])
+        self.assertEqual(kullanimlar(8, "iç"), [5, 6, 8])
+        self.assertEqual(set(self.tamamla(6, "k.", 2)), {"ad"})
+        self.assertEqual(self.tanim(6, "k.ad", 0), (self.uri, 4, 17))
+
+    def test_kullan_bir_kez_lsp_tanilari(self):
+        """LSP: dairesel 'kullan' uyarısı, kendini yükleme hatası, m.SABİT = ... hatası, iki yoldan gelen aynı kalıp."""
+        import tempfile
+        from petek.lsp import PetekDilSunucusu
+
+        with tempfile.TemporaryDirectory(prefix="petek_lsp_k1_") as td:
+            def tani_al(dosya_adi, kod):
+                yol = Path(td, dosya_adi)
+                yol.write_text(kod, encoding="utf-8")
+                sunucu = PetekDilSunucusu()
+                bildirilen = []
+                sunucu.bildirim_gonder = lambda yontem, params: bildirilen.append((yontem, params))
+                uri = yol.as_uri()
+                sunucu.textDocument_didOpen({"textDocument": {"uri": uri, "text": kod}})
+                for y, p in reversed(bildirilen):
+                    if y == "textDocument/publishDiagnostics" and p["uri"] == uri:
+                        return sunucu, uri, p["diagnostics"]
+                return sunucu, uri, []
+
+            # 1. Dairesel uyarı
+            Path(td, "a.bal").write_text('kullan "b" b olarak\nişlev f() = 1\n', encoding="utf-8")
+            Path(td, "b.bal").write_text('kullan "a" a olarak\nişlev g() = a.f()\n', encoding="utf-8")
+            _, _, diags = tani_al("ana_d.bal", 'kullan "a" a olarak\nyaz(a.f())\n')
+            self.assertFalse(any(d["severity"] == 1 for d in diags), diags)
+            self.assertTrue(any(d["severity"] == 2 and "dosya ikinci kez çalıştırılmaz" in d["message"] for d in diags), diags)
+
+            # 2. Kendini yükleme hatası
+            _, _, diags = tani_al("ana_k.bal", 'kullan "ana_k"\n')
+            self.assertTrue(any(d["severity"] == 1 and "kendini yükleyemez" in d["message"] for d in diags), diags)
+
+            # 3. m.SABİT = ... hatası + tamamlama/hover sabit etiketi
+            Path(td, "sayac.bal").write_text("değişken n = 0\nsabit ÜST = 6\n", encoding="utf-8")
+            s_srv, s_uri, diags = tani_al("ana_s.bal", 'kullan "sayac" s olarak\ns.ÜST = 3\n')
+            self.assertTrue(any(d["severity"] == 1 and "bir sabittir" in d["message"] for d in diags), diags)
+            tam = {o["label"]: o for o in s_srv.textDocument_completion({
+                "textDocument": {"uri": s_uri}, "position": {"line": 1, "character": 2}
+            })["items"]}
+            self.assertEqual(tam["ÜST"]["detail"], "sabit")
+
+            # 4. İki yoldan gelen aynı kalıp aynı türdür (0 hata)
+            Path(td, "kutu.bal").write_text("kalıp Kutu:\n    x = 0\nişlev yap(v) Kutu döndürür\n    döndür Kutu(v)\n", encoding="utf-8")
+            Path(td, "sarmal.bal").write_text('kullan "kutu" k olarak\nişlev sarmal_yap(v) k.Kutu döndürür\n    döndür k.yap(v)\n', encoding="utf-8")
+            _, _, diags = tani_al(
+                "ana_t.bal",
+                'kullan "kutu" k olarak\nkullan "sarmal" s olarak\nişlev al(c: k.Kutu)\n    yaz(c.x)\nal(s.sarmal_yap(2))\n',
+            )
+            self.assertEqual([d for d in diags if d["severity"] == 1], [])
 
 
 if __name__ == "__main__":

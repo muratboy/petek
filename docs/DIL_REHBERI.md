@@ -71,7 +71,8 @@ Bu satır her durumda çalışır.
 ```
 
 - Boş kalması gereken bir bloğa `boş` yaz.
-- `;` aynı satıra birden çok deyim yazmayı sağlar: `a = 1; b = 2`.
+- Girinti yalnız blok başlatan bir satırdan sonra artar. Başka bir satırın altına daha içeriden yazılan satır program başlamadan hata verir; gövdesi kendi satırında biten koşul (`x > 5 ise yaz(x)`) da alt satırda sürmez.
+- `;` aynı satıra birden çok deyim yazmayı sağlar: `a = 1; b = 2`. `;` unutulursa program başlamadan hata verir.
 - Parantez, köşeli parantez ya da süslü parantez açıkken satır bölünebilir:
 
 ```petek
@@ -163,7 +164,7 @@ PI_YARIM = 2
   'PI_YARIM' bir sabittir, değeri sonradan değiştirilemez.
   2 | PI_YARIM = 2
                ^
-  🍯 Petek İpucu: Sabit olarak tanımlanan değerler sabittir.
+  🍯 Petek İpucu: Değeri değişecekse tanımından `sabit` sözcüğünü kaldır, değişmeyecekse yeni değere başka bir ad ver.
 ```
 
 Adlarda Türkçe harfler serbestçe kullanılabilir (`öğrenci_sayısı`). Büyük ve küçük harf farklı sayılır. `eğer`, `için` gibi [sert anahtar kelimeler](#24-anahtar-kelimeler) ad olamaz.
@@ -221,7 +222,7 @@ yaz(sinüs(30), kosinüs(60), PI)
 0.5 0.5 3.14159265358979
 ```
 
-Açı alan işlevler (`sinüs`, `kosinüs`, `tanjant`) dereceyle çalışır.
+Açı alan işlevler (`sinüs`, `kosinüs`, `tanjant`) dereceyle çalışır; tersleri de (`arksinüs`, `arkkosinüs`, `arktanjant`) açıyı derece olarak verir. İki nokta arasındaki yön için `arktanjant(dikey, yatay)` yazılır: `arktanjant(1, -1)` `135`'tir. Logaritma için `logaritma(1000)` (10 tabanında), `logaritma(8, 2)` ve `ln(x)`, eˣ için `üstel(x)` kullanılır.
 
 Büyük veya çok küçük sayılar **bilimsel gösterimle** (`1e3`, `2.5e-3`, `1E+5`) yazılabilir; değerler yine 28 basamaklı ondalık olarak saklanır:
 
@@ -289,6 +290,20 @@ eğer hazır değil ise
 Henüz hazır değil.
 ```
 
+Bir değerin bir listede, kümede, sözlükte ya da metinde bulunup bulunmadığı `içinde` ile sorulur. Liste yerinde de yazılabilir; `[`'den önce bir boşluk bırak, yoksa indeks sanılır:
+
+```petek
+renk = "sarı"
+eğer renk ["sarı", "turuncu"] içinde ise
+    yaz("Sıcak renk.")
+yaz("e" "petek" içinde, 7 [1, 2, 3] içinde değil)
+```
+
+```çıktı
+Sıcak renk.
+doğru doğru
+```
+
 Metinler Türk alfabesinin sırasıyla karşılaştırılır (`c` < `ç`, `ı` < `i`); büyük/küçük harf sırayı değiştirmez:
 
 ```petek
@@ -331,7 +346,18 @@ Merhaba Ece! Seneye 12 yaşında olacaksın.
 {ad} yazısı aynen görünür, {bu} da.
 ```
 
-`+` yalnızca iki metni birleştirir. Sayıyı metne katmak için ya metin içi ifade ya da `metin(...)` kullan; yanlış kullanımda Petek ne yapman gerektiğini söyler:
+`{...}` bölümünün içinde metni saran tırnak kullanılamaz: aynı tırnak metni orada bitirir. İçerideki metni öteki tırnakla yaz:
+
+```petek
+not = 72
+yaz("Sonuç: {not >= 50 ise 'geçti' yoksa 'kaldı'}")
+```
+
+```çıktı
+Sonuç: geçti
+```
+
+`+` iki metni birleştirir, iki sayıyı toplar; ikisini karıştırmaz. Sayıyı metne katmak için ya metin içi ifade ya da `metin(...)` kullan, metindeki sayıyla hesap yapmak için `sayı(...)`; yanlış kullanımda Petek ne yapman gerektiğini söyler:
 
 ```petek
 yaş = 12
@@ -343,7 +369,7 @@ yaz("Yaş: " + yaş)
   Metin ile sayı doğrudan toplanamaz.
   2 | yaz("Yaş: " + yaş)
                   ^
-  🍯 Petek İpucu: Metne çevirmek için metin(...) kullan ya da değeri metnin içine yaz: "Yaş: {yaş}"
+  🍯 Petek İpucu: Birleştirmek için metin(...) kullan ya da değeri metnin içine yaz: "Yaş: {yaş}"; toplamak için metni sayı(...) ile çevir.
 ```
 
 **Türkçe ek uyumu.** `{ifade:ek}` ya da `ek(değer, "ek")` biçimiyle ek, ünlü uyumuna, ünsüz sertleşmesine ve kaynaştırma harflerine göre doğru biçimde eklenir. Özel adlarda, sayılarda ve kısaltmalarda kesme işareti kendiliğinden konur; küçük harfli sözcüklerde ünsüz yumuşaması (`kitap` → `kitabı`) ve sık geçen sözcüklerde ünlü düşmesi (`şehir` → `şehre`) yapılır.
@@ -494,7 +520,7 @@ yaz(say(l, x => x > 10), hepsi_mi(l, x => x > 0), herhangi_mi(l, x => x > 40))
 4 doğru doğru
 ```
 
-**Aralıklar.** `a .. b` iki ucu da dahil bir sayı listesi üretir; `ikişer` ya da `aralık(baş, bitiş, adım)` ile adım verilir.
+**Aralıklar.** `a .. b` iki ucu da dahil bir sayı listesi üretir; `ikişer` ya da `aralık(baş, bitiş, adım)` ile adım verilir. Aralık zaten bir liste olduğu için köşeli paranteze alınmaz: `[1 .. 5]`, tek öğesi `1 .. 5` listesi olan bir listedir.
 
 ```petek
 yaz(1 .. 5, 1 .. 9 ikişer, aralık(10, 1, -3), ters(1 .. 4))
@@ -517,6 +543,21 @@ yaz([sayılar içindeki her x için eğer x > 0 ise x * 10])
 [1, 4, 9, 16, 25]
 [20, 30]
 [30, 40]
+```
+
+Öğenin sırası da gerekiyorsa döngüdeki gibi iki ad yazılır: `her i, x`. Sözlükte bunlar anahtar ve değerdir:
+
+```petek
+meyveler = ["elma", "armut", "kiraz"]
+yaz(["{i + 1}. {x}" her i, x için meyveler])
+yaz({x: i her i, x için meyveler eğer i > 0})
+yaz([k her k, v için {"Ali": 85, "Ece": 40} eğer v >= 50])
+```
+
+```çıktı
+["1. elma", "2. armut", "3. kiraz"]
+{"armut": 1, "kiraz": 2}
+["Ali"]
 ```
 
 Petek'te liste çarpımı yoktur; aynı değerle dolu bir liste için küme kurucu kullanılır. Yanlış yazarsan doğrusunu önerir:
@@ -634,6 +675,20 @@ değilse
 - `değilse eğer` yerine `yoksa eğer`, `değilse` yerine `yoksa` da yazılabilir.
 - `eğer` sözcüğü atlanabilir: `not >= 50 ise`.
 - Gövde tek deyimse aynı satıra yazılabilir; döngülerde kısa koruyucu olarak kullanışlıdır: `i == 3 ise devam`, `hata_var ise kır`.
+- `koşul değilse`, `koşul değil ise` demektir. Koşulsuz yazılan `değilse` ise üstteki koşulun öteki dalıdır.
+
+```petek
+puanlar = {"Ece": 85, "Can": 40}
+"Ali" puanlar içinde değilse
+    yaz("Ali'nin puanı yok.")
+hazır = yanlış
+hazır değilse yaz("Bekle.")
+```
+
+```çıktı
+Ali'nin puanı yok.
+Bekle.
+```
 
 **Değer üreten koşul** bir değeri tek satırda seçer. **`boşsa`**, solundaki değer `boş` ise sağındakini verir:
 
@@ -725,6 +780,23 @@ akasya
 1. durak: lavanta
 2. durak: kekik
 3. durak: akasya
+```
+
+**Öğeyi parçalarına ayırmak:** Listenin öğeleri de listeyse döngü değişkeni yerine `(x, y)` yaz; her öğe bu adlara bölünür. Ad sayısı öğenin uzunluğuna uymalıdır, uymazsa Petek hata verir.
+
+```petek
+noktalar = [[3, 4], [6, 8]]
+her (x, y) içinde noktalar
+    yaz("x = {x}, y = {y}")
+noktalar içinden her sıra, (x, y) için
+    yaz("{sıra + 1}. nokta: {x + y}")
+```
+
+```çıktı
+x = 3, y = 4
+x = 6, y = 8
+1. nokta: 7
+2. nokta: 14
 ```
 
 **Tekrar, koşullu döngüler:**
@@ -857,6 +929,20 @@ yaz(x, yerel_kullan(), x)
 5 99 5
 ```
 
+Yerleşik işlevlerin adları bu kurala girmez, çünkü onlar senin değişkenin değildir. İşlevin içinde `toplam = ...` yazmak işlevin kendi değişkenini oluşturur: uyarı çıkmaz, yerleşik `toplam` işlevin dışında çalışmayı sürdürür. Programın başında `toplam = 0` yazdıysan `toplam` artık senin değişkenindir ve kural ona da uygulanır.
+
+```petek
+işlev ortalama_bul(l)
+    toplam = toplam(l)
+    döndür toplam / uzunluk(l)
+
+yaz(ortalama_bul([4, 8]), toplam([1, 2]))
+```
+
+```çıktı
+6 3
+```
+
 **Özyineleme** desteklenir; durma koşulu unutulursa Petek programı açıklayıcı bir iletiyle durdurur:
 
 ```petek
@@ -899,6 +985,33 @@ yaz(10 -> eksilt(3), 10 -> eksilt(3, _))
 20
 [90, 88, 72]
 7 -7
+```
+
+**Noktayla çağrı.** `f(x, a)` çağrısı `x.f(a)` biçiminde de yazılabilir: noktadan önceki değer işlevin ilk argümanı olur. Yerleşiklerle de kendi işlevlerinle de çalışır, çağrılar arka arkaya eklenebilir.
+
+```petek
+işlev iki_katı(x) = x * 2
+
+yaz([3, 1, 2].sırala().ters(), 5.iki_katı())
+```
+
+```çıktı
+[3, 2, 1] 10
+```
+
+Parantez unutulursa ya da ad İngilizce yazılırsa ipucu doğru yazımı söyler; `l.append(4)` için de "Petek'te `append` yerine `ekle` kullanılır." der.
+
+```petek
+l = [3, 1, 2]
+yaz(l.uzunluk)
+```
+
+```çıktı
+🐝 [Petek Çalışma Zamanı Hatası] program.bal - Satır 2, Sütun 6
+  'dizi' nesnesinde nitelik erişimi yapılamaz.
+  2 | yaz(l.uzunluk)
+           ^
+  🍯 Petek İpucu: 'uzunluk' bir işlev: noktadan sonra parantezle çağrılır, '.uzunluk()'.
 ```
 
 **Çağrı engelleme eki.** Bir çağrının kapanış parantezine bitişik `ma(koşul)` ya da `me(koşul)` yazılırsa koşul doğruyken çağrı hiç yapılmaz (argümanlar da hesaplanmaz) ve sonuç `boş` olur. Türkçedeki olumsuzluk ekinden esinlenir: "bildir**me**".
@@ -985,7 +1098,10 @@ Bilinmeyen kovanında 5 kg bal var.
 
 - Kurucu yazılmazsa alanlar tanım sırasıyla kurucu parametresi olur; konumla ya da adla verilebilir, verilmeyen alan varsayılan değerinde kalır.
 - Özel bir kurucu gerekiyorsa `kur` (ya da `başlat`) adlı bir işlev tanımlanır. Bir kalıbın tek kurucusu olur; ikisini birlikte yazmak hata verir.
+- Metodun içinde alanlara ve öteki metotlara `bu.` ile erişilir (`bu.bal`). `bu.` unutulursa `bal` tanımsız bir addır; ipucu doğru yazımı gösterir.
 - `bu` yerine `kendisi` de yazılabilir; parametre listesine `bu` yazmak isteğe bağlıdır.
+- Nesne oluştururken `yeni` gibi bir sözcük yazılmaz: `k = Kovan()`.
+- Alanın başlangıç değeri kendinden önceki alanları okuyabilir (`alan = bu.en * bu.boy`). Değer nesne oluşurken bir kez hesaplanır; kurucuya verilen değerler alanlara bundan sonra yazılır. Sonradan da güncel kalması gereken bir değer için metot yaz.
 - Kalıtım yoktur: bir kalıp başka bir kalıptan türetilemez (`kalıp Kedi(Hayvan):` hata verir). Başka bir kalıbın parçası gerekiyorsa onu alan olarak ekle: `hayvan = Hayvan()`.
 - **Yapısal eşitlik:** Aynı kalıptan iki örnek tüm alanları eşitse `==` ile eşit sayılır (`Kovan("A", 10) == Kovan("A", 10)` → `doğru`). Değiştirilebilir oldukları için sözlük anahtarı ya da küme elemanı yapılamazlar.
 
@@ -1020,6 +1136,26 @@ yaz(s.değer)
 21
 ```
 
+```petek
+kalıp Tarla:
+    en = 20
+    boy = 30
+    ilk_alan = bu.en * bu.boy
+
+    işlev alan()
+        döndür bu.en * bu.boy
+
+t = Tarla()
+t.en = 50
+yaz(t.ilk_alan, t.alan())
+yaz(Tarla(1, 2).ilk_alan, Tarla(1, 2).alan())
+```
+
+```çıktı
+600 1500
+600 2
+```
+
 ## 16. Hatalar ve hata yakalama
 
 Petek'in hata iletileri dört parçadan oluşur: ne olduğu ve nerede olduğu (dosya, satır, sütun), hatalı satır ve tam yeri gösteren `^` işareti, ve nasıl düzeltileceğine dair **Petek İpucu**. Tanımlanmamış bir ad yazıldığında o noktada görünen adlar (işlevin yerelleri ve parametreleri, küreseller, yerleşikler; değer yerinde `doğru`, `yanlış`, `boş` da) arasından en yakınını önerir:
@@ -1034,7 +1170,7 @@ yazz(sayılar)
   'yazz' adında bir değişken veya işlev tanımlanmamış.
   2 | yazz(sayılar)
       ^
-  🍯 Petek İpucu: 'yazz' tanımlı değil. Acaba 'yaz' mı demek istedin?
+  🍯 Petek İpucu: 'yazz' tanımlı değil. Bunu mu demek istedin: 'yaz'?
 ```
 
 Bir kalıp örneğinde olmayan bir alana ya da metoda erişildiğinde de kalıbın alanları ve metotları arasından en yakını önerilir:
@@ -1053,10 +1189,10 @@ yaz(ö.yass)
   'Öğrenci' nesnesinde 'yass' adında bir özellik veya metot bulunamadı.
   6 | yaz(ö.yass)
            ^
-  🍯 Petek İpucu: Acaba 'yaş' mı demek istedin? Mevcut özellikler: ["ad", "yaş"]
+  🍯 Petek İpucu: Bunu mu demek istedin: 'yaş'? Mevcut özellikler: ["ad", "yaş"]
 ```
 
-**Hata yakalama.** `dene` bloğunda bir hata olursa program durmaz, `yakala` bloğu çalışır. `aksilik olursa ad` aynı işin başka bir yazımıdır. `hata_fırlat(ileti)` kendi hatanı oluşturur. Petek'in kendi iç hatası (`Beklenmeyen iç hata (...)` iletisi) yakalanmaz; program durur ki hata gözden kaçmasın ve bildirilebilsin.
+**Hata yakalama.** `dene` bloğunda bir hata olursa program durmaz, hemen ardından yazılan `yakala` bloğu çalışır; `yakala` yazılmazsa program başlamaz. `aksilik olursa ad` aynı işin başka bir yazımıdır. `hata_fırlat(ileti)` kendi hatanı oluşturur. Petek'in kendi iç hatası (`Beklenmeyen iç hata (...)` iletisi) yakalanmaz; program durur ki hata gözden kaçmasın ve bildirilebilsin.
 
 ```petek
 işlev not_gir(n)
@@ -1117,26 +1253,55 @@ Hata: Sıfıra bölme hatası.
 
 `doğrula(koşul, ileti)` koşul yanlışsa bir **doğrulama hatası** verir; varsayımlarını programın içinde denetlemek ve [sınamalar](#22-sınamalar-örnekler-ve-doğrula) yazmak için kullanılır.
 
+**Sözleşme (`olmalı`).** `koşul olmalı "ileti"` aynı denetimi cümle gibi yazar; ileti yazılmayabilir. İleti yalnız koşul yanlışsa hesaplanır, hata `yakala` ile yakalanabilir.
+
+```petek
+işlev pay_et(bal, kişi)
+    kişi > 0 olmalı "Kişi sayısı artı olmalı, {kişi} verildi."
+    döndür bal / kişi
+
+yaz(pay_et(12, 4))
+yaz(pay_et(12, 0))
+```
+
+```çıktı
+3
+🐝 [Petek Doğrulama Hatası] program.bal - Satır 2, Sütun 14
+  Kişi sayısı artı olmalı, 0 verildi.
+  2 |     kişi > 0 olmalı "Kişi sayısı artı olmalı, {kişi} verildi."
+                   ^
+```
+
 ## 17. Modüller
 
-Başka bir `.bal` dosyasındaki işlevleri kullanmak için `kullan` yazılır. Dosya sırasıyla programın klasöründe, çalışma klasöründe ve `PETEK_YOL` ortam değişkeninde verilen klasörlerde aranır (her yerde önce verilen ad, sonra `.bal` eklenmiş hâli, sonra `<ad>/<ad>.bal` paket dosyası). `<takma_ad> olarak` ile modül bir ada bağlanır; böylece adları programınkilerle karışmaz (eski `kullan "araclar.bal" olarak a` sırası da eş yazım olarak çalışır).
+Başka bir `.bal` dosyasındaki işlevleri, kalıpları ve değişkenleri kullanmak için `kullan` yazılır. Dosya sırasıyla `kullan` satırının bulunduğu dosyanın klasöründe, çalışma klasöründe ve `PETEK_YOL` ortam değişkeninde verilen klasörlerde aranır (her yerde önce verilen ad, sonra `.bal` eklenmiş hâli, sonra `<ad>/<ad>.bal` paket dosyası). `<takma_ad> olarak` ile modül bir ada bağlanır; böylece adları programınkilerle karışmaz (eski `kullan "araclar.bal" olarak a` sırası da eş yazım olarak çalışır).
 
 ```text
 # araclar.bal
-işlev kare(x)
-    döndür x * x
+değişken sayaç = 0
+sabit SINIR = 10
+işlev artır()
+    sayaç += 1
+    döndür sayaç
 ```
 
 ```text
 # program.bal
-kullan "araclar.bal"
-yaz(kare(4))                     # 16
-
 kullan "araclar.bal" a olarak
-yaz(a.kare(5))                   # 25
+yaz(a.artır(), a.sayaç)          # 1 1
+a.sayaç = 5
+yaz(a.artır())                   # 6
 
-kullan araclar a olarak          # tırnaksız yalın modül adıyla
+kullan araclar b olarak          # aynı dosya: yeniden çalışmaz, aynı kovan paylaşılır
+yaz(b.sayaç)                     # 6
 ```
+
+**Program başına tek yükleme:** Her dosya program boyunca yalnız **bir kez** çalıştırılır (Python'daki `import` gibi). Aynı dosyayı birden çok kovan, döngü ya da işlev kullansa da üst düzey kodu yalnızca ona ulaşan ilk `kullan`da çalışır; değişkenleri, işlevleri ve kalıpları tektir (iki yoldan gelen aynı kalıp aynı türdür). Yükleme bir hatayla yarıda kalırsa dosya yüklenmemiş sayılır ve sonraki `kullan` yeniden dener.
+
+- **Canlı ad alanı:** `kullan "araclar" a olarak` ile bağlanan `a` (ve takma adsız kullanımda bağlanan `araclar`) canlı ad alanıdır: `a.sayaç` güncel değeri okur, `a.sayaç = 5` kovanın değişkenini değiştirir, `a.SINIR = 3` gibi bir sabite atama hata verir.
+- **Takma adsız `kullan "araclar"`:** Kovanın adları o andaki değerleriyle kopyalanarak kapsama bağlanır (örneğin `sayaç` kendi değişkenin olur; `artır()` yine kovanın sayacını artırır). Aynı kovana yeniden `kullan "araclar"` yazmak dosyayı yeniden çalıştırmaz, güncel değerleri yeniden bağlar.
+- **Dairesel kullanım ve kendini yükleme:** Birbirini yükleyen iki dosya (`a → b → a`) ikinci kez çalıştırılmaz; `a` henüz bitmeden `a`'nın tanımlanmamış bir adına erişilirse açık hata verilir. Bir dosya doğrudan kendini yükleyemez (`'ana.bal' kendini yükleyemez: zaten çalışıyor.`).
+- **Kabuk ve defter:** Çalışan programda dosya diskte değişse de yeniden yüklenmez; etkileşimli kabukta ve defterde ise dosya (ya da onun kullandığı bir dosya) diskte değiştiyse sonraki `kullan` yenisini yükler.
 
 ## 18. Dosyalar, JSON ve CSV
 
@@ -1313,7 +1478,7 @@ Tür adları: `sayı`, `tam`, `gerçek`, `metin`, `mantık`, `herhangi`; diziler
 
 **Yumuşak anahtar kelimeler** yalnız ilgili yapının beklendiği yerde özel anlam taşır; başka yerde sıradan ad olabilir (`son = l[-1]`, `adım = 2`, `görev = "ödev"`):
 
-`son` `adım` `kadar` `kez` `tekrarla` `sürekli` `olana` `her` `arası` `arasında` `yap` `döngü` `görev` `eylem` `işlem` `fonksiyon` `ver` `üret` `seç` `durum` `göre` `değerine` `kovan` `hücre` `arı` `başlat` `aksilik` `olursa` `bu` `kendisi` `olarak` `döndürür`
+`son` `adım` `kadar` `kez` `tekrarla` `sürekli` `olana` `her` `arası` `arasında` `yap` `döngü` `görev` `eylem` `işlem` `fonksiyon` `ver` `üret` `seç` `durum` `göre` `değerine` `kovan` `hücre` `arı` `başlat` `aksilik` `olursa` `bu` `kendisi` `olarak` `döndürür` `olmazsa` `olmalı` `süresince` `örnekler`
 
 Türkçe klavyen yoksa her anahtar kelimenin ve yerleşik işlevin Türkçe harfsiz yazımı da çalışır: `eger`, `icin`, `dondur`, `sirala`, `buyuk_harf` ...
 
@@ -1335,13 +1500,16 @@ Petek'in sözdizimi Python'a yakındır; çoğu kavramın doğrudan bir karşıl
 | `print(a, b)` | `yaz(a, b)` | `yazdır` da olur |
 | `input("?")` | `oku("?")`, `sayı_oku("?")` | |
 | `if x > 0:` / `elif` / `else:` | `eğer x > 0 ise` / `değilse eğer` / `değilse` | `:` isteğe bağlı |
+| `if not k:` / `if x not in l:` | `k değilse` / `x l içinde değilse` | |
 | `a if k else b` | `k ise a yoksa b` | |
 | `x if x is not None else d` | `x boşsa d` | |
 | `for i in range(1, 11):` | `1 .. 10 arası her i için` | aralığın iki ucu dahil |
 | `for x in l:` | `her x içinde l` ya da `l içinden her x için` | |
 | `for i, x in enumerate(l):` | `her i, x içinde l` | |
+| `for x, y in noktalar:` | `her (x, y) içinde noktalar` | sıra numarasıyla: `her i, (x, y) içinde noktalar` |
 | `for k, v in d.items():` | `d içinden her k, v için` | |
 | `while k:` | `k iken` | |
+| `match x:` / `case 1:` / `case _:` | `x değerine göre` / `1 ise` / `değilse` | |
 | `break` / `continue` / `pass` | `kır` / `devam` / `boş` | |
 | `def f(x):` / `return` | `işlev f(x)` / `döndür` | |
 | `lambda x: x * 2` | `x => x * 2` | |
@@ -1350,13 +1518,13 @@ Petek'in sözdizimi Python'a yakındır; çoğu kavramın doğrudan bir karşıl
 | `class Kedi(Hayvan):` | yok | kalıtım yok; parçayı alan olarak ekle: `hayvan = Hayvan()` |
 | `try:` / `except E as e:` | `dene` / `yakala e` | `e` yalnız blokta görünür, dıştaki `e` korunur |
 | `raise ValueError("...")` | `hata_fırlat("...")` | |
-| `assert k, "..."` | `doğrula(k, "...")` | |
-| `import araclar` | `kullan "araclar.bal"` | |
-| `import araclar as a` | `kullan araclar a olarak` | `kullan "araclar.bal" a olarak` da olur |
+| `assert k, "..."` | `k olmalı "..."` ya da `doğrula(k, "...")` | |
+| `import araclar` | `kullan "araclar.bal"` | program başına bir kez yüklenir; adları kapsama kopyalar |
+| `import araclar as a` | `kullan araclar a olarak` | `kullan "araclar.bal" a olarak` da olur; `a` canlı ad alanıdır |
 | `True` / `False` / `None` | `doğru` / `yanlış` / `boş` | |
 | `and` / `or` / `not` | `ve` / `veya` / `değil` | |
-| `x in l` | `x l içinde` | Türkçe sözcük sırası |
-| `f"{a}"` | `"{a}"` | her metin biçimlidir |
+| `x in l`, `x in [1, 2]` | `x l içinde`, `x [1, 2] içinde` | Türkçe sözcük sırası |
+| `f"{a}"` | `"{a}"` | her metin biçimlidir; `{...}` içinde metnin kendi tırnağı yazılmaz |
 | `len(l)`, `sorted(l)`, `sum(l)` | `uzunluk(l)`, `sırala(l)`, `toplam(l)` | |
 | `l.append(x)` | `ekle(l, x)` ya da `l.ekle(x)` | |
 | `[x*x for x in l if x > 0]` | `[x * x her x için l içinde eğer x > 0]` | |

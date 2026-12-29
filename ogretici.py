@@ -2011,8 +2011,8 @@ def _motor_verisi():
     Python tarafıyla kendiliğinden eşit kalır."""
     from decimal import Decimal
     from petek import belirtec, ayristirici, hata as hata_modulu, calisma, cizim, web
-    from petek.yerlesik import (_YERLESIK_BASLANGIC, YERLESIK_PARAMETRELERI,
-                                EGITIMDE_YASAK_SISTEM_DONUSUMLERI, SISTEM_SAR_DOY_ISLEVLERI)
+    from petek.yerlesik import (YERLESIK_PARAMETRELERI, EGITIMDE_YASAK_SISTEM_DONUSUMLERI,
+                                SISTEM_SAR_DOY_ISLEVLERI)
     from petek.yorumlayici import Yorumlayici
 
     def islev_kodu(fn, ad):
@@ -2031,7 +2031,7 @@ def _motor_verisi():
     yerlesikler = []
     for ad, deger in y._ana_ortam.degerler.items():
         if isinstance(deger, Decimal):
-            yerlesikler.append([ad, {"t": "ondalik", "v": str(deger), "o": False}])
+            yerlesikler.append([ad, {"t": "ondalik", "v": str(deger)}])
             continue
         if not callable(deger):
             raise TypeError(f"Beklenmeyen yerleşik değer: {ad}")
@@ -2040,7 +2040,6 @@ def _motor_verisi():
             onceki = adlara_gore.setdefault(kod["k"], deger)
             if onceki is not deger:
                 raise ValueError(f"Aynı adlı iki farklı yerleşik işlev: {kod['k']}")
-        kod["o"] = ad in _YERLESIK_BASLANGIC and deger is _YERLESIK_BASLANGIC[ad]
         yerlesikler.append([ad, kod])
 
     modul, _ = calisma.modul_yukle("cizim", None, guvenli_mod=True, bitis_zamani=y._bitis_zamani)
@@ -2053,6 +2052,21 @@ def _motor_verisi():
         "ulestirme": dict(belirtec.ULESTIRME_SOZLUGU),
         "ingilizce_anahtar": dict(ayristirici.INGILIZCE_ANAHTAR_KELIMELER),
         "ingilizce_sozluk": dict(hata_modulu.INGILIZCE_SOZLUK),
+        "ingilizce_cagrilar": dict(hata_modulu.INGILIZCE_CAGRILAR),
+        "ara_sozcuk_ipuclari": dict(hata_modulu.ARA_SOZCUK_IPUCLARI),
+        "bas_sozcuk_ipuclari": dict(hata_modulu.BAS_SOZCUK_IPUCLARI),
+        "tur_sozcukleri": list(hata_modulu.TUR_SOZCUKLERI),
+        "karakter_ipuclari": dict(belirtec.KARAKTER_IPUCLARI),
+        "gorunmez_karakterler": belirtec.GORUNMEZ_KARAKTERLER,
+        "islem_ipuclari": {
+            "islev": calisma.ISLEV_ISLENEN_IPUCU, "bos": calisma.BOS_IPUCU, "sayiya": calisma.SAYIYA_CEVIR_IPUCU,
+            "metne": calisma.METNE_CEVIR_IPUCU, "metin_sayi": calisma.METIN_SAYI_TOPLAMA_IPUCU,
+            "liste_toplama": calisma.LISTE_TOPLAMA_IPUCU, "sira_metin": calisma.SIRA_METIN_IPUCU,
+            "sira_hedef": calisma.SIRA_HEDEF_IPUCU, "gez": calisma.GEZ_IPUCU, "gez_sayi": calisma.GEZ_SAYI_IPUCU,
+        },
+        "islev_degil_ipuclari": dict(calisma.ISLEV_DEGIL_IPUCLARI),
+        "bos_cagri_ipucu": calisma.BOS_CAGRI_IPUCU,
+        "sabit_ipucu": calisma.SABIT_IPUCU,
         "cekim_ekleri": list(hata_modulu._TURKCE_CEKIM_EKLERI),
         "yasak_sistem_donusumleri": sorted(EGITIMDE_YASAK_SISTEM_DONUSUMLERI),
         "sistem_sar_doy": sorted(SISTEM_SAR_DOY_ISLEVLERI),

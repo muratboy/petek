@@ -20,22 +20,31 @@ from enum import Enum, auto
 from decimal import Decimal
 import difflib
 import re
-from petek.hata import SozcukHatasi
+from petek.hata import SozcukHatasi, oneri_cumlesi
 
 
 def turkce_kucuk(metin):
     """Türkçe büyük/küçük harf dönüşümünü doğru yapar (I -> ı, İ -> i)."""
-    donusum = {'I': 'ı', 'İ': 'i'}
-    return ''.join(donusum.get(c, c.lower()) for c in metin)
+    if 'Σ' in metin:  # lower() sözcük sonundaki 'Σ'yı başka harfe çevirir; dönüşüm harf harftir
+        return ''.join({'I': 'ı', 'İ': 'i'}.get(c, c.lower()) for c in metin)
+    return metin.replace('I', 'ı').replace('İ', 'i').lower()
+
+
+_ASCII_KATLAMA = str.maketrans('çğıöşü', 'cgiosu')
 
 
 def ascii_katla(metin):
     """Türkçe karakterleri ASCII eşdeğerlerine katlar (ç→c, ğ→g, ı→i, ö→o, ş→s, ü→u)."""
-    kucuk = turkce_kucuk(str(metin))
-    donusum = {
-        'ç': 'c', 'ğ': 'g', 'ı': 'i', 'ö': 'o', 'ş': 's', 'ü': 'u'
-    }
-    return ''.join(donusum.get(c, c) for c in kucuk)
+    return turkce_kucuk(str(metin)).translate(_ASCII_KATLAMA)
+
+
+def gizli_oge_adi(satir, sutun):
+    """'her (x, y) içinde l' döngüsünün öğeyi bağladığı ad. Kullanıcı yazmadığı için öneride ve kabukta gösterilmez."""
+    return f"_öğe_{satir}_{sutun}"
+
+
+def gizli_ad_mi(ad):
+    return re.fullmatch(r"_öğe_\d+_\d+", ad) is not None
 
 
 class BelirtecTuru(Enum):
@@ -288,6 +297,26 @@ _TEMEL_SERT_KELIMELER = {
 SERT_KELIMELER = {es for k in _TEMEL_SERT_KELIMELER for es in (k, ascii_katla(k))}
 
 
+# Dilde yeri olmayan karakterlerin ipuçları: çoğu, bir web sayfasından ya da belgeden yapıştırılan koddan gelir.
+GORUNMEZ_KARAKTERLER = "\u00a0\u00ad\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a" \
+    "\u200b\u200c\u200d\u200e\u200f\u2028\u2029\u202f\u205f\u2060\u3000\ufeff"
+GORUNMEZ_IPUCU = "Başka bir yerden yapıştırılan kodda olur: bu karakteri sil, gerekiyorsa yerine klavyeden boşluk yaz."
+KARAKTER_IPUCLARI = {
+    **dict.fromkeys("“”„‟«»", "Metin düz tırnakla yazılır: \"Merhaba\". Kıvrık tırnak, başka bir yerden yapıştırılan kodda olur."),
+    **dict.fromkeys("‘’‚‛´", "Metin düz tırnakla yazılır: 'Merhaba'. Kıvrık tırnak, başka bir yerden yapıştırılan kodda olur."),
+    **dict.fromkeys("‐‑‒–—−", "Eksi işareti klavyedeki `-` ile yazılır."),
+    "`": "Metin çift ya da tek tırnakla yazılır; değerler \"{ad}\" gibi yerleştirilir.",
+    "&": "Koşullar `ve` ile birleştirilir: a ve b. Bit düzeyinde ve için bit_ve(a, b) kullan.",
+    "?": "Koşula bağlı değer `koşul ise a yoksa b` biçiminde yazılır.",
+    "~": "Bit düzeyinde değil için bit_değil(a) kullan.",
+    "\\": "Satırı bölmek için ters bölü gerekmez: uzun ifadeyi parantez içine al.",
+    "$": "Adların önüne `$` yazılmaz.",
+    "×": "Çarpma `*` ile yazılır.", "÷": "Bölme `/` ile yazılır.", "√": "Karekök için karekök(x) kullan.",
+    "≥": "'Büyük ya da eşit' `>=` ile yazılır.", "≤": "'Küçük ya da eşit' `<=` ile yazılır.", "≠": "'Eşit değil' `!=` ile yazılır.",
+    "→": "Akış `->` ile yazılır.", "…": "Aralık iki noktayla yazılır: 1 .. 10",
+}
+
+
 # Kelime tabanlı üleştirme sözlüğü (bağlamsal adım kısayolu; TANIMLAYICI olarak kalır)
 _TEMEL_ULESTIRME_SOZLUGU = {
     "birer": 1, "ikişer": 2, "üçer": 3, "dörder": 4, "beşer": 5,
@@ -333,6 +362,7 @@ class SozcukCozumleyici:
         self.satir = 1
         self.sutun = 1
         self.belirtecler = []
+        self._yorum_girintisi = {}  # satır -> o satırın başındaki '/* ... */' yorumunun sütunu
 
     def _mevcut_karakter(self):
         if self.imlec < self.uzunluk:
@@ -395,6 +425,8 @@ class SozcukCozumleyici:
                         kaynak_kod=self.kaynak_kod,
                         ipucu="Çok satırlı yorumu bitirmek için '*/' eklemeyi unutma."
                     )
+                if not (self.belirtecler and self.belirtecler[-1].satir == s_satir):  # '    /* not */ yaz(1)': girinti yorumunkidir
+                    self._yorum_girintisi[self.satir] = self._yorum_girintisi.get(s_satir, s_sutun)
                 continue
 
             # Yeni Satır
@@ -586,13 +618,15 @@ class SozcukCozumleyici:
 
             # Tanınmayan Karakter Hatası
             self._ilerle()
+            gorunmez = ch in GORUNMEZ_KARAKTERLER
             raise SozcukHatasi(
-                mesaj=f"Tanınmayan karakter: '{ch}'",
+                mesaj=f"Görünmeyen bir karakter var: U+{ord(ch):04X}" if gorunmez else f"Tanınmayan karakter: '{ch}'",
                 satir=s_satir,
                 sutun=s_sutun,
                 dosya_adi=self.dosya_adi,
                 kaynak_kod=self.kaynak_kod,
-                ipucu="Bu karakter Petek dilinde geçerli bir sembol değildir."
+                ipucu=GORUNMEZ_IPUCU if gorunmez else KARAKTER_IPUCLARI.get(
+                    ch, "Bu karakter Petek dilinde geçerli bir sembol değildir; bir metnin parçasıysa tırnak içine al.")
             )
 
         # Dosya sonu
@@ -629,7 +663,7 @@ class SozcukCozumleyici:
 
             # Parantez içinde değilsek ve yeni bir satırın ilk kod belirtecindeysek
             if satir_baslangici and parantez_derinligi == 0:
-                mevcut_girinti = b.sutun - 1
+                mevcut_girinti = self._yorum_girintisi.get(b.satir, b.sutun) - 1
                 onceki_girinti = girinti_yigini[-1]
 
                 if mevcut_girinti > onceki_girinti:
@@ -764,14 +798,12 @@ class SozcukCozumleyici:
 
     def _tanimlayici_oku(self):
         s_satir, s_sutun = self.satir, self.sutun
-        metin = ""
-
-        while self._mevcut_karakter() is not None:
-            ch = self._mevcut_karakter()
-            if ch.isalnum() or ch == '_':
-                metin += self._ilerle()
-            else:
-                break
+        kod, bas, son = self.kaynak_kod, self.imlec, self.imlec
+        while son < self.uzunluk and (kod[son].isalnum() or kod[son] == '_'):
+            son += 1
+        metin = kod[bas:son]
+        self.imlec = son
+        self.sutun += son - bas
 
         # Anahtar kelime mi yoksa değişken adı mı?
         kucuk_metin = turkce_kucuk(metin)
@@ -857,6 +889,7 @@ class SozcukCozumleyici:
                 metin += self._ilerle()
 
         b = Belirtec(BelirtecTuru.METIN, metin, s_satir, s_sutun)
+        b.bitis_sutun = self.sutun - 1   # kapanış tırnağının sütunu (değerde kaçışlar çözülü, uzunluktan bulunmaz)
         if uclu_mu:
             b.uclu_tirnak = True
         self.belirtecler.append(b)
@@ -868,6 +901,8 @@ def _satir_ici_yorum_baslangici(satir, baslangic_tirnak=None):
     açık tırnak durumunu (yorum_idx, acik_tirnak) olarak döndürür.
     """
     tirnak = baslangic_tirnak
+    if tirnak is None and "#" not in satir and '"' not in satir and "'" not in satir:
+        return -1, None
     kacis = False
     idx = 0
     n = len(satir)
@@ -920,16 +955,7 @@ def kip_belirle(kaynak_kod, dosya_adi="<kod>"):
 
     for i, satir in enumerate(satirlar, start=1):
         if metin_tirnak is not None:
-            yorum_idx, metin_tirnak = _satir_ici_yorum_baslangici(satir, metin_tirnak)
-            if yorum_idx >= 0 and re.match(r"^#\s*kip\s*:", satir[yorum_idx:]):
-                raise SozcukHatasi(
-                    mesaj="Kip bildirimi dosyanın başında, ilk koddan önce olmalı.",
-                    satir=i,
-                    sutun=yorum_idx + 1,
-                    kaynak_kod=kaynak_kod,
-                    dosya_adi=dosya_adi,
-                    ipucu="Kip bildirimini dosyanın ilk kod satırından öncesine taşı."
-                )
+            _, metin_tirnak = _satir_ici_yorum_baslangici(satir, metin_tirnak)
             continue
 
         s = satir.strip()
@@ -950,13 +976,25 @@ def kip_belirle(kaynak_kod, dosya_adi="<kod>"):
         if not s:
             continue
 
-        # Satır '#' ile başlıyorsa yorumdur
+        # Satır '#' ile başlıyorsa yorumdur; girintili '# kip:' her yerde sıradan yorumdur
         if s.startswith("#"):
-            # '# kip:' eşleşmesi
+            if satir[0].isspace():
+                continue
             m = re.match(r"^#\s*kip\s*:\s*(.*)$", s)
             if m:
+                ham_deger = m.group(1).strip()
+                # Yalnızca küçük harf kuralı ve geçerli kipler: 'eğitim', 'egitim', 'sistem'
+                if ham_deger == "sistem":
+                    kanonik_kip = "sistem"
+                elif ham_deger in ("eğitim", "egitim"):
+                    kanonik_kip = "eğitim"
+                else:
+                    kanonik_kip = None
+
                 sutun = satir.find("#") + 1
                 if kod_goruldu:
+                    if kanonik_kip is None:
+                        continue  # ilk koddan sonra tanınmayan kip değeri sıradan yorumdur
                     raise SozcukHatasi(
                         mesaj="Kip bildirimi dosyanın başında, ilk koddan önce olmalı.",
                         satir=i,
@@ -966,17 +1004,11 @@ def kip_belirle(kaynak_kod, dosya_adi="<kod>"):
                         ipucu="Kip bildirimini dosyanın ilk kod satırından öncesine taşı."
                     )
 
-                ham_deger = m.group(1).strip()
-                # Yalnızca küçük harf kuralı ve geçerli kipler: 'eğitim', 'egitim', 'sistem'
-                if ham_deger == "sistem":
-                    kanonik_kip = "sistem"
-                elif ham_deger in ("eğitim", "egitim"):
-                    kanonik_kip = "eğitim"
-                else:
+                if kanonik_kip is None:
                     adaylar = ["eğitim", "sistem"]
                     eslesmeler = difflib.get_close_matches(ham_deger.lower(), adaylar, n=1, cutoff=0.3)
                     oneri = eslesmeler[0] if eslesmeler else None
-                    ipucu = f"Bunu mu demek istedin: '{oneri}'" if oneri else "Geçerli kipler: eğitim, sistem"
+                    ipucu = oneri_cumlesi(oneri) if oneri else "Geçerli kipler: eğitim, sistem"
                     raise SozcukHatasi(
                         mesaj=f"Bilinmeyen kip '{ham_deger}'. Geçerli kipler: eğitim, sistem.",
                         satir=i,
@@ -990,20 +1022,9 @@ def kip_belirle(kaynak_kod, dosya_adi="<kod>"):
             else:
                 continue
         else:
-            # Kod satırı
+            # Kod satırı (satırda kod varken yazılan '# kip:' sıradan yorumdur)
             kod_goruldu = True
-            # Metin değişmezleri dışındaki satır içi '#' sonrasında kip bildirimi kontrolü
-            yorum_idx, metin_tirnak = _satir_ici_yorum_baslangici(satir, None)
-            if yorum_idx >= 0 and re.match(r"^#\s*kip\s*:", satir[yorum_idx:]):
-                sutun = yorum_idx + 1
-                raise SozcukHatasi(
-                    mesaj="Kip bildirimi dosyanın başında, ilk koddan önce olmalı.",
-                    satir=i,
-                    sutun=sutun,
-                    kaynak_kod=kaynak_kod,
-                    dosya_adi=dosya_adi,
-                    ipucu="Kip bildirimini dosyanın ilk kod satırından öncesine taşı."
-                )
+            _, metin_tirnak = _satir_ici_yorum_baslangici(s, None)
 
     if not bulunan_kipler:
         return "eğitim", 0

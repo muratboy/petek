@@ -417,11 +417,11 @@ yazdır(turler)
 
     def test_07_gerileme_kip_belirle_metin_ici_ve_karakter_kesit(self):
         """Öz-barındırma sırasında yakalanan 3 derleyici köşe hatasının gerileme testleri."""
-        # 1. Metin değişmezi içindeki '# kip: sistem' yanlış pozitif vermemeli, gerçek satır içi yorum reddedilmeli
-        kod_gecerli = '# kip: sistem\ndeğişken s: metin = "# kip: sistem\\nyazdır(1)"\n'
+        # 1. Metin değişmezi ve kod içi yorumdaki '# kip: sistem' sıradan yorumdur; girintisiz geç bildirim reddedilir
+        kod_gecerli = '# kip: sistem\ndeğişken s: metin = "# kip: sistem\\nyazdır(1)"\ndeğişken x: tam32 = 1 # kip: sistem\n'
         self.assertEqual(kip_belirle(kod_gecerli), ("sistem", 1))
         with self.assertRaises(SozcukHatasi):
-            kip_belirle('# kip: sistem\ndeğişken x: tam32 = 1 # kip: sistem\n')
+            kip_belirle('# kip: sistem\ndeğişken x: tam32 = 1\n# kip: sistem\n')
 
         # 2. karakterler(...) elemanları doğal32(ch) dönüşümü + karakter dizisi -> kesit karakter geçişi (3 motor)
         if ASM_HAZIR and C_DERLEYICI is not None:

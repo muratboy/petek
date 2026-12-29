@@ -17,11 +17,12 @@ import io
 import json
 import os
 import re
+import shutil
 import sys
 import unicodedata
 from contextlib import redirect_stderr, redirect_stdout
 
-from petek.hata import CalismaZamaniHatasi, PetekHatasi, dosya_hatasi_satiri, renkli_mi, boya
+from petek.hata import CalismaZamaniHatasi, PetekHatasi, dosya_hatasi_satiri, renkli_mi, boya, uzerine_yazma_engeli
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 CIKTI_SINIRI = 50000  # göz başına (kod noktası); ogretici_motor.js CIKTI_SINIRI ile aynı
@@ -240,10 +241,12 @@ def gozleri_calistir(kaynaklar, dizin=None):
     from petek import cizim
     from petek.ayristirici import SozdizimCozumleyici
     from petek.belirtec import SozcukCozumleyici, kip_belirle
+    from petek.calisma import KovanTablosu
     from petek.yorumlayici import Yorumlayici, beklenmeyen_hatayi_cevir
 
     sonuclar = []
     ortam = None
+    kovan_tablosu = KovanTablosu(etkilesimli=True)
     eski_dizin = os.getcwd()
     if dizin:
         os.chdir(dizin)
@@ -265,13 +268,14 @@ def gozleri_calistir(kaynaklar, dizin=None):
                     cozumleyici = SozcukCozumleyici(kaynak, dosya_adi=ad)
                     kaynak_n = cozumleyici.kaynak_kod
                     ast = SozdizimCozumleyici(cozumleyici.belirtecleri_al(), dosya_adi=ad, kaynak_kod=kaynak_n).ayristir()
-                    yorumlayici = Yorumlayici(dosya_adi=ad, kaynak_kod=kaynak_n, ortam=ortam)
+                    yorumlayici = Yorumlayici(dosya_adi=ad, kaynak_kod=kaynak_n, ortam=ortam, kovan_tablosu=kovan_tablosu)
                     if ortam is None:
                         ortam = yorumlayici.ortam
                         for klavye_adi in KLAVYE_ISLEVLERI:
                             if klavye_adi in ortam.degerler:
                                 ortam.degerler[klavye_adi] = _defterde_klavye(klavye_adi)
                         ortam.degerler["temizle"] = _defterde_temizle
+                        ortam.yerlesikleri_belirle()
                     yorumlayici.yorumla(ast)
                 except PetekHatasi as e:
                     hata = ANSI.sub("", e.bicimlendir())
@@ -697,6 +701,27 @@ def _json_kipi():
     return 0
 
 
+def _defteri_yaz(yol, metin):
+    """Defteri yanında yazılan geçici dosyayla değiştirir: disk dolarsa ya da metin yazılamazsa eski defter yerinde kalır."""
+    metin.encode("utf-8")
+    asil = os.path.realpath(yol)  # bağ ise gösterdiği dosya değişir
+    gecici = f"{asil}.yeni"
+    try:
+        f = open(gecici, "x", encoding="utf-8")
+    except (FileExistsError, PermissionError):  # klasöre yazılamıyor: defterin kendisine yazılır
+        with open(asil, "w", encoding="utf-8") as f:
+            f.write(metin)
+        return
+    try:
+        with f:
+            f.write(metin)
+        shutil.copymode(asil, gecici)
+        os.replace(gecici, asil)
+    except BaseException:
+        os.unlink(gecici)
+        raise
+
+
 def defter_cli(hedefler, html_kipi=False, cikti=None, json_kipi=False):
     """'petek defter' alt komutu."""
     if json_kipi:
@@ -721,16 +746,23 @@ def defter_cli(hedefler, html_kipi=False, cikti=None, json_kipi=False):
     except (OSError, UnicodeDecodeError) as e:
         print(f"{boya('[Dosya Okuma Hatası]', '1;31', renkli_mi())} {dosya_hatasi_satiri('dosyası okunamadı', yol, e, renkli_mi())}", file=sys.stderr)
         return 1
+    hedef = (cikti or os.path.splitext(yol)[0] + ".html") if html_kipi else None
+    engel = hedef and uzerine_yazma_engeli(hedef, "html")
+    if engel:
+        print(f"{boya('[Hata]', '1;31', renkli_mi())} {engel}", file=sys.stderr)
+        print(f"İpucu: Hedefi .html uzantısıyla ver: petek defter {yol} --html -o sayfa.html", file=sys.stderr)
+        return 1
     gozler = ayristir(metin)
     sonuclar = defteri_calistir(gozler, dizin=os.path.dirname(os.path.abspath(yol)))
     hatalilar = [(i, s["hata"]) for i, s in enumerate(sonuclar, 1) if s["hata"]]
     if html_kipi:
-        hedef = cikti or os.path.splitext(yol)[0] + ".html"
         baslik = _baslik_bul(gozler, os.path.splitext(os.path.basename(yol))[0])
+        sayfa = html_uret(gozler, baslik, sonuclar)
         try:
+            sayfa.encode("utf-8")  # yazılamayan karakter, var olan sayfa boşaltılmadan bildirilir
             with open(hedef, "w", encoding="utf-8") as f:
-                f.write(html_uret(gozler, baslik, sonuclar))
-        except OSError as e:
+                f.write(sayfa)
+        except (OSError, UnicodeEncodeError) as e:
             print(f"{boya('[Hata]', '1;31', renkli_mi())} {dosya_hatasi_satiri('dosyasına yazılamadı', hedef, e, renkli_mi())}", file=sys.stderr)
             return 1
         print(f"🐝 [Petek Defter] {len(sonuclar)} göz çalıştı; HTML sayfası oluşturuldu: {hedef}")
@@ -738,9 +770,14 @@ def defter_cli(hedefler, html_kipi=False, cikti=None, json_kipi=False):
         yeni = yaz(gozler)
         if yeni != metin:
             try:
-                with open(yol, "w", encoding="utf-8") as f:
-                    f.write(yeni)
-            except OSError as e:
+                with open(yol, "r", encoding="utf-8") as f:
+                    simdiki = f.read()
+                if simdiki != metin:  # gözler çalışırken düzenlendi: o değişiklik ezilmez
+                    print(f"{boya('[Hata]', '1;31', renkli_mi())} '{yol}' gözler çalışırken değişti; çıktılar yazılmadı.", file=sys.stderr)
+                    print(f"İpucu: Defteri kaydettikten sonra yeniden çalıştır: petek defter {yol}", file=sys.stderr)
+                    return 1
+                _defteri_yaz(yol, yeni)
+            except (OSError, UnicodeError) as e:
                 print(f"{boya('[Hata]', '1;31', renkli_mi())} {dosya_hatasi_satiri('dosyasına yazılamadı', yol, e, renkli_mi())}", file=sys.stderr)
                 return 1
         durum = "çıktılar güncellendi" if yeni != metin else "çıktılar zaten günceldi"

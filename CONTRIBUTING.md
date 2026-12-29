@@ -30,7 +30,7 @@ Kurulum ayrıntıları: [Kurulum](docs/KURULUM.md). Komutları deponun kök klas
 Bütün test paketleri (CI'da koşan komutun aynısı):
 
 ```bash
-python3 -m unittest tests/test_petek.py tests/test_ornekler.py tests/test_belgeler.py tests/test_editor.py tests/test_cevirici.py tests/test_denetle.py tests/test_sistem.py tests/test_c_arka_uc.py tests/test_asm_arka_uc.py tests/test_oz_derleyici.py tests/test_derleme.py tests/test_ogretici_motor.py tests/test_defter.py
+python3 -m unittest tests/test_petek.py tests/test_ornekler.py tests/test_belgeler.py tests/test_editor.py tests/test_cevirici.py tests/test_denetle.py tests/test_sistem.py tests/test_c_arka_uc.py tests/test_asm_arka_uc.py tests/test_oz_derleyici.py tests/test_derleme.py tests/test_ogretici_motor.py tests/test_defter.py tests/test_http.py tests/test_surec.py
 ```
 
 Örnekler üzerinde komut satırı denetimleri:

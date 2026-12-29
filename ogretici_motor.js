@@ -39,6 +39,9 @@ class PHata extends Error {
     this.kaynak = (o.kaynak === undefined) ? null : o.kaynak;
     this.ipucu = (o.ipucu === undefined) ? null : o.ipucu;
   }
+  // İpucu metni ya da null; işlev verildiyse ilk okunduğunda hesaplanır (hata.PetekHatasi.ipucu)
+  get ipucu() { if (typeof this._ipucu === "function") this._ipucu = this._ipucu(); return this._ipucu; }
+  set ipucu(deger) { this._ipucu = deger; }
 }
 function czh(mesaj, o) { return new PHata("CalismaZamaniHatasi", mesaj, o); }
 function czhMi(e) {
@@ -294,6 +297,8 @@ function kesirIslem(sol, islec, sag) {   // calisma._kesir_islem
       if (b.q === 1n) {
         const e = b.p;
         if (a.p === 0n && e < 0n) throw czh("Sıfırın negatif kuvveti alınamaz.");
+        const buyuk = a.p < 0n ? -a.p : a.p;
+        usSiniriniDenetle(buyuk > a.q ? buyuk : a.q, e < 0n ? -e : e);
         if (e > 100000n || e < -100000n) ret("Çok büyük kesir üssü");
         return e >= 0n ? kesirYap(a.p ** e, a.q ** e) : kesirYap(a.q ** -e, a.p ** -e);
       }
@@ -591,14 +596,11 @@ class YerlesikIslev {
   }
 }
 class KalipNesnesi {
-  constructor(ad, alanDeyimleri, metotlar, kapanis, koken) {
-    this.ad = ad; this.alanDeyimleri = alanDeyimleri; this.metotlar = metotlar; this.kapanis = kapanis;
+  constructor(ad, alanDeyimleri, metotlar, kapanis, koken, eklenenAlanlar) {
+    this.ad = ad; this.eklenenAlanlar = eklenenAlanlar; this.alanDeyimleri = alanDeyimleri; this.metotlar = metotlar; this.kapanis = kapanis;
     this.koken = koken || null;
-    this.alanAdlari = [];
-    for (const d of alanDeyimleri) {
-      const a = deyimdenAlanAdi(d);
-      if (a && !this.alanAdlari.includes(a)) this.alanAdlari.push(a);
-    }
+    this.deyimAlanlari = alanDeyimleri.map(deyimdenAlanAdi);
+    this.alanAdlari = Array.from(new Set(this.deyimAlanlari.filter(Boolean)));
   }
 }
 function deyimdenAlanAdi(d) {
@@ -809,6 +811,7 @@ class SozcukCozumleyici {
     this.satir = 1;
     this.sutun = 1;
     this.belirtecler = [];
+    this.yorumGirintisi = new Map();   // satır -> o satırın başındaki '/* ... */' yorumunun sütunu
   }
   mevcut() { return this.i < this.n ? this.k[this.i] : null; }
   sonraki(kac = 1) { const h = this.i + kac; return h < this.n ? this.k[h] : null; }
@@ -841,6 +844,9 @@ class SozcukCozumleyici {
           this.ilerle();
         }
         if (!kapandi) throw this.hata("Kapatılmamış çok satırlı yorum ('/*').", s, c, "Çok satırlı yorumu bitirmek için '*/' eklemeyi unutma.");
+        if (!this.belirtecler.length || this.belirtecler[this.belirtecler.length - 1].satir !== s) {   // '    /* not */ yaz(1)': girinti yorumunkidir
+          this.yorumGirintisi.set(this.satir, this.yorumGirintisi.get(s) || c);
+        }
         continue;
       }
       if (ch === "\n") {
@@ -925,7 +931,12 @@ class SozcukCozumleyici {
         "{": "SOL_SUSLU", "}": "SAG_SUSLU", ",": "VIRGUL", ":": "IKI_NOKTA", ";": "YENI_SATIR" };
       if (NOKTALAMA[ch]) { this.ilerle(); ekle(NOKTALAMA[ch], ch, s, c); continue; }
       this.ilerle();
-      throw this.hata(`Tanınmayan karakter: '${ch}'`, s, c, "Bu karakter Petek dilinde geçerli bir sembol değildir.");
+      if (VERI.gorunmez_karakterler.includes(ch)) {
+        throw this.hata(`Görünmeyen bir karakter var: U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`, s, c,
+          "Başka bir yerden yapıştırılan kodda olur: bu karakteri sil, gerekiyorsa yerine klavyeden boşluk yaz.");
+      }
+      throw this.hata(`Tanınmayan karakter: '${ch}'`, s, c, sahip(VERI.karakter_ipuclari, ch) ? VERI.karakter_ipuclari[ch]
+        : "Bu karakter Petek dilinde geçerli bir sembol değildir; bir metnin parçasıysa tırnak içine al.");
     }
     ekle("DOSYA_SONU", null, this.satir, this.sutun);
     return this.girintileriIsle(this.belirtecler);
@@ -951,7 +962,7 @@ class SozcukCozumleyici {
         break;
       }
       if (satirBasi && parantez === 0) {
-        const mevcut = b.sutun - 1;
+        const mevcut = (this.yorumGirintisi.get(b.satir) || b.sutun) - 1;
         const onceki = yigin[yigin.length - 1];
         if (mevcut > onceki) { yigin.push(mevcut); sonuc.push(B("GIRINTI", null, b.satir, b.sutun)); }
         else if (mevcut < onceki) {
@@ -1085,6 +1096,7 @@ class SozcukCozumleyici {
       else metin += this.ilerle();
     }
     const bel = B("METIN", metin, s, c);
+    bel.bitisSutun = this.sutun - 1;   // kapanış tırnağının sütunu (belirtec.py: bitis_sutun)
     if (ucluMu) bel.ucluTirnak = true;
     this.belirtecler.push(bel);
   }
@@ -1107,10 +1119,10 @@ const D = {
   Mantik: (deger, satir, sutun) => ({ tur: "MantikDugumu", deger, satir, sutun }),
   Bos: (satir, sutun) => ({ tur: "BosDugumu", satir, sutun }),
   Liste: (elemanlar, satir, sutun) => ({ tur: "ListeDugumu", elemanlar, satir, sutun }),
-  ListeUretici: (ifade, degisken_adi, koleksiyon, kosul, satir, sutun, kume = false) =>
-    ({ tur: "ListeUreticiDugumu", ifade, degisken_adi, koleksiyon, kosul, satir, sutun, kume }),
-  SozlukUretici: (anahtar, deger, degisken_adi, koleksiyon, kosul, satir, sutun) =>
-    ({ tur: "SozlukUreticiDugumu", anahtar, deger, degisken_adi, koleksiyon, kosul, satir, sutun }),
+  ListeUretici: (ifade, [degisken_adi, degisken_adi2], koleksiyon, kosul, satir, sutun, kume = false) =>
+    ({ tur: "ListeUreticiDugumu", ifade, degisken_adi, koleksiyon, kosul, satir, sutun, kume, degisken_adi2 }),
+  SozlukUretici: (anahtar, deger, [degisken_adi, degisken_adi2], koleksiyon, kosul, satir, sutun) =>
+    ({ tur: "SozlukUreticiDugumu", anahtar, deger, degisken_adi, koleksiyon, kosul, satir, sutun, degisken_adi2 }),
   Yoksa: (sol, sag, satir, sutun, eski_yoksa, ornek_kod) =>
     ({ tur: "YoksaDugumu", sol, sag, eski_yoksa: !!eski_yoksa, ornek_kod: ornek_kod || "", satir, sutun }),
   Olmazsa: (sol, kip, sag, hata_adi, satir, sutun) =>
@@ -1155,8 +1167,8 @@ const D = {
   Dene: (dene_govde, hata_degiskeni, yakala_govde, satir, sutun, hata_satir = null, hata_sutun = null) =>
     ({ tur: "DeneDugumu", dene_govde, hata_degiskeni, yakala_govde, satir, sutun, hata_satir, hata_sutun }),
   Nitelik: (hedef, nitelik, satir, sutun) => ({ tur: "NitelikErisimDugumu", hedef, nitelik, satir, sutun }),
-  KalipTanim: (ad, alanlar, metotlar, satir, sutun) =>
-    ({ tur: "KalipTanimDugumu", ad, alanlar, metotlar, sikisik: false, acik: false, tur_parametreleri: [], satir, sutun }),
+  KalipTanim: (ad, alanlar, metotlar, satir, sutun, eklenen_alanlar) =>
+    ({ tur: "KalipTanimDugumu", ad, alanlar, metotlar, eklenen_alanlar, sikisik: false, acik: false, tur_parametreleri: [], satir, sutun }),
   AriGorev: (cagri, satir, sutun) => ({ tur: "AriGorevDugumu", cagri, satir, sutun }),
   Her: (degisken_adi, dizi_ifadesi, govde, degisken_adi2, satir, sutun) =>
     ({ tur: "HerDugumu", degisken_adi, degisken_adi2: degisken_adi2 === undefined ? null : degisken_adi2, dizi_ifadesi, govde, satir, sutun }),
@@ -1166,22 +1178,38 @@ const D = {
   KisaIslev: (parametreler, govde, varsayilanlar, satir, sutun) =>
     ({ tur: "KisaIslevDugumu", parametreler, govde, varsayilanlar: varsayilanlar || {}, satir, sutun }),
   Dondur: (deger, satir, sutun) => ({ tur: "DondurDugumu", deger, satir, sutun }),
+  Sozlesme: (kosul, mesaj, satir, sutun) => ({ tur: "SozlesmeDugumu", kosul, mesaj, satir, sutun }),
   Kir: (satir, sutun) => ({ tur: "KirDugumu", satir, sutun }),
   Devam: (satir, sutun) => ({ tur: "DevamDugumu", satir, sutun }),
   IfadeDeyimi: (ifade, satir, sutun) => ({ tur: "IfadeDeyimiDugumu", ifade, satir, sutun }),
   Program: (deyimler) => ({ tur: "ProgramDugumu", deyimler, satir: 0, sutun: 0 }),
 };
 
+const tekAralikliListeMi = (d) => {     // ayristirici.tek_aralikli_liste_mi: '[1 .. 5]'
+  if (d.tur !== "ListeDugumu" || d.elemanlar.length !== 1) return false;
+  const o = d.elemanlar[0];
+  return o.tur === "IslevCagrisiDugumu" && o.hedef.tur === "DegiskenDugumu" && o.hedef.ad === "aralık" &&
+    o.satir === o.hedef.satir && o.sutun === o.hedef.sutun;
+};
 const ACICILAR = ["SOL_PARANTEZ", "SOL_KOSELI", "SOL_SUSLU"];
 const KAPATICILAR = ["SAG_PARANTEZ", "SAG_KOSELI", "SAG_SUSLU"];
+const UYELIK_SONU = ["ISE", "DEGIL", "DEGILSE", "IKEN", "VE", "VEYA", ...KAPATICILAR, "VIRGUL", "IKI_NOKTA", "YENI_SATIR", "CIKINTI", "DOSYA_SONU"];
 const KURUCU_ADLARI = ["kur", "başlat", "baslat"];   // ayristirici.KURUCU_ADLARI: sırayla aranır, kalıpta yalnız biri olur
 const ATAMA_ISLECLERI = ["ATAMA", "ARTI_ATAMA", "EKSI_ATAMA", "CARPI_ATAMA", "BOLU_ATAMA", "TAM_BOLU_ATAMA", "MOD_ATAMA"];
+const BUYUK_ESIT_IPUCU = "'Büyük ya da eşit' `>=` ile yazılır; `=>` kısa işlev içindir: x => x * 2";
+const SATIR_BITIRENLER = ["YENI_SATIR", "CIKINTI", "DOSYA_SONU"];
+const ACAN_AYRAC = { SAG_PARANTEZ: "(", SAG_KOSELI: "[", SAG_SUSLU: "{" };
+const AKIS_EKLER = ["ıp", "ip", "up", "üp", "yıp", "yip", "yup", "yüp"];
+const ZINCIR_EKLER = ["ınca", "ince", "unca", "ünce", "yınca", "yince", "yunca", "yünce", "inca", "yinca", "yunca"];
+const TUM_CAGRI_SONU_EKLER = ["ma", "me", ...AKIS_EKLER, ...ZINCIR_EKLER];
 const KOSULDA_ESIT_IPUCU = "Karşılaştırmak için `==` yaz; tek `=` bir değişkene değer vermek içindir.";
+const SOZLESME_IPUCU = "`olmalı` sözcüğünden önce koşul, sonra istersen hata iletisi yazılır: x == 5 olmalı \"x beş değil\"";
 const RAKAM_ULESTIRME_RE = /^([0-9]+)'(?:şer|er|şar|ar|ser|sar)$/u;
 
 // --- Eski '..' dilimi ve çok boyutlu erişim ipuçları (ayristirici.py ile birebir) ---
 const ESKI_DILIM_ILETISI = "Dilim artık Python'daki gibi ':' ile yazılır; bitiş hariçtir.";
 const ESKI_DILIM_GENEL_IPUCU = "Eski '[a .. b]' yerine '[a:b + 1]' yaz (bitiş hariç); adım için '[a:b:k]', ters çevirmek için '[::-1]'.";
+const DURUM_IPUCU = 'Durum `ise` ya da `:` ile yazılır: 1 ise yaz("bir")';
 const COK_BOYUT_IPUCU = "Çok boyutlu (iç içe) listede her boyut ayrı köşeli parantezle yazılır: m[1][2] (önce satır, sonra sütun).";
 function tamSayiMetniMi(m) { return /^-?\d+$/.test(m); }
 function tekTerimMi(m) {
@@ -1233,15 +1261,81 @@ function ipEkiOnerisi(ad) {
   return null;
 }
 
+function susluBitisi(h, i) {   // ayristirici._suslu_bitisi (h: kod noktaları dizisi)
+  let derinlik = 1, tirnak = null, kacis = false;
+  for (let j = i + 1; j < h.length; j++) {
+    const c = h[j];
+    if (tirnak) {
+      if (kacis) kacis = false;
+      else if (c === "\\") kacis = true;
+      else if (c === tirnak) tirnak = null;
+    } else if (c === '"' || c === "'") tirnak = c;
+    else if (c === "{") derinlik += 1;
+    else if (c === "}") { derinlik -= 1; if (derinlik === 0) return j; }
+  }
+  return null;
+}
+function essizAyraclar(metin) {   // ayristirici._essiz_ayraclar
+  const h = kp(metin);
+  let acik = null, kapali = null, i = 0;
+  while (i < h.length) {
+    const c = h[i];
+    if ((c === "{" || c === "}") && h[i + 1] === c) { i += 2; continue; }
+    if (c === "{") {
+      const bitis = susluBitisi(h, i);
+      if (bitis !== null) { i = bitis + 1; continue; }
+      acik = h.slice(i + 1).join("");
+    } else if (c === "}" && kapali === null) kapali = h.slice(0, i).join("");
+    i += 1;
+  }
+  return [acik, kapali];
+}
+const IC_TIRNAK_ILETISI = "Metnin içindeki {...} bölümünde metnin kendi tırnağı kullanılamaz.";
+const IC_TIRNAK_IPUCU = "Aynı tırnak metni orada bitirir. İçeride öteki tırnağı kullan: \"{kişi['ad']}\"";
+function icTirnaklaBolunmusMu(bel, i) {   // ayristirici.ic_tirnakla_bolunmus_mu
+  const b = bel[i];
+  if (b.tur !== "METIN" || !b.deger.includes("{") || b.ucluTirnak) return false;
+  const acik = essizAyraclar(b.deger)[0];
+  if (acik === null || !/^\s*[\p{L}\p{N}_(\[-]/u.test(acik)) return false;
+  for (let j = i + 1; j < bel.length; j++) {
+    const s = bel[j];
+    if (s.satir !== b.satir || s.tur === "YENI_SATIR") return false;
+    if (s.tur === "METIN" && s.deger.includes("}") && !s.ucluTirnak && essizAyraclar(s.deger)[1] !== null) return true;
+  }
+  return false;
+}
+function degilseyiAyir(belirtecler) {   // ayristirici.degilseyi_ayir: 'x == 5 değilse' = 'x == 5 değil ise'
+  const ayrilacak = [];
+  belirtecler.forEach((b, i) => {
+    if (b.tur !== "DEGILSE" || i === 0 || b.satir !== belirtecler[i - 1].satir || turkceKucuk(strDeger(b.deger)) === "yoksa") return;
+    let derinlik = 0, j = i - 1;
+    for (; j >= 0; j--) {
+      const tur = belirtecler[j].tur;
+      if (KAPATICILAR.includes(tur)) derinlik += 1;
+      else if (ACICILAR.includes(tur)) derinlik -= 1;
+      if (derinlik < 0 || (derinlik === 0 && ["ISE", "IKI_NOKTA", "DEGILSE", "EGER", "YENI_SATIR", "GIRINTI", "CIKINTI"].includes(tur))) break;
+    }
+    if (j < i - 1 && (j < 0 || !["ISE", "IKI_NOKTA"].includes(belirtecler[j].tur))) ayrilacak.push(i);
+  });
+  if (!ayrilacak.length) return belirtecler;
+  const yeni = belirtecler.slice();
+  for (const i of ayrilacak.reverse()) {
+    const b = yeni[i];
+    yeni.splice(i, 1, { ...b, tur: "DEGIL", deger: "değil" }, { ...b, tur: "ISE", deger: "ise", sutun: b.sutun + 5 });
+  }
+  return yeni;
+}
 class SozdizimCozumleyici {
   constructor(belirtecler, dosya, kaynak) {
-    this.b = belirtecler;
+    this.b = degilseyiAyir(belirtecler);
     this.dosya = dosya || "<kod>";
     this.kaynak = kaynak ? kaynak.normalize("NFC") : "";
     this.i = 0;
     this.donguDerinligi = 0;
+    this.eklenenAlanlar = [];   // ayrıştırılan kalıbın metotlarında 'bu.ad = …' ile atanan adlar
     this.islevDerinligi = 0;
     this.parantezDerinligi = 0;
+    this.koleksiyonDerinligi = null;   // 'içinde'den önceki koleksiyon okunurken bulunulan parantez derinliği
     this.aralikEngeli = false;
     this.kosulEngeli = false;
     this.yoksaEngeli = false;
@@ -1270,6 +1364,183 @@ class SozdizimCozumleyici {
     if (this.es(tur)) return this.ilerle();
     throw this.hata(mesaj, this.mevcut(), ipucu);
   }
+  kapanisTuket(tur, mesaj, acan, ipucu) {   // ayristirici._kapanis_tuket
+    if (this.es(tur)) return this.ilerle();
+    const b = this.mevcut();
+    if (b.tur === "DOSYA_SONU" || sahip(ACAN_AYRAC, b.tur) || b.satir !== this.onceki().satir) {
+      ipucu = this.bicimliMetinIci ? null : `${acan.satir}. satırda açılan '${acan.deger}' kapatılmamış.`;
+    } else ipucu = this.yanYanaIpucu(ipucu);
+    return this.tuket(tur, mesaj, ipucu);
+  }
+  deyimSonunuDogrula() {   // ayristirici._deyim_sonunu_dogrula: her deyim kendi satırında ya da ';' ile ayrılmış
+    if (this.es(...SATIR_BITIRENLER) || SATIR_BITIRENLER.includes(this.onceki().tur)) return;
+    throw this.satirSuruyorHatasi("Her deyim kendi satırına yazılır ya da ';' ile ayrılır; arada bir işleç ya da virgül de unutulmuş olabilir.", false);
+  }
+  baslikSonunuDogrula(ipucu) {
+    if (!(this.es(...SATIR_BITIRENLER, "GIRINTI", "SON") || this.onceki().satir !== this.mevcut().satir)) throw this.satirSuruyorHatasi(ipucu, true);
+  }
+  satirSuruyorHatasi(ipucu, baslik) {   // ayristirici._satir_suruyor_hatasi
+    const b = this.mevcut(), s = this.sonraki(1);
+    let ozel;
+    if (sahip(ACAN_AYRAC, b.tur)) ozel = `Bu '${b.deger}' fazladan: karşılığı olan bir '${ACAN_AYRAC[b.tur]}' yok.`;
+    else if (b.tur === "VIRGUL") ozel = this.ondalikVirgulIpucu(b) || "Birden çok değer köşeli parantezle liste olarak yazılır: [1, 2]";
+    else if (baslik && b.tur === "SOL_SUSLU") ozel = "Bloklar süslü parantezle değil, alt satırdan başlayan girintiyle (4 boşluk) yazılır.";
+    else if (baslik && ATAMA_ISLECLERI.includes(s.tur)) ozel = null;   // 'her x içinde l y = x': gövde aynı satırda
+    else ozel = this.yanYanaIpucu(null);
+    const gosterim = b.tur === "METIN" ? "bir metin" : this.belirtecGosterimi(b);
+    return this.hata(`Satırın burada bitmesi bekleniyordu, ama ${gosterim} geldi.`, b, ozel || ipucu);
+  }
+  girintiHatasi(onceki, govdeBitti) {   // ayristirici._girinti_hatasi
+    const ifade = onceki !== null && onceki.tur === "IfadeDeyimiDugumu" ? onceki.ifade : null;
+    let ipucu = "Satırı öncekiyle aynı hizaya getir; girinti yalnızca blok başlatan satırdan (eğer, her, iken, işlev, kalıp ...) sonra artar.";
+    if (govdeBitti || (onceki !== null && ["EgerDugumu", "IslevTanimDugumu"].includes(onceki.tur))) {
+      ipucu = "Önceki satırın gövdesi kendi satırında bitti. Birden çok satırlık bloğun ilk deyimi de alt satıra yazılır.";
+    } else if (ifade !== null && (ifade.tur === "IcindeDugumu" ||
+        (ifade.tur === "IkiTerimliIslemDugumu" && ["==", "!=", "<", "<=", ">", ">=", "ve", "veya"].includes(ifade.islec)))) {
+      ipucu = "Önceki satır bir koşulsa sonuna `ise` yaz: x > 3 ise";
+    }
+    return this.hata("Beklenmeyen girinti: bu satır öncekinden daha içeride, ama yeni bir blok başlamadı.", this.mevcut(), ipucu);
+  }
+  ondalikVirgulIpucu(b) {
+    const o = this.onceki(), s = this.sonraki(1);
+    if (o.satir === b.satir && s.satir === b.satir && o.tur === "SAYI" && s.tur === "SAYI" && s.sutun === b.sutun + 1) {
+      return `Ondalık sayılarda virgül yerine nokta kullanılır: ${strDeger(o.deger)}.${strDeger(s.deger)}`;
+    }
+    return null;
+  }
+  adBelirteciMi(b) { return b.tur !== "METIN" && b.tur !== "SAYI" && this.adMi(b); }
+  soldakiTerim(sag) {   // ayristirici._soldaki_terim: sag'ın solunda biten terimin ('bu.ad', 'l[0]') ilk indeksi ve metni
+    let i = sag - 1;
+    while (i >= 0) {
+      if (sahip(ACAN_AYRAC, this.b[i].tur)) {
+        let derinlik = 0;
+        while (i >= 0) {
+          const t = this.b[i].tur;
+          derinlik += (sahip(ACAN_AYRAC, t) ? 1 : 0) - (["SOL_PARANTEZ", "SOL_KOSELI", "SOL_SUSLU"].includes(t) ? 1 : 0);
+          if (derinlik === 0) break;
+          i -= 1;
+        }
+        if (i > 0 && (this.adBelirteciMi(this.b[i - 1]) || sahip(ACAN_AYRAC, this.b[i - 1].tur))) { i -= 1; continue; }   // 'l[0]', 'f(2)'
+      } else if (i > 1 && this.b[i - 1].tur === "NOKTA") { i -= 2; continue; }
+      else if (!(this.adBelirteciMi(this.b[i]) || this.b[i].tur === "SAYI" || this.b[i].tur === "METIN")) return [null, null];
+      break;
+    }
+    if (i < 0) return [null, null];
+    const bas = this.b[i], son = this.b[sag];
+    let metin = this.kaynakArasi(bas, son);
+    if (!metin || this.kaynak.split("\n")[bas.satir - 1].includes("\t")) metin = this.adBelirteciMi(this.b[sag - 1]) ? strDeger(this.b[sag - 1].deger) : "x";
+    return [i, metin];
+  }
+  islevAdiMi(ad) {   // ayristirici._islev_adi_mi: yerleşik ya da bu dosyada tanımlanan işlev adı
+    return yerlesikIslevMi(ad) || this.b.some((x, i) => x.tur === "ISLEV" && i + 1 < this.b.length && this.b[i + 1].deger === ad);
+  }
+  yanYanaIpucu(ayracIpucu) {   // ayristirici._yan_yana_ipucu: biten değerin ardından aynı satırda gelen belirtecin ipucu
+    const o = this.onceki(), b = this.mevcut(), s = this.sonraki(1);
+    if (b.tur === "KISA_ISLEV") return BUYUK_ESIT_IPUCU;
+    if (this.herMi()) return "Küme kurucu köşeli parantezle yazılır: [x * 10 her x için sayılar içinde]";
+    if (b.tur === "EGER") return VERI.ara_sozcuk_ipuclari["if"];
+    const islevMi = x => this.islevAdiMi(x);
+    const doldur = (sablon, x, y) => sablon.replace(/\{0\}/g, () => x).replace(/\{1\}/g, () => y);
+    const bAd = this.adBelirteciMi(b);
+    const sayi = o.tur === "SAYI" && bAd ? this.kaynakArasi(o, b) : null;
+    if (sayi && b.sutun === o.sutun + kpUzunluk(sayi)) return `Çarpma için araya '*' yaz: ${sayi} * ${strDeger(b.deger)}`;   // '2x'
+    const degerMi = ["SAYI", "METIN", "DOGRU", "YANLIS", "BOS"].includes(b.tur);
+    const goster = b.tur === "METIN" ? '"..."' : strDeger(b.deger);
+    const [bas, terim] = this.soldakiTerim(this.i);
+    const ad = bas !== null && this.adBelirteciMi(o) ? strDeger(o.deger) : null;   // noktalıysa son parçası
+    const kucuk = ad !== null ? turkceKucuk(ad) : null;
+    const noktali = ad !== null && this.i > 1 && this.b[this.i - 2].tur === "NOKTA";
+    const deyimBasi = ad !== null && (bas === 0 ||
+      [...SATIR_BITIRENLER, "GIRINTI", "ISE", "DEGILSE", "IKI_NOKTA", "DEGISKEN", "SABIT"].includes(this.b[bas - 1].tur));
+    // 'öğrenci sayısı = 5', 'let x = 5'
+    if (bAd && deyimBasi && !noktali && ATAMA_ISLECLERI.includes(s.tur)) {
+      if (sahip(VERI.bas_sozcuk_ipuclari, kucuk)) return doldur(VERI.bas_sozcuk_ipuclari[kucuk], ad, strDeger(b.deger));
+      if (VERI.tur_sozcukleri.includes(kucuk)) {
+        return `Adlarda boşluk olmaz: tek bir adsa \`${ad}_${strDeger(b.deger)} ${s.deger} ...\` yaz; \`${ad}\` türüyse önüne yazılmaz, \`${strDeger(b.deger)} ${s.deger} ...\` yeter.`;
+      }
+      return `Adlarda boşluk olmaz; sözcükleri '_' ile birleştir: ${ad}_${strDeger(b.deger)} ${s.deger} ...`;
+    }
+    // 'x: tam = 5'
+    if (b.tur === "IKI_NOKTA" && deyimBasi && !noktali && this.adBelirteciMi(s)) {
+      return `Türüyle tanımlamak için başına \`değişken\` yaz: değişken ${ad}: ${strDeger(s.deger)} = ...`;
+    }
+    // 'case 1: yaz(1)'
+    const onceki = b.tur === "IKI_NOKTA" && bas ? this.b[bas - 1] : null;
+    if (onceki !== null && this.adBelirteciMi(onceki) && ["case", "when"].includes(turkceKucuk(strDeger(onceki.deger)))) return DURUM_IPUCU;
+    // 'a and b', 'x eşittir 5', 'a ya da b'
+    const sozcuk = bAd ? turkceKucuk(strDeger(b.deger)) : null;
+    if (sozcuk === "olmalı" || sozcuk === "olmali") return SOZLESME_IPUCU;   // 'x = 5 olmalı'
+    if (sozcuk !== null && sahip(VERI.ara_sozcuk_ipuclari, sozcuk) && (sozcuk !== "ya" || turkceKucuk(strDeger(s.deger)) === "da")) {
+      return doldur(VERI.ara_sozcuk_ipuclari[sozcuk], strDeger(b.deger), "");
+    }
+    // 'vur() ma(yaş < 18)', 'vur()MA(...)'
+    if (o.tur === "SAG_PARANTEZ" && TUM_CAGRI_SONU_EKLER.includes(sozcuk)) {
+      const kuyruk = sozcuk === "ma" || sozcuk === "me" ? "(koşul)" : ZINCIR_EKLER.includes(sozcuk) ? "(...)" : "";
+      return `Çağrı eki, çağrının ')' işaretine bitişik ve küçük harfle yazılır: vur()${sozcuk}${kuyruk}`;
+    }
+    // 'x değil 5'
+    if (o.tur === "DEGIL" && (degerMi || bAd)) {
+      const sol = this.soldakiTerim(this.i - 1)[1];
+      if (islevMi(sol)) return `İşlev çağrısı parantezle yazılır: ${sol}(değil ${goster})`;   // 'yaz değil doğru'
+      return `'Eşit değil' \`!=\` ile yazılır: ${sol || "x"} != ${goster}`;
+    }
+    // 'd boş ise', 'd boş değil', 'x 5 iken'
+    const islec = s.tur === "DEGIL" ? "!=" : "==";
+    const karsilastirma = `Karşılaştırma \`${islec}\` ile yazılır: ${terim || "x"} ${islec} ${goster}`;
+    if (degerMi && ["DEGIL", "ISE", "IKEN", "VE", "VEYA", "OLANA"].includes(s.tur)) return karsilastirma;
+    if (ad !== null && (degerMi || bAd || b.tur === "SOL_SUSLU")) {
+      if (b.tur === "METIN" && ["f", "r", "b", "u", "fr", "rf"].includes(kucuk) && b.sutun === o.sutun + kp(ad).length) {
+        return `Metnin önüne '${ad}' yazılmaz: {ad} gibi yer tutucular her metinde çalışır.`;
+      }
+      if (sahip(VERI.bas_sozcuk_ipuclari, kucuk) && !noktali) return doldur(VERI.bas_sozcuk_ipuclari[kucuk], ad, goster);
+      if (bAd && (kucuk === "yeni" || kucuk === "new")) return ozelAdIpucu(ad, false);
+      // 'yaz "a"', 'l.ekle 5', 'print x'; satır başında olmayan 'liste yaz(1)' ise ayrı bir deyimin başıdır
+      if (deyimBasi || !(bAd && s.tur === "SOL_PARANTEZ")) {
+        const tek = SATIR_BITIRENLER.includes(s.tur) ? `(${goster})` : "(...)";
+        const k2 = asciiKatla(kucuk);
+        const turkce = sahip(VERI.ingilizce_sozluk, kucuk) ? VERI.ingilizce_sozluk[kucuk]
+          : sahip(VERI.ingilizce_cagrilar, k2) ? VERI.ingilizce_cagrilar[k2] : null;
+        if (turkce !== null) {
+          const ingIpucu = `Petek'te \`${ad}\` yerine \`${turkce}\` kullanılır`;
+          if (!yerlesikIslevMi(turkce)) return ingIpucu + ".";
+          return `${ingIpucu}; işlev çağrısı parantezle yazılır: ${terim.slice(0, terim.length - ad.length)}${turkce}${tek}`;
+        }
+        if (noktali || islevMi(ad)) return `İşlev çağrısı parantezle yazılır: ${terim}${tek}`;
+      }
+    }
+    // 'x çift_mi', '"Merhaba" yaz'
+    if (bAd && s.tur !== "SOL_PARANTEZ" && islevMi(b.deger)) return `İşlev çağrısı parantezle yazılır: ${b.deger}(${terim || "..."})`;
+    if (["BOS", "DOGRU", "YANLIS"].includes(b.tur)) return karsilastirma;
+    if (ad !== null && !noktali && bAd && s.tur !== "SOL_PARANTEZ") {
+      const tekAd = `tek bir adsa sözcükleri '_' ile birleştir: ${ad}_${strDeger(b.deger)}`;
+      if (ayracIpucu) return `${ayracIpucu} İkisi ${tekAd}`;
+      return `Adlarda boşluk olmaz; ikisi ${tekAd}. Bir işlevi çağırıyorsan parantez kullan: ${ad}(${strDeger(b.deger)})`;
+    }
+    if (ayracIpucu) return ayracIpucu;
+    if (ad !== null && degerMi) {
+      if (deyimBasi) return `Değer vermek için \`${terim} = ${goster}\`, işlev çağırmak için \`${terim}(${goster})\` yaz.`;
+      return `Arada bir işleç eksik; bir işlevi çağırıyorsan parantez kullan: ${terim}(${goster})`;
+    }
+    if (o.tur === "METIN" && b.tur === "METIN") return "Metinleri birleştirmek için araya `+` koy.";
+    return null;
+  }
+  beklenmeyenIpucu(b) {   // ayristirici._beklenmeyen_ipucu
+    const o = this.onceki(), i = this.i;
+    const bitisik = i > 0 && o.satir === b.satir && b.sutun === o.sutun + kp(strDeger(o.deger)).length;
+    if (b.tur === "VIRGUL") return this.ondalikVirgulIpucu(b);
+    if (b.tur === "BUYUK" && o.tur === "KUCUK" && bitisik) return "'Eşit değil' `!=` ile yazılır.";   // x <> 3
+    if (b.tur === "ATAMA" && (o.tur === "ESIT" || o.tur === "ESIT_DEGIL") && bitisik) return `Karşılaştırma \`${o.deger}\` ile yazılır.`;   // x === 3
+    if (b.tur === "BORU" && o.tur === "BORU" && b.deger === "|" && o.deger === "|" && bitisik) return "Koşullar `veya` ile birleştirilir: a veya b";
+    if (b.tur === "TAM_BOLU" && (i === 0 || SATIR_BITIRENLER.includes(o.tur) || o.tur === "GIRINTI")) return "Açıklama `#` ile yazılır: # açıklama";
+    if (SATIR_BITIRENLER.includes(b.tur) && o.tur === "ISE") return "Koşul yazıyorsan karşılaştırmada `=` değil `==` kullan: x == 5 ise";   // x = 5 ise
+    if (SATIR_BITIRENLER.includes(b.tur) && i >= 2 && (o.tur === "ARTI" || o.tur === "EKSI")) {   // x++
+      const oo = this.b[i - 2];
+      if (oo.tur === o.tur && oo.satir === o.satir && o.sutun === oo.sutun + 1) {
+        return `Bir ${o.tur === "ARTI" ? "artırmak" : "azaltmak"} için \`${this.soldakiTerim(i - 2)[1] || "x"} ${o.deger}= 1\` yaz.`;
+      }
+    }
+    return null;
+  }
   yeniSatirlariAtla() { while (this.es("YENI_SATIR")) this.ilerle(); }
   turAt(idx) { return idx < this.b.length ? this.b[idx].tur : "DOSYA_SONU"; }
   kelime(b) { return turkceKucuk(strDeger(b.deger)); }
@@ -1282,8 +1553,13 @@ class SozdizimCozumleyici {
     const eski = this.yoksaEngeli; this.yoksaEngeli = true;
     try { return this.ifade(); } finally { this.yoksaEngeli = eski; }
   }
+  yumusakAdCagrisiMi() {        // döngü.ekle(4), seç.f(), döngü[0].ekle(4): kelime yapı değil, değişken adı
+    const b = this.mevcut(), s = this.sonraki(1).tur;
+    if (!this.YUMUSAK.has(turkceKucuk(strDeger(b.deger)))) return false;
+    return s === "NOKTA" || (s === "SOL_KOSELI" && ["DONGU", "HER", "HUCRE"].includes(b.tur));
+  }
   satirdaIseVarMi(deyimBaglami) {
-    if (deyimBaglami) {
+    if (deyimBaglami && !this.yumusakAdCagrisiMi()) {
       if (this.es("DEGISKEN", "SABIT", "DONDUR", "KIR", "DEVAM", "IKEN", "ICIN", "DONGU", "HER", "SEC", "DENE", "KULLAN", "KALIP", "HUCRE")) return false;
       if (this.islevTanimiMi()) return false;
       if (this.es("SUREKLI") && this.sonraki(1).tur === "TEKRARLA") return false;
@@ -1459,11 +1735,32 @@ class SozdizimCozumleyici {
     return true;
   }
   ayristir() {
+    try { return this.programiAyristir(); }
+    catch (e) {
+      if (e instanceof PHata && e.sinif === "SozdizimHatasi") {
+        const satirlar = [e.satir, this.onceki().satir];
+        if (this.b.some((b, i) => satirlar.includes(b.satir) && icTirnaklaBolunmusMu(this.b, i))) e.ipucu = IC_TIRNAK_IPUCU;
+      }
+      throw e;
+    }
+  }
+  icTirnagiReddet(b) {   // ayristirici._ic_tirnagi_reddet
+    const s = this.sonraki(1), s2 = this.sonraki(2);
+    const bitisik = s.satir === b.satir && s.sutun === b.bitisSutun + 1 && s2.tur === "METIN" && s2.sutun === s.sutun + kp(strDeger(s.deger)).length;
+    if ((bitisik || s.tur === "TANIMLAYICI" || s.tur === "SAYI" || s.tur === "METIN") && icTirnaklaBolunmusMu(this.b, this.i)) {
+      throw this.hata(IC_TIRNAK_ILETISI, { satir: b.satir, sutun: b.bitisSutun }, IC_TIRNAK_IPUCU);
+    }
+  }
+  programiAyristir() {
     this.sonBelirteciniReddet();
     const deyimler = [];
     this.yeniSatirlariAtla();
     while (!this.es("DOSYA_SONU")) {
-      if (this.es("GIRINTI", "CIKINTI")) { this.ilerle(); continue; }
+      if (this.es("GIRINTI", "CIKINTI")) {
+        if (deyimler.length && this.es("GIRINTI")) throw this.girintiHatasi(deyimler[deyimler.length - 1]);   // programın tümü içeriden başlayabilir
+        this.ilerle();
+        continue;
+      }
       if (this.orneklerBasiMi()) {
         deyimler.push(this.orneklerBlogu(deyimler.length ? deyimler[deyimler.length - 1] : null));
         this.yeniSatirlariAtla();
@@ -1471,6 +1768,7 @@ class SozdizimCozumleyici {
       }
       const d = this.deyim();
       if (d) deyimler.push(d);
+      this.deyimSonunuDogrula();
       this.yeniSatirlariAtla();
     }
     return D.Program(deyimler);
@@ -1490,7 +1788,7 @@ class SozdizimCozumleyici {
         "Örnek: 'işlev kare(x) = x * x' satırının altına 'örnekler:' yaz, girintili satırlara 'kare(3) == 9' gibi beklentiler ekle.");
     }
     const ifadeler = [];
-    for (const d of this.blok()) {
+    for (const d of this.blok([], true)) {
       if (d.tur !== "IfadeDeyimiDugumu") {
         throw this.hata("`örnekler` bloğuna yalnızca sınanacak ifadeler yazılır (ör. kare(3) == 9).", d,
           "Atama ya da döngü gibi deyimleri işlevin içine ya da bir sınav işlevine (işlev test_...) taşı.");
@@ -1530,6 +1828,17 @@ class SozdizimCozumleyici {
     const d = strDeger(b.deger);
     throw new PHata("SozdizimHatasi", `\`${d}\` Petek'in özel bir kelimesi, ad olarak kullanılamaz. Başka bir ad seç (ör. \`${d}_\`).`,
       { satir: b.satir, sutun: b.sutun, dosya: this.dosya, kaynak: this.kaynak });
+  }
+  basibosDalHatasi(b) {     // ayristirici._basibos_dal_hatasi
+    const d = strDeger(b.deger);
+    let sahip = "bir koşula";
+    let ipucu = `\`${d}\`, bağlı olduğu koşulun bloğundan hemen sonra ve o koşulla aynı hizada yazılır; arada başka deyim olmaz.`;
+    if (b.tur === "ISE") ipucu = `Koşul ile \`${d}\` aynı satırda yazılır: x > 3 ${d}`;
+    else if (b.tur === "YAKALA") {
+      sahip = "bir `dene` bloğuna";
+      ipucu = `\`${d}\`, \`dene\` bloğundan hemen sonra ve onunla aynı hizada yazılır; arada başka deyim olmaz.`;
+    }
+    throw this.hata(`\`${d}\` burada ${sahip} bağlı değil.`, b, ipucu);
   }
   adTuket(mesaj, ipucu) {
     const b = this.mevcut();
@@ -1598,6 +1907,10 @@ class SozdizimCozumleyici {
     }
     return degerler;
   }
+  eklenenAlanNotEt(h) {   // ayristirici._eklenen_alan_not_et
+    if (h.tur === "NitelikErisimDugumu" && h.hedef.tur === "DegiskenDugumu" && (h.hedef.ad === "bu" || h.hedef.ad === "kendisi")
+      && !this.eklenenAlanlar.includes(h.nitelik)) this.eklenenAlanlar.push(h.nitelik);
+  }
   cokluAtamaDeyimi() {
     const hedefler = [];
     for (;;) {
@@ -1617,6 +1930,7 @@ class SozdizimCozumleyici {
       throw this.hata("Çoklu atamada yalnızca '=' kullanılabilir.", islecB, "Bileşik atamaları ayrı satırlarda yaz: a += 1; b += 2");
     }
     const degerler = this.cokluAtamaDegerleriOku(hedefler.length, islecB);
+    for (const h of hedefler) this.eklenenAlanNotEt(h);
     return D.CokluAtama(hedefler, degerler, false, false, islecB.satir, islecB.sutun);
   }
   islevBasligiMi(idx) {
@@ -1689,6 +2003,7 @@ class SozdizimCozumleyici {
       if (this.sertKelimeMi(b)) this.sertKelimeHatasi(b);
       return this.atamaVeyaIfade();
     }
+    if (this.yumusakAdCagrisiMi()) return this.atamaVeyaIfade();
     if (b.tur === "TANIMLAYICI") {
       const k = turkceKucuk(b.deger);
       if (Object.prototype.hasOwnProperty.call(VERI.ingilizce_anahtar, k)) {
@@ -1734,6 +2049,7 @@ class SozdizimCozumleyici {
     if (this.sikisikKalipMi()) ret("'sıkışık kalıp' (sistem kipi)");
     if (this.es("KALIP", "HUCRE")) { if (!this.atamaHedefiMi()) return this.kalipTanimi(); }
     if (this.es("ARI") && this.sonrakiAriCagrisiMi()) return this.ariDeyimi();
+    if (this.es("DEGILSE", "ISE", "YAKALA")) this.basibosDalHatasi(b);
     return this.atamaVeyaIfade();
   }
   satirdaDondururVarMi() {
@@ -1780,6 +2096,7 @@ class SozdizimCozumleyici {
   egerGovdeOku(bitiriciler, tekSatirIzni) {
     if (tekSatirIzni === undefined) tekSatirIzni = true;
     if (!tekSatirIzni || this.es("YENI_SATIR", "GIRINTI", "CIKINTI", "DOSYA_SONU")) {
+      this.baslikSonunuDogrula("Koşuldan sonra `ise` yazılır: eğer x > 3 ise yaz(x)");
       this.yeniSatirlariAtla();
       return [this.blok(bitiriciler), true];
     }
@@ -1789,14 +2106,15 @@ class SozdizimCozumleyici {
     try { tek = this.deyim(); } finally { this.yoksaEngeli = eski; }
     return [tek !== null ? [tek] : [], false];
   }
-  kosuldaAtamaDenetle() {
+  kosuluDogrula(kosul) {   // ayristirici._kosulu_dogrula: 'x => 3' her zaman doğru sayılan bir kısa işlevdir
     if (this.es("ATAMA")) {
       const bA = this.ilerle();
-      throw this.hata("Koşulda '=' kullanılamaz.", bA, KOSULDA_ESIT_IPUCU);
+      throw this.hata("Koşulda '=' kullanılamaz.", bA, this.es("KUCUK") ? "'Küçük ya da eşit' `<=` ile yazılır." : KOSULDA_ESIT_IPUCU);
     }
+    if (kosul !== null && kosul.tur === "KisaIslevDugumu") throw this.hata("Koşulda '=>' kullanılamaz.", kosul, BUYUK_ESIT_IPUCU);
   }
   egerDevamAyristir(kosul, basSatir, basSutun) {
-    this.kosuldaAtamaDenetle();
+    this.kosuluDogrula(kosul);
     let ayirici = false;
     if (this.es("ISE")) { this.ilerle(); ayirici = true; }
     if (this.es("IKI_NOKTA")) { this.ilerle(); ayirici = true; }
@@ -1814,7 +2132,7 @@ class SozdizimCozumleyici {
       if (this.es("EGER")) {
         this.ilerle();
         const dK = this.ifadeKosulsuz();
-        this.kosuldaAtamaDenetle();
+        this.kosuluDogrula(dK);
         let dAy = false;
         if (this.es("ISE")) { this.ilerle(); dAy = true; }
         if (this.es("IKI_NOKTA")) { this.ilerle(); dAy = true; }
@@ -1829,7 +2147,7 @@ class SozdizimCozumleyici {
         break;
       } else if (this.satirdaIseVarMi(true)) {
         const dK = this.ifadeKosulsuz();
-        this.kosuldaAtamaDenetle();
+        this.kosuluDogrula(dK);
         if (this.es("ISE")) this.ilerle();
         if (this.es("IKI_NOKTA")) this.ilerle();
         const [dG, dalBlok] = this.egerGovdeOku(["DEGILSE"]);
@@ -1864,7 +2182,7 @@ class SozdizimCozumleyici {
   ikenDeyimi() {
     const bI = this.ilerle();
     const kosul = this.ifade();
-    this.kosuldaAtamaDenetle();
+    this.kosuluDogrula(kosul);
     if (this.es("YAP")) this.ilerle();
     if (this.es("IKI_NOKTA")) this.ilerle();
     const govde = this.dongu();
@@ -1894,34 +2212,55 @@ class SozdizimCozumleyici {
     const govde = this.dongu();
     return D.Icin(degB.deger, baslangic, bitis, adim, govde, bI.satir, bI.sutun);
   }
+  // Liste döngüsünün değişkeni: ad ya da öğeyi çözen '(x, y)' (ayristirici._dongu_degiskeni ile birebir).
+  donguDegiskeni(mesaj, ipucu) {
+    if (!this.es("SOL_PARANTEZ")) { const b = this.adTuket(mesaj, ipucu); return { ad: b.deger, gosterim: b.deger, cozme: null }; }
+    const b = this.ilerle();
+    const ornek = "Örnek: her (x, y) içinde noktalar";
+    const hedefler = [];
+    for (;;) {
+      const a = this.adTuket("Döngüde çözülen öğenin parçası için bir değişken adı bekleniyordu.", ornek);
+      hedefler.push(D.Degisken(a.deger, a.satir, a.sutun));
+      if (!this.es("VIRGUL")) break;
+      this.ilerle();
+    }
+    this.tuket("SAG_PARANTEZ", "Döngüde çözülen adların listesini kapatmak için ')' bekleniyordu.", ornek);
+    if (hedefler.length === 1) {
+      throw this.hata("Döngüde parantez içinde en az iki ad olmalıdır.", b,
+        `Öğeyi çözmeyeceksen parantezsiz yaz: her ${hedefler[0].ad} içinde … (örnek: her (x, y) içinde noktalar)`);
+    }
+    const gizli = `_öğe_${b.satir}_${b.sutun}`;
+    const cozme = D.CokluAtama(hedefler, [D.Degisken(gizli, b.satir, b.sutun)], false, false, b.satir, b.sutun);
+    return { ad: gizli, gosterim: `(${hedefler.map(h => h.ad).join(", ")})`, cozme };
+  }
   herDeyimi() {
     const bH = this.ilerle();
-    const degB = this.adTuket("'her' kelimesinden sonra bir döngü değişkeni adı bekleniyordu.", "Örnek: her eleman içinde meyveler yap");
+    const deg = this.donguDegiskeni("'her' kelimesinden sonra bir döngü değişkeni adı bekleniyordu.", "Örnek: her eleman içinde meyveler yap");
     let deg2 = null;
     if (this.es("VIRGUL")) {
       this.ilerle();
-      deg2 = this.adTuket("Virgülden sonra ikinci döngü değişkeni adı bekleniyordu.", "Örnek: her anahtar, değer içinde kovan yap");
+      deg2 = this.donguDegiskeni("Virgülden sonra ikinci döngü değişkeni adı bekleniyordu.", "Örnek: her anahtar, değer içinde kovan yap");
     }
     if (this.es("ICINDE", "ICINDEN")) this.ilerle();
-    else this.tuket("ICINDE", `'${degB.deger}' sonrasında 'içinde' kelimesi bekleniyordu.`, "Örnek: her eleman içinde dizi");
+    else this.tuket("ICINDE", `'${deg.gosterim}' sonrasında 'içinde' kelimesi bekleniyordu.`, "Örnek: her eleman içinde dizi");
     const diziIfadesi = this.ifade();
     if (this.es("YAP")) this.ilerle();
     if (this.es("IKI_NOKTA")) this.ilerle();
-    const govde = this.dongu();
-    return D.Her(degB.deger, diziIfadesi, govde, deg2 ? deg2.deger : null, bH.satir, bH.sutun);
+    const govde = [deg, deg2].filter(d => d && d.cozme).map(d => d.cozme).concat(this.dongu());
+    return D.Her(deg.ad, diziIfadesi, govde, deg2 ? deg2.ad : null, bH.satir, bH.sutun);
   }
   islevTanimi() {
     const bI = this.ilerle();
     const adB = this.adTuket(`'${strDeger(bI.deger)}' kelimesinden sonra işlev adı bekleniyordu.`, `Örnek: ${strDeger(bI.deger)} topla(a, b)`);
     if (this.es("SOL_KOSELI")) throw this.egitimdeGenelTanimHatasi(bI, adB, "işlev");
-    this.tuket("SOL_PARANTEZ", `İşlev adından ('${adB.deger}') sonra '(' bekleniyordu.`);
+    const bP = this.tuket("SOL_PARANTEZ", `İşlev adından ('${adB.deger}') sonra '(' bekleniyordu.`);
     const parametreler = [];
     const varsayilanlar = {};
     let varsayilanBasladi = false;
     if (!this.es("SAG_PARANTEZ")) {
       for (;;) {
         this.degiskenArgumanReddet();
-        const p = this.adTuket("Parametre adı bekleniyordu.");
+        const p = this.parametreAdi(parametreler);
         const pAdi = p.deger;
         if (this.es("IKI_NOKTA")) ret("Tür bildirimli parametre (sistem kipi)");
         if (this.es("ATAMA")) { this.ilerle(); varsayilanlar[pAdi] = this.ifade(); varsayilanBasladi = true; }
@@ -1935,7 +2274,7 @@ class SozdizimCozumleyici {
         else break;
       }
     }
-    this.tuket("SAG_PARANTEZ", "Parametre listesini kapatmak için ')' bekleniyordu.");
+    this.kapanisTuket("SAG_PARANTEZ", "Parametre listesini kapatmak için ')' bekleniyordu.", bP, "Parametrelerin arasına ',' konur.");
     if (this.es("OK")) {
       const bOk = this.ilerle();
       throw this.hata("Petek'te dönüş türü '->' ile belirtilmez.", bOk,
@@ -1979,13 +2318,14 @@ class SozdizimCozumleyici {
     else if (!this.es("YENI_SATIR", "CIKINTI", "DOSYA_SONU") && !(this.yoksaEngeli && this.es("DEGILSE"))) deger = this.degerIfadesi();
     return D.Dondur(deger, bD.satir, bD.sutun);
   }
-  blok(bitiriciler) {
+  blok(bitiriciler, ornekler) {
     bitiriciler = bitiriciler || [];
     this.yeniSatirlariAtla();
     let girintili = false;
     if (this.es("GIRINTI")) { this.ilerle(); girintili = true; }
     else if (!bitiriciler.some(t => this.es(t))) {
       if (this.es("SON")) throw this.sonHatasi(this.mevcut());   // 'işlev f() son' gibi eski tek satırlık boş blok
+      this.baslikSonunuDogrula("Bloğun içi alt satırdan başlar ve girintiyle (4 boşluk) yazılır.");
       throw this.hata("Bloğun başlangıcında girintili bir satır bekleniyordu.", this.mevcut(),
         "Petek dilinde blok içi kodlar girinti (4 boşluk) ile yazılmalıdır.");
     }
@@ -1993,8 +2333,10 @@ class SozdizimCozumleyici {
     while (!this.es("DOSYA_SONU")) {
       if (girintili && this.es("CIKINTI")) break;
       if (!girintili && bitiriciler.some(t => this.es(t))) break;
+      if (deyimler.length && this.es("GIRINTI")) throw this.girintiHatasi(ornekler ? null : deyimler[deyimler.length - 1]);
       const d = this.deyim();
       if (d) deyimler.push(d);
+      this.deyimSonunuDogrula();
       this.yeniSatirlariAtla();
     }
     if (girintili && this.es("CIKINTI")) this.ilerle();
@@ -2048,17 +2390,17 @@ class SozdizimCozumleyici {
     this.ilerle();   // 'içinden' / 'içinde'
     if (this.es("HER") || this.kelime(this.mevcut()) === "her") this.ilerle();
     else throw this.hata(`${this.belirtecGosterimi(this.mevcut(), true)} yerine 'her' kelimesi bekleniyordu.`, this.mevcut(), "Örnek: dizi içinden her eleman için yap");
-    const degB = this.adTuket("'her' kelimesinden sonra döngü değişkeni adı bekleniyordu.", "Örnek: dizi içinden her eleman için yap");
+    const deg = this.donguDegiskeni("'her' kelimesinden sonra döngü değişkeni adı bekleniyordu.", "Örnek: dizi içinden her eleman için yap");
     let deg2 = null;
     if (this.es("VIRGUL")) {
       this.ilerle();
-      deg2 = this.adTuket("Virgülden sonra ikinci döngü değişkeni adı bekleniyordu.", "Örnek: kovan içinden her anahtar, değer için");
+      deg2 = this.donguDegiskeni("Virgülden sonra ikinci döngü değişkeni adı bekleniyordu.", "Örnek: kovan içinden her anahtar, değer için");
     }
-    this.tuket("ICIN", `'${degB.deger}' değişkeninden sonra 'için' kelimesi bekleniyordu.`, "Örnek: dizi içinden her eleman için yap");
+    this.tuket("ICIN", `'${deg.gosterim}' değişkeninden sonra 'için' kelimesi bekleniyordu.`, "Örnek: dizi içinden her eleman için yap");
     if (this.es("YAP")) this.ilerle();
     if (this.es("IKI_NOKTA")) this.ilerle();
-    const govde = this.dongu();
-    return D.Her(degB.deger, diziIfadesi, govde, deg2 ? deg2.deger : null, diziIfadesi.satir, diziIfadesi.sutun);
+    const govde = [deg, deg2].filter(d => d && d.cozme).map(d => d.cozme).concat(this.dongu());
+    return D.Her(deg.ad, diziIfadesi, govde, deg2 ? deg2.ad : null, diziIfadesi.satir, diziIfadesi.sutun);
   }
   kezTekrarlaDeyimi(adet) {
     this.ilerle();   // 'kez'
@@ -2068,6 +2410,7 @@ class SozdizimCozumleyici {
     return D.KezTekrarla(adet, govde, adet.satir, adet.sutun);
   }
   olanaKadarDeyimi(kosul) {
+    this.kosuluDogrula(kosul);
     this.ilerle();   // 'olana'
     this.tuket("KADAR", "'olana' kelimesinden sonra 'kadar' bekleniyordu.", "Örnek: x == 5 olana kadar tekrarla:");
     this.tuket("TEKRARLA", "'kadar' kelimesinden sonra 'tekrarla' bekleniyordu.", "Örnek: x == 5 olana kadar tekrarla:");
@@ -2076,6 +2419,7 @@ class SozdizimCozumleyici {
     return D.OlanaKadar(kosul, govde, kosul.satir, kosul.sutun);
   }
   sonradanIkenDeyimi(kosul) {
+    this.kosuluDogrula(kosul);
     this.ilerle();   // 'iken'
     if (this.es("YAP")) this.ilerle();
     if (this.es("IKI_NOKTA")) this.ilerle();
@@ -2105,11 +2449,22 @@ class SozdizimCozumleyici {
           "Yalnızca bir değişkene, nesne özelliğine veya dizi/sözlük elemanına atama yapabilirsin.");
       }
       const sag = this.degerIfadesi();
+      if (islecB.tur === "ATAMA") this.eklenenAlanNotEt(sol);
       return D.Atama(sol, sag, islecB.deger, islecB.satir, islecB.sutun);
     }
     const m2 = this.mevcut();
-    if (m2.tur === "TANIMLAYICI" && asciiKatla(turkceKucuk(strDeger(m2.deger))) === "olmali" && this.onceki().satir === m2.satir) {
-      ret("'olmalı' sözleşmesi (sistem kipi)");
+    if (m2.tur === "TANIMLAYICI" && asciiKatla(turkceKucuk(strDeger(m2.deger))) === "olmali" && this.onceki().satir === m2.satir) {   // ayristirici: 'koşul olmalı ["ileti"]'
+      this.kosuluDogrula(sol);
+      const bO = this.ilerle();
+      let mesaj = null;
+      if (!this.es("YENI_SATIR", "CIKINTI", "DOSYA_SONU") && this.mevcut().satir === bO.satir && !(this.yoksaEngeli && this.es("DEGILSE"))) {
+        const bM = this.mevcut();
+        mesaj = this.ifade();
+        if (["SayiDugumu", "MantikDugumu", "BosDugumu"].includes(mesaj.tur)) {
+          throw this.hata("`olmalı` sözcüğünden sonra hata iletisi (bir metin) yazılır.", bM, SOZLESME_IPUCU);
+        }
+      }
+      return D.Sozlesme(sol, mesaj, bO.satir, bO.sutun);
     }
     return D.IfadeDeyimi(sol, sol.satir, sol.sutun);
   }
@@ -2127,10 +2482,12 @@ class SozdizimCozumleyici {
     while (!this.es("DOSYA_SONU")) {
       this.yeniSatirlariAtla();
       if (girintili && this.es("CIKINTI")) break;
+      if (this.es("GIRINTI")) throw this.girintiHatasi(null, true);
+      this.durumBasiniDogrula();
       if (this.es("DEGILSE")) {
         this.ilerle();
         if (this.es("OK", "IKI_NOKTA")) this.ilerle();
-        if (!this.es("YENI_SATIR")) { const t = this.deyim(); varsayilan = t ? [t] : []; }
+        if (!this.es("YENI_SATIR")) { const t = this.deyim(); varsayilan = t ? [t] : []; this.deyimSonunuDogrula(); }
         else varsayilan = this.blok([]);
         this.yeniSatirlariAtla();
         continue;
@@ -2140,7 +2497,7 @@ class SozdizimCozumleyici {
       if (this.es("ISE")) this.ilerle();
       if (this.es("OK", "IKI_NOKTA")) this.ilerle();
       let dg;
-      if (!this.es("YENI_SATIR")) { const t = this.deyim(); dg = t ? [t] : []; }
+      if (!this.es("YENI_SATIR")) { const t = this.deyim(); dg = t ? [t] : []; this.deyimSonunuDogrula(); }
       else dg = this.blok([]);
       durumlar.push([dd, dg]);
       this.yeniSatirlariAtla();
@@ -2148,6 +2505,16 @@ class SozdizimCozumleyici {
     if (girintili && this.es("CIKINTI")) this.ilerle();
     this.yeniSatirlariAtla();
     return D.Secim(hedef, durumlar, varsayilan, hedef.satir, hedef.sutun);
+  }
+  durumBasiniDogrula() {   // ayristirici._durum_basini_dogrula: '1 ise f(); g()'
+    const o = this.onceki(), b = this.mevcut();
+    if (o.tur !== "YENI_SATIR" || o.deger !== ";" || b.tur === "DEGILSE" || SATIR_BITIRENLER.includes(b.tur)) return;
+    let i = this.i;
+    for (; !SATIR_BITIRENLER.includes(this.b[i].tur); i++) if (["ISE", "OK", "IKI_NOKTA"].includes(this.b[i].tur)) return;
+    if (this.b[Math.min(i + 1, this.b.length - 1)].tur !== "GIRINTI") {
+      throw this.hata("Tek satırlık durumda yalnızca bir deyim olabilir.", b,
+        "Birden çok deyimi durumun altındaki satırlara, girintiyle (4 boşluk içeride) yaz.");
+    }
   }
   secimTekDesenOku() {      // tek değer ya da 'bas .. bit' kapalı aralık
     const eA = this.aralikEngeli, eK = this.kosulEngeli;
@@ -2166,7 +2533,24 @@ class SozdizimCozumleyici {
       return sol;
     } finally { this.aralikEngeli = eA; this.kosulEngeli = eK; }
   }
+  durumOkunuDogrula() {   // ayristirici._durum_okunu_dogrula: '1 -> yaz(1)', '1 => yaz(1)'
+    let i = this.i, oncekiDeger = false;
+    for (; !["OK", "KISA_ISLEV"].includes(this.b[i].tur); i++) {
+      const b = this.b[i];
+      const degerMi = ["SAYI", "METIN", "DOGRU", "YANLIS", "BOS"].includes(b.tur) || this.adBelirteciMi(b);
+      if ((degerMi === oncekiDeger && b.tur !== "EKSI") || !(degerMi || ["VIRGUL", "NOKTA_NOKTA", "NOKTA", "EKSI"].includes(b.tur))) return;
+      oncekiDeger = degerMi;
+    }
+    const ok = this.b[i];
+    for (let derinlik = 0; !SATIR_BITIRENLER.includes(this.b[i].tur); i++) {
+      const tur = this.b[i].tur;
+      derinlik += (["SOL_PARANTEZ", "SOL_KOSELI", "SOL_SUSLU"].includes(tur) ? 1 : 0) - (sahip(ACAN_AYRAC, tur) ? 1 : 0);
+      if (derinlik === 0 && ["ISE", "IKI_NOKTA"].includes(tur)) return;
+    }
+    if (this.b[Math.min(i + 1, this.b.length - 1)].tur !== "GIRINTI") throw this.hata(`Durumdan sonra '${ok.deger}' kullanılamaz.`, ok, DURUM_IPUCU);
+  }
   secimDeseniOku() {        // tekil ya da virgüllü çoklu desen ('1, 2', '1 .. 5, 10')
+    this.durumOkunuDogrula();
     const ilk = this.secimTekDesenOku();
     if (!this.es("VIRGUL")) return ilk;
     const desenler = [ilk];
@@ -2207,6 +2591,7 @@ class SozdizimCozumleyici {
         throw this.hata(`Seçim ifadesi dalından sonra yeni satır bekleniyordu, '${strDeger(m.deger)}' bulundu.`, m);
       }
       this.yeniSatirlariAtla();
+      if (this.es("GIRINTI")) throw this.girintiHatasi(null);
     }
     if (this.es("CIKINTI")) this.ilerle();
     if (!durumlar.length || varsayilan === null) {
@@ -2224,6 +2609,10 @@ class SozdizimCozumleyici {
     let hataDegiskeni = "hata", hataSatir = null, hataSutun = null;
     if (this.es("AKSILIK")) { this.ilerle(); if (this.es("OLURSA")) this.ilerle(); }
     else if (this.es("YAKALA")) this.ilerle();
+    else {
+      throw this.hata("`dene` bloğundan sonra `yakala` bekleniyordu.", bD,
+        "Hata olunca çalışacak bloğu `dene` bloğundan hemen sonra ve onunla aynı hizada yaz: yakala hata");
+    }
     if (!this.es("IKI_NOKTA", "YENI_SATIR", "DOSYA_SONU")) {
       if (this.sertKelimeMi()) this.sertKelimeHatasi(this.mevcut());
       else if (this.adMi()) { const bH = this.ilerle(); hataDegiskeni = bH.deger; hataSatir = bH.satir; hataSutun = bH.sutun; }
@@ -2330,10 +2719,12 @@ class SozdizimCozumleyici {
     }
     const alanlar = [], metotlar = [];
     const eskiD = this.donguDerinligi; this.donguDerinligi = 0;
+    const eskiEklenen = this.eklenenAlanlar, eklenen = []; this.eklenenAlanlar = eklenen;
     try {
       while (!this.es("DOSYA_SONU")) {
         this.yeniSatirlariAtla();
         if (girintili && this.es("CIKINTI")) break;
+        if (this.es("GIRINTI")) throw this.girintiHatasi(null);
         const bA = this.mevcut();
         if ((this.adMi(bA) || bA.tur === "TANIMLAYICI") && this.turAt(this.i + 1) === "IKI_NOKTA") {
           ret("Tür bildirimli kalıp alanı (sistem kipi)");
@@ -2355,12 +2746,13 @@ class SozdizimCozumleyici {
           const d = this.atamaVeyaIfade();
           if (d) alanlar.push(d);
         }
+        this.deyimSonunuDogrula();
         this.yeniSatirlariAtla();
       }
-    } finally { this.donguDerinligi = eskiD; }
+    } finally { this.donguDerinligi = eskiD; this.eklenenAlanlar = eskiEklenen; }
     if (girintili && this.es("CIKINTI")) this.ilerle();
     this.yeniSatirlariAtla();
-    return D.KalipTanim(adB.deger, alanlar, metotlar, bK.satir, bK.sutun);
+    return D.KalipTanim(adB.deger, alanlar, metotlar, bK.satir, bK.sutun, eklenen);
   }
   ikinciKurucuDenetle(metotlar, m) {   // Python _ikinci_kurucu_denetle: bir kalıbın tek kurucusu olur
     if (!KURUCU_ADLARI.includes(m.ad)) return;
@@ -2429,6 +2821,13 @@ class SozdizimCozumleyici {
     }
     return false;
   }
+  parametreAdi(parametreler) {     // ayristirici._parametre_adi
+    const p = this.adTuket("Parametre adı bekleniyordu.");
+    if (parametreler.includes(p.deger)) {
+      throw this.hata(`'${p.deger}' parametresi iki kez yazılmış.`, p, "Her parametreye ayrı bir ad ver.");
+    }
+    return p;
+  }
   kisaIslev() {
     const ilk = this.mevcut();
     const parametreler = [];
@@ -2439,7 +2838,7 @@ class SozdizimCozumleyici {
       this.ilerle();
       while (!this.es("SAG_PARANTEZ")) {
         this.degiskenArgumanReddet();
-        const p = this.adTuket("Parametre adı bekleniyordu.");
+        const p = this.parametreAdi(parametreler);
         const pAdi = p.deger;
         if (this.es("ATAMA")) { this.ilerle(); varsayilanlar[pAdi] = this.ifade(); varsayilanBasladi = true; }
         else if (varsayilanBasladi) {
@@ -2605,12 +3004,16 @@ class SozdizimCozumleyici {
       return D.Icinde(dugum, kol, degil, islecB.satir, islecB.sutun);
     }
     if (this.satirdaBelirtecVarMi("ICINDE")) {
-      const kol = this.aralikIfadesi();
+      const kolB = this.mevcut();
+      const kol = this.koleksiyonIfadesi();
       if (this.es("ICINDE")) {
+        if (tekAralikliListeMi(kol)) {
+          throw this.hata("Köşeli parantez içindeki aralık tek öğe sayılır; sayılar o öğenin içinde kalır.", kolB,
+            "Aralıkta aramak için köşeli parantezi kaldır: x 1 .. 5 içinde");
+        }
         const islecB = this.ilerle();
         let degil = false;
         if (this.es("DEGIL")) { this.ilerle(); degil = true; }
-        else if (this.es("DEGILSE")) { this.ilerle(); degil = true; }
         return D.Icinde(dugum, kol, degil, islecB.satir, islecB.sutun);
       }
     }
@@ -2692,7 +3095,7 @@ class SozdizimCozumleyici {
           else break;
         }
       }
-      sagP = this.tuket("SAG_PARANTEZ", "Argüman listesini kapatmak için ')' bekleniyordu.");
+      sagP = this.kapanisTuket("SAG_PARANTEZ", "Argüman listesini kapatmak için ')' bekleniyordu.", pB, "Argümanların arasına ',' konur.");
     } finally {
       this.parantezDerinligi -= 1;
       this.aralikEngeli = e1; this.kosulEngeli = e2; this.yoksaEngeli = e3;
@@ -2702,9 +3105,7 @@ class SozdizimCozumleyici {
   }
   bitisikCagriSonuEki(sagP) {
     const b = this.mevcut();
-    const tum = ["ma", "me", "ıp", "ip", "up", "üp", "yıp", "yip", "yup", "yüp",
-      "ınca", "ince", "unca", "ünce", "yınca", "yince", "yunca", "yünce", "inca", "yinca", "yunca"];
-    if (b.tur === "TANIMLAYICI" && tum.includes(b.deger) && b.satir === sagP.satir && b.sutun === sagP.sutun + 1) {
+    if (b.tur === "TANIMLAYICI" && TUM_CAGRI_SONU_EKLER.includes(b.deger) && b.satir === sagP.satir && b.sutun === sagP.sutun + 1) {
       return b.deger;
     }
     return null;
@@ -2726,15 +3127,13 @@ class SozdizimCozumleyici {
     );
   }
   engelliCagriEkiOku(cagriDugumu, sagP) {
-    const akisEkler = ["ıp", "ip", "up", "üp", "yıp", "yip", "yup", "yüp"];
-    const zincirEkler = ["ınca", "ince", "unca", "ünce", "yınca", "yince", "yunca", "yünce", "inca", "yinca", "yunca"];
     const ekAday = this.bitisikCagriSonuEki(sagP);
     if (ekAday === null) {
       this.eskiAkisEkiEngeli(cagriDugumu, sagP);
       return cagriDugumu;
     }
 
-    if (akisEkler.includes(ekAday)) {
+    if (AKIS_EKLER.includes(ekAday)) {
       const ekB = this.ilerle();
       const ek = ekB.deger;
       const sonraki = this.mevcut();
@@ -2748,7 +3147,7 @@ class SozdizimCozumleyici {
       return D.AkisCagri(cagriDugumu, ek, ekB.satir, ekB.sutun);
     }
 
-    if (zincirEkler.includes(ekAday)) {
+    if (ZINCIR_EKLER.includes(ekAday)) {
       const ekB = this.ilerle();
       const ek = ekB.deger;
       const solP = this.mevcut();
@@ -2887,11 +3286,33 @@ class SozdizimCozumleyici {
     }
     throw this.hata(ESKI_DILIM_ILETISI, nnB, ipucu);
   }
+  koleksiyonIfadesi() {     // ayristirici._koleksiyon_ifadesi
+    const eski = this.koleksiyonDerinligi;
+    this.koleksiyonDerinligi = this.parantezDerinligi;
+    try { return this.aralikIfadesi(); } finally { this.koleksiyonDerinligi = eski; }
+  }
+  uyelikListesiMi() {       // ayristirici._uyelik_listesi_mi
+    let i = this.i, derinlik = 0, virgul = false;
+    for (;; i++) {
+      const tur = this.b[i].tur;
+      if (ACICILAR.includes(tur)) derinlik += 1;
+      else if (KAPATICILAR.includes(tur)) { derinlik -= 1; if (derinlik === 0) break; }
+      else if (tur === "VIRGUL" && derinlik === 1) virgul = true;
+      else if (tur === "DOSYA_SONU") return false;
+    }
+    if (this.turAt(i + 1) !== "ICINDE" || this.koleksiyonDerinligi === this.parantezDerinligi) return false;
+    const sonraki = this.b[i + 2];
+    if (!UYELIK_SONU.includes(sonraki.tur) && asciiKatla(turkceKucuk(strDeger(sonraki.deger))) !== "olmali") return false;
+    if (virgul || i === this.i + 1) return true;
+    const b = this.mevcut(), satir = pySplitlines(this.kaynak || "")[b.satir - 1];
+    return satir !== undefined && /^\s$/.test(Array.from(satir)[b.sutun - 2] || "");
+  }
   cagriVeIndeks() {
     let dugum = this.atom();
     for (;;) {
       if (this.es("SOL_PARANTEZ")) dugum = this.cagriArgumanlariOku(dugum);
       else if (this.es("SOL_KOSELI")) {
+        if (this.uyelikListesiMi()) return dugum;
         // Eğitim kipinde 'islevler[i](5)' her zaman indeks + çağrıdır (genel tür argümanı yalnız sistem kipinde)
         const kB = this.ilerle();
         this.parantezDerinligi += 1;
@@ -2923,8 +3344,12 @@ class SozdizimCozumleyici {
             dugum = D.Dilim(dugum, baslangic, bitis, adim, kB.satir, kB.sutun);
             continue;
           }
-          if (this.es("VIRGUL")) throw this.hata("İndeks erişimini kapatmak için ']' bekleniyordu.", this.mevcut(), COK_BOYUT_IPUCU);
-          this.tuket("SAG_KOSELI", "İndeks erişimini kapatmak için ']' bekleniyordu.");
+          if (this.es("VIRGUL")) {
+            const sol = this.soldakiTerim(this.b.indexOf(kB))[1];
+            throw this.hata("İndeks erişimini kapatmak için ']' bekleniyordu.", this.mevcut(),
+              this.islevAdiMi(sol) ? `İşlev çağrısı parantezle yazılır: ${sol}([...])` : COK_BOYUT_IPUCU);
+          }
+          this.kapanisTuket("SAG_KOSELI", "İndeks erişimini kapatmak için ']' bekleniyordu.", kB);
           dugum = D.Indeks(dugum, baslangic, kB.satir, kB.sutun);
         } finally {
           this.parantezDerinligi -= 1;
@@ -2950,37 +3375,53 @@ class SozdizimCozumleyici {
   }
   // Küme kurucunun ilk ifadeden sonraki kısmı (ayristirici._uretici_kuyrugu ile birebir); kurucu değilse null.
   // 1. [ifade her x için koleksiyon (içinde|içinden|arası)? (eğer koşul (ise)?)?]  2. [koleksiyon içindeki her x için ... ifade]
+  ureticiCozmeIpucu() {   // ayristirici._uretici_cozme_ipucu
+    return this.es("SOL_PARANTEZ") ? "Küme kurucuda öğe parantezle çözülmez; öğeye ad verip indeksle: [p[0] + p[1] her p için noktalar]" : null;
+  }
+  ureticiDegiskeni(ornek) {   // ayristirici._uretici_degiskeni
+    const ad = this.adTuket("'her' kelimesinden sonra bir değişken adı bekleniyordu.", this.ureticiCozmeIpucu()).deger;
+    let ad2 = null;
+    if (this.es("VIRGUL")) {
+      this.ilerle();
+      ad2 = this.adTuket("Virgülden sonra ikinci değişken adı bekleniyordu.",
+        this.ureticiCozmeIpucu() || "Örnek: [i * x her i, x için sayılar içinde]").deger;
+    }
+    const sonAd = ad2 || ad;
+    ornek = ornek.replace(/\bx\b/g, () => sonAd);
+    if (ad2) ornek = ornek.replace(`her ${ad2} için`, () => `her ${ad}, ${ad2} için`);
+    this.tuket("ICIN", `'${sonAd}' değişkeninden sonra 'için' kelimesi bekleniyordu.`, `Örnek: ${ornek}`);
+    this.yeniSatirlariAtla();
+    return [ad, ad2];
+  }
+  herMi() { return this.es("HER") || (this.es("TANIMLAYICI") && this.kelime(this.mevcut()) === "her"); }
   ureticiKuyrugu(ilk, b, kapanis, kapanisKarakteri, kume) {
     const ornek = kume ? "{sayılar içindeki her x için x * 10}" : "[sayılar içindeki her x için x * 10]";
     const ornekKosul = kume ? "{sayılar içindeki her x için eğer x > 5 ise x * 10}" : "[sayılar içindeki her x için eğer x > 5 ise x * 10]";
-    if (this.es("HER") || (this.es("TANIMLAYICI") && this.kelime(this.mevcut()) === "her")) {
+    if (this.herMi()) {
       this.ilerle();
-      const degB = this.adTuket("'her' kelimesinden sonra bir değişken adı bekleniyordu.");
-      this.tuket("ICIN", `'${degB.deger}' değişkeninden sonra 'için' kelimesi bekleniyordu.`);
-      this.yeniSatirlariAtla();
-      const kol = this.aralikIfadesi();
+      const degisken = this.ureticiDegiskeni(kume ? "{x * 10 her x için sayılar içinde}" : "[x * 10 her x için sayılar içinde]");
+      const kol = this.koleksiyonIfadesi();
       this.yeniSatirlariAtla();
       if (this.es("ICINDE", "ICINDEN", "ARASI")) this.ilerle();
       this.yeniSatirlariAtla();
       let kosul = null;
-      if (this.es("EGER")) { this.ilerle(); kosul = this.ifadeKosulsuz(); if (this.es("ISE")) this.ilerle(); }
+      if (this.es("EGER")) { this.ilerle(); kosul = this.ifadeKosulsuz(); this.kosuluDogrula(kosul); if (this.es("ISE")) this.ilerle(); }
       this.yeniSatirlariAtla();
-      this.tuket(kapanis, `Küme kurucu ifadeyi kapatmak için '${kapanisKarakteri}' bekleniyordu.`);
-      return D.ListeUretici(ilk, degB.deger, kol, kosul, b.satir, b.sutun, kume);
+      this.kapanisTuket(kapanis, `Küme kurucu ifadeyi kapatmak için '${kapanisKarakteri}' bekleniyordu.`, b);
+      return D.ListeUretici(ilk, degisken, kol, kosul, b.satir, b.sutun, kume);
     }
     if (this.es("ICINDEN", "ICINDE", "ARASI")) {
       this.ilerle();
       this.yeniSatirlariAtla();
-      if (this.es("HER") || (this.es("TANIMLAYICI") && this.kelime(this.mevcut()) === "her")) this.ilerle();
+      if (this.herMi()) this.ilerle();
       else throw this.hata(`${this.belirtecGosterimi(this.mevcut(), true)} yerine 'her' kelimesi bekleniyordu.`, this.mevcut(),
         `Örnek: ${ornek}`);
-      const degB = this.adTuket("'her' kelimesinden sonra bir değişken adı bekleniyordu.");
-      this.tuket("ICIN", `'${degB.deger}' değişkeninden sonra 'için' kelimesi bekleniyordu.`);
-      this.yeniSatirlariAtla();
+      const degisken = this.ureticiDegiskeni(ornek);
       let kosul = null;
       if (this.es("EGER")) {
         this.ilerle();
         kosul = this.ifadeKosulsuz();
+        this.kosuluDogrula(kosul);
         this.tuket("ISE", "Küme kurucuda ön koşuldan ('eğer ...') sonra 'ise' bekleniyordu.", `Örnek: ${ornekKosul}`);
       }
       this.yeniSatirlariAtla();
@@ -2993,21 +3434,21 @@ class SozdizimCozumleyici {
         sozlukDeger = this.ifade();
         this.yeniSatirlariAtla();
       }
-      if (kosul === null && this.es("EGER")) { this.ilerle(); kosul = this.ifadeKosulsuz(); if (this.es("ISE")) this.ilerle(); }
+      if (kosul === null && this.es("EGER")) { this.ilerle(); kosul = this.ifadeKosulsuz(); this.kosuluDogrula(kosul); if (this.es("ISE")) this.ilerle(); }
       this.yeniSatirlariAtla();
       if (sozlukDeger !== null) {
-        this.tuket(kapanis, `Sözlük kurucu ifadeyi kapatmak için '${kapanisKarakteri}' bekleniyordu.`);
-        return D.SozlukUretici(uretici, sozlukDeger, degB.deger, ilk, kosul, b.satir, b.sutun);
+        this.kapanisTuket(kapanis, `Sözlük kurucu ifadeyi kapatmak için '${kapanisKarakteri}' bekleniyordu.`, b);
+        return D.SozlukUretici(uretici, sozlukDeger, degisken, ilk, kosul, b.satir, b.sutun);
       }
-      this.tuket(kapanis, `Küme kurucu ifadeyi kapatmak için '${kapanisKarakteri}' bekleniyordu.`);
-      return D.ListeUretici(uretici, degB.deger, ilk, kosul, b.satir, b.sutun, kume);
+      this.kapanisTuket(kapanis, `Küme kurucu ifadeyi kapatmak için '${kapanisKarakteri}' bekleniyordu.`, b);
+      return D.ListeUretici(uretici, degisken, ilk, kosul, b.satir, b.sutun, kume);
     }
     return null;
   }
   atom() {
     const b = this.mevcut();
     if (this.es("SAYI")) { this.ilerle(); return D.Sayi(b.deger, b.satir, b.sutun); }
-    if (this.es("METIN")) { this.ilerle(); return this.bicimliMetinIsle(b.deger, b.satir, b.sutun, !!b.ucluTirnak); }
+    if (this.es("METIN")) { if (b.deger.includes("{")) this.icTirnagiReddet(b); this.ilerle(); return this.bicimliMetinIsle(b.deger, b.satir, b.sutun, !!b.ucluTirnak); }
     if (this.es("DOGRU")) { this.ilerle(); return D.Mantik(true, b.satir, b.sutun); }
     if (this.es("YANLIS")) { this.ilerle(); return D.Mantik(false, b.satir, b.sutun); }
     if (this.es("BOS")) { this.ilerle(); return D.Bos(b.satir, b.sutun); }
@@ -3033,7 +3474,9 @@ class SozdizimCozumleyici {
             this.yeniSatirlariAtla();
           }
         }
-        this.tuket("SAG_KOSELI", "Listeyi kapatmak için ']' bekleniyordu.");
+        if (elemanlar.length === 1 && elemanlar[0].ad === "her") {
+          this.tuket("SAG_KOSELI", "Listeyi kapatmak için ']' bekleniyordu.", "Küme kurucuda önce üretilecek ifade yazılır: [x * 10 her x için sayılar içinde]");
+        } else this.kapanisTuket("SAG_KOSELI", "Listeyi kapatmak için ']' bekleniyordu.", b, "Öğelerin arasına ',' konur.");
         return D.Liste(elemanlar, b.satir, b.sutun);
       });
     }
@@ -3064,20 +3507,18 @@ class SozdizimCozumleyici {
               this.tuket("IKI_NOKTA", "Sözlük elemanında anahtar ile değer arasında ':' bekleniyordu.", 'Örnek: {"isim": "Ali", "yaş": 15}');
               const deger = this.ifade();
               this.yeniSatirlariAtla();
-              if (!ciftler.length && (this.es("HER") || (this.es("TANIMLAYICI") && this.kelime(this.mevcut()) === "her"))) {
+              if (!ciftler.length && this.herMi()) {
                 this.ilerle();
-                const degB = this.adTuket("'her' kelimesinden sonra bir değişken adı bekleniyordu.");
-                this.tuket("ICIN", `'${degB.deger}' değişkeninden sonra 'için' kelimesi bekleniyordu.`);
-                this.yeniSatirlariAtla();
-                const kol = this.aralikIfadesi();
+                const degisken = this.ureticiDegiskeni("{x: x * 10 her x için sayılar içinde}");
+                const kol = this.koleksiyonIfadesi();
                 this.yeniSatirlariAtla();
                 if (this.es("ICINDE", "ICINDEN", "ARASI")) this.ilerle();
                 this.yeniSatirlariAtla();
                 let kosul = null;
-                if (this.es("EGER")) { this.ilerle(); kosul = this.ifadeKosulsuz(); if (this.es("ISE")) this.ilerle(); }
+                if (this.es("EGER")) { this.ilerle(); kosul = this.ifadeKosulsuz(); this.kosuluDogrula(kosul); if (this.es("ISE")) this.ilerle(); }
                 this.yeniSatirlariAtla();
-                this.tuket("SAG_SUSLU", "Sözlük kurucu ifadeyi kapatmak için '}' bekleniyordu.");
-                return D.SozlukUretici(anahtar, deger, degB.deger, kol, kosul, b.satir, b.sutun);
+                this.kapanisTuket("SAG_SUSLU", "Sözlük kurucu ifadeyi kapatmak için '}' bekleniyordu.", b);
+                return D.SozlukUretici(anahtar, deger, degisken, kol, kosul, b.satir, b.sutun);
               }
               ciftler.push([anahtar, deger]);
             }
@@ -3086,7 +3527,8 @@ class SozdizimCozumleyici {
             else break;
           }
         }
-        this.tuket("SAG_SUSLU", kumeOgeleri !== null ? "Kümeyi kapatmak için '}' bekleniyordu." : "Sözlüğü kapatmak için '}' bekleniyordu.");
+        this.kapanisTuket("SAG_SUSLU", kumeOgeleri !== null ? "Kümeyi kapatmak için '}' bekleniyordu." : "Sözlüğü kapatmak için '}' bekleniyordu.",
+          b, "Öğelerin arasına ',' konur.");
         if (kumeOgeleri !== null) return D.Kume(kumeOgeleri, b.satir, b.sutun);
         return D.Sozluk(ciftler, b.satir, b.sutun);
       });
@@ -3095,18 +3537,12 @@ class SozdizimCozumleyici {
       this.ilerle();
       return this.parantezIci(() => {
         const e = this.ifade();
-        if (this.es("ATAMA")) { const bA = this.ilerle(); throw this.hata("Koşulda '=' kullanılamaz.", bA, KOSULDA_ESIT_IPUCU); }
-        this.tuket("SAG_PARANTEZ", "İfadeyi kapatmak için ')' bekleniyordu.");
+        this.kosuluDogrula(null);
+        this.kapanisTuket("SAG_PARANTEZ", "İfadeyi kapatmak için ')' bekleniyordu.", b);
         return e;
       });
     }
-    let ipucu = "Burada bir sayı, metin, değişken veya parantezli ifade bekleniyordu.";
-    if (b.tur === "VIRGUL") {
-      const o = this.onceki(), s = this.sonraki(1);
-      if (o.satir === b.satir && o.tur === "SAYI" && s.satir === b.satir && s.tur === "SAYI") {
-        ipucu = `Ondalık sayılarda virgül yerine nokta kullanılır: ${strDeger(o.deger)}.${strDeger(s.deger)}`;
-      }
-    }
+    const ipucu = this.beklenmeyenIpucu(b) || "Burada bir sayı, metin, değişken veya parantezli ifade bekleniyordu.";
     throw this.hata(`Beklenmeyen ifade veya sözcük: ${this.belirtecGosterimi(b)}`, b, ipucu);
   }
   static enDisEkAyraciBul(expr) {
@@ -3188,23 +3624,9 @@ class SozdizimCozumleyici {
       const c = ch[i];
       if ((c === "{" || c === "}") && i + 1 < n && ch[i + 1] === c) { statik += c; i += 2; continue; }
       else if (c === "{") {
-        let derinlik = 1, j = i + 1, tirnak = null, kacis = false;
-        while (j < n) {
-          const x = ch[j];
-          if (tirnak) {
-            if (kacis) kacis = false;
-            else if (x === "\\") kacis = true;
-            else if (x === tirnak) tirnak = null;
-          } else {
-            if (x === '"' || x === "'") tirnak = x;
-            else if (x === "{") derinlik += 1;
-            else if (x === "}") { derinlik -= 1; if (derinlik === 0) break; }
-          }
-          j += 1;
-        }
-        if (j >= n || derinlik !== 0) { statik += c; i += 1; }
+        const kapat = susluBitisi(ch, i);
+        if (kapat === null) { statik += c; i += 1; }
         else {
-          const kapat = j;
           const ham = ch.slice(i + 1, kapat).join("");
           const exprKod = pyStrip(ham);
           if (!exprKod) { statik += "{}"; i = kapat + 1; }
@@ -3390,6 +3812,7 @@ function puanBuyukMu(p, q) {
 }
 const TURKCE_HARF_RE = /[çğıöşüÇĞİÖŞÜ]/;
 function asilYazimlar(adaylar) {   // hata._asil_yazimlar: Türkçe harfli yazımı olan adın harfsiz eşi ('cikar') atılır
+  adaylar = adaylar.filter(a => !(typeof a === "string" && /^_öğe_\d+_\d+$/.test(a)));   // belirtec.gizli_ad_mi
   const katlilar = new Set();
   for (const a of adaylar) if (typeof a === "string" && TURKCE_HARF_RE.test(a)) katlilar.add(asciiKatla(a));
   return adaylar.filter(a => !(typeof a === "string" && !TURKCE_HARF_RE.test(a) && katlilar.has(asciiKatla(a))));
@@ -3400,7 +3823,7 @@ function enYakinAday(aranan, adaylar) {   // hata.en_yakin_aday
   const arananK = turkceKucuk(aranan), arananA = asciiKatla(aranan);
   const kokTr = new Set(turkceKokAdaylari(arananK));
   const kokAscii = new Set([...Array.from(kokTr, asciiKatla), ...turkceKokAdaylari(arananA)]);
-  let enIyi = null, enIyiPuan = null, esitlik = false;
+  let enIyi = null, enIyiPuan = null;
   for (const aday of adaylar) {
     if (typeof aday !== "string" || !aday) continue;
     const adayK = turkceKucuk(aday), adayA = asciiKatla(aday);
@@ -3413,19 +3836,17 @@ function enYakinAday(aranan, adaylar) {   // hata.en_yakin_aday
       let maks = 0; for (const x of tum) maks = Math.max(maks, kpUzunluk(x));
       const dogrudan = kokTr.has(adayK) || kokAscii.has(adayA);
       const puan = [maks, dogrudan ? 1 : 0, ortakTr.length ? 1 : 0, diffOran(arananK, adayK), diffOran(arananA, adayA)];
-      if (enIyiPuan === null || puanBuyukMu(puan, enIyiPuan)) { enIyiPuan = puan; enIyi = aday; esitlik = false; }
-      else if (!puanBuyukMu(enIyiPuan, puan)) esitlik = true;
+      if (enIyiPuan === null || puanBuyukMu(puan, enIyiPuan) ||   // eşit puanda büyük ad kazanır
+          (!puanBuyukMu(enIyiPuan, puan) && kodNoktasiKarsilastir(aday, enIyi) > 0)) { enIyiPuan = puan; enIyi = aday; }
     }
   }
-  // Başvuru yorumlayıcısında adaylar bir kümeden gelir; eşit puanlıların sırası rastgeledir
-  if (enIyi !== null && esitlik) ret("Ad önerisi belirsiz (eşit puanlı adaylar)");
   if (enIyi !== null) return enIyi;
   // Yazım hatası: benzerlik yazıldığı gibi ve Türkçe harfler katlanarak ölçülür; eşit puanda büyük ad kazanır
   let enIyiOran = 0, enIyiAd = null;
   for (const aday of adaylar) {
     if (typeof aday !== "string" || !aday) continue;
     const oran = Math.max(diffOran(aday, aranan), diffOran(asciiKatla(aday), arananA));
-    if (oran >= 0.6 && (enIyiAd === null || oran > enIyiOran || (oran === enIyiOran && kodNoktasiKarsilastir(aday, enIyiAd) > 0))) {
+    if (oran >= 0.7 && (enIyiAd === null || oran > enIyiOran || (oran === enIyiOran && kodNoktasiKarsilastir(aday, enIyiAd) > 0))) {
       enIyiOran = oran; enIyiAd = aday;
     }
   }
@@ -3433,10 +3854,68 @@ function enYakinAday(aranan, adaylar) {   // hata.en_yakin_aday
 }
 function enYakinOner(aranan, adaylar) {   // hata.en_yakin_oner
   const aday = enYakinAday(aranan, adaylar);
-  return aday === null ? null : `'${aranan}' tanımlı değil. Acaba '${aday}' mı demek istedin?`;
+  return aday === null ? null : `'${aranan}' tanımlı değil. ${oneriCumlesi(aday)}`;
 }
+function oneriCumlesi(aday) { return `Bunu mu demek istedin: '${aday}'?`; }   // hata.oneri_cumlesi
 const DIL_SABITLERI_ONERI = ["doğru", "yanlış", "boş"];   // calisma.DIL_SABITLERI_ONERI: yalnız değer konumunda aday
-function tanimsizAdHatasi(ad, adaylar, satir, sutun, dosya, kaynak, cagriMi) {
+function olusmamisAlanIpucu(ad) {   // calisma.olusmamis_alan_ipucu
+  return `'${ad}' alanı burada henüz oluşmadı: alan, başlangıç değeri verildiği satırda oluşur (${ad} = ...).`;
+}
+function kalipUyesiIpucu(ad, alanlar, metotlar, alanBaslangici) {   // calisma.kalip_uyesi_ipucu
+  if (metotlar.has(ad)) return `'${ad}' bu kalıbın metodu; ${alanBaslangici ? "" : "metot içinde "}'bu.${ad}(...)' diye çağrılır.`;
+  if (alanlar.includes(ad)) return alanBaslangici ? olusmamisAlanIpucu(ad) : `'${ad}' bu kalıbın alanı; metot içinde 'bu.${ad}' diye yazılır.`;
+  return null;
+}
+function ozelAdIpucu(ad, cagriMi) {   // calisma.ozel_ad_ipucu
+  if (["yeni", "new"].includes(turkceKucuk(ad)) && !cagriMi) {
+    return `Nesne oluştururken '${ad}' yazılmaz: kalıbı işlev gibi çağırmak yeter, örneğin k = Kişi().`;
+  }
+  if (ad === "bu" || ad === "kendisi") return `'${ad}', kalıbın metotlarında nesnenin kendisini gösterir; kalıbın dışında tanımlı değildir.`;
+  return null;
+}
+function ingilizceIpucu(ad, cagriMi) {   // calisma.ingilizce_ipucu
+  const k = turkceKucuk(ad), a = asciiKatla(k);
+  if (sahip(VERI.ingilizce_sozluk, k)) return `Petek'te \`${k}\` yerine \`${VERI.ingilizce_sozluk[k]}\` kullanılır.`;
+  return cagriMi && sahip(VERI.ingilizce_cagrilar, a) ? `Petek'te \`${ad}\` yerine \`${VERI.ingilizce_cagrilar[a]}\` kullanılır.` : null;
+}
+const NOKTA_ERISIMI_IPUCU = "Nokta erişimi yalnızca kalıp alanları, metotlar ve modüller içindir.";
+const NOKTA_CAGRISI_IPUCU = "Nokta çağrısı yalnızca kalıp metotları ve tanımlı işlevler içindir: 'x.f(a)', 'f(x, a)' demektir.";
+const SOZLUK_NOKTA_CAGRISI_IPUCU = "Sözlükte nokta çağrısı yalnızca yerleşik veya tanımlı işlevler (UFCS) içindir.";
+function noktaIpucu(ad, islevler, kaliplar, cagriMi, sozlukMu, degiskenMi) {   // calisma.nokta_ipucu
+  const genel = !cagriMi ? NOKTA_ERISIMI_IPUCU : sozlukMu ? SOZLUK_NOKTA_CAGRISI_IPUCU : NOKTA_CAGRISI_IPUCU;
+  const kucuk = asciiKatla(turkceKucuk(ad));
+  const karsilik = (sahip(VERI.ingilizce_sozluk, kucuk) && VERI.ingilizce_sozluk[kucuk]) ||
+    (sahip(VERI.ingilizce_cagrilar, kucuk) && VERI.ingilizce_cagrilar[kucuk]) || null;
+  let oneri = null;
+  if (!cagriMi && islevler.has(ad)) {
+    oneri = `'${ad}' bir işlev: noktadan sonra parantezle çağrılır, '.${ad}()'.`;
+  } else if (kaliplar.size) {
+    const k = Array.from(kaliplar, x => `'${x}'`).sort(kodNoktasiKarsilastir), uye = cagriMi ? "metodu" : "alanı";
+    oneri = k.length === 1 ? `'${ad}', ${k[0]} kalıbının ${uye}: noktadan önce bu kalıptan bir nesne olmalı.` :
+      `'${ad}', ${k.slice(0, -1).join(", ")} ve ${k[k.length - 1]} kalıplarının ${uye}: noktadan önce bu kalıplardan bir nesne olmalı.`;
+  } else if (degiskenMi) {
+    if (cagriMi && islevDegilIpucu(ad) !== islevDegilIpucu(null)) oneri = islevDegilIpucu(ad);
+  } else if (karsilik !== null && (islevler.has(karsilik) || karsilik.includes("("))) {
+    oneri = `Petek'te \`${ad}\` yerine \`${karsilik}${cagriMi || karsilik.includes("(") ? "" : "()"}\` kullanılır.`;
+  } else if (cagriMi) {
+    oneri = enYakinOner(ad, Array.from(islevler).sort(kodNoktasiKarsilastir));
+  }
+  return oneri === null ? genel : sozlukMu ? `${oneri} ${genel}` : oneri;
+}
+function modulDisiIpucu(ad) {   // calisma.modul_disi_ipucu
+  return `'${ad}' modülün dışında tanımlı: başına modülün adını yazma, ${ad}(...).`;
+}
+function noktaHatasiIpucu(ad, alici, gorunen, cagriMi) {   // calisma.nokta_hatasi_ipucu
+  const sozlukMu = alici instanceof Sozluk;
+  if (sozlukMu && alici.var(ad)) return cagriMi ? SOZLUK_NOKTA_CAGRISI_IPUCU : NOKTA_ERISIMI_IPUCU;
+  const islevler = new Set(), kaliplar = new Set();
+  for (const [a, v] of gorunen) {
+    if (cagrilabilirMi(v)) islevler.add(a);
+    if (v instanceof KalipNesnesi && (cagriMi ? v.metotlar.has(ad) : v.alanAdlari.includes(ad) || v.eklenenAlanlar.includes(ad))) kaliplar.add(v.ad);
+  }
+  return noktaIpucu(ad, islevler, kaliplar, cagriMi, sozlukMu, gorunen.has(ad));
+}
+function tanimsizAdHatasi(ad, adaylar, satir, sutun, dosya, kaynak, cagriMi, uyeIpucu) {
   const k = turkceKucuk(ad), a = asciiKatla(k);
   const o = { satir: satir ? satir : null, sutun: sutun ? sutun : null, dosya, kaynak };
   if (k === "eklen") {
@@ -3451,10 +3930,8 @@ function tanimsizAdHatasi(ad, adaylar, satir, sutun, dosya, kaynak, cagriMi) {
   if (VERI.sistem_sar_doy.includes(k) || VERI.sistem_sar_doy.includes(a)) {
     return czh(`'${ad}' işlevi yalnızca sistem kipinde var.`, { ...o, ipucu: "Dosyanın başına '# kip: sistem' yaz." });
   }
-  let ipucu = null;
-  if (Object.prototype.hasOwnProperty.call(VERI.ingilizce_sozluk, k)) {
-    ipucu = `Petek'te \`${k}\` yerine \`${VERI.ingilizce_sozluk[k]}\` kullanılır.`;
-  } else {
+  let ipucu = uyeIpucu || ozelAdIpucu(ad, cagriMi) || ingilizceIpucu(ad, cagriMi);
+  if (!ipucu) {
     if (adaylar && adaylar.length) {
       const tum = cagriMi ? adaylar : adaylar.concat(DIL_SABITLERI_ONERI.filter(s => !adaylar.includes(s)));
       ipucu = enYakinOner(ad, tum);
@@ -3466,26 +3943,34 @@ function tanimsizAdHatasi(ad, adaylar, satir, sutun, dosya, kaynak, cagriMi) {
 
 // --- Ortam (kapsam) ---
 class Ortam {
-  constructor(ebeveyn, yerelAtama) { this.d = new Map(); this.sabitler = new Set(); this.ebeveyn = ebeveyn || null; this.yerelAtama = !!yerelAtama; }
+  constructor(ebeveyn, yerelAtama) {
+    this.d = new Map(); this.sabitler = new Set(); this.ebeveyn = ebeveyn || null; this.yerelAtama = !!yerelAtama;
+    this.yerlesikler = null;   // kök ortamda yerleşik adların ilk değerleri
+  }
+  yerlesikleriBelirle() { this.yerlesikler = new Map(this.d); }
+  yerlesikMi(ad) { return this.yerlesikler !== null && this.yerlesikler.has(ad) && this.d.get(ad) === this.yerlesikler.get(ad); }
   tanimla(ad, deger, sabit, y, satir, sutun) {
     if (this.sabitler.has(ad)) {
       throw czh(`'${ad}' bir sabittir, değeri sonradan değiştirilemez.`,
         { satir: satir !== undefined ? satir : null, sutun: sutun !== undefined ? sutun : null,
           dosya: y ? y.dosya : "<kod>", kaynak: y ? y.kaynak : null,
-          ipucu: "Sabit olarak tanımlanan değerler sabittir." });
+          ipucu: VERI.sabit_ipucu });
     }
     this.d.set(ad, deger);
     if (sabit) this.sabitler.add(ad);
   }
   ata(ad, deger, y, satir, sutun) {
     const sabitHata = () => czh(`'${ad}' bir sabittir, değeri sonradan değiştirilemez.`,
-      { satir, sutun, dosya: y.dosya, kaynak: y.kaynak, ipucu: "Sabit olarak tanımlanan değerler sabittir." });
+      { satir, sutun, dosya: y.dosya, kaynak: y.kaynak, ipucu: VERI.sabit_ipucu });
     if (this.sabitler.has(ad)) throw sabitHata();
     if (this.yerelAtama || this.d.has(ad)) { this.d.set(ad, deger); return; }
     let m = this.ebeveyn;
     while (m) {
       if (m.sabitler.has(ad)) throw sabitHata();
-      if (m.d.has(ad)) { m.d.set(ad, deger); return; }
+      if (m.d.has(ad)) {
+        if (m.yerlesikMi(ad)) break;   // yerleşik ad dıştaki değişken sayılmaz
+        m.d.set(ad, deger); return;
+      }
       m = m.ebeveyn;
     }
     this.d.set(ad, deger);
@@ -3493,12 +3978,24 @@ class Ortam {
   getir(ad, y, satir, sutun, cagriMi) {
     let m = this;
     while (m) { if (m.d.has(ad)) return m.d.get(ad); m = m.ebeveyn; }
-    throw tanimsizAdHatasi(ad, this.tumAdlar(), satir, sutun, y.dosya, y.kaynak, cagriMi);
+    throw tanimsizAdHatasi(ad, this.tumAdlar(), satir, sutun, y.dosya, y.kaynak, cagriMi, this.uyeIpucu(ad));
+  }
+  uyeIpucu(ad) {   // yorumlayici.Ortam._uye_ipucu
+    let m = this;
+    while (m && !m.d.has("bu")) m = m.ebeveyn;
+    const kalip = m && m.d.get("bu") instanceof OrnekNesnesi ? m.d.get("bu").kalip : null;
+    return kalip && kalipUyesiIpucu(ad, m.yerelAtama ? kalip.alanAdlari : kalip.alanAdlari.concat(kalip.eklenenAlanlar), kalip.metotlar, m.yerelAtama);
   }
   bul(ad) {
     let m = this;
     while (m) { if (m.d.has(ad)) return { var: true, deger: m.d.get(ad) }; m = m.ebeveyn; }
     return { var: false, deger: undefined };
+  }
+  gorunenDegerler() {   // yorumlayici.Ortam.gorunen_degerler
+    const s = new Map();
+    let m = this;
+    while (m) { for (const [k, v] of m.d) if (!s.has(k)) s.set(k, v); m = m.ebeveyn; }
+    return s;
   }
   tumAdlar() {
     const s = new Set();
@@ -3538,7 +4035,7 @@ function listeCarpimiIpucu(sol, sag) {   // calisma.liste_carpimi_ipucu ile bire
 function nitelikBulunamadiIpucu(ad, mevcut) {   // calisma.nitelik_bulunamadi_ipucu
   const ipucu = `Mevcut özellikler: ${metne(mevcut)}`;
   const oneri = enYakinAday(ad, mevcut);
-  return oneri === null ? ipucu : `Acaba '${oneri}' mı demek istedin? ${ipucu}`;
+  return oneri === null ? ipucu : `${oneriCumlesi(oneri)} ${ipucu}`;
 }
 function metne(v) {
   if (v === true) return "doğru";
@@ -3590,25 +4087,48 @@ function pyRepr(v) {
 }
 function pyListeRepr(liste) { return "[" + liste.map(pyRepr).join(", ") + "]"; }
 
-let kopyaDerinlik = 0;
-function kopya(v) {           // yerlesik.yerlesik_kopya
-  if (v === null || typeof v === "boolean" || typeof v === "bigint" || typeof v === "string" || v instanceof Ondalik || v instanceof Kesir) return v;
-  if (++kopyaDerinlik > 100) { kopyaDerinlik = 0; ret("Çok derin ya da kendini içeren yapı kopyalama"); }
-  try {
-    if (v instanceof OrnekNesnesi) { const y = new OrnekNesnesi(v.kalip); for (const [k, x] of v.nitelikler) y.nitelikler.set(k, kopya(x)); return y; }
-    if (Array.isArray(v)) return v.map(kopya);
-    if (v instanceof Sozluk) { const y = new Sozluk(false); for (const [k, x] of v.m.values()) y.koy(k, kopya(x)); return y; }
-    if (v instanceof Kume) { const y = new Kume(); for (const [k, x] of v.m) y.m.set(k, x); return y; }
-    if (v instanceof YerlesikIslev || v instanceof KullaniciIslevi || v instanceof BagliMetot || v instanceof KalipNesnesi) return v;
-    ret("Bu değerin derin kopyası çevrimdışı motorda desteklenmiyor");
-  } finally { kopyaDerinlik--; }
+function kopya(v) {           // yerlesik.yerlesik_kopya: aynı nesne bir kez kopyalanır (ortak ve kendini içeren yapılar korunur)
+  const yeniler = new Map(), sira = [];
+  const al = x => {
+    if (x === null || typeof x !== "object" || x instanceof Ondalik || x instanceof Kesir || cagrilabilirMi(x)) return x;
+    let y = yeniler.get(x);
+    if (y === undefined) {
+      if (x instanceof OrnekNesnesi) y = new OrnekNesnesi(x.kalip);
+      else if (Array.isArray(x)) y = [];
+      else if (x instanceof Sozluk) y = new Sozluk(false);
+      else if (x instanceof Kume) y = new Kume();
+      else ret("Bu değerin derin kopyası çevrimdışı motorda desteklenmiyor");
+      yeniler.set(x, y);
+      sira.push(x);
+    }
+    return y;
+  };
+  const sonuc = al(v);
+  while (sira.length) {   // özyineleme yok: uzun zincirler de kopyalanır
+    const x = sira.pop(), y = yeniler.get(x);
+    if (x instanceof OrnekNesnesi) for (const [k, d] of x.nitelikler) y.nitelikler.set(k, al(d));
+    else if (Array.isArray(x)) for (const d of x) y.push(al(d));
+    else if (x instanceof Sozluk) for (const [k, d] of x.m.values()) y.koy(k, al(d));
+    else for (const [k, d] of x.m) y.m.set(k, d);
+  }
+  return sonuc;
 }
 
 // --- İşleçler (calisma.islem / tekli / icinde) ---
+function islenenIpucu(degerler, ipucu) {   // calisma.tur_ipucu
+  const adlar = degerler.map(turAdi), ip = VERI.islem_ipuclari;
+  if (adlar.includes("işlev")) return { ipucu: ip.islev };
+  if (adlar.includes("boş")) return { ipucu: ip.bos };
+  if (!ipucu && adlar.includes("metin") && adlar.every(a => a === "metin" || a === "sayı" || a === "kesir")) return { ipucu: ip.sayiya };
+  return ipucu ? { ipucu } : undefined;
+}
+function sayiBeklenir(mesaj, ...degerler) {   // calisma.sayi_beklenir
+  return czh(mesaj, islenenIpucu(degerler));
+}
 function sayiMiKontrol(sol, sag, islec) {
   if (!sayiMi(sol) || !sayiMi(sag)) {
     throw czh(`'${islec}' işlemi yalnızca sayılar arasında yapılabilir ('${turAdi(sol)}' ve '${turAdi(sag)}' verildi).`,
-      (sol instanceof Kume && sag instanceof Kume) ? { ipucu: KUME_ISLEM_IPUCU } : undefined);
+      (sol instanceof Kume && sag instanceof Kume) ? { ipucu: KUME_ISLEM_IPUCU } : islenenIpucu([sol, sag]));
   }
 }
 function sifirMi(v) { return sayiMi(v) && sayiKarsilastir(v, 0n) === 0; }
@@ -3620,9 +4140,24 @@ function metinTekrarla(s, n) {
   if (BigInt(s.length) * n > 1000000n) ret("Çok uzun metin tekrarı");
   return s.repeat(Number(n));
 }
+function usSiniriniDenetle(taban, us) {   // calisma.us_sinirini_denetle
+  if (taban < 0n) taban = -taban;
+  if (us <= 64n || taban < 2n) return;
+  const ikilik = taban.toString(16), bas = ikilik.slice(0, 13);
+  const ikili = us < 10n ** 15n ? (Math.log2(Number("0x" + bas)) + 4 * (ikilik.length - bas.length)) * Number(us) : Infinity;
+  if (ikili <= 2 ** 28) return;
+  const basamak = ikili * Math.log10(2);
+  let uzunluk = "trilyonlarca";
+  for (const [sinir, birim] of [[1e9, "milyon"], [1e12, "milyar"], [1e15, "trilyon"]]) {
+    if (basamak < sinir) { uzunluk = `yaklaşık ${Math.trunc(basamak / (sinir / 1000))} ${birim}`; break; }
+  }
+  throw czh(`Üs almanın sonucu çok büyük: ${uzunluk} basamaklı bir sayı.`,
+    { ipucu: "Art arda üs almada önce sağdaki hesaplanır: a ** b ** c, a ** (b ** c) demektir." });
+}
 function tamUs(a, b) {        // int ** int (b >= 0), tam
   if (a === 0n || a === 1n) return b === 0n ? 1n : a;
   if (a === -1n) return (b % 2n === 0n) ? 1n : -1n;
+  usSiniriniDenetle(a, b);
   const tahmin = Number(b) * Math.log10(Math.abs(Number(a)) || 1);
   if (b > 100000n || tahmin > 20000) ret("Çok büyük üs");
   return a ** b;
@@ -3668,12 +4203,14 @@ function islem(sol, islec, sag) {
       if (sol.length + sag.length > 2000000) ret("Çok uzun metin");
       return sol + sag;
     }
-    const ip = 'Metne çevirmek için metin(...) kullan ya da değeri metnin içine yaz: "Yaş: {yaş}"';
-    if (typeof sol === "string") throw czh(`Metin ile ${turAdi(sag)} doğrudan toplanamaz.`, { ipucu: ip });
-    if (typeof sag === "string") throw czh(`Metin ile ${turAdi(sol)} doğrudan toplanamaz.`, { ipucu: ip });
+    if (typeof sol === "string" || typeof sag === "string") {
+      const tur = turAdi(typeof sol === "string" ? sag : sol), ip = VERI.islem_ipuclari;
+      throw czh(`Metin ile ${tur} doğrudan toplanamaz.`, islenenIpucu([sol, sag], tur === "sayı" || tur === "kesir" ? ip.metin_sayi : ip.metne));
+    }
     if (Array.isArray(sol) && Array.isArray(sag)) return sol.concat(sag);
     throw czh(`'${turAdi(sol)}' ile '${turAdi(sag)}' toplanamaz.`,
-      { ipucu: (sol instanceof Kume && sag instanceof Kume) ? KUME_ISLEM_IPUCU : "Metin ve sayıları birleştirmek için 'metin()' işlevini kullanabilirsin." });
+      (sol instanceof Kume && sag instanceof Kume) ? { ipucu: KUME_ISLEM_IPUCU }
+        : islenenIpucu([sol, sag], Array.isArray(sol) || Array.isArray(sag) ? VERI.islem_ipuclari.liste_toplama : null));
   }
   if (islec === "==") return pyEsit(sol, sag);
   if (islec === "!=") return !pyEsit(sol, sag);
@@ -3691,7 +4228,7 @@ function islem(sol, islec, sag) {
     if (typeof sol === "string" && tSag !== null) return metinTekrarla(sol, tSag);
     const tSol = tamsayiyaDonustur(sol);
     if (typeof sag === "string" && tSol !== null) return metinTekrarla(sag, tSol);
-    throw czh(`'${turAdi(sol)}' ile '${turAdi(sag)}' çarpılamaz.`, { ipucu: listeCarpimiIpucu(sol, sag) });
+    throw czh(`'${turAdi(sol)}' ile '${turAdi(sag)}' çarpılamaz.`, islenenIpucu([sol, sag], listeCarpimiIpucu(sol, sag)));
   }
   if (islec === "/") {
     sayiMiKontrol(sol, sag, "/");
@@ -3725,7 +4262,7 @@ function islem(sol, islec, sag) {
   if (islec === "<" || islec === "<=" || islec === ">" || islec === ">=") {
     const tSol = turAdi(sol), tSag = turAdi(sag);
     if (pyTur(sol) !== pyTur(sag) && !(sayiMi(sol) && sayiMi(sag))) {
-      throw czh(`Farklı türler karşılaştırılamaz: '${tSol}' ve '${tSag}'.`);
+      throw czh(`Farklı türler karşılaştırılamaz: '${tSol}' ve '${tSag}'.`, islenenIpucu([sol, sag]));
     }
     let c;
     if (sayiMi(sol)) c = sayiKarsilastir(sol, sag);
@@ -3734,7 +4271,7 @@ function islem(sol, islec, sag) {
     else {
       if (tSol === tSag) {
         throw czh(`'${tSol}' türündeki değerler büyüklük/küçüklük olarak karşılaştırılamaz.`,
-          tSol === "küme" ? { ipucu: "Alt küme için alt_küme_mi(A, B) kullan." } : undefined);
+          tSol === "küme" ? { ipucu: "Alt küme için alt_küme_mi(A, B) kullan." } : islenenIpucu([sol, sag]));
       }
       throw czh(`Farklı türler karşılaştırılamaz: '${tSol}' ve '${tSag}'.`);
     }
@@ -3748,13 +4285,13 @@ function islem(sol, islec, sag) {
 function tekli(islec, deger) {
   if (deger instanceof Kesir && (islec === "-" || islec === "+")) return islec === "-" ? new Kesir(-deger.p, deger.q) : deger;
   if (islec === "-") {
-    if (!sayiMi(deger)) throw czh(`Eksi işareti (-) yalnızca sayılar için geçerlidir, ${turAdi(deger)} verildi.`);
+    if (!sayiMi(deger)) throw czh(`Eksi işareti (-) yalnızca sayılar için geçerlidir, ${turAdi(deger)} verildi.`, islenenIpucu([deger]));
     if (typeof deger === "boolean") return deger ? -1n : 0n;
     if (tamMi(deger)) return -deger;
     return ondalikEksi(deger);
   }
   if (islec === "+") {
-    if (!sayiMi(deger)) throw czh(`Artı işareti (+) yalnızca sayılar için geçerlidir, ${turAdi(deger)} verildi.`);
+    if (!sayiMi(deger)) throw czh(`Artı işareti (+) yalnızca sayılar için geçerlidir, ${turAdi(deger)} verildi.`, islenenIpucu([deger]));
     return deger;
   }
   if (islec === "değil" || islec === "!" || islec === "degil") return !dogruMu(deger);
@@ -3770,14 +4307,21 @@ function hashlenemezAnahtarHatasi(anahtar) {
 }
 // calisma.islev_degil_ipucu: düz adla çağrılan değer yerleşik bir işlevin adını taşıyorsa (yaz = 30 sonra yaz(1)) yerleşiği örter
 let yerlesikIslevAdlari = null;
-function islevDegilIpucu(ad) {
+function islevDegilIletisi(ad, tur) {
+  return ad === "işlev" ? `Çağrılan değer bir işlev değildir (${tur} türünde).` : `'${ad}' bir işlev değildir (${tur} türünde).`;
+}
+function yerlesikIslevMi(ad) {
+  if (yerlesikIslevAdlari === null) yerlesikIslevAdlari = new Set(VERI.yerlesikler.filter(([, k]) => k.t !== "ondalik").map(([a]) => a));
+  return yerlesikIslevAdlari.has(ad);
+}
+function islevDegilIpucu(ad, tur = null, bosCagri = false) {
   if (ad !== null) {
-    if (yerlesikIslevAdlari === null) yerlesikIslevAdlari = new Set(VERI.yerlesikler.filter(([, k]) => k.t !== "ondalik").map(([a]) => a));
-    if (yerlesikIslevAdlari.has(ad)) {
+    if (yerlesikIslevMi(ad)) {
       return `'${ad}' adlı değişken yerleşik '${ad}' işlevinin üstünü örtüyor. Değişkene başka bir ad ver; örneğin '${ad}_değeri'.`;
     }
   }
-  return "Yalnızca tanımlı işlevleri çağırabilirsin.";
+  if (bosCagri && tur !== "boş") return VERI.bos_cagri_ipucu;
+  return sahip(VERI.islev_degil_ipuclari, tur) ? VERI.islev_degil_ipuclari[tur] : "Yalnızca tanımlı işlevleri çağırabilirsin.";
 }
 function sozlukteVarMi(s, eleman) {
   try { return s.var(eleman); }
@@ -3834,6 +4378,14 @@ function siraHatasiIpucu(uzunluk, liste) {
   if (uzunluk === 0) return liste ? "Dizi boş, hiç eleman yok." : "Metin boş";
   return `Uzunluk ${uzunluk}; geçerli indeksler 0 ile ${uzunluk - 1} arası (sondan: -1 ile -${uzunluk}).`;
 }
+function siraNumarasi(sira) {   // calisma._sira_numarasi
+  const t = tamsayiyaDonustur(sira);
+  if (t === null) {
+    throw czh(`İndeks bir tamsayı olmalıdır, ${turAdi(sira)} verildi.`,
+      typeof sira === "string" ? { ipucu: VERI.islem_ipuclari.sira_metin } : islenenIpucu([sira]));
+  }
+  return t;
+}
 function siraAl(hedef, sira) {
   if (hedef instanceof Sozluk) {
     let g;
@@ -3847,11 +4399,10 @@ function siraAl(hedef, sira) {
     }
     return g[1];
   }
-  const t = tamsayiyaDonustur(sira);
-  if (t === null) throw czh(`İndeks bir tamsayı olmalıdır, ${turAdi(sira)} verildi.`);
   if (!Array.isArray(hedef) && typeof hedef !== "string") {
-    throw czh(`${turAdi(hedef)} türünde indeks erişimi yapılamaz.`, { ipucu: "İndeks erişimi listeler, metinler ve sözlükler için desteklenir." });
+    throw czh(`${turAdi(hedef)} türünde indeks erişimi yapılamaz.`, { ipucu: VERI.islem_ipuclari[hedef === null ? "bos" : "sira_hedef"] });
   }
+  const t = siraNumarasi(sira);
   const ogeler = Array.isArray(hedef) ? hedef : kpOnbellekli(hedef);
   const n = BigInt(ogeler.length);
   const idx = t >= 0n ? t : n + t;
@@ -3866,9 +4417,9 @@ function siraAta(hedef, sira, deger) {
     catch (e) { if (e instanceof HashlenemezHata) throw hashlenemezAnahtarHatasi(sira); throw e; }
     return deger;
   }
-  if (!Array.isArray(hedef)) throw czh(`Yalnızca liste veya sözlük elemanlarına atama yapılabilir (${turAdi(hedef)} verilemez).`);
-  const t = tamsayiyaDonustur(sira);
-  if (t === null) throw czh("İndeks bir tamsayı olmalıdır.");
+  if (!Array.isArray(hedef)) throw czh(`Yalnızca liste veya sözlük elemanlarına atama yapılabilir (${turAdi(hedef)} verilemez).`,
+    hedef === null ? { ipucu: VERI.islem_ipuclari.bos } : undefined);
+  const t = siraNumarasi(sira);
   const n = BigInt(hedef.length);
   const idx = t >= 0n ? t : n + t;
   if (idx < 0n || idx >= n) throw czh(`Liste boyutu aşıldı: indeks ${t}`, { ipucu: siraHatasiIpucu(hedef.length, true) });
@@ -3896,12 +4447,12 @@ function pyDilimIndisleri(uzunluk, bas, bit, adim) {   // PySlice_AdjustIndices
 }
 function dilim(hedef, bas, bit, adim) {
   for (const p of [bas, bit, adim]) {
-    if (p !== null && tamsayiyaDonustur(p) === null) throw czh(`Dilim sınırları tamsayı olmalıdır, ${turAdi(p)} verildi.`);
+    if (p !== null && tamsayiyaDonustur(p) === null) throw czh(`Dilim sınırları tamsayı olmalıdır, ${turAdi(p)} verildi.`, islenenIpucu([p]));
   }
   const k = x => { if (x === null) return null; const t = tamsayiyaDonustur(x); if (t > 10n ** 15n || t < -(10n ** 15n)) ret("Çok büyük dilim sınırı"); return Number(t); };
   const b = k(bas), e = k(bit), a = k(adim);
   if (!Array.isArray(hedef) && typeof hedef !== "string") {
-    throw czh(`${turAdi(hedef)} türünde dilimleme yapılamaz.`, { ipucu: "Dilimleme dizi ve metinler için geçerlidir. Örnek: dizi[0:3]" });
+    throw czh(`${turAdi(hedef)} türünde dilimleme yapılamaz.`, { ipucu: hedef === null ? VERI.islem_ipuclari.bos : "Dilimleme dizi ve metinler için geçerlidir. Örnek: dizi[0:3]" });
   }
   if (a === 0) throw czh("Dilim adımı 0 olamaz.");
   // Python dilimi (calisma.dilim): yarı açık, 0 tabanlı, negatifler sondan
@@ -3910,12 +4461,13 @@ function dilim(hedef, bas, bit, adim) {
   return Array.isArray(hedef) ? sonuc : sonuc.join("");
 }
 function gezHatasi(kol) {
-  return czh(`'${turAdi(kol)}' üzerinde döngü kurulamaz.`, { ipucu: "'her' döngüsü yalnızca liste, sözlük, küme veya metinler üzerinde çalışır." });
+  const tur = turAdi(kol), ip = VERI.islem_ipuclari;
+  return czh(`'${tur}' üzerinde döngü kurulamaz.`, { ipucu: tur === "boş" ? ip.bos : tur === "sayı" ? ip.gez_sayi : ip.gez });
 }
 function araliktaDegerler(bas, bit, adim) {   // aralik_degerleri: [baslangic, bitis, adim] ya da boş
   if (adim === null || adim === undefined) adim = 1n;
   const b = tamsayiyaDonustur(bas), e = tamsayiyaDonustur(bit), a = tamsayiyaDonustur(adim);
-  if (b === null || e === null || a === null) throw czh("Döngü aralık değerleri tamsayı olmalıdır.");
+  if (b === null || e === null || a === null) throw czh("Döngü aralık değerleri tamsayı olmalıdır.", islenenIpucu([bas, bit, adim]));
   if (a === 0n) throw czh("Döngü adımı 0 olamaz.");
   return { b, e, a };
 }
@@ -3958,7 +4510,7 @@ function argumanAdiniCoz(argAd, parametreler, islevAdi, turAdiMetni) {
     if (m.length) benzer = [harita.get(m[0])];
   }
   let ipucu;
-  if (benzer.length) ipucu = `Parametreler: ${parametreler.join(", ")}. Acaba '${benzer[0]}' mı demek istedin?`;
+  if (benzer.length) ipucu = `Parametreler: ${parametreler.join(", ")}. ${oneriCumlesi(benzer[0])}`;
   else if (islevAdi) ipucu = `'${islevAdi}'${turAdiMetni ? " " + turAdiMetni : " işlevinin"} parametreleri: ${parametreler.join(", ")}`;
   else ipucu = `Geçerli parametreler: ${parametreler.join(", ")}`;
   return [null, ipucu];
@@ -4149,7 +4701,6 @@ class Yorumlayici {
     this.derinlik = 0;
     this.cizim = cizim;
     this.anaOrtam = new Ortam(null, false);
-    this.ozgunYerlesikler = new Map();
     yerlesikOrtamiKur(this);
     this.ortam = this.anaOrtam;
     this.koken = { dosya: this.dosya, kaynak: this.kaynak };
@@ -4184,10 +4735,7 @@ class Yorumlayici {
     let disarida = false;
     let m = o.ebeveyn;
     while (m) {
-      if (m.d.has(ad)) {
-        if (m === this.anaOrtam && this.ozgunYerlesikler.has(ad) && m.d.get(ad) === this.ozgunYerlesikler.get(ad)) { /* yerleşik */ }
-        else { disarida = true; break; }
-      }
+      if (m.d.has(ad)) { disarida = !m.yerlesikMi(ad); break; }
       m = m.ebeveyn;
     }
     if (!disarida) return;
@@ -4294,7 +4842,8 @@ class Yorumlayici {
   z_ListeDugumu(d) { return d.elemanlar.map(e => this.yorumla(e)); }
   z_ListeUreticiDugumu(d) {
     const kol = this.yorumla(d.koleksiyon);
-    const ogeler = this.konumlu(d, () => this.gezOgeleri(kol));
+    const ikili = d.degisken_adi2 !== null;
+    const ogeler = this.konumlu(d, () => (ikili ? this.gezIkiliOgeleri(kol) : this.gezOgeleri(kol)));
     const sonuc = d.kume ? new Kume() : [];   // {ifade her x için ...}: öğeler sırayla kümeye eklenir
     const uo = new Ortam(this.ortam, false);
     const eski = this.ortam;
@@ -4302,7 +4851,8 @@ class Yorumlayici {
       this.ortam = uo;
       this.konumlu(d, () => {
         for (const e of ogeler()) {
-          uo.tanimla(d.degisken_adi, e);
+          uo.tanimla(d.degisken_adi, ikili ? e[0] : e);
+          if (ikili) uo.tanimla(d.degisken_adi2, e[1]);
           if (d.kosul !== null && !dogruMu(this.yorumla(d.kosul))) continue;
           if (d.kume) { const v = this.yorumla(d.ifade); this.konumlu(d.ifade, () => sonuc.ekle(v)); }
           else sonuc.push(this.yorumla(d.ifade));
@@ -4313,7 +4863,8 @@ class Yorumlayici {
   }
   z_SozlukUreticiDugumu(d) {
     const kol = this.yorumla(d.koleksiyon);
-    const ogeler = this.konumlu(d, () => this.gezOgeleri(kol));
+    const ikili = d.degisken_adi2 !== null;
+    const ogeler = this.konumlu(d, () => (ikili ? this.gezIkiliOgeleri(kol) : this.gezOgeleri(kol)));
     const sonuc = new Sozluk(false);
     const uo = new Ortam(this.ortam, false);
     const eski = this.ortam;
@@ -4321,7 +4872,8 @@ class Yorumlayici {
       this.ortam = uo;
       this.konumlu(d, () => {
         for (const e of ogeler()) {
-          uo.tanimla(d.degisken_adi, e);
+          uo.tanimla(d.degisken_adi, ikili ? e[0] : e);
+          if (ikili) uo.tanimla(d.degisken_adi2, e[1]);
           if (d.kosul !== null && !dogruMu(this.yorumla(d.kosul))) continue;
           const k = this.yorumla(d.anahtar);
           const v = this.yorumla(d.deger);
@@ -4375,9 +4927,9 @@ class Yorumlayici {
     const isleyici = d.isleyici.tur === "DegiskenDugumu" ? this.degiskenOku(d.isleyici, true) : this.yorumla(d.isleyici);
     const hedefAdi = d.isleyici.ad || d.isleyici.nitelik || "işlev";
     if (!cagrilabilirMi(isleyici)) {
-      throw czh(`'${hedefAdi}' bir işlev değildir (${turAdi(isleyici)} türünde).`, {
+      throw czh(islevDegilIletisi(hedefAdi, turAdi(isleyici)), {
         satir: d.isleyici.satir, sutun: d.isleyici.sutun, dosya: this.dosya, kaynak: this.kaynak,
-        ipucu: islevDegilIpucu(d.isleyici.tur === "DegiskenDugumu" ? hedefAdi : null),
+        ipucu: islevDegilIpucu(d.isleyici.tur === "DegiskenDugumu" ? hedefAdi : null, turAdi(isleyici)),
       });
     }
     return this.hedefiCagir(isleyici, hedefAdi, [sonuc], [], d, true, null);
@@ -4466,7 +5018,8 @@ class Yorumlayici {
       if (nesne.nitelikler.has(ad)) return nesne.nitelikler.get(ad);
       if (nesne.kalip.metotlar.has(ad)) return new BagliMetot(nesne, nesne.kalip.metotlar.get(ad));
       throw czh(`'${nesne.kalip.ad}' nesnesinde '${ad}' adında bir özellik veya metot bulunamadı.`,
-        { ipucu: nitelikBulunamadiIpucu(ad, [...nesne.nitelikler.keys(), ...nesne.kalip.metotlar.keys()]) });
+        { ipucu: nesne.kalip.alanAdlari.includes(ad) ? olusmamisAlanIpucu(ad) :
+          nitelikBulunamadiIpucu(ad, [...nesne.nitelikler.keys(), ...nesne.kalip.metotlar.keys()]) });
     }
     if (nesne instanceof KalipNesnesi) {
       if (nesne.metotlar.has(ad)) return nesne.metotlar.get(ad);
@@ -4510,21 +5063,39 @@ class Yorumlayici {
     if (nesne instanceof Sozluk) {
       if (nesne.modul) {
         if (nesne.var(ad)) return nesne.al(ad);
-        throw czh(`Modülde '${ad}' ögesi bulunamadı.`);
+        const oneri = enYakinAday(ad, Array.from(nesne.anahtarlar(), String).sort(kodNoktasiKarsilastir));
+        throw czh(`Modülde '${ad}' ögesi bulunamadı.`, { ipucu: oneri === null ? null : oneriCumlesi(oneri) });
       }
-      throw czh(`Sözlükte nokta erişimi desteklenmiyor; sözlük["${ad}"] yaz.`,
-        { ipucu: "Nokta erişimi yalnızca kalıp alanları, metotlar ve modüller içindir." });
+      throw czh(`Sözlükte nokta erişimi desteklenmiyor; sözlük["${ad}"] yaz.`, { ipucu: NOKTA_ERISIMI_IPUCU });
     }
-    throw czh(`'${turAdi(nesne)}' nesnesinde nitelik erişimi yapılamaz.`);
+    const hata = czh(`'${turAdi(nesne)}' nesnesinde nitelik erişimi yapılamaz.`, nesne === null ? { ipucu: VERI.islem_ipuclari.bos } : undefined);
+    hata.noktaIpucuAlir = nesne !== null;   // boş alıcıda sorun ad değil değerdir
+    throw hata;
+  }
+  noktaIpucu(ad, alici, cagriMi) {   // yorumlayici._nokta_ipucu
+    const ortam = this.ortam;
+    return () => noktaHatasiIpucu(ad, alici, ortam.gorunenDegerler(), cagriMi);
+  }
+  noktaHatasi(hata, d, alici, cagriMi) {   // yorumlayici._nokta_hatasi
+    if (hata.noktaIpucuAlir) hata.ipucu = this.noktaIpucu(d.nitelik, alici, cagriMi);
+    return this.konumEkle(hata, d);
+  }
+  nitelikOku(d, nesne) {   // yorumlayici._nitelik_oku
+    if (nesne instanceof Sozluk && !nesne.modul) {
+      const aliciAdi = (d.hedef.tur === "DegiskenDugumu" ? d.hedef.ad : null) || "sözlük";
+      throw this.konumEkle(czh(`Sözlükte nokta erişimi desteklenmiyor; ${aliciAdi}["${d.nitelik}"] yaz.`,
+        { ipucu: this.noktaIpucu(d.nitelik, nesne, false) }), d);
+    }
+    try { return this.nitelikAl(nesne, d.nitelik); }
+    catch (e) { if (czhMi(e)) throw this.noktaHatasi(e, d, nesne, false); throw e; }
   }
   nitelikAta(nesne, ad, deger) {
     if (nesne instanceof OrnekNesnesi) { nesne.nitelikler.set(ad, deger); return deger; }
     if (nesne instanceof Sozluk) {
       if (nesne.modul) { nesne.koy(ad, deger); return deger; }
-      throw czh(`Sözlükte nokta erişimi desteklenmiyor; sözlük["${ad}"] yaz.`,
-        { ipucu: "Nokta erişimi yalnızca kalıp alanları, metotlar ve modüller içindir." });
+      throw czh(`Sözlükte nokta erişimi desteklenmiyor; sözlük["${ad}"] yaz.`, { ipucu: NOKTA_ERISIMI_IPUCU });
     }
-    throw czh(`'${turAdi(nesne)}' nesnesine nitelik ataması yapılamaz.`);
+    throw czh(`'${turAdi(nesne)}' nesnesine nitelik ataması yapılamaz.`, nesne === null ? { ipucu: VERI.islem_ipuclari.bos } : undefined);
   }
   solDegerOku(dugum) {   // _sol_deger_oku_ve_yazici_olustur (yalnız okuma)
     if (dugum.tur === "IndeksErisimDugumu") {
@@ -4533,8 +5104,7 @@ class Yorumlayici {
       return this.konumlu(dugum, () => siraAl(kol, idx));
     }
     if (dugum.tur === "NitelikErisimDugumu") {
-      const nesne = this.yorumla(dugum.hedef);
-      return this.konumlu(dugum, () => this.nitelikAl(nesne, dugum.nitelik));
+      return this.nitelikOku(dugum, this.yorumla(dugum.hedef));
     }
     return this.yorumla(dugum);
   }
@@ -4566,7 +5136,7 @@ class Yorumlayici {
     for (const bi of konumsal) {
       if (bi instanceof Sozluk && !bi.modul) {
         throw czh(`Sözlükte nokta erişimi desteklenmiyor; sözlük["${kok}"] yaz.`,
-          { satir: d.satir, sutun: d.sutun, dosya: this.dosya, kaynak: this.kaynak, ipucu: "Nokta erişimi yalnızca kalıp alanları, metotlar ve modüller içindir." });
+          { satir: d.satir, sutun: d.sutun, dosya: this.dosya, kaynak: this.kaynak, ipucu: NOKTA_ERISIMI_IPUCU });
       }
       let vi;
       try { vi = this.nitelikAl(bi, kok); }
@@ -4625,13 +5195,17 @@ class Yorumlayici {
           }
           const aliciAdi = (d.hedef.hedef.tur === "DegiskenDugumu" ? d.hedef.hedef.ad : null) || "sözlük";
           throw this.konumEkle(czh(`Sözlükte nokta erişimi desteklenmiyor; ${aliciAdi}["${hedefAdi}"](...) yaz.`,
-            { ipucu: "Sözlükte nokta çağrısı yalnızca yerleşik veya tanımlı işlevler (UFCS) içindir." }), d.hedef);
+            { ipucu: this.noktaIpucu(hedefAdi, alici, true) }), d.hedef);
         }
       } else {
         try { hedef = this.nitelikAl(alici, hedefAdi); yerlesikParamAra = false; }
         catch (e) {
           if (!czhMi(e)) throw e;
           const u = this.ortam.bul(hedefAdi);
+          if (alici instanceof Sozluk) {   // modül bir ad alanıdır: dışarıdaki işlev modülün kendisiyle çağrılmaz
+            if (u.var && cagrilabilirMi(u.deger)) e.ipucu = modulDisiIpucu(hedefAdi);
+            throw this.konumEkle(e, d.hedef);
+          }
           if (u.var && cagrilabilirMi(u.deger)) { hedef = u.deger; ufcsAlici = alici; yerlesikParamAra = true; }
           else {
             const kok = ortaklikKoku(hedefAdi);
@@ -4649,7 +5223,7 @@ class Yorumlayici {
             if (hedefAdi === "eklen") {
               throw tanimsizAdHatasi(hedefAdi, null, d.hedef.satir, d.hedef.sutun, this.dosya, this.kaynak, true);
             }
-            throw this.konumEkle(e, d.hedef);
+            throw this.noktaHatasi(e, d.hedef, alici, true);
           }
         }
       }
@@ -4658,9 +5232,9 @@ class Yorumlayici {
       hedefAdi = "işlev";
     }
     if (!cagrilabilirMi(hedef)) {
-      throw czh(`'${hedefAdi}' bir işlev değildir (${turAdi(hedef)} türünde).`,
+      throw czh(islevDegilIletisi(hedefAdi, turAdi(hedef)),
         { satir: d.satir, sutun: d.sutun, dosya: this.dosya, kaynak: this.kaynak,
-          ipucu: islevDegilIpucu(d.hedef.tur === "DegiskenDugumu" ? hedefAdi : null) });
+          ipucu: islevDegilIpucu(d.hedef.tur === "DegiskenDugumu" ? hedefAdi : null, turAdi(hedef), !d.argumanlar.length) });
     }
     const [kArgs, adli] = this.argumanlariDegerlendir(d);
     const konumsal = ufcsAlici === YOK ? kArgs : [ufcsAlici, ...kArgs];
@@ -4784,8 +5358,13 @@ class Yorumlayici {
     try {
       this.ortam = oo;
       if (k.koken && k.koken !== eskiKoken) this.kokenAyarla(k.koken);
-      for (const x of k.alanDeyimleri) this.calistir(x);
-      for (const [ad, v] of oo.d) if (ad !== "bu" && ad !== "kendisi") ornek.nitelikler.set(ad, kopya(v));
+      const nt = ornek.nitelikler;
+      k.alanDeyimleri.forEach((x, i) => {
+        this.calistir(x);
+        const alan = k.deyimAlanlari[i];
+        if (oo.d.has(alan)) nt.set(alan, oo.d.get(alan));   // sonraki alanların başlangıç değeri 'bu.<alan>' diye de okuyabilir
+      });
+      for (const [ad, v] of oo.d) if (ad !== "bu" && ad !== "kendisi") nt.set(ad, kopya(nt.has(ad) ? nt.get(ad) : v));
     } finally { this.ortam = eski; if (this.koken !== eskiKoken) this.kokenAyarla(eskiKoken); }
     let kurucu = null;
     for (const ad of KURUCU_ADLARI) {
@@ -4868,15 +5447,7 @@ class Yorumlayici {
     const i = this.yorumla(d.indeks);
     return this.konumlu(d, () => siraAl(h, i));
   }
-  z_NitelikErisimDugumu(d) {
-    const h = this.yorumla(d.hedef);
-    if (h instanceof Sozluk && !h.modul) {
-      const aliciAdi = (d.hedef.tur === "DegiskenDugumu" ? d.hedef.ad : null) || "sözlük";
-      throw this.konumEkle(czh(`Sözlükte nokta erişimi desteklenmiyor; ${aliciAdi}["${d.nitelik}"] yaz.`,
-        { ipucu: "Nokta erişimi yalnızca kalıp alanları, metotlar ve modüller içindir." }), d);
-    }
-    return this.konumlu(d, () => this.nitelikAl(h, d.nitelik));
-  }
+  z_NitelikErisimDugumu(d) { return this.nitelikOku(d, this.yorumla(d.hedef)); }
   // --- deyimler ---
   z_AtamaDugumu(d) {
     const ust = { satir: d.satir, sutun: d.sutun, dosya: this.dosya, kaynak: this.kaynak };
@@ -4885,7 +5456,7 @@ class Yorumlayici {
       let yeni;
       if (d.islec === "=") { this.kapsamUyarisiDenetle(ad, d.satir); yeni = this.yorumla(d.deger); }
       else {
-        const eskiD = this.ortam.getir(ad, this, d.satir, d.sutun, false);
+        const eskiD = this.ortam.getir(ad, this, d.hedef.satir, d.hedef.sutun, false);
         const v = this.yorumla(d.deger);
         yeni = this.bilesikAtamaDegeri(eskiD, d, v);
       }
@@ -4898,7 +5469,7 @@ class Yorumlayici {
       if (nesne instanceof Sozluk && !nesne.modul) {
         const aliciAdi = (d.hedef.hedef.tur === "DegiskenDugumu" ? d.hedef.hedef.ad : null) || "sözlük";
         throw this.konumEkle(czh(`Sözlükte nokta erişimi desteklenmiyor; ${aliciAdi}["${nit}"] yaz.`,
-          { ipucu: "Nokta erişimi yalnızca kalıp alanları, metotlar ve modüller içindir." }), d);
+          { ipucu: NOKTA_ERISIMI_IPUCU }), d);
       }
       return this.konumlu(d, () => {
         if (d.islec === "=") { const v = this.yorumla(d.deger); return this.nitelikAta(nesne, nit, v); }
@@ -4966,7 +5537,7 @@ class Yorumlayici {
         if (nesne instanceof Sozluk && !nesne.modul) {
           const aliciAdi = (hedef.hedef.tur === "DegiskenDugumu" ? hedef.hedef.ad : null) || "sözlük";
           throw this.konumEkle(czh(`Sözlükte nokta erişimi desteklenmiyor; ${aliciAdi}["${nit}"] yaz.`,
-            { ipucu: "Nokta erişimi yalnızca kalıp alanları, metotlar ve modüller içindir." }), hedef);
+            { ipucu: NOKTA_ERISIMI_IPUCU }), hedef);
         }
         this.konumlu(hedef, () => this.nitelikAta(nesne, nit, val));
       } else if (hedef.tur === "IndeksErisimDugumu") {
@@ -4993,7 +5564,7 @@ class Yorumlayici {
     const v = this.yorumla(d.adet);
     const adet = this.konumlu(d, () => {
       const t = tamsayiyaDonustur(v);
-      if (t === null) throw czh("Tekrar sayısı tam sayı olmalı.");
+      if (t === null) throw czh("Tekrar sayısı tam sayı olmalı.", islenenIpucu([v]));
       return t > 0n ? t : 0n;
     });
     for (let i = 0n; i < adet; i++) { if (this.dongu(d.govde)) break; }
@@ -5142,6 +5713,12 @@ class Yorumlayici {
     const v = d.deger !== null ? this.yorumla(d.deger) : null;
     throw new DonusIadesi(v);
   }
+  z_SozlesmeDugumu(d) {   // yorumlayici._ziyaret_SozlesmeDugumu
+    if (dogruMu(this.yorumla(d.kosul))) return null;
+    let m = "Sözleşme sağlanmadı.";
+    if (d.mesaj !== null) { m = this.yorumla(d.mesaj); if (typeof m !== "string") m = metne(m); }
+    throw this.konumEkle(new PHata("DogrulamaHatasi", m), d);
+  }
   z_KirDugumu() { throw KIR; }
   z_DevamDugumu() { throw DEVAM; }
   z_IfadeDeyimiDugumu(d) { return this.yorumla(d.ifade); }
@@ -5154,7 +5731,7 @@ class Yorumlayici {
   z_KalipTanimDugumu(d) {
     const metotlar = new Map();
     for (const m of d.metotlar) metotlar.set(m.ad, new KullaniciIslevi(m.ad, m.parametreler, m.govde, this.ortam, m.varsayilanlar, this.koken));
-    const k = new KalipNesnesi(d.ad, d.alanlar, metotlar, this.ortam, this.koken);
+    const k = new KalipNesnesi(d.ad, d.alanlar, metotlar, this.ortam, this.koken, d.eklenen_alanlar);
     this.ortam.tanimla(d.ad, k, false, this, d.satir, d.sutun);
     return k;
   }
@@ -5409,16 +5986,16 @@ function siraliKopya(ogeler, ters, anahtarlar = ogeler) {
   return sirali.map(p => ogeler[p[1]]);
 }
 function sayiNormalize(v, islevAdi) {
-  if (typeof v === "boolean" || !(sayiMi(v) || v instanceof Kesir)) throw czh(`'${islevAdi}' işlevi yalnızca sayılarla çalışır, ${turAdi(v)} verildi.`);
+  if (typeof v === "boolean" || !(sayiMi(v) || v instanceof Kesir)) throw sayiBeklenir(`'${islevAdi}' işlevi yalnızca sayılarla çalışır, ${turAdi(v)} verildi.`, v);
   return v;
 }
 function sayiArgumanDenetle(v, islevAdi) {
-  if (typeof v === "boolean" || !(sayiMi(v) || v instanceof Kesir)) throw czh(`'${islevAdi}' işlevi bir sayı bekliyor, ${turAdi(v)} verildi.`);
+  if (typeof v === "boolean" || !(sayiMi(v) || v instanceof Kesir)) throw sayiBeklenir(`'${islevAdi}' işlevi bir sayı bekliyor, ${turAdi(v)} verildi.`, v);
 }
 function kesirSayiKontrol(sol, sag, islec) {   // calisma.sayi_mi_kontrol (int/bool/Decimal/Fraction)
   if (!kesirSayisiMi(sol) || !kesirSayisiMi(sag)) {
     throw czh(`'${islec}' işlemi yalnızca sayılar arasında yapılabilir ('${turAdi(sol)}' ve '${turAdi(sag)}' verildi).`,
-      (sol instanceof Kume && sag instanceof Kume) ? { ipucu: KUME_ISLEM_IPUCU } : undefined);
+      (sol instanceof Kume && sag instanceof Kume) ? { ipucu: KUME_ISLEM_IPUCU } : islenenIpucu([sol, sag]));
   }
 }
 function kesHesapla(a, b, islemAdi) {   // yerlesik._kes_hesapla
@@ -5551,7 +6128,7 @@ function sayiYazisi(deger) {
     }
   }
   if (typeof deger === "boolean" || !(typeof deger === "bigint" || deger instanceof Ondalik)) {
-    throw czh(`'sayı_yaz' işlevi bir sayı bekliyor, ${turAdi(deger)} verildi.`);
+    throw sayiBeklenir(`'sayı_yaz' işlevi bir sayı bekliyor, ${turAdi(deger)} verildi.`, deger);
   }
   const tam = tamsayiyaDonustur(deger);
   if (tam !== null) {
@@ -5817,6 +6394,7 @@ function pyJsonDumps(deger, girinti) {
           let ks;
           if (typeof k === "string") ks = pyJsonMetinKacis(k);
           else if (typeof k === "bigint") ks = pyJsonMetinKacis(tamMetni(k));
+          else if (k instanceof Ondalik && ondalikTamMi(k)) ks = pyJsonMetinKacis(tamMetni(ondalikKesik(k)));
           else if (k === true) ks = '"true"';
           else if (k === false) ks = '"false"';
           else if (k === null) ks = '"null"';
@@ -5976,7 +6554,7 @@ function _trigDereceRadyan(derece) {
   else if (typeof derece === "boolean") d = derece ? 1 : 0;
   else if (typeof derece === "bigint") d = Number(derece);
   else if (derece instanceof Ondalik) d = Number(ondalikStr(derece));
-  else throw czh("Açı bir sayı olmalıdır.");
+  else throw sayiBeklenir("Açı bir sayı olmalıdır.", derece);
   if (!Number.isFinite(d)) ret("Trigonometride sayısal taşma");
   return d * (Math.PI / 180);
 }
@@ -5985,7 +6563,54 @@ function _trigSonuc(v) {
   return ondalikMetinden(String(v));
 }
 
+function _logSayisi(v, mesaj) {   // yerlesik._gercek_sayi_al
+  let d;
+  if (v instanceof Kesir) d = Number(v.p) / Number(v.q);
+  else if (typeof v === "boolean") d = v ? 1 : 0;
+  else if (typeof v === "bigint") d = Number(v);
+  else if (v instanceof Ondalik) d = Number(ondalikStr(v));
+  else throw sayiBeklenir(mesaj, v);
+  if (!Number.isFinite(d)) throw czh("Sayı, gerçek sayıya çevrilemeyecek kadar büyük.");
+  return d;
+}
+function _dereceyeCevir(radyan) {   // yerlesik._dereceye_cevir
+  const derece = radyan * (180 / Math.PI), tam = Math.round(derece);
+  return ondalikMetinden(String(Math.abs(derece - tam) < 1e-15 * Math.abs(tam) ? tam : derece));
+}
+function _birAraligi(x, ad) {
+  if (!(x >= -1 && x <= 1)) throw czh(`${ad} yalnız -1 ile 1 arasındaki sayılar için hesaplanır.`);
+  return x + 0;
+}
+function _logDenetle(v, x) {   // yerlesik._logaritmasi_alinabilir_mi
+  const eksi = v instanceof Kesir ? v.p <= 0n : (typeof v === "boolean" ? !v : sayiKarsilastir(v, 0n) <= 0);
+  if (eksi) throw czh("Sıfırın ve negatif sayıların logaritması alınamaz.");
+  if (x === 0) throw czh("Sayı, gerçek sayıya çevrilemeyecek kadar küçük.");
+}
+
+function _bitTam(v, ad) {   // calisma._egitim_tamsayi_al
+  const t = tamsayiyaDonustur(v);
+  if (t === null) {
+    throw czh(`'${ad}' yalnızca tam sayılarla çalışır, '${turAdi(v)}' veya kesirli değer verildi.`,
+      { ipucu: "Argümanların tam sayı olduğundan emin ol." });
+  }
+  return t;
+}
+function _bitKaydirma(n, ad) {   // calisma.egitim_sola_kaydir, egitim_saga_kaydir
+  const t = _bitTam(n, ad);
+  if (t < 0n || t > 1024n) {
+    throw czh(`Kaydırma miktarı 0 ile 1024 arasında olmalıdır (${t} verildi).`, { ipucu: "Geçerli bir kaydırma miktarı girin." });
+  }
+  return t;
+}
+
 const UYGULAMALAR = {
+  // BigInt işleçleri Python'unkiler gibi sınırsız uzunlukta iki tümleyenle çalışır
+  egitim_bit_ve: (y, [a, b]) => { const x = _bitTam(a, "bit_ve"); return x & _bitTam(b, "bit_ve"); },
+  egitim_bit_veya: (y, [a, b]) => { const x = _bitTam(a, "bit_veya"); return x | _bitTam(b, "bit_veya"); },
+  egitim_bit_ozel_veya: (y, [a, b]) => { const x = _bitTam(a, "bit_özel_veya"); return x ^ _bitTam(b, "bit_özel_veya"); },
+  egitim_bit_degil: (y, [a]) => ~_bitTam(a, "bit_değil"),
+  egitim_sola_kaydir: (y, [a, n]) => { const x = _bitTam(a, "sola_kaydır"); return x << _bitKaydirma(n, "sola_kaydır"); },
+  egitim_saga_kaydir: (y, [a, n]) => { const x = _bitTam(a, "sağa_kaydır"); return x >> _bitKaydirma(n, "sağa_kaydır"); },
   yerlesik_yazdir: (y, a) => { y.yaz(a.map(metne).join(" ") + "\n"); return null; },
   yerlesik_tur: (y, [v]) => turAdi(v),
   yerlesik_metin: (y, [v]) => metne(v),
@@ -6030,7 +6655,7 @@ const UYGULAMALAR = {
     }
     if (!Array.isArray(k)) throw czh("İlk argüman bir dizi veya sözlük olmalıdır.");
     const t = tamsayiyaDonustur(indeks);
-    if (t === null) throw czh("Dizi indeksi bir tamsayı olmalıdır.");
+    if (t === null) throw sayiBeklenir("Dizi indeksi bir tamsayı olmalıdır.", indeks);
     const n = BigInt(k.length);
     const idx = t >= 0n ? t : n + t;
     if (idx < 0n || idx >= n) throw czh(`Geçersiz dizi indeksi: ${t}`, { ipucu: siraHatasiIpucu(k.length, true) });
@@ -6043,7 +6668,7 @@ const UYGULAMALAR = {
   },
   yerlesik_aralik: (y, [b, e, a]) => {
     const tb = tamsayiyaDonustur(b), te = tamsayiyaDonustur(e), ta = tamsayiyaDonustur(a);
-    if (tb === null || te === null || ta === null) throw czh("Aralık parametreleri tamsayı olmalıdır.");
+    if (tb === null || te === null || ta === null) throw sayiBeklenir("Aralık parametreleri tamsayı olmalıdır.", b, e, a);
     if (ta === 0n) throw czh("Aralık adımı 0 olamaz.");
     const sonuc = [];
     const ekle = (v) => { sonuc.push(v); if (sonuc.length > 1000000) ret("Çok uzun aralık"); };
@@ -6236,7 +6861,7 @@ const UYGULAMALAR = {
   yerlesik_kes_kalan: (y, [a, b]) => kesHesapla(a, b, "kes_kalan")[1],
   yerlesik_yakin_mi: (y, [a, b, tolerans]) => {   // yerlesik.yerlesik_yakin_mi
     kesirSayiKontrol(a, b, "yakın_mı");
-    if (!kesirSayisiMi(tolerans)) throw czh(`'yakın_mı' toleransı bir sayı olmalıdır, ${turAdi(tolerans)} verildi.`);
+    if (!kesirSayisiMi(tolerans)) throw sayiBeklenir(`'yakın_mı' toleransı bir sayı olmalıdır, ${turAdi(tolerans)} verildi.`, tolerans);
     const da = od(kesirOndalik(a)), db = od(kesirOndalik(b)), dtol = od(kesirOndalik(tolerans));
     const fark = ondalikMutlak(ondalikCikar(da, db));
     const ma = ondalikMutlak(da), mb = ondalikMutlak(db);
@@ -6272,7 +6897,7 @@ const UYGULAMALAR = {
   yerlesik_en_kucuk: (y, [dz, an]) => enUcBul(y, dz, an, "en_küçük", false),
   yerlesik_mutlak: (y, [s]) => {
     if (s instanceof Kesir) return new Kesir(s.p < 0n ? -s.p : s.p, s.q);
-    if (!sayiMi(s)) throw czh("Mutlak değer için bir sayı gereklidir.");
+    if (!sayiMi(s)) throw sayiBeklenir("Mutlak değer için bir sayı gereklidir.", s);
     if (typeof s === "boolean") return s ? 1n : 0n;
     if (tamMi(s)) return s < 0n ? -s : s;
     return ondalikMutlak(s);
@@ -6334,9 +6959,9 @@ const UYGULAMALAR = {
   },
   yerlesik_yuvarla: (y, [s, b]) => {
     if (s instanceof Kesir) s = kesirOndalik(s);
-    if (!sayiMi(s)) throw czh("Yuvarlama için bir sayı gereklidir.");
+    if (!sayiMi(s)) throw sayiBeklenir("Yuvarlama için bir sayı gereklidir.", s);
     const tb = tamsayiyaDonustur(b);
-    if (tb === null) throw czh("Yuvarlama basamağı tamsayı olmalıdır.");
+    if (tb === null) throw sayiBeklenir("Yuvarlama basamağı tamsayı olmalıdır.", b);
     if (tb > 1000n || tb < -1000n) ret("Çok büyük yuvarlama basamağı");
     const nb = Number(tb);
     const q = quantizeYukari(od(s), -nb);
@@ -6344,7 +6969,7 @@ const UYGULAMALAR = {
   },
   yerlesik_karekok: (y, [s]) => {
     if (s instanceof Kesir) s = kesirOndalik(s);
-    if (!sayiMi(s)) throw czh("Karekök için bir sayı gereklidir.");
+    if (!sayiMi(s)) throw sayiBeklenir("Karekök için bir sayı gereklidir.", s);
     if (sayiKarsilastir(s, 0n) < 0) throw czh("Negatif sayıların karekökü alınamaz.");
     return ondalikSonucTamsa(ondalikKok(od(s)));
   },
@@ -6360,15 +6985,48 @@ const UYGULAMALAR = {
     const r = _trigDereceRadyan(derece);
     return _trigSonuc(Math.tan(r));
   },
+  yerlesik_arksinus: (y, [s]) =>
+    _dereceyeCevir(Math.asin(_birAraligi(_logSayisi(s, "Arksinüs için bir sayı gereklidir."), "Arksinüs"))),
+  yerlesik_arkkosinus: (y, [s]) =>
+    _dereceyeCevir(Math.acos(_birAraligi(_logSayisi(s, "Arkkosinüs için bir sayı gereklidir."), "Arkkosinüs"))),
+  yerlesik_arktanjant: (y, [dikey, yatay]) => {
+    const d = _logSayisi(dikey, "Arktanjant için bir sayı gereklidir.");
+    return _dereceyeCevir(Math.atan2(d + 0, _logSayisi(yatay, "Arktanjant için bir sayı gereklidir.") + 0));
+  },
+  yerlesik_ln: (y, [s]) => {
+    const x = _logSayisi(s, "Logaritma için bir sayı gereklidir.");
+    _logDenetle(s, x);
+    return ondalikMetinden(String(Math.log(x)));
+  },
+  yerlesik_logaritma: (y, [s, taban]) => {
+    const x = _logSayisi(s, "Logaritma için bir sayı gereklidir.");
+    const t = _logSayisi(taban, "Logaritma tabanı bir sayı olmalıdır.");
+    _logDenetle(s, x);
+    if (t <= 0 || t === 1) throw czh("Logaritma tabanı 0'dan büyük ve 1'den farklı olmalıdır.");
+    let r;
+    if (t === 10) r = Math.log10(x);
+    else if (t === 2) r = Math.log2(x);
+    else {
+      r = Math.log(x) / Math.log(t);
+      const tam = Math.round(r);
+      if (Math.abs(r - tam) < 1e-9 && Math.abs(tam) <= 1024 && t ** tam === x) r = tam;
+    }
+    return ondalikMetinden(String(r));
+  },
+  yerlesik_ustel: (y, [us]) => {
+    const x = _logSayisi(us, "Üstel işlev için bir sayı gereklidir.");
+    if (x > 709.782712893384) throw czh("Üstel işlevin sonucu çok büyük: üs en çok 709 olabilir.");
+    return ondalikMetinden(String(Math.exp(x)));
+  },
   yerlesik_taban: (y, [s]) => {
     if (s instanceof Kesir) return pyTamBol(s.p, s.q);
-    if (!sayiMi(s)) throw czh("Argüman bir sayı olmalıdır.");
+    if (!sayiMi(s)) throw sayiBeklenir("Argüman bir sayı olmalıdır.", s);
     if (typeof s === "boolean") return s ? 1n : 0n;
     return tamMi(s) ? s : ondalikTaban(s);
   },
   yerlesik_tavan: (y, [s]) => {
     if (s instanceof Kesir) return -pyTamBol(-s.p, s.q);
-    if (!sayiMi(s)) throw czh("Argüman bir sayı olmalıdır.");
+    if (!sayiMi(s)) throw sayiBeklenir("Argüman bir sayı olmalıdır.", s);
     if (typeof s === "boolean") return s ? 1n : 0n;
     return tamMi(s) ? s : ondalikTavan(s);
   },
@@ -6427,11 +7085,11 @@ const UYGULAMALAR = {
     return kesirYap(tp, tq);
   },
   yerlesik_pay: (y, [s]) => {
-    if (typeof s === "boolean" || !kesirSayisiMi(s)) throw czh(`'pay' işlevi bir sayı bekler, ${turAdi(s)} verildi.`);
+    if (typeof s === "boolean" || !kesirSayisiMi(s)) throw sayiBeklenir(`'pay' işlevi bir sayı bekler, ${turAdi(s)} verildi.`, s);
     return kesireCevir(s).p;
   },
   yerlesik_payda: (y, [s]) => {
-    if (typeof s === "boolean" || !kesirSayisiMi(s)) throw czh(`'payda' işlevi bir sayı bekler, ${turAdi(s)} verildi.`);
+    if (typeof s === "boolean" || !kesirSayisiMi(s)) throw sayiBeklenir(`'payda' işlevi bir sayı bekler, ${turAdi(s)} verildi.`, s);
     return kesireCevir(s).q;
   },
   yerlesik_metin_mi: (y, [v]) => typeof v === "string",
@@ -6447,7 +7105,7 @@ const UYGULAMALAR = {
   yerlesik_ek: (y, [d, e]) => yerlesikEk(d, e),
   yerlesik_rastgele: (y, [a, u]) => {
     let ta = tamsayiyaDonustur(a), tu = tamsayiyaDonustur(u);
-    if (ta === null || tu === null) throw czh("'rastgele' işlevinin sınırları tamsayı olmalıdır.");
+    if (ta === null || tu === null) throw sayiBeklenir("'rastgele' işlevinin sınırları tamsayı olmalıdır.", a, u);
     if (ta > tu) [ta, tu] = [tu, ta];
     y.rastgeleKullanildi = true;
     return rastgeleTam(ta, tu);
@@ -6471,6 +7129,21 @@ const UYGULAMALAR = {
   yerlesik_kirp: (y, [m]) => { if (typeof m !== "string") throw czh("Argüman bir metin olmalıdır."); return pyStrip(m); },
   yerlesik_baslar_mi: (y, [m, o]) => { if (typeof m !== "string") return false; return m.startsWith(typeof o === "string" ? o : metne(o)); },
   yerlesik_biter_mi: (y, [m, o]) => { if (typeof m !== "string") return false; return m.endsWith(typeof o === "string" ? o : metne(o)); },
+  yerlesik_bul: (y, [h, a, b]) => {
+    if (typeof h !== "string" && !Array.isArray(h)) throw czh(`'bul' işlevi bir metin ya da dizi bekliyor, ${turAdi(h)} verildi.`);
+    if (typeof h === "string" && typeof a !== "string") throw czh(`'bul' bir metnin içinde yalnız metin arayabilir, ${turAdi(a)} verildi.`,
+      { ipucu: "Sayıyı aramak için önce metne çevir: bul(m, metin(5))" });
+    const bas = b === undefined ? 0n : tamsayiyaDonustur(b);
+    if (bas === null || bas < 0n) throw czh("'bul' başlangıcı 0 ya da daha büyük bir tam sayı olmalıdır.");
+    if (typeof h === "string") {
+      const k = kp(h);
+      if (bas > BigInt(k.length)) return null;
+      const atlanan = k.slice(0, Number(bas)).join("").length, yer = h.indexOf(a, atlanan);
+      return yer < 0 ? null : bas + BigInt(kpUzunluk(h.slice(atlanan, yer)));
+    }
+    if (bas < BigInt(h.length)) for (let i = Number(bas); i < h.length; i++) if (h[i] === a || pyEsit(h[i], a)) return BigInt(i);
+    return null;
+  },
   yerlesik_icerir_mi: (y, [h, a]) => {
     if (typeof h === "string") {
       if (typeof a !== "string") throw czh(`'içerir_mi' bir metnin içinde yalnız metin arayabilir, ${turAdi(a)} verildi.`,
@@ -6481,7 +7154,7 @@ const UYGULAMALAR = {
     if (h instanceof Sozluk) return sozlukteVarMi(h, a);
     return false;
   },
-  sinirli_bekle: (y, [s]) => { if (!sayiMi(s)) throw czh("Bekleme süresi bir sayı olmalıdır."); return null; },
+  sinirli_bekle: (y, [s]) => { if (!sayiMi(s)) throw sayiBeklenir("Bekleme süresi bir sayı olmalıdır.", s); return null; },
   sinirli_ari: (y, a) => y.ariBaslat(a[0], a.slice(1), "İşçi Arı"),
   sinirli_kuyruk: (y, [kapasite]) => {
     if (kapasite === undefined) return new PetekKuyrugu(0n);
@@ -6556,8 +7229,8 @@ function yerlesikOrtamiKur(y) {
     if (kod.t === "ondalik") deger = ondalikMetinden(kod.v);
     else { deger = yerlesikIslevi(y, ad, kod); deger.adlar.add(ad); }
     y.anaOrtam.tanimla(ad, deger);
-    if (kod.o) y.ozgunYerlesikler.set(ad, deger);
   }
+  y.anaOrtam.yerlesikleriBelirle();
 }
 function cizimModulu(y) {
   const m = new Sozluk(true);
@@ -6578,19 +7251,108 @@ function adimSiniriSec(secenekler) {
   return (typeof s === "number" && s > 0) ? s : ADIM_SINIRI;
 }
 
+// belirtec.py: _satir_ici_yorum_baslangici + kip_belirle ile birebir
+function satirIciTirnakSonu(satir, baslangicTirnak) {
+  let tirnak = baslangicTirnak;
+  if (tirnak === null && !satir.includes("#") && !satir.includes('"') && !satir.includes("'")) return null;
+  let kacis = false, idx = 0;
+  const n = satir.length;
+  while (idx < n) {
+    const ch = satir[idx];
+    if (tirnak !== null) {
+      if (kacis) { kacis = false; idx += 1; }
+      else if (ch === "\\") { kacis = true; idx += 1; }
+      else if (tirnak.length === 3 && satir.slice(idx, idx + 3) === tirnak) { tirnak = null; idx += 3; }
+      else if (tirnak.length === 1 && ch === tirnak) { tirnak = null; idx += 1; }
+      else idx += 1;
+    } else {
+      if (ch === '"' || ch === "'") {
+        if (satir.slice(idx, idx + 3) === ch.repeat(3)) { tirnak = ch.repeat(3); idx += 3; }
+        else { tirnak = ch; idx += 1; }
+      } else if (ch === "#") return null;
+      else idx += 1;
+    }
+  }
+  return tirnak;
+}
+function kipBelirle(kaynakKod, dosya) {
+  if (!kaynakKod) return ["eğitim", 0];
+  const satirlar = kaynakKod.split(/\r\n|\n|\r/);
+  let kodGoruldu = false, blokYorumIci = false, metinTirnak = null;
+  const bulunanlar = [];
+  for (let i = 0; i < satirlar.length; i++) {
+    const satirNo = i + 1, satir = satirlar[i];
+    if (metinTirnak !== null) { metinTirnak = satirIciTirnakSonu(satir, metinTirnak); continue; }
+    let s = pyStrip(satir);
+    if (!s) continue;
+    if (blokYorumIci) {
+      const k = s.indexOf("*/");
+      if (k < 0) continue;
+      s = pyStrip(s.slice(k + 2));
+      blokYorumIci = false;
+    }
+    while (s.startsWith("/*")) {
+      const k = s.indexOf("*/", 2);
+      if (k >= 0) s = pyStrip(s.slice(k + 2));
+      else { blokYorumIci = true; s = ""; }
+    }
+    if (!s) continue;
+    if (s.startsWith("#")) {
+      if (/^\s/.test(satir)) continue;
+      const m = /^#\s*kip\s*:\s*(.*)$/.exec(s);
+      if (m) {
+        const ham = pyStrip(m[1]);
+        const kip = ham === "sistem" ? "sistem" : (ham === "eğitim" || ham === "egitim" ? "eğitim" : null);
+        const sutun = satir.indexOf("#") + 1;
+        if (kodGoruldu) {
+          if (kip === null) continue;
+          throw new PHata("SozcukHatasi", "Kip bildirimi dosyanın başında, ilk koddan önce olmalı.",
+            { satir: satirNo, sutun, dosya, kaynak: kaynakKod, ipucu: "Kip bildirimini dosyanın ilk kod satırından öncesine taşı." });
+        }
+        if (kip === null) {
+          const kucuk = ham.toLowerCase();
+          let oneri = null, enIyi = 0.3;
+          for (const aday of ["eğitim", "sistem"]) {
+            const r = diffOran(kucuk, aday);
+            if (r >= enIyi && (oneri === null || r > enIyi)) { enIyi = r; oneri = aday; }
+          }
+          const ipucu = oneri ? oneriCumlesi(oneri) : "Geçerli kipler: eğitim, sistem";
+          throw new PHata("SozcukHatasi", `Bilinmeyen kip '${ham}'. Geçerli kipler: eğitim, sistem.`,
+            { satir: satirNo, sutun, dosya, kaynak: kaynakKod, ipucu });
+        }
+        bulunanlar.push([kip, satirNo, ham, sutun]);
+      }
+    } else {
+      kodGoruldu = true;
+      metinTirnak = satirIciTirnakSonu(s, null);
+    }
+  }
+  if (!bulunanlar.length) return ["eğitim", 0];
+  const ilk = bulunanlar[0][0];
+  for (let j = 1; j < bulunanlar.length; j++) {
+    const [k, sat, , sut] = bulunanlar[j];
+    if (k !== ilk) {
+      throw new PHata("SozcukHatasi", `Başlıkta birbiriyle çelişen iki kip bildirimi var: '${ilk}' ve '${k}'.`,
+        { satir: sat, sutun: sut, dosya, kaynak: kaynakKod, ipucu: "Dosya başında tek bir kip bildirimi kullanmalısın." });
+    }
+  }
+  return [bulunanlar[0][0], bulunanlar[0][1]];
+}
+
 function calistir(kod, secenekler) {
   const destekDisi = (neden) => ({
     basarili: false, cikti: "", cizim_svg: "", destek: false, neden,
     hata: `${DESTEK_DISI_ON} (${neden}). ${DESTEK_DISI_SON}`,
   });
-  esitDerinlik = 0; metneDerinlik = 0; kopyaDerinlik = 0;
+  esitDerinlik = 0; metneDerinlik = 0;
   try {
     if (typeof kod !== "string") ret("Kod metin değil");
-    if (/#\s*kip\s*:/.test(kod)) ret("kip bildirimi");
     const cizim = new AriCizim();
     const sc = new SozcukCozumleyici(kod, DOSYA);
     let y = null, basarili = true, hata = "";
     try {
+      const [kip] = kipBelirle(sc.kaynak, DOSYA);
+      if (kip === "sistem") ret("kip bildirimi");
       const belirtecler = sc.belirtecleriAl();
       const ast = new SozdizimCozumleyici(belirtecler, DOSYA, sc.kaynak).ayristir();
       y = new Yorumlayici(sc.kaynak, cizim);
@@ -6646,18 +7408,18 @@ function defterIslevleriniKur(y) {
     }
     y.anaOrtam.tanimla(ad, f);
   }
+  y.anaOrtam.yerlesikleriBelirle();
 }
 function gozleriCalistir(kaynaklar, secenekler) {
   const sonuclar = [];
   let y = null, durdu = null;
-  esitDerinlik = 0; metneDerinlik = 0; kopyaDerinlik = 0;
+  esitDerinlik = 0; metneDerinlik = 0;
   for (let i = 0; i < kaynaklar.length; i++) {
     if (durdu) { sonuclar.push({ cikti: "", hata: "", destek: false, neden: durdu }); continue; }
     const dosya = `göz ${i + 1}`;
     try {
       const kod = kaynaklar[i];
       if (typeof kod !== "string") ret("Kod metin değil");
-      if (/#\s*kip\s*:/.test(kod)) ret("kip bildirimi");
       const sc = new SozcukCozumleyici(kod, dosya);
       if (!y) { y = new Yorumlayici(sc.kaynak, new AriCizim()); y.adimSiniri = adimSiniriSec(secenekler); defterIslevleriniKur(y); }
       y.kokenAyarla({ dosya, kaynak: sc.kaynak.normalize("NFC") });
@@ -6665,6 +7427,8 @@ function gozleriCalistir(kaynaklar, secenekler) {
       y.stdout = []; y.stdoutUzunluk = 0; y.stderr = [];
       let hata = "", zamanAsimi = false;
       try {
+        const [kip] = kipBelirle(sc.kaynak, dosya);
+        if (kip === "sistem") ret("kip bildirimi");
         const ast = new SozdizimCozumleyici(sc.belirtecleriAl(), dosya, sc.kaynak).ayristir();
         y.yorumla(ast);
       } catch (e) {

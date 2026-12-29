@@ -103,7 +103,8 @@ class TestDenetleTemel(unittest.TestCase):
             "    yazdır(öğrenmenler)\n"
             "yazdır(öğrenmenler)\n"
         )
-        beklenen = [(3, "Bunu mu demek istedin: 'öğrenciler'"), (6, "Bunu mu demek istedin: 'öğretmenler'"), (7, None)]
+        beklenen = [(3, "Bunu mu demek istedin: 'öğrenciler'?"), (6, "Bunu mu demek istedin: 'öğretmenler'?"),
+                    (7, 'Bunu metin olarak yazmak istediysen tırnak içine al: "öğrenmenler"')]
         for _ in range(2):
             hatalar, _notlar = denetle_kaynak(kod)
             self.assertEqual([(h.satir, h.ipucu) for h in hatalar], beklenen)
@@ -330,7 +331,8 @@ class TestDenetleIslevVeCagri(unittest.TestCase):
         """
         hatalar, notlar = denetle_kaynak(kod)
         self.assertGreaterEqual(len(hatalar), 1)
-        self.assertIn("'topla' işlevi en az 2 argüman bekliyor, ancak 1 argüman verdin.", hatalar[0].mesaj)
+        self.assertIn("'b' parametresine değer verilmedi.", hatalar[0].mesaj)
+        self.assertEqual(hatalar[0].ipucu, "'topla' işlevinin parametreleri: a, b")
 
     def test_28_cagri_fazla_arguman_hatasi(self):
         kod = """
@@ -340,7 +342,7 @@ class TestDenetleIslevVeCagri(unittest.TestCase):
         """
         hatalar, notlar = denetle_kaynak(kod)
         self.assertGreaterEqual(len(hatalar), 1)
-        self.assertIn("'tek_param' işlevi en fazla 1 argüman alabilir, ancak 3 argüman verdin.", hatalar[0].mesaj)
+        self.assertIn("'tek_param' işlevi 1 parametre bekliyor, ancak 3 verildi.", hatalar[0].mesaj)
 
     def test_29_cagri_bilinmeyen_adli_arguman(self):
         kod = """
@@ -350,7 +352,7 @@ class TestDenetleIslevVeCagri(unittest.TestCase):
         """
         hatalar, notlar = denetle_kaynak(kod)
         self.assertGreaterEqual(len(hatalar), 1)
-        self.assertIn("'yap' işlevinde 'yanlis_ad' adında bir parametre yok.", hatalar[0].mesaj)
+        self.assertIn("'yap' işlevinin 'yanlis_ad' adlı bir parametresi yok.", hatalar[0].mesaj)
 
     def test_30_yerlesik_cagri_arguman_sayisi(self):
         kod = """
@@ -358,7 +360,7 @@ class TestDenetleIslevVeCagri(unittest.TestCase):
         """
         hatalar, notlar = denetle_kaynak(kod)
         self.assertGreaterEqual(len(hatalar), 1)
-        self.assertIn("'uzunluk' işlevi en az 1 argüman bekliyor, ancak 0 argüman verdin.", hatalar[0].mesaj)
+        self.assertIn("'koleksiyon' parametresine değer verilmedi.", hatalar[0].mesaj)
 
     def test_31_yerlesik_bilinmeyen_adli_arguman(self):
         kod = """
@@ -366,7 +368,7 @@ class TestDenetleIslevVeCagri(unittest.TestCase):
         """
         hatalar, notlar = denetle_kaynak(kod)
         self.assertGreaterEqual(len(hatalar), 1)
-        self.assertIn("'sırala' yerleşik işlevinde 'olmayan_secenek' adında bir parametre yok.", hatalar[0].mesaj)
+        self.assertIn("'sırala' işlevinin 'olmayan_secenek' adlı bir parametresi yok.", hatalar[0].mesaj)
 
 
 class TestDenetleKanonikNotVeTurIfadeleri(unittest.TestCase):
@@ -553,7 +555,7 @@ class TestDenetleAsciiVeCli(unittest.TestCase):
         hatalar, notlar = denetle_kaynak(kod)
         # Sadece 'listeye' hatalı olmalı; 'elemanı' eleman parametresiyle eşleştiği için kabul edilmeli
         self.assertEqual(len(hatalar), 1)
-        self.assertIn("'ekle' yerleşik işlevinde 'listeye' adında bir parametre yok.", hatalar[0].mesaj)
+        self.assertIn("'ekle' işlevinin 'listeye' adlı bir parametresi yok.", hatalar[0].mesaj)
 
     def test_45_sozluk_parametreli_turler(self):
         kod = """
@@ -764,7 +766,7 @@ değişken b = bilinmeyen_fn()me(k)
         self.assertIn("belki tam", mesajlar)
         self.assertIn("'bilinmeyen_kosul'", mesajlar)
         self.assertIn("'bilinmeyen_fn'", mesajlar)
-        self.assertIn("topla", mesajlar)
+        self.assertIn("'b' parametresine değer verilmedi.", mesajlar)
 
 
 class TestDenetleYeniSozdizimi(unittest.TestCase):
@@ -914,7 +916,7 @@ class TestDenetleYeniSozdizimi(unittest.TestCase):
                 self.assertIn("'olmayan_mod' kovanı (modülü) bulunamadı.", mesajlar)
                 self.assertIn("'yazz' adında bir değişken ya da işlev tanımlanmamış.", mesajlar)
                 self.assertIn("'s' modülünde 'olmayan_fn' adında bir üye bulunamadı.", mesajlar)
-                self.assertIn("'topla' işlevi en az 2 argüman bekliyor", mesajlar)
+                self.assertIn("'b' parametresine değer verilmedi.", mesajlar)
                 self.assertIn("'Kutu' kalıbında 'olmayan_metot' adında bir alan veya metot bulunamadı.", mesajlar)
             finally:
                 if eski is None:
@@ -973,6 +975,767 @@ class TestDenetleYeniSozdizimi(unittest.TestCase):
         self.assertIn("'Motor' kalıbında 'olmayan_metot' adında bir alan veya metot bulunamadı.", mesajlar_ic)
         self.assertIn("'Motor' kalıbında 'baska_yok' adında bir alan veya metot bulunamadı.", mesajlar_ic)
         self.assertNotIn("calistir", mesajlar_ic)
+
+
+def _iki_yoldan(td, kod):
+    """(yorumlayıcının hatası ya da None, denetimin hataları)"""
+    import contextlib
+    import io
+    from petek.ayristirici import SozdizimCozumleyici
+    from petek.belirtec import SozcukCozumleyici
+    from petek.hata import PetekHatasi
+    from petek.yorumlayici import Yorumlayici
+
+    yol = os.path.join(td, "ana.bal")
+    with open(yol, "w", encoding="utf-8") as fh:
+        fh.write(kod)
+    hata, soz = None, SozcukCozumleyici(kod, dosya_adi=yol)
+    ast = SozdizimCozumleyici(soz.belirtecleri_al(), dosya_adi=yol, kaynak_kod=soz.kaynak_kod).ayristir()
+    try:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            Yorumlayici(dosya_adi=yol, kaynak_kod=soz.kaynak_kod).yorumla(ast)
+    except PetekHatasi as e:
+        hata = e
+    return hata, denetle_kaynak(kod, dosya_adi=yol)[0]
+
+
+class TestDenetleKullan(unittest.TestCase):
+    """'kullan' satırının getirdiği adlar denetimde de çalışırkenki gibi bağlanır (2026-12-23). Eskiden bütün 'kullan'lar
+    program başında yüklenmiş sayılıyordu: 'dene', 'eğer' ya da işlev içindekilerin adları tanımsız, sonradan değer verilen ad
+    'tanımından önce' kullanılmış görünüyor, iki kovanın aynı adlı işlevinden ilki geçerli sanılıyordu. Programlar
+    yorumlayıcıda da çalıştırılır: geçerli olan çalışmalı, hatalı olan bildirilen satırda durmalı."""
+
+    KOVANLAR = {
+        "a.bal": "X = 1\nsabit S = 7\nişlev f(x) = x\nkalıp N:\n    x = 0\n    işlev uzak() = 1\n",
+        "b.bal": "X = 2\nişlev f(x, y) = x + y\nkalıp N:\n    y = 0\n    işlev yakın() = 1\n",
+        "ara.bal": 'kullan "a"\nZ = X + 1\n',
+        "adlar.bal": "işlev ekle(a, b, c) = a + b + c\nişlev uzunluk(a, b) = a + b\nters = 5\n",
+        "kosul.bal": 'eğer doğru ise\n    K = 1\nher i içinde [1, 2]\n    D = i\ndene\n    hata_fırlat("x")\nyakala hh\n    Y = 1\n',
+        "kisa.bal": "işlev f(x) = x\nf = (a, b) => a + b\n",
+        "geo.bal": "kalıp Nokta:\n    x = 0\n    işlev uzak() = bu.x\nişlev yap(a) Nokta döndürür\n    döndür Nokta(a)\n",
+        "hesap.bal": 'ad = "a"\nkullan "{ad}"\n',
+        "daire1.bal": 'A1 = 1\nkullan "daire2"\n',
+        "daire2.bal": 'B1 = 2\neğer yanlış ise\n    kullan "daire1"\n',
+        "bozuk.bal": "işlev f(x\n    döndür x\n",
+        "eksik.bal": 'işlev f(x) = x\nkullan "yok_kovan"\n',
+        "istege_bagli.bal": 'işlev f(x) = x\ndene\n    kullan "yok_kovan"\nyakala h\n    yaz(h)\n',
+    }
+
+    GECERLI = {
+        # 'kullan' nerede durursa dursun adları oradan sonra tanımlıdır
+        "dene içinde": 'dene\n    kullan "a"\nyakala h\n    yaz(h)\nyaz(f(1), X)\n',
+        "yakala içinde": 'dene\n    hata_fırlat("x")\nyakala h\n    kullan "a"\nyaz(f(1))\n',
+        "eğer içinde, takma ad": 'eğer doğru ise\n    kullan "a" m olarak\nyaz(m.f(1))\n',
+        "seçim içinde": 'x = 1\nx değerine göre\n    1 ise\n        kullan "a"\n    değilse\n        yaz(0)\nyaz(f(3))\n',
+        "döngü içinde": 'her i içinde [1]\n    kullan "a"\n    yaz(f(i))\nyaz(X)\n',
+        "işlev içinde": 'işlev g()\n    eğer doğru ise\n        kullan "a"\n    döndür f(1)\nyaz(g())\n',
+        "kalıp metodunda": 'kalıp K:\n    y = 1\n    işlev g()\n        kullan "a"\n        döndür f(bu.y)\nyaz(K(5).g())\n',
+        "işlevde, dıştaki aynı ad": 'işlev f(x, y) = x\nişlev g()\n    a = f(1, 2)\n    kullan "a"\n    döndür f(1) + a.X\nyaz(g())\n',
+        "sonraki turda": 'hazır = yanlış\n2 kez tekrarla\n    eğer hazır ise\n        yaz(f(1))\n    değilse\n        kullan "a"\n        hazır = doğru\n',
+        "sonraki turda, sonra da tanımlı": 'hazır = yanlış\n2 kez tekrarla\n    eğer hazır ise\n        yaz(N(1).uzak())\n    değilse\n        kullan "a"\n        hazır = doğru\nkalıp N:\n    w = 1\n',
+        # Gövdesi sonra çalışanlar aşağıdaki 'kullan'ı görür
+        "işlev önce": 'işlev g() = f(1)\nkullan "a"\nyaz(g())\n',
+        "varsayılan değer önce": 'işlev g(x = X) = x\nkullan "a"\nyaz(g())\n',
+        "iç işlev önce": 'işlev g()\n    işlev i() = f(1)\n    kullan "a"\n    döndür i()\nyaz(g())\n',
+        # Kovandan gelen ad sıradan değişkendir
+        "okunup sonra atanan": 'kullan "a"\nyaz(X)\nX = 5\nyaz(X)\n',
+        "ara kovandan, bileşik atama": 'kullan "ara"\nX += 1\nX = X * 2\nyaz(X, Z)\n',
+        "sabite atama": 'kullan "a"\nS = 5\nişlev g()\n    S = 6\n    döndür S\nyaz(S, g())\n',
+        "kovanın adı değişken": 'kullan "a"\na = 0\na += 1\nyaz(a)\n',
+        "üyeye atama": 'kullan "a" m olarak\nişlev g() = m.yeni\nm.yeni = 5\nm.f = (a, b) => a + b\nyaz(g(), m.f(1, 2))\n',
+        # Aynı adı birden çok tanım bağlıyor: sonra çalışan geçerli
+        "sonra yüklenen": 'kullan "a"\nkullan "b"\nyaz(f(1, 2), a.f(1), b.f(1, 2))\n',
+        "aynı takma ad": 'kullan "a" m olarak\nn = m.N(1)\nkullan "b" m olarak\nyaz(m.f(1, 2), n.uzak(), m.N(2).yakın())\n',
+        "arada çalışan işlev": 'kullan "a"\nişlev g(x) = f(x)\nyaz(g(1))\nişlev k() = f(1, 2)\nkullan "b"\nyaz(k())\n',
+        "kendi işlevi üstüne": 'işlev f(x, y, z) = z\nkullan "a"\nyaz(f(2))\nişlev f(x, y) = x * y\nyaz(f(2, 3))\n',
+        "koşullu iki kovan": 'k = doğru\neğer k ise\n    kullan "a"\ndeğilse\n    kullan "b"\nyaz(f(1))\n',
+        "yüklenmeyen dal": 'işlev f(x, y, z) = x\neğer yanlış ise\n    kullan "a"\nyaz(f(1, 2, 3))\n',
+        "kovanda işlev üstüne": 'kullan "kisa"\nyaz(f(1, 2))\n',
+        "yerleşik adlı işlev": 'yaz(uzunluk([1]))\nkullan "adlar"\nyaz(ekle(1, 2, 3), uzunluk(1, 2), ters)\n',
+        "kovanda koşullu ad": 'kullan "kosul"\nyaz(K, D, i, Y)\n',
+        # Kovanın kalıpları
+        "kalıp dönüş türü": 'kullan "geo" g olarak\nkalıp Nokta:\n    a = 1\nn = g.yap(3)\nyaz(n.uzak(), g.yap(4).uzak(), Nokta(2).a)\n',
+        "eski kalıbın örneği": 'kullan "geo"\neski = yap(3)\nkalıp Nokta:\n    a = 1\nyaz(eski.uzak(), Nokta(2).a)\n',
+        "takma adlı tür": 'kullan "geo" g olarak\nkullan "geo" k olarak\ndeğişken n: g.Nokta = k.Nokta(1)\nyaz(n.x)\n',
+        "takma adlı türün dizisi": 'kullan "geo" g olarak\ndeğişken l: g.Nokta dizisi = [g.Nokta(1), g.yap(2)]\ndeğişken b: belki g.Nokta = boş\nb = g.yap(3)\nyaz(l[0].x, b.x)\n',
+        # Adları bilinmeyen kovan
+        "isteğe bağlı kovan": 'var = doğru\ndene\n    kullan "yok_kovan"\nyakala h\n    var = yanlış\neğer var ise\n    yaz(yk(1))\n',
+        "isteğe bağlı kovanı olan kovan": 'kullan "istege_bagli"\nyaz(f(1))\ndene\n    kullan "eksik"\nyakala h\n    yaz(h)\n',
+        "hesaplanan ad": 'kullan "hesap"\nyaz(f(1))\nad = "b"\nkullan "{ad}" m olarak\nyaz(m.f(1, 2))\n',
+        "birbirini anan kovanlar": 'kullan "daire1"\nkullan "daire2" m olarak\nyaz(A1, B1, m.B1)\n',
+    }
+
+    HATALI = {
+        "sonra yüklenen": ('kullan "a"\nkullan "b"\nyaz(f(1))\n', 3, "'y' parametresine değer verilmedi."),
+        "dene içindeki": ('dene\n    kullan "a"\nyakala h\n    yaz(h)\nyaz(f(1, 2))\n', 5, "'f' işlevi 1 parametre bekliyor, ancak 2 verildi."),
+        "yerleşik adlı işlev": ('kullan "adlar"\nyaz(ekle([1], 2))\n', 2, "'c' parametresine değer verilmedi."),
+        "kullan'dan önce": ('yaz(1)\nyaz(X)\nkullan "a"\n', 2, "'X' adını, onu getiren 'kullan' satırından önce kullanıyorsun."),
+        "kullan'dan önce, bileşik atama": ('X += 1\nkullan "a"\n', 1, "'X' adını, onu getiren 'kullan' satırından önce kullanıyorsun."),
+        "kullan'dan önce, takma ad": ('yaz(m.f(1))\nkullan "a" m olarak\n', 1, "'m' adını, onu getiren 'kullan' satırından önce kullanıyorsun."),
+        "kullan'dan önce, işlevde": ('işlev g()\n    y = f(1)\n    kullan "a"\n    döndür y\nyaz(g())\n', 2, "'f' adını, onu getiren 'kullan' satırından önce kullanıyorsun."),
+        "işlevden sızmaz": ('işlev g()\n    kullan "a"\n    döndür f(1)\nyaz(g())\nyaz(f(1))\n', 5, "'f' adında bir değişken ya da işlev tanımlanmamış."),
+        "takma adla çıplak ad": ('kullan "a" m olarak\nyaz(f(1))\n', 2, "'f' adında bir değişken ya da işlev tanımlanmamış."),
+        "kovanın yakala adı": ('kullan "kosul"\nyaz(hh)\n', 2, "'hh' adında bir değişken ya da işlev tanımlanmamış."),
+        "olmayan üye": ('kullan "a" m olarak\nyaz(m.g)\n', 2, "'m' modülünde 'g' adında bir üye bulunamadı."),
+        "modülün dışındaki yerleşik": ('kullan "a" m olarak\nyaz(m.uzunluk())\n', 2, "'m' modülünde 'uzunluk' adında bir üye bulunamadı."),
+        "modülün dışındaki işlev": ('kullan "a" m olarak\nişlev kaç(k, n) = n\nyaz(m.kaç(1))\n', 3, "'m' modülünde 'kaç' adında bir üye bulunamadı."),
+        "kovandaki kalıbın olmayan metodu": ('kullan "geo" g olarak\nn = g.yap(3)\nn.olmaz(1)\n', 3, "'Nokta' kalıbında 'olmaz' adında bir alan veya metot bulunamadı."),
+        "bozuk kovan": ('yaz(1)\nkullan "bozuk"\nyaz(f(1))\n', 2, "'bozuk' kovanı yüklenemiyor (bozuk.bal - Satır 2): Parametre listesini kapatmak için ')' bekleniyordu."),
+        "kovanın kovanı yok": ('yaz(1)\nkullan "eksik" m olarak\nyaz(m.f(1))\n', 2, "'eksik' kovanı yüklenemiyor (eksik.bal - Satır 2): 'yok_kovan' kovanı (modülü) bulunamadı."),
+        "olmayan kovan": ('kullan "yok_kovan"\nyaz(yk(1))\n', 1, "'yok_kovan' kovanı (modülü) bulunamadı."),
+    }
+
+    def _kovanlari_yaz(self, td):
+        for ad, kod in self.KOVANLAR.items():
+            with open(os.path.join(td, ad), "w", encoding="utf-8") as fh:
+                fh.write(kod)
+
+    def test_gecerli_programa_hata_verilmez(self):
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="petek_denetle_kullan_") as td:
+            self._kovanlari_yaz(td)
+            for ad, kod in self.GECERLI.items():
+                with self.subTest(program=ad):
+                    hata, denetim = _iki_yoldan(td, kod)
+                    self.assertIsNone(hata)
+                    self.assertEqual([(h.satir, h.mesaj) for h in denetim], [])
+
+    def test_hatali_kullanim_bildirilir(self):
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="petek_denetle_kullan_") as td:
+            self._kovanlari_yaz(td)
+            for ad, (kod, satir, mesaj) in self.HATALI.items():
+                with self.subTest(program=ad):
+                    hata, denetim = _iki_yoldan(td, kod)
+                    self.assertIsNotNone(hata)
+                    if "kovanı" not in mesaj:  # kovan yüklenemiyorsa çalışırken hata kovanın satırını gösterebilir
+                        self.assertEqual(hata.satir, satir)
+                    self.assertEqual([(h.satir, h.mesaj) for h in denetim], [(satir, mesaj)])
+            # İpucu, yukarı taşınacak satırı gösterir
+            _, denetim = _iki_yoldan(td, 'yaz(X)\nkullan "a"\n')
+            self.assertEqual(denetim[0].ipucu, "'kullan \"a\"' satırını (satır 2) bu satırın üstüne taşı.")
+
+    def test_sonra_baglanan_adlar(self):
+        """Gövdesi sonra çalışan işlev, aşağıda (blokta, döngüde ya da dış işlevde) bağlanan adı görür; adın bağlandığı
+        tanım dallara göre değişiyorsa argüman sayısı denetlenmez. 'kullan' gerekmez."""
+        import tempfile
+        gecerli = {
+            "iç işlev, sonraki yerel": "işlev d()\n    işlev i()\n        döndür x\n    x = 5\n    döndür i()\nyaz(d())\n",
+            "sonraki eğer bloğu": "işlev f()\n    döndür x\neğer doğru ise\n    x = 5\nyaz(f())\n",
+            "sonraki döngü değişkeni": "işlev f()\n    döndür i\nher i içinde [1, 2]\n    yaz(f())\n",
+            "varsayılan değer": "işlev g(x = k) = x\nk = 5\nyaz(g())\n",
+            "sonra değişen işlev": "işlev f(x) = x\nişlev g() = f(1, 2)\nişlev f(x, y) = x + y\nyaz(g())\n",
+            "dallara göre değişen işlev": "k = doğru\neğer k ise\n    işlev f(x) = x\ndeğilse\n    işlev f(x, y) = x + y\nyaz(f(1))\n",
+            "yerleşik adlı kısa işlev": "ekle = (a, b, c) => a + b + c\nyaz(ekle(1, 2, 3))\n",
+            "yerleşik adlı parametre": "işlev g(uzunluk) = uzunluk(1, 2)\nyaz(g((a, b) => a + b))\n",
+            "sonra atanan nitelik": "kalıp K:\n    x = 1\nk = K(1)\nişlev g() = k.yeni()\nk.yeni = () => 5\nyaz(g())\n",
+        }
+        with tempfile.TemporaryDirectory(prefix="petek_denetle_sonra_") as td:
+            for ad, kod in gecerli.items():
+                with self.subTest(program=ad):
+                    hata, denetim = _iki_yoldan(td, kod)
+                    self.assertIsNone(hata)
+                    self.assertEqual([(h.satir, h.mesaj) for h in denetim], [])
+            # Çağrılmadan önce bağlanmayan ad yine hatadır; ipucu adın kendisini önermez
+            for kod, satir in (("yaz(xk)\neğer doğru ise\n    xk = 5\n", 1), ("işlev f()\n    yaz(xk)\n    xk = 5\nf()\n", 2)):
+                hata, denetim = _iki_yoldan(td, kod)
+                self.assertEqual(hata.satir, satir)
+                self.assertEqual([(h.satir, h.mesaj, h.ipucu) for h in denetim],
+                                 [(satir, "'xk' adında bir değişken ya da işlev tanımlanmamış.",
+                                   'Bunu metin olarak yazmak istediysen tırnak içine al: "xk"')])
+
+
+class TestDenetleCalismaSirasi(unittest.TestCase):
+    """Denetim adları yorumlayıcının çalıştırdığı sırayla bağlar (2026-12-23): sorunsuz çalışan programa hata verilmez, duran
+    programda durduğu satır bildirilir. Programlar yorumlayıcıda da çalıştırılır."""
+
+    N = 'kalıp N:\n    ad = "n"\n'
+    M = "işlev m(x: metin) = x\n"
+
+    GECERLI = {
+        # pi, PI ve 'bu' sıradan adlardır
+        "pi": "pi = 3.14\nr = 2\nyaz(pi * r * r)\n",
+        "PI işlevde": "işlev alan(r)\n    PI = 3\n    döndür PI * r\nyaz(alan(2))\n",
+        "PI türlü parametreye": "işlev f(x: sayı) = x * 2\ndeğişken y: sayı = PI\nyaz(f(PI) > 6, y > 3)\n",
+        "PI çoklu atamada": "PI, e = 3, 2\nyaz(PI, e)\n",
+        "kalıp dışında bu": "bu = 5\nbu += 1\nyaz(bu)\n",
+        # döngü ve 'yakala' değişkeni başka türde değer alabilir
+        "döngü değişkenine sonra sayı": 'her ad içinde ["Ali", "Ece"]\n    yaz(ad)\nad = 5\nyaz(ad)\n',
+        "döngü değişkeni gövdede çevrilir": M + '1 .. 3 arası her i için\n    i = metin(i)\n    yaz(m(i))\n',
+        "döngü değişkenini işlev değiştirir": M + 'işlev g()\n    x = "b"\nher x içinde [1, 2]\n    g()\n    yaz(m(x))\n',
+        "sözlükte ilk ad anahtardır": M + 'her k, v içinde {"a": 1}\n    yaz(m(k), v)\n',
+        "yakala değişkenine sayı": "dene\n    yaz(1 / 0)\nyakala h\n    h = 5\n    yaz(h)\n",
+        "yakala değişkeni bloğa yereldir": "sabit h = 5\ndene\n    yaz(1 / 0)\nyakala h\n    yaz(uzunluk(h) > 1)\nyaz(h + 1)\n",
+        # döngünün ilk turunda atlanan okuma
+        "ilk turda atlanan okuma": "ilk = doğru\nher s içinde [1, 2]\n    eğer değil ilk ise\n        yaz(önceki)\n    önceki = s\n    ilk = yanlış\n",
+        "ve ile atlanan": "ilk = doğru\nher s içinde [1, 2]\n    eğer değil ilk ve önceki < s ise\n        yaz(s)\n    önceki = s\n    ilk = yanlış\n",
+        "koşul ifadesiyle atlanan": "ilk = doğru\nher s içinde [1, 2]\n    yaz(ilk ise s yoksa önceki)\n    önceki = s\n    ilk = yanlış\n",
+        "+= atlanan": "n = 0\nher s içinde [1, 2]\n    eğer n > 0 ise\n        t += s\n    n += 1\n    eğer n == 1 ise\n        t = s\nyaz(t)\n",
+        "iç döngüde atlanan": "her s içinde [[], [1]]\n    her y içinde s\n        yaz(eski)\n    eski = s\n",
+        "seçimde atlanan": "her s içinde [1, 2]\n    s değerine göre\n        2 ise yaz(a)\n        değilse yaz(0)\n    a = s\n",
+        "olmazsa ve boşsa ile atlanan": "b = 1\nher s içinde [1, 2]\n    yaz(a olmazsa 0, b boşsa a)\n    b = boş\n    a = s\n",
+        "devam ile atlanan": "her s içinde [1, 2, 3]\n    eğer s == 1 ise\n        a = s\n        devam\n    yaz(a)\n",
+        "üreteçte atlanan": "l = []\nher s içinde [1, 2]\n    yaz([x + a her x için l])\n    a = s\n    l = [s]\n",
+        "döngüde sonra tanımlanan işlev": "ilk = doğru\nher s içinde [1, 2]\n    eğer değil ilk ise\n        yaz(g(s))\n    işlev g(x) = x + 1\n    ilk = yanlış\n",
+        # işlev ve kalıp adları da değişkendir
+        "işlev adına değer": "işlev f(x) = x\nyaz(f(1))\nf = 5\nyaz(f)\n",
+        "işlevi sarmalama": "işlev f(x) = x\neski = f\nf = (a, b) => eski(a) + b\nyaz(f(1, 2))\n",
+        "işlevi işlev değiştirir": "işlev f(x) = x\nişlev değiştir()\n    f = (a, b) => a + b\ndeğiştir()\nyaz(f(1, 2))\n",
+        "yer değiştiren işlevler": "işlev f(x) = x\nişlev g(x, y) = x + y\nf, g = g, f\nyaz(f(1, 2), g(1))\n",
+        "işlev adlı döngü değişkeni": "işlev f(x) = x\nher f içinde [1, 2]\n    yaz(f)\n",
+        "kalıp adına değer": N + "n = N()\nN = 5\nyaz(N, n.ad)\n",
+        "değişkenden sonra işlev": "x = 5\nyaz(x)\nişlev x() = 1\nyaz(x())\n",
+        "işlev kendi adına toplar": "işlev tutar(l)\n    tutar = 0\n    her x içinde l\n        tutar += x\n    döndür tutar\nyaz(tutar([1, 2]))\n",
+        # yerleşik işlev, program aynı adı bağlayana dek yerleşiktir
+        "yerleşik adıyla sonra işlev": "yaz(uzunluk([1, 2]))\nişlev uzunluk(a, b) = a + b\nyaz(uzunluk(1, 2))\n",
+        "yerleşik adıyla sonra sabit": "yaz(uzunluk([1, 2]))\nsabit uzunluk = 5\nyaz(uzunluk)\n",
+        "yerleşik adıyla çalışmayan tanım": "eğer yanlış ise\n    işlev uzunluk(a, b) = 1\nyaz(uzunluk([1]))\n",
+        # 'sabit' ve bildirilen tür, satırı çalışınca bağlar
+        "iki dalda aynı sabit": "k = doğru\neğer k ise\n    sabit S = 1\ndeğilse\n    sabit S = 2\nyaz(S)\n",
+        "çalışmayan dalda sabit": "eğer yanlış ise\n    sabit S = 1\nS = 2\nyaz(S)\n",
+        "yarıda kalan sabit": "dene\n    yaz(1 / 0)\n    sabit S = 1\nyakala h\n    S = 2\nyaz(S)\n",
+        "sabitten önce çağrılan işlev": "işlev g()\n    S = 1\n    döndür S\nyaz(g())\nsabit S = 5\nyaz(S)\n",
+        "türü sonra bildirilen ad": 'işlev g()\n    t = 1\n    döndür t\nyaz(g())\ndeğişken t: metin = "a"\nyaz(t)\n',
+        "türlü değişkende bileşik atama": "değişken b: bayt = 250\nb += -5\nyaz(b)\n",
+        # adın değeri dallarda, döngüde ve çağrılarla değişir
+        "sözlük, dalda kalıp olur": N + "v = {}\neğer doğru ise\n    v = N()\nyaz(v.ad)\n",
+        "sözlük, sonra kalıp olur": N + "v = {}\nişlev g() = v.ad\nv = N()\nyaz(g())\n",
+        "sözlük, döngüde kalıp olur": N + "v = {}\nher i içinde [1, 2]\n    eğer i == 2 ise\n        yaz(v.ad)\n    v = N()\n",
+        "sözlüğü işlev değiştirir": N + "işlev kur()\n    v = N()\nv = {}\nkur()\nyaz(v.ad)\n",
+        "sözlüğü zincirdeki işlev değiştirir": N + "v = {}\nişlev kur(x)\n    v = N()\nuzunluk([1])unca(kur)\nyaz(v.ad)\n",
+        "sözlüğü arı değiştirir": N + "işlev kur()\n    v = N()\nv = {}\na = arı başlat kur()\na.bekle()\nyaz(v.ad)\n",
+        "sözlük, süresince bloğunda değişir": N + "v = {}\nN() süresince k:\n    v = N()\nyaz(v.ad)\n",
+        "iç işlev önce dıştakini görür": "işlev u() = 1\nişlev d()\n    işlev i() = u()\n    s = i()\n    işlev u(x) = x\n    döndür s + u(2)\nyaz(d())\n",
+    }
+
+    HATALI = {
+        "sabit değişir": ("sabit PI = 3.14\nPI = 3\n", 2, "Sabit olarak tanımlanmış 'PI' değerini"),
+        "sabit işlevde değişir": ("işlev artır()\n    SAYAÇ += 1\nsabit SAYAÇ = 0\nartır()\n", 2, "Sabit olarak tanımlanmış 'SAYAÇ'"),
+        "sabit döngü değişkeni": ("sabit S = 1\nher S içinde [1, 2]\n    yaz(S)\n", 2, "Sabit olarak tanımlanmış 'S'"),
+        "iki dalda sabit, sonra değişir": ("k = doğru\neğer k ise\n    sabit S = 1\ndeğilse\n    sabit S = 2\nS = 3\n", 6, "Sabit olarak tanımlanmış 'S'"),
+        "ilk turda okuma": ("her s içinde [1, 2]\n    yaz(önceki)\n    önceki = s\n", 2, "'önceki' adında bir değişken"),
+        "ilk turda +=": ("her s içinde [1, 2]\n    eğer s > 0 ise\n        tutar += s\n", 3, "'tutar' adında bir değişken"),
+        "döngü koşulunda okuma": ("x < 3 iken\n    x = 1\n", 1, "'x' adında bir değişken"),
+        "öteki dalda bağlanan": ("eğer yanlış ise\n    y = 1\ndeğilse\n    yaz(y)\n", 4, "'y' adında bir değişken"),
+        "tanımından önce değişken": ("yaz(x)\nx = 5\n", 1, "'x' değişkenini tanımından önce kullanıyorsun."),
+        "tanımından önce çağrı": ("eğer doğru ise\n    f(1)\nişlev f(x) = x\n", 2, "'f' işlevini tanımından önce çağırıyorsun."),
+        "tanımından önce işlev değeri": ("g = f\nişlev f(x) = x\n", 1, "'f' işlevini tanımından önce kullanıyorsun."),
+        "tanımından önce kalıp değeri": ("g = N\n" + N, 1, "'N' kalıbını tanımından önce kullanıyorsun."),
+        "atamadan önce argüman sayısı": ("işlev f(x) = x\nyaz(f(1, 2))\nf = 5\n", 2, "'f' işlevi 1 parametre bekliyor, ancak 2 verildi."),
+        "sonraki işlevin argüman sayısı": ("işlev g() = f(1, 2)\nişlev f(x) = x\nyaz(g())\n", 1, "'f' işlevi 1 parametre bekliyor, ancak 2 verildi."),
+        "işlevde sözlüğe nokta": ('v = {"ad": 1}\nişlev g() = v.ad\nyaz(g())\n', 2, "Sözlükte nokta erişimi"),
+    }
+
+    def test_gecerli_programa_hata_verilmez(self):
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="petek_denetle_sira_") as td:
+            for ad, kod in self.GECERLI.items():
+                with self.subTest(program=ad):
+                    hata, denetim = _iki_yoldan(td, kod)
+                    self.assertIsNone(hata)
+                    self.assertEqual([(h.satir, h.mesaj) for h in denetim], [])
+        # Arı, program 'bekle'deyken de çalışır; çıktısı zamanlamaya bağlı olduğundan bu program yalnız denetlenir
+        kod = self.N + "işlev kur()\n    bekle(0.01)\n    v = N()\narı başlat kur()\nv = {}\nbekle(0.2)\nyaz(v.ad)\n"
+        self.assertEqual(denetle_kaynak(kod), ([], []))
+
+    def test_hatali_program_bildirilir(self):
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="petek_denetle_sira_") as td:
+            for ad, (kod, satir, mesaj) in self.HATALI.items():
+                with self.subTest(program=ad):
+                    hata, denetim = _iki_yoldan(td, kod)
+                    self.assertEqual(hata.satir, satir)
+                    self.assertEqual([h.satir for h in denetim], [satir])
+                    self.assertIn(mesaj, denetim[0].mesaj)
+
+    def test_bildirilen_tur_satiri_calisinca_baglar(self):
+        # Bildirilen türler çalışırken değil, yalnız denetimde sınanır
+        for kod, satir in (('değişken n: tam = 1\nn = "a"\n', 2), ('değişken n: tam = 1\nişlev g()\n    n = "a"\ng()\n', 3),
+                           ('k = doğru\neğer k ise\n    değişken n: tam = 1\ndeğilse\n    değişken n: tam = 2\nn = "a"\n', 6),
+                           ('eğer yanlış ise\n    değişken n: tam = 1\nn = "a"\n', None)):
+            with self.subTest(kod=kod):
+                self.assertEqual([(h.satir, h.mesaj) for h in denetle_kaynak(kod)[0]],
+                                 [(satir, "'n' değişkeni 'tam' türünde, fakat 'metin' türünde değer atıyorsun.")] if satir else [])
+        # PI, program ona başka bir değer verene dek 3.14 gibi ondalıklı bir sayıdır
+        self.assertEqual([h.mesaj for h in denetle_kaynak("değişken n: tam = PI\n")[0]], ["'tam' tamsayı türüne ondalıklı (3.141592653589793) değer atayamazsın."])
+        self.assertEqual(denetle_kaynak("PI = 3\ndeğişken n: tam = PI\n")[0], [])
+
+    def test_islev_adina_baska_deger_uyarisi(self):
+        # Adına başka bir değer verilen işlev artık çağrılamaz: program çalışır, denetim uyarır
+        for kod, satir in (("işlev f(x) = x\nf = 5\n", 2), ("işlev f(x) = x\ndeğişken f = 5\n", 2), ("işlev f(x) = x\nher f içinde [1, 2]\n    yaz(f)\n", 2),
+                           ("işlev f(x) = x\nişlev g()\n    f = 1\n", 3), ("işlev f(l)\n    f = 0\n    döndür f\n", 2), ("f = 5\nişlev f(x) = x\nf, g = 1, 2\n", 3)):
+            with self.subTest(kod=kod):
+                hatalar, notlar = denetle_kaynak(kod)
+                self.assertEqual(hatalar, [])
+                self.assertEqual([(n.seviye, n.satir) for n in notlar], [("uyarı", satir)])
+                self.assertEqual(notlar[0].mesaj, "'f' işlevinin adına başka bir değer veriyorsun; bundan sonra f(...) çağrılamaz.")
+        # Başka bir işlev vermek, işlevdeki yerel değişken ve önce değişken olan ad uyarı vermez
+        for kod in ("işlev f(x) = x\neski = f\nf = x => eski(x) + 1\n", "işlev f(x) = x\nişlev g(k)\n    f = k\n", "f = 5\nişlev f(x) = x\n",
+                    "işlev f(x) = x\nişlev g()\n    değişken f = 1\n    döndür f\n"):
+            with self.subTest(kod=kod):
+                self.assertEqual(denetle_kaynak(kod), ([], []))
+
+
+class TestDenetleKovanAdiIcTirnakVeKalipUyesi(unittest.TestCase):
+    """2026-12-24: 'kullan "m" m olarak'tan sonra m'ye başka bir değer verilmesi, metnin {…} bölümünde metnin kendi tırnağı
+    ve metotta unutulan 'bu.' denetimde de söylenir."""
+
+    KOVAN_ADI = {
+        # kod: uyarının (satır, sütun)u; programlar 'k = m.kare(2)' diye biten bir kovanı kullanır
+        "her s içinde [1, 2]\n    yaz(s)\n": (2, 1),
+        "işlev f(l)\n    her s içinde l\n        yaz(s)\nf([1])\n": (3, 5),
+        "işlev f()\n    s = 5\n    döndür s\nyaz(f())\n": (3, 7),
+        "s = 5\nyaz(s + 1)\n": (2, 3),
+        "değişken s = 3\nyaz(s)\n": (2, 1),
+        "her (s, t) içinde [[1, 2]]\n    yaz(s, t)\n": (2, 6),
+        "her i, s içinde [1, 2]\n    yaz(i, s)\n": (2, 1),
+        "s, t = 1, 2\nyaz(s, t)\n": (2, 1),
+    }
+    KOVAN_ADI_YOK = [
+        # parametre, küme kurucu değişkeni ve işlevdeki yerel değişken kovanın adını yalnız kendi yerinde gölgeler
+        'kullan "m" s olarak\nişlev f(s) = s + 1\nişlev g()\n    değişken s = 5\n    döndür s\n'
+        'yaz(f(2), [s * 2 her s için [1, 2]], g(), s.kare(4))\n',
+        'dene\n    kullan "yok_boyle_bir_kovan" ek olarak\nyakala h\n    ek = boş\nyaz(ek)\n',
+        'eğer 1 > 0 ise\n    kullan "m" k olarak\ndeğilse\n    kullan "m" k olarak\nyaz(k.kare(2))\n',
+        'k = 5\nyaz(k)\nkullan "m" k olarak\nyaz(k.kare(2))\n',
+        'kullan "m"\nkare = x => x + 1\nyaz(kare(3))\n',
+        'kullan "m"\nişlev f(l)\n    her kare içinde l\n        yaz(kare)\nyaz(kare(4))\n',
+    ]
+
+    def test_kovanin_adina_baska_deger(self):
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="petek_kovan_adi_") as td:
+            with open(os.path.join(td, "m.bal"), "w", encoding="utf-8") as fh:
+                fh.write("işlev kare(x)\n    döndür x * x\n")
+            yol = os.path.join(td, "ana.bal")
+            for kod, konum in self.KOVAN_ADI.items():
+                with self.subTest(kod=kod):
+                    hatalar, notlar = denetle_kaynak('kullan "m" s olarak\n' + kod, dosya_adi=yol)
+                    self.assertEqual(hatalar, [])
+                    self.assertEqual([(n.seviye, n.satir, n.sutun) for n in notlar], [("uyarı", *konum)])
+                    self.assertEqual(notlar[0].mesaj, "'s' kovanının adına başka bir değer veriyorsun; bundan sonra s o kovanı göstermez.")
+                    self.assertEqual(notlar[0].ipucu, "Değişkene başka bir ad ver; örneğin 's_değeri'.")
+            for kod in self.KOVAN_ADI_YOK:
+                with self.subTest(kod=kod):
+                    self.assertIsNone(_iki_yoldan(td, kod)[0])
+                    self.assertEqual(denetle_kaynak(kod, dosya_adi=yol), ([], []))
+
+    def test_ic_tirnak(self):
+        from petek.tests.test_cevirici import IC_TIRNAK_ILETISI, IC_TIRNAK_VAKALARI
+        for ad, kod, konum, _cikti in IC_TIRNAK_VAKALARI:
+            with self.subTest(ad):
+                hatalar, notlar = denetle_kaynak(kod)
+                self.assertEqual([(h.mesaj, (h.satir, h.sutun)) for h in hatalar], [(IC_TIRNAK_ILETISI, konum)] if konum else [])
+                self.assertEqual([n.mesaj for n in notlar if "kapanmamış" in n.mesaj], [])
+        # Yazım geçerli ama büyük olasılıkla istenen bu değil: iki ayrı metin yan yana yazılmış sayılır, denetim uyarır
+        for kod in ('l = ["a", "b"]\nyaz("{birleştir(l, ", ")}")\n', 'l = ["a", "b"]\nyaz("x: {l[", "]}")\n'):
+            with self.subTest(kod=kod):
+                hatalar, notlar = denetle_kaynak(kod)
+                self.assertEqual(hatalar, [])
+                self.assertEqual([(n.seviye, n.satir) for n in notlar], [("uyarı", 2)])
+                self.assertIn("Bu metin kapanmamış '{' ile bitiyor", notlar[0].mesaj)
+        # Kod üreten programların süslü ayraçları uyarı vermez
+        for kod in ('yaz("işlev f() {", "}")\n', 'yaz("f(x) { return [", "]; }")\n', 'yaz("{", "}")\nyaz("a {b", "c} d")\n',
+                    'c = "int main() \\{ return ("\nyaz(c, ") }")\n'):
+            with self.subTest(kod=kod):
+                self.assertEqual(denetle_kaynak(kod), ([], []))
+
+    def test_unutulan_bu(self):
+        from petek.tests.test_cevirici import KALIP_UYESI_VAKALARI
+        for ad, kod, ipucu, _derlenir in KALIP_UYESI_VAKALARI:
+            with self.subTest(ad):
+                hatalar, _notlar = denetle_kaynak(kod)
+                self.assertGreaterEqual(len(hatalar), 1)
+                self.assertIn("adında bir değişken ya da işlev tanımlanmamış.", hatalar[0].mesaj)
+                if ipucu is None:
+                    self.assertNotIn("bu kalıbın", hatalar[0].ipucu or "")
+                else:
+                    self.assertEqual(hatalar[0].ipucu, ipucu)
+
+
+class TestDenetleSatirSonu(unittest.TestCase):
+    """2026-12-24: süren satır denetimde (ve düzenleyicide) de çalışırkenki ileti, konum ve ipucuyla bildirilir."""
+
+    def test_calisma_anindakiyle_ayni(self):
+        from petek.tests.test_cevirici import SATIR_SONU_GECERLI, SATIR_SONU_VAKALARI, _hata_al
+        for kod, _ipucu in SATIR_SONU_VAKALARI:
+            with self.subTest(kod):
+                e = _hata_al("yorumlayici", kod)[1]
+                hatalar, _notlar = denetle_kaynak(kod)
+                self.assertEqual([(h.mesaj, h.ipucu, h.satir, h.sutun) for h in hatalar], [(e.mesaj, e.ipucu, e.satir, e.sutun)])
+        for kod, _cikti in SATIR_SONU_GECERLI:
+            with self.subTest(kod):
+                self.assertEqual(denetle_kaynak(kod)[0], [])
+
+
+class TestDenetleNoktaVeTurler(unittest.TestCase):
+    """2026-12-24: noktayla yazılan ad, çağrılamayan ad, alanın başlangıç değeri ve kalıp dışında 'bu' denetlenir; yanlış alarm yok."""
+
+    def _seviyeler(self, kod, dosya_adi="<kod>"):
+        hatalar, notlar = denetle_kaynak(kod, dosya_adi=dosya_adi)
+        return [("hata", h.satir) for h in hatalar] + [("uyarı", n.satir) for n in notlar if n.seviye == "uyarı"]
+
+    def test_calisma_anindaki_ipucuyla_ayni(self):
+        """Üst düzeyde ya da türü bilinen alıcıda: programın çalışırken vereceği hata, aynı satırda ve aynı ipucuyla bildirilir."""
+        from petek.tests.test_cevirici import ALAN_BASLANGICI_VAKALARI, NOKTA_VAKALARI, OZEL_AD_VAKALARI, _hata_al
+        sessiz = {"degisken_onerilmez", "islev_tutan_parametre", "metotta_sirasi_gelmemis"}  # alıcının türü bilinmiyor
+        vakalar = [(v[0], v[1]) for v in NOKTA_VAKALARI + OZEL_AD_VAKALARI] + [(v[0], v[1]) for v in ALAN_BASLANGICI_VAKALARI if v[3]]
+        for ad, kod in vakalar:
+            with self.subTest(ad):
+                e = _hata_al("yorumlayici", kod)[1]
+                hatalar, notlar = denetle_kaynak(kod)
+                if ad in sessiz:
+                    self.assertEqual((hatalar, [n for n in notlar if n.seviye == "uyarı"]), ([], []))
+                    continue
+                hatalar = hatalar or notlar  # işlevde alıcının türü bilinmiyorsa belirgin yanlış uyarıdır
+                self.assertEqual(hatalar[0].satir, e.satir)
+                if ad == "bos_alici":  # değişkenin boş kaldığı kesin sayılmaz; yazım yanlışı bildirilir
+                    self.assertIn("'ekle'", hatalar[0].ipucu)
+                    continue
+                if ad != "sayiya_atama":  # denetleyici '=' yerine alanı gösterir
+                    self.assertEqual(hatalar[0].sutun, e.sutun)
+                if "İngilizce" in (hatalar[0].ipucu or ""):  # denetleyicinin kendi cümlesi, aynı karşılık
+                    self.assertEqual(hatalar[0].ipucu.split("'")[3], e.ipucu.split("`")[3])
+                elif e.ipucu and "Mevcut özellikler" not in e.ipucu and "tırnak içine al" not in e.ipucu:
+                    self.assertIn(hatalar[0].ipucu, e.ipucu)
+
+    HATALAR = [
+        'yaz([1].ozel())\n',
+        'l = [1, 2]\nyaz(l.eklle(3))\n',
+        'l = süz([1, 2], x => x > 1)\nyaz(l.sırl())\n',
+        's = {"a": 1}\ns.a = 5\n',
+        'm = "abc"\nm.boy = 5\n',
+        'toplam = 0\nyaz(toplam([1, 2]))\n',
+        'işlev f(l)\n    her x içinde l\n        toplam += x\n    döndür toplam\nyaz(f([1]))\n',
+        'yaz += 1\n',
+        'x = 5\nyaz(x.sonradan_yok(1, 2))\n',
+        'kalıp K\n    en = 1\nk = K()\nyaz(k.enn)\n',
+        'kalıp K\n    en = 1\nk = K()\nyaz(k.boy())\n',
+        'a = girdi() veya 5\nyaz(a.bambaşka_ad())\n',
+    ]
+    UYARILAR = [  # alıcının türü bilinmiyor ama yazılan ad belirgin biçimde yanlış
+        'işlev f(x)\n    döndür x.length()\nyaz(f("a"))\n',
+        'işlev f(x)\n    döndür x.uzunlk()\nyaz(f("a"))\n',
+        'işlev f(x)\n    x.append(3)\nf([1])\n',
+    ]
+    SESSIZ = [
+        # İşlevin alıcısı programı yükleyen dosyadan gelen bir nesne olabilir: bilinmeyen ad yanlış sayılmaz
+        'işlev çiz(şekil)\n    döndür şekil.alanı_hesapla() + şekil.kalınlık\n',
+        'işlev f(x)\n    döndür x.tam_al()\n',
+        # Türü sonradan değişebilen değişken, işlevin adına verilen işlev, bilinmeyen kovan
+        'x = 5\nişlev değiş()\n    x = {"a": 1}\ndeğiş()\nyaz(x["a"])\n',
+        'sıralı = sırala\nyaz([2, 1].sıralı())\n',
+        'kullan "yok_boyle_bir_kovan"\nyaz([1].ozel_islev())\n',
+        'eğer 1 > 0 ise\n    işlev kare(n) = n * n\nyaz((3).kare())\n',
+        'işlev f(g)\n    döndür (3).g()\nyaz(f(x => x + 1))\n',
+        'kalıp K\n    işlev kur()\n        bu.gizli = 1\nyaz(K().gizli)\n',
+        'işlev f(bu)\n    döndür bu + 1\nyaz(f(1), [bu * 2 her bu için [1, 2]])\n',
+        'işlev g()\n    döndür bu\nbu = 3\nyaz(g())\n',
+        'kalıp K\n    f = () => bu.en\n    en = 2\nyaz(K().f())\n',
+        'kalıp K\n    boy = bu.hazırla()\n    alan = bu.en\n    en = 2\n    işlev hazırla()\n        bu.en = 7\n        döndür 1\nyaz(K().alan)\n',
+        # 've' / 'veya' işlenenlerden birini, '/' kesir verebilir; küme türü öğe türüne bakmadan uyumludur
+        'değişken ad: metin = oku() veya "adsız"\nyaz(ad)\n',
+        'değişken yarım: kesir = kesir(1, 2) / 2\nyaz(yarım)\n',
+        'değişken k: küme[tam] = {1, 2}\nyaz(k)\n',
+        'x = [1, 2] ve "a"\nyaz(x.büyük_harf())\n',
+        'x = 2 ** -1\nyaz(x.yuvarla(1))\n',
+        'l = [1, 2, 3][0:2]\nyaz(l.uzunluk(), "abc"[0:2].uzunluk(), [x her x için [1]].uzunluk(), {1, 2}.uzunluk())\n',
+    ]
+
+    def test_seviyeler(self):
+        for kod in self.HATALAR:
+            with self.subTest(kod=kod):
+                self.assertEqual([s for s, _ in self._seviyeler(kod)], ["hata"])
+        for kod in self.UYARILAR:
+            with self.subTest(kod=kod):
+                self.assertEqual(self._seviyeler(kod), [("uyarı", 2)])
+        for kod in self.SESSIZ:
+            with self.subTest(kod=kod):
+                self.assertEqual([s for s in self._seviyeler(kod) if "kovan" not in kod or s[0] == "hata"], [])
+
+    def test_baslangic_degeri_olmayan_bilesik_atama(self):
+        h, = denetle_kaynak('işlev f(l)\n    her x içinde l\n        toplam += x\n    döndür toplam\nyaz(f([1]))\n')[0]
+        self.assertEqual((h.mesaj, h.satir), ("'toplam' burada bir işlevin adı; '+=' ile değiştirilemez.", 3))
+        self.assertEqual(h.ipucu, "Bu adı değişken olarak kullanıyorsan önce '=' ile bir başlangıç değeri ver: toplam = 0")
+
+    def test_nesne_uyeleri_calisma_aniyla_ayni(self):
+        """Arı görevinin ve kuyruğun üyeleri denetleyicide elle yazılı: nitelik_al'ın tanıdıklarıyla aynı olmalı."""
+        import inspect
+        import re
+        from petek import calisma
+        kod = inspect.getsource(calisma.nitelik_al)
+        kod = kod[kod.index('elif tur == "AriGorevi":'):kod.index("elif isinstance(nesne, ModulNesnesi):")]
+        taninan = re.findall(r'"(\w+)"', " ".join(re.findall(r"if ad (?:==|in) .*", kod)))
+        self.assertEqual(sorted(taninan), sorted(calisma.YERLESIK_NESNE_UYELERI))
+
+
+class TestDenetleYerlesikAdSuresinceVeKumeKurucu(unittest.TestCase):
+    """2026-12-24: yerleşik adlı değişkenler yanlış alarm vermez; 'süresince' bloğunun içi de denetlenir."""
+
+    def test_yanlis_alarm_yok(self):
+        from petek.tests.test_cevirici import ISLEV_KAPSAMI_VAKALARI, ISLEV_METNI_VAKALARI, YERLESIK_AD_VAKALARI
+        bilerek = {  # programın 'dene' ya da 'olmazsa' ile kendisinin yakaladığı hatalar: (satır, ad, değerinin türü) ya da (satır, ileti)
+            "blokta_ilk_atama": None,
+            "kisa_islev_ve_yakala": [(3, "toplam", "sayı")],
+            "coklu_atama_ve_olmazsa": [(3, "metin", "metin")],
+            "nokta_cagrisi": [(5, "uzunluk", "sayı")],
+            "ondalik_ve_sozluk": [(3, "toplam", "sayı"), (8, "toplam", "sözlük")],
+            "yanlis_argumanla_ortulen_cagri": [(11, "'en_büyük' işlevi 2 parametre bekliyor, ancak 3 verildi."), (16, "en_büyük", "sayı")],
+            "yerlesik_adli_dongu": [(12, "metin", "sayı")],
+        }
+        for ad, kod, _cikti, ileti, _derlenir in YERLESIK_AD_VAKALARI + ISLEV_KAPSAMI_VAKALARI + ISLEV_METNI_VAKALARI:
+            if ileti is None and bilerek.get(ad, ()) is not None:
+                with self.subTest(ad):
+                    self.assertEqual([(h.satir, h.mesaj) for h in denetle_kaynak(kod)[0]],
+                                     [(v[0], v[1] if len(v) == 2 else f"'{v[1]}' bir işlev değildir ({v[2]} türünde).")
+                                      for v in bilerek.get(ad, ())])
+
+    def test_suresince(self):
+        from petek.tests.test_cevirici import SURESINCE_VAKALARI
+        for ad, kod, _cikti, _ileti, satir in SURESINCE_VAKALARI:
+            with self.subTest(ad):
+                self.assertEqual([h.satir for h in denetle_kaynak(kod)[0]], [satir] if satir else [])
+
+    def test_kume_kurucu_ipucu(self):
+        from petek.tests.test_cevirici import KUME_KURUCU_VAKALARI
+        for ad, kod, _cikti, ileti, ipucu in KUME_KURUCU_VAKALARI:
+            with self.subTest(ad):
+                self.assertEqual([(h.mesaj, h.ipucu) for h in denetle_kaynak(kod)[0]], [(ileti, ipucu)] if ileti else [])
+
+    def test_bulunamayan_kovan_ve_sistem_kipi(self):
+        """Bulunamayan kovanın ipucu aranan dosyayı ve yerleri söyler (iki motorda da aynı); sistem kipinde döngüde çözme yok."""
+        kod = 'kullan "yok_boyle_bir_kovan" k olarak\n'
+        beklenen = ("'yok_boyle_bir_kovan' kovanı (modülü) bulunamadı.",
+                    "Aranan dosya: yok_boyle_bir_kovan.bal. Önce bu 'kullan' satırının bulunduğu dosyanın klasörüne, sonra çalışma "
+                    "klasörüne ve PETEK_YOL klasörlerine bakılır.")
+        from petek.tests.test_cevirici import _hata_al
+        for motor in ("yorumlayici", "cevirici"):
+            e = _hata_al(motor, kod)[1]
+            self.assertEqual((e.mesaj, e.ipucu), beklenen)
+        self.assertEqual([(h.mesaj, h.ipucu) for h in denetle_kaynak(kod, dosya_adi="/tmp/ana.bal")[0]], [beklenen])
+        hatalar = denetle_kaynak("# kip: sistem\nişlev ana():\n    her (x, y) içinde [1, 2]\n        yaz(x)\n")[0]
+        self.assertIn("Sistem kipinde çoklu atama desteklenmiyor.", [h.mesaj for h in hatalar])
+
+
+# Her değerde hata veren işlemler (2026-12-24): denetleyici yorumlayıcının iletisini, ipucunu ve satırını programı çalıştırmadan verir
+KESIN_ISLEM_VAKALARI = [
+    'yaş = oku("Yaş? ")\nyaz(yaş + 1)\n', 'yaş = oku("Yaş? ")\neğer yaş < 18 ise\n    yaz("küçük")\n',
+    'yaz(1 / 0)\n', 'yaz(7 % 0, 7 // 0)\n', 'x = 5\nyaz(x / 0)\n',
+    'l = [1, 2]\nyaz(l - l)\n', 's = {"a": 1}\nyaz(s < s)\n', 'her i içinde 1 .. 3\n    yaz("Sayı: " + i)\n',
+    'yaz("abc"["a"])\n', 'l = [1, 2, 3]\nyaz(l["a":2])\n', 'l = [1, 2, 3]\nyaz(l[::0])\n', 'x = 5\nher a, b içinde x\n    yaz(a)\n',
+    'yaz({[1]: 2})\n', 'k = {[1, 2]}\n', 's = {"a": 1}\ns[[1]] = 2\n',
+    'kalıp K\n    a = 1\nk = K()\nyaz(k + 1)\n', 'kalıp K\n    a = 1\nk = K()\nyaz(k[0])\n', 'kalıp K\n    a = 1\nher x içinde K()\n    yaz(x)\n',
+    'yaz(uzunluk(5))\n', 'yaz(karekök("a"))\n', 'yaz(birleştir(5, ","))\n', 'yaz(toplam(["a"]))\n', 'yaz(büyük_harf(5))\n', 'yaz(sırala(5))\n',
+    'yaz(5.uzunluk())\n', 'x = 5\nyaz(x.uzunluk())\n', 'yaz(mutlak("a"))\n', 'yaz(metin(5) + 1)\n', 'yaz(5 içinde 5)\n', 'yaz(-"a")\n', 'yaz(1 .. "a")\n',
+]
+# Argüman sayısı ve adları: yerleşik, işlev, kurucu, kurucusuz kalıp, metot ve noktalı çağrı
+ARGUMAN_VAKALARI = [
+    'yaz(uzunluk())\n', 'yaz(uzunluk("a", "b"))\n', 'yaz(yuvarla(1.5, basamk: 2))\n', 'l = [1]\nl.ekle()\n', 'l = [1]\nl.ekle(1, 2)\n',
+    'işlev f(a, b)\n    döndür a\nyaz(f(1))\n', 'işlev f(a, b)\n    döndür a\nyaz(f(1, 2, 3))\n', 'işlev f(a, b)\n    döndür a\nyaz(f(1, c: 2))\n',
+    'işlev f(a, b)\n    döndür a\nyaz(f(1, a: 2))\n', 'işlev f(b)\n    döndür b\nyaz(f(b: 1, b: 2))\n', 'işlev f(a, b = 3)\n    döndür a + b\nyaz(f())\n',
+    'işlev f(a, b)\n    döndür a\nyaz(5.f())\n', 'işlev f(a, b)\n    döndür a\nyaz(5.f(1, 2))\n',
+    'kalıp K\n    işlev kur(ad)\n        bu.ad = ad\nK()\n', 'kalıp K\n    işlev kur(ad)\n        bu.ad = ad\nK(1, 2)\n',
+    'kalıp K\n    işlev kur(ad)\n        bu.ad = ad\nK(soyad: 2)\n', 'kalıp K\n    en = 1\nK(1, 2)\n', 'kalıp K\n    en = 1\nK(boy: 2)\n',
+    'kalıp K\n    işlev al(n)\n        döndür n\nK().al()\n', 'kalıp K\n    işlev al(n)\n        döndür n\nk = K()\nk.al(1, 2)\n',
+]
+# Aynı işlemler yakalanıyorsa, değere bağlıysa ya da adın türü değişiyorsa hata yoktur
+KESIN_OLMAYAN_VAKALAR = [
+    'yaş = oku("Yaş? ")\nyaş = sayı(yaş)\nyaz(yaş + 1)\n', 'dene\n    yaz(1 / 0)\nyakala h\n    yaz(h)\n', 'yaz(1 / 0 olmazsa "yok")\n',
+    'x = 1\nx = "a"\nyaz(x + "b")\n', 'işlev f(x)\n    döndür x + 1\nyaz(f(2))\n', 'x = 5\neğer x > 3 ise\n    x = "beş"\nyaz(x + "!")\n',
+    'l = []\nekle(l, "a")\nyaz(l[0] + "b")\n', 'l = [1, "a"]\nyaz(l[0] + 1, l[1] + "b")\n', 'n = 0\nyaz(n == 0 ise "sıfır" yoksa 10 / n)\n',
+    'işlev f(x)\n    eğer tür(x) == "metin" ise\n        döndür x + "a"\n    döndür x + 1\nyaz(f("b"), f(2))\n',
+    'yaz(2 * "ab", "ab" * 2, [1] + [2], kesir(1, 2) + 1, 1.5 + 2)\n', 's = {"a": [1]}\ns["a"] += [2]\nyaz(s)\n',
+    'yaz(doğru + 1)\n', 'yaz("a" == 1, boş == 0, [1] == "a", 1 != "a")\n', 'yaz({1, 2} == {2, 1}, 1 içinde {1, 2}, "a" içinde "abc")\n',
+    'kalıp K\n    a = boş\nk = K()\nk.a = 5\nyaz(k.a + 1)\n', 'her x içinde [1, 2]\n    y = x * 2\nyaz(y + 1)\n', 'işlev f()\n    döndür 1\ng = f\nyaz(g() + 1)\n',
+]
+
+
+class TestDenetleKesinHatalar(unittest.TestCase):
+    """Çalıştırılınca kesin duracak satırlar: denetleyicinin iletisi, ipucu ve satırı yorumlayıcınınkiyle aynıdır."""
+
+    def _karsilastir(self, vakalar):
+        import io
+        from unittest import mock
+        from petek.tests.test_cevirici import _hata_ipucu
+        for kod in vakalar:
+            with self.subTest(kod):
+                with mock.patch("sys.stdin", io.StringIO("5\n")):
+                    ileti, ipucu, satir = _hata_ipucu("yorumlayici", kod)[1:]
+                self.assertIsNotNone(ileti)
+                hatalar = denetle_kaynak(kod)[0]
+                self.assertEqual((hatalar[0].mesaj, hatalar[0].ipucu, hatalar[0].satir) if hatalar else None, (ileti, ipucu, satir))
+
+    def test_her_degerde_hata_veren_islem(self):
+        self._karsilastir(KESIN_ISLEM_VAKALARI)
+
+    def test_arguman_sayisi_ve_adlari(self):
+        self._karsilastir(ARGUMAN_VAKALARI)
+
+    def test_kesin_degilse_hata_yok(self):
+        for kod in KESIN_OLMAYAN_VAKALAR:
+            with self.subTest(kod):
+                self.assertEqual([(h.satir, h.mesaj) for h in denetle_kaynak(kod)[0]], [])
+
+    def test_dort_motorun_ortak_vakalari(self):
+        """Hatasız programlara hata verilmez. Hatalı programda ilk hata çalışma anındakiyle aynıdır; değeri bilinmeyen
+        adlarda (tek değeri 'boş' olan ad, kalıp alanı, işlev parametresi, sözlük öğesi) denetleyici susar."""
+        from petek.tests.test_cevirici import DORT_MOTOR_VAKALARI, SOZLESME_VAKALARI
+        susabilir = {v[0] for v in SOZLESME_VAKALARI} | {
+            "yaz_sonucu", "bos_kucuk", "bos_eksi", "bos_sira", "bos_dongu", "bos_atama", "bos_dongu_islevden", "bos_deger_ortada",
+            "bos_parantezle", "sira_ondalik", "kesir_metin", "sozlukte_artir", "alanda_artir", "liste_solda_her_yerde", "ortada_hata",
+            "alan_parantezle", "liste_alani_parantezle", "alan_argumanla", "metotta_alan_parantezle", "oge_parantezle",
+            "değer yanlış türde: metin", "değer yanlış türde: sayı", "değer yanlış türde: öğe",
+            "yerleşik değer: hata çağrının yerinde", "yerleşik değer: eşlemede hata", "anahtarlı en büyük: boş dizi",
+            "anahtarlı en büyük: farklı ölçütler",
+            "kısa işlevde varsayılan: hata varsayılanın yerinde", "iç işlev: hata içteki satırda"}
+        # Tanımsız adın, sabite atamanın ve boş nesnenin denetimdeki iletisi eskiden beri farklıdır; satır aynıdır
+        kendi_iletisi = {"anahtar_tirnaksiz", "sirada_tirnaksiz", "sabite_atama", "sabite_ekleme", "sabit_coklu_atama", "sabit_dongude",
+                         "oneri_uzak_ad", "oneri_yakin_ad", "bos_nokta", "iç işlev: önerilen ad dıştakinin"}
+        for ad, kod, _cikti, ileti, ipucu, satir, _derleme in DORT_MOTOR_VAKALARI:
+            with self.subTest(ad):
+                hatalar = [(h.mesaj, h.ipucu, h.satir) for h in denetle_kaynak(kod)[0]]
+                if ileti is None:  # sabite atama 'dene' içinde bilerek denenirken de bildirilir
+                    self.assertEqual(hatalar, [] if ad != "sabit_yakalanir" else hatalar[:1])
+                elif ad in kendi_iletisi:
+                    self.assertEqual(hatalar[0][2], satir)
+                elif hatalar or ad not in susabilir:
+                    self.assertEqual(hatalar[0] if hatalar else None, (ileti, ipucu, satir))
+
+    def test_noktayla_cagrilan_deger(self):
+        """'x.y()' satırında 'y' bir değerse denetleyici hangi adın işlev olmadığını söyler; ipucu çalışma anındakidir."""
+        from petek.tests.test_cevirici import _hata_ipucu
+        for kod, ad in (("x = 5\ny = 3\nyaz(x.y())\n", "y"), ("x = 5\ny = 3\nyaz(x.y(1))\n", "y"), ('x = "a"\nuzunluk = 3\nyaz(x.uzunluk())\n', "uzunluk")):
+            with self.subTest(kod):
+                _cikti, _ileti, ipucu, satir = _hata_ipucu("yorumlayici", kod)
+                self.assertEqual([(h.mesaj, h.ipucu, h.satir) for h in denetle_kaynak(kod)[0]],
+                                 [(f"'{ad}' bir işlev değildir (sayı türünde).", ipucu, satir)])
+
+    def test_sabitin_adiyla_islev_ve_kalip(self):
+        """'sabit f' ile aynı adı taşıyan işlev ya da kalıp çalışırken hata verir; denetleyici tanımın satırını gösterir."""
+        for tanim, ne in (("işlev f()\n    döndür 1", "işleve"), ("kalıp f\n    a = 1", "kalıba")):
+            with self.subTest(tanim):
+                self.assertEqual([(h.satir, h.mesaj, h.ipucu) for h in denetle_kaynak(f"sabit f = 5\n{tanim}\n")[0]],
+                                 [(2, "Sabit olarak tanımlanmış 'f' değerini değiştiremezsin.",
+                                   f"'f' sabitini değiştirmek yerine {ne} başka bir ad verebilirsin.")])
+
+    def test_yaz_sonucu_ve_koseli_aralik_uyarisi(self):
+        """'ad = yaz(...)' hep boştur; '[1 .. 5]' tek öğeli listedir: ikisi de çalışır, denetleyici uyarır."""
+        yaz = "'yaz' ekrana yazar, bir değer döndürmez; 'ad' her zaman boş olur."
+        aralik = "Köşeli parantez içindeki aralık tek öğe sayılır; sayılar o öğenin içinde kalır."
+        for kod, beklenen in (
+            ('ad = yaz("Adın?")\nyaz(ad)\n', [(1, yaz)]), ('işlev f()\n    ad = yaz(5)\n    döndür ad\nf()\n', [(2, yaz)]), ('ad = oku("Adın?")\nyaz(ad)\n', []),
+            ("l = [1 .. 5]\nyaz(l)\n", [(1, aralik)]), ("her x içinde [1 .. 3]\n    yaz(x)\n", [(1, aralik)]),
+            ("l = [1 .. 5, 7]\nyaz(l)\n", []), ("l = 1 .. 5\nyaz([x * 2 her x için 1 .. 5 içinde], [aralık(1, 5)], l)\n", []),
+        ):
+            with self.subTest(kod):
+                hatalar, notlar = denetle_kaynak(kod)
+                self.assertEqual(([h.mesaj for h in hatalar], [(n.satir, n.mesaj) for n in notlar]), ([], beklenen))
+
+    def test_kisa_islev_geri_cagri_ve_ic_modul_hatalari(self):
+        """Değişkendeki kısa işlev, eşle/süz/sırala geri çağrısı, iç içe modül ve modülün sayı üyesi (2026-12-27)."""
+        import tempfile
+        # Değişkendeki kısa işlev ve doğrudan çağrı
+        for kod, satir, mesaj, ipucu in (
+            ("topla2 = (a, b) => a + b\nyaz(topla2(1))\n", 2, "'b' parametresine değer verilmedi.", "'isimsiz' işlevinin parametreleri: a, b"),
+            ("işlev iki(a, b)\n    döndür a + b\nyaz(eşle([1, 2], iki))\n", 3, "'b' parametresine değer verilmedi.", "'iki' işlevinin parametreleri: a, b"),
+            ("işlev iki(a, b)\n    döndür a + b\nyaz(sırala([1, 2], anahtar: iki))\n", 3, "'b' parametresine değer verilmedi.", "'iki' işlevinin parametreleri: a, b"),
+            ("işlev iki(a, b)\n    döndür a + b\nyaz(grupla([1], iki))\n", 3, "'b' parametresine değer verilmedi.", "'iki' işlevinin parametreleri: a, b"),
+            ("yaz(süz([1], () => doğru))\n", 1, "'isimsiz' işlevi 0 parametre bekliyor, ancak 1 verildi.", "İşlevin tanımı: isimsiz()"),
+        ):
+            with self.subTest(kod):
+                hatalar, _ = denetle_kaynak(kod)
+                self.assertEqual([(h.satir, h.mesaj, h.ipucu) for h in hatalar], [(satir, mesaj, ipucu)])
+        # Boş koleksiyonda geri çağrı hiç çalışmaz: hata yok
+        self.assertEqual(denetle_kaynak("işlev iki(a, b)\n    döndür a + b\nyaz(eşle([], iki), süz(\"\", iki))\n")[0], [])
+        # İç içe modül (u.alt.uzunluk()) ve modülün sayı üyesini çağırmak (a.sayı())
+        with tempfile.TemporaryDirectory() as td:
+            with open(os.path.join(td, "alt.bal"), "w", encoding="utf-8") as fh:
+                fh.write("sayı = 3\nişlev s()\n    döndür 1\n")
+            with open(os.path.join(td, "ust.bal"), "w", encoding="utf-8") as fh:
+                fh.write('kullan "alt" alt olarak\nz = 1\n')
+            ana = os.path.join(td, "ana.bal")
+            h1, _ = denetle_kaynak('kullan "ust" u olarak\nyaz(u.alt.uzunluk())\n', dosya_adi=ana)
+            self.assertEqual([(h.satir, h.mesaj, h.ipucu) for h in h1], [
+                (2, "'u.alt' modülünde 'uzunluk' adında bir üye bulunamadı.",
+                 "'uzunluk' modülün dışında tanımlı: başına modülün adını yazma, uzunluk(...).")
+            ])
+            h2, _ = denetle_kaynak('kullan "alt" a olarak\nyaz(a.sayı())\n', dosya_adi=ana)
+            self.assertEqual([(h.satir, h.mesaj, h.ipucu) for h in h2], [
+                (2, "'sayı' bir işlev değildir (sayı türünde).",
+                 "Değeri okumak için parantez yazılmaz; sondaki '()' işaretini kaldır.")
+            ])
+
+    def test_yinelenen_anahtar_uye_ve_dal_uyarilari(self):
+        """Sözlükte yinelenen sabit anahtar, kalıpta yinelenen alan/metot, değerine göre'de yinelenen sabit dal."""
+        h, n = denetle_kaynak('d = {\n    "a": 1,\n    "b": 2,\n    "a": 3\n}\nyaz(d)\n')
+        self.assertEqual(h, [])
+        self.assertEqual([(x.satir, x.seviye) for x in n], [(4, "uyarı")])
+        self.assertIn("2. satırda", n[0].mesaj)
+
+        h, n = denetle_kaynak('kalıp N:\n    x = 1\n    x = 2\n    işlev f()\n        döndür 1\n    işlev f()\n        döndür 2\nyaz(N().f())\n')
+        self.assertEqual(h, [])
+        self.assertEqual([(x.satir, x.seviye) for x in n], [(3, "uyarı"), (6, "uyarı")])
+        self.assertIn("2. satırda", n[0].mesaj)
+        self.assertIn("4. satırda", n[1].mesaj)
+
+        h, n = denetle_kaynak('x = 2\nx değerine göre\n    1 ise\n        yaz("bir")\n    2 ise\n        yaz("iki")\n    2 ise\n        yaz("yine iki")\n')
+        self.assertEqual(h, [])
+        self.assertEqual([(x.satir, x.seviye) for x in n], [(7, "uyarı")])
+        self.assertIn("5. satırda", n[0].mesaj)
+
+    def test_kullan_bir_kez_denetim_kurallari(self):
+        """Dairesel 'kullan' uyarısı, kendini yükleme hatası, m.SABİT atama hatası, iki yoldan gelen aynı kalıp."""
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="petek_den_k1_") as td:
+            def yaz_dosya(rel, icerik):
+                tam = os.path.join(td, rel)
+                os.makedirs(os.path.dirname(tam), exist_ok=True)
+                with open(tam, "w", encoding="utf-8") as fh:
+                    fh.write(icerik)
+                return tam
+
+            # 1. Dairesel 'kullan' -> uyarı ("dosya ikinci kez çalıştırılmaz"), hata yok
+            yaz_dosya("a.bal", 'kullan "b" b olarak\nişlev f() = 1\n')
+            yaz_dosya("b.bal", 'kullan "a" a olarak\nişlev g() = a.f()\n')
+            ana_d = yaz_dosya("ana_d.bal", 'kullan "a" a olarak\nyaz(a.f())\n')
+            h, n = denetle_kaynak(open(ana_d, encoding="utf-8").read(), dosya_adi=ana_d)
+            self.assertEqual(h, [])
+            self.assertTrue(any(x.seviye == "uyarı" and "dosya ikinci kez çalıştırılmaz" in x.mesaj for x in n), n)
+
+            # 2. Doğrudan kendini yükleme -> hata
+            ana_k = yaz_dosya("ana_k.bal", 'kullan "ana_k"\n')
+            h, _ = denetle_kaynak('kullan "ana_k"\n', dosya_adi=ana_k)
+            self.assertEqual(len(h), 1)
+            self.assertIn("kendini yükleyemez", h[0].mesaj)
+
+            # 3. m.SABİT = ... -> hata; m.n = ... (değişken) -> temiz
+            yaz_dosya("sayac.bal", "değişken n = 0\nsabit ÜST = 6\nişlev artır()\n    n += 1\n    döndür n\n")
+            ana_s = yaz_dosya("ana_s.bal", 'kullan "sayac" s olarak\ns.n = 5\ns.ÜST = 3\n')
+            h, _ = denetle_kaynak(open(ana_s, encoding="utf-8").read(), dosya_adi=ana_s)
+            self.assertEqual([(x.satir, x.mesaj) for x in h], [(3, "'ÜST' bir sabittir, değeri sonradan değiştirilemez.")])
+
+            # 4. İki yoldan gelen aynı kalıp aynı türdür; farklı dosyanın aynı adlı kalıbı farklı türdür
+            yaz_dosya("kutu.bal", "kalıp Kutu:\n    x = 0\nişlev yap(v) Kutu döndürür\n    döndür Kutu(v)\n")
+            yaz_dosya("sarmal.bal", 'kullan "kutu" k olarak\nişlev sarmal_yap(v) k.Kutu döndürür\n    döndür k.yap(v)\n')
+            yaz_dosya("baska_kutu.bal", "kalıp Kutu:\n    x = 0\nişlev baska_yap(v) Kutu döndürür\n    döndür Kutu(v)\n")
+            ana_t = yaz_dosya(
+                "ana_t.bal",
+                'kullan "kutu" k olarak\nkullan "sarmal" s olarak\n'
+                "işlev al(c: k.Kutu)\n    yaz(c.x)\n"
+                "al(s.sarmal_yap(2))\n",
+            )
+            h, _ = denetle_kaynak(open(ana_t, encoding="utf-8").read(), dosya_adi=ana_t)
+            self.assertEqual(h, [])
+
+            ana_f = yaz_dosya(
+                "ana_f.bal",
+                'kullan "kutu" k olarak\nkullan "baska_kutu" bk olarak\n'
+                "işlev al(c: k.Kutu)\n    yaz(c.x)\n"
+                "al(bk.baska_yap(2))\n",
+            )
+            h, _ = denetle_kaynak(open(ana_f, encoding="utf-8").read(), dosya_adi=ana_f)
+            self.assertEqual(len(h), 1)
+            self.assertEqual(h[0].satir, 5)
 
 
 if __name__ == "__main__":

@@ -71,7 +71,8 @@ gelir. (Gözleri karışık sırayla çalıştırıp eski değerlerle çalışma
   (`ad = "Ayşe"`) ya da klavyeden okuyan programı `petek dosya.bal` ile çalıştır.
 - **`temizle()`** ekranı değil, gözün o ana kadarki çıktısını siler.
 - **Dosyalar ve modüller:** Göreli yollar (`dosya_oku("veri.txt")`, `kullan "araclar"`) defterin bulunduğu klasöre
-  göredir.
+  göredir. Bir defter çalıştırmasında `kullan` aynı dosyayı gözler arasında paylaşır (diskte metni değiştiyse sonraki
+  `kullan` yenisini yükler); ayrı defter çalıştırmaları arasında durum sızmaz.
 - **Kip:** Gözler eğitim kipinde çalışır. `# kip: sistem` bildiren göz açık bir hata verir.
 - **Çıktı sınırı:** Bir gözün çıktısı 50.000 karakterden uzunsa kesilir ve sonuna bunu söyleyen bir satır eklenir.
 - Komut satırında çalışma süresi sınırı yoktur. Sonsuz döngüde `Ctrl+C` ile, VS Code'da gözün durdurma düğmesiyle

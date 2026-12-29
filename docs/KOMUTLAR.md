@@ -22,7 +22,7 @@
 | `petek --sürüm` | Sürümü yazar (`-v`, `--version`). |
 | `petek yardım` | Yardım metnini yazar (`-h`, `--help`). |
 
-Seçeneklerin yeri serbesttir: `petek --hızlı program.bal` ile `petek program.bal --hızlı` aynıdır. Türkçe harfli seçeneklerin harfsiz yazımı da çalışır (`--hizli`, `--surum`).
+Seçeneklerin yeri serbesttir: `petek --hızlı program.bal` ile `petek program.bal --hızlı` aynıdır. Komutun kullanmadığı seçenek (`petek test --izle`) ve fazla argüman (`petek derle a.bal b.bal`) hatadır. Türkçe harfli seçeneklerin harfsiz yazımı da çalışır (`--hizli`, `--surum`).
 
 ## Program çalıştırma
 
@@ -32,7 +32,7 @@ petek program.bal girdi.txt cikti.txt
 petek --hızlı program.bal -- --bayrak deger
 ```
 
-Program yorumlayıcıda çalışır. Dosya adından sonra verilen ek argümanlar program içinden `argümanlar()` ile okunur; `-` ile başlayan betik seçeneklerini geçmek için `--` ayracı kullanılır (`petek program.bal -- --bayrak`). Hata olursa ileti satırı, sütunu ve düzeltme ipucunu gösterir. Hata iletileri standart hataya (`stderr`) yazılır; programın çıktısı standart çıktıda kalır, böylece `petek program.bal > sonuc.txt` ile yönlendirilen çıktıya hata iletisi karışmaz (ileti yine ekranda görünür). İletiler terminalde renklidir; bir dosyaya ya da başka bir programa yönlendirilince renk kodsuz yazılır ([Ortam değişkenleri](#ortam-değişkenleri): `NO_COLOR`, `FORCE_COLOR`). Derlenmiş programlar (`petek derle`) da aynı biçimde davranır. Çıkış kodu başarıda `0`, hatada `1`, `Ctrl+C` ile durdurulunca `130`'dur (`çıkış(kod)` ile istenen kod verilebilir).
+Program yorumlayıcıda çalışır. Dosya adından sonra verilen ek argümanlar program içinden `argümanlar()` ile okunur; `-` ile başlayan betik seçeneklerini geçmek için `--` ayracı kullanılır (`petek program.bal -- --bayrak`). Ayraç unutulursa Petek programı başlatmaz, doğru satırı gösterir. Hata olursa ileti satırı, sütunu ve düzeltme ipucunu gösterir. Hata iletileri standart hataya (`stderr`) yazılır; programın çıktısı standart çıktıda kalır, böylece `petek program.bal > sonuc.txt` ile yönlendirilen çıktıya hata iletisi karışmaz (ileti yine ekranda görünür). İletiler terminalde renklidir; bir dosyaya ya da başka bir programa yönlendirilince renk kodsuz yazılır ([Ortam değişkenleri](#ortam-değişkenleri): `NO_COLOR`, `FORCE_COLOR`). Derlenmiş programlar (`petek derle`) da aynı biçimde davranır. Çıkış kodu başarıda `0`, hatada `1`, `Ctrl+C` ile durdurulunca `130`'dur (`çıkış(kod)` ile istenen kod verilebilir).
 
 ### `--izle`: adım adım izleme
 
@@ -64,17 +64,25 @@ Program önce Python koduna çevrilir, sonra çalıştırılır. Çıktı yoruml
 petek python program.bal > program.py
 ```
 
-Programın çevrilmiş Python kodunu standart çıktıya yazar (`--python` da olur). Çevrilmiş kod Petek'in çalışma anı yardımcılarını kullanır; Petek kurulu bir ortamda `python3 program.py` ile çalışır.
+Programın çevrilmiş Python kodunu standart çıktıya yazar (`--python` da olur). Çevrilmiş kod Petek'in çalışma anı yardımcılarını kullanır; Petek kurulu bir ortamda `python3 program.py` ile çalışır. `kullan` ile yüklenen kovanlar çevrilmez, program çalışırken `program.py`'nin klasöründe, çalışma klasöründe ve `PETEK_YOL` klasörlerinde aranır. `# kip: sistem` programları Python'a çevrilemez.
 
 ## `petek`: etkileşimli kabuk
 
-Argümansız `petek` etkileşimli kabuğu açar. Yazdığın her satır hemen çalışır; blok başlatan bir satırdan sonra kabuk `bal>` istemiyle devam satırı bekler, boş satır bloğu bitirir.
+Argümansız `petek` etkileşimli kabuğu açar. Yazdığın her satır hemen çalışır, ifadenin ve `x > 3 ise "büyük" yoksa "küçük"` gibi koşulun değeri `=>` ile gösterilir. Blok başlatan bir satırdan sonra kabuk `bal>` istemiyle devam satırı bekler; boş satır ya da blokla aynı hizada yazılan yeni bir deyim bloğu bitirip çalıştırır. `değilse`, `yakala` ve `örnekler` satırları bloğu sürdürür.
 
 ```text
 petek> kovan = {"ad": "Altın Petek", "arı": 1200}
 petek> kovan["arı"] += 300
 petek> yaz("{kovan['ad']} kovanında {kovan['arı']} arı var.")
 Altın Petek kovanında 1500 arı var.
+petek> kovan["arı"] / 2
+=> 750
+petek> eğer kovan["arı"] > 1000 ise
+  bal>     yaz("Kovan güçlü.")
+  bal> değilse
+  bal>     yaz("Kovan zayıf.")
+  bal>
+Kovan güçlü.
 ```
 
 | Kabuk komutu | Ne yapar |
@@ -85,7 +93,7 @@ Altın Petek kovanında 1500 arı var.
 | `.temizle` | Ekranı temizler. |
 | `.çıkış` | Kabuktan çıkar (`Ctrl+D` de olur). |
 
-Komut geçmişi `~/.petek_gecmis` dosyasında tutulur; yukarı/aşağı ok tuşlarıyla önceki satırlara dönülür.
+`Ctrl+C` çalışan programı durdurur ya da yarım kalan girdiyi siler, tanımladıkların kaybolmaz; boş istemde kabuktan çıkar. Komut geçmişi `~/.petek_gecmis` dosyasında tutulur; yukarı/aşağı ok tuşlarıyla önceki satırlara dönülür. Kabuk oturumu tek bir program sayılır: `kullan` aynı dosyayı paylaşır, ancak dosyanın (ya da onun kullandığı bir dosyanın) metni diskte değiştiyse sonraki `kullan` yenisini yükler.
 
 ## `petek test`: sınamalar
 
@@ -127,7 +135,7 @@ petek denetle program.bal
 petek denetle ornekler/
 ```
 
-Programı **çalıştırmadan** denetler: sözdizimi, tanımsız adlar, işlev çağrılarındaki argüman sayısı, [tür bildirimlerine](DIL_REHBERI.md#23-i̇steğe-bağlı-tür-bildirimleri) uymayan değerler, kapsam sorunları ve kesin hatalı işlemler. Tür bildirimi yazılmamış programlar da denetlenir.
+Programı **çalıştırmadan** denetler: sözdizimi, tanımsız adlar, noktayla yapılan yanlış erişim ve çağrılar (`l.uzunluk`, `l.append(3)`), işlev, kurucu ve metot çağrılarındaki argümanlar, [tür bildirimlerine](DIL_REHBERI.md#23-i̇steğe-bağlı-tür-bildirimleri) uymayan değerler, kapsam sorunları ve her çalıştırmada hata verecek işlemler (`1 / 0`, `yaş = oku("Yaş? ")` satırından sonra `yaş + 1`). Tür bildirimi yazılmamış programlar da denetlenir.
 
 ```text
 $ petek denetle denet.bal
@@ -139,12 +147,12 @@ $ petek denetle denet.bal
   'yazz' adında bir değişken ya da işlev tanımlanmamış.
   2 | yazz(yaş)
       ^
-  🍯 Petek İpucu: Bunu mu demek istedin: 'yaz'
+  🍯 Petek İpucu: Bunu mu demek istedin: 'yaz'?
 🐝 [Petek Denetim Hatası] denet.bal - Satır 5, Sütun 10
-  'topla' işlevi en az 2 argüman bekliyor, ancak 1 argüman verdin.
+  'b' parametresine değer verilmedi.
   5 | yaz(topla(1))
                ^
-  🍯 Petek İpucu: İşlev parametreleri: (a, b)
+  🍯 Petek İpucu: 'topla' işlevinin parametreleri: a, b
 ✗ 3 hata
 ```
 
@@ -172,7 +180,8 @@ Bu program henüz derlenemiyor: arı çizim modülü derlemede desteklenmiyor (S
 | `-o ad`, `--çıktı ad` | Üretilecek ikilinin adı ve yeri (varsayılan: kaynak dosyanın yanında, uzantısız adıyla). |
 | `--hızlı-gerçek` | Ondalıklı sayıları donanımın `double` türüyle hesaplar. |
 | `--c` | Üretilen C kaynağını da bırakır (hata ayıklamak için). |
-| `--hedef=asm`, `--asm`, `--yalnızca-asm`, `--sözleşmesiz` | Yalnız `# kip: sistem` programları için: doğrudan x86-64 Assembly hedefi ve ayarları ([C Arka Ucu](C_ARKA_UCU.md)). |
+| `--sözleşmesiz` | `olmalı` sözleşmelerini derlenen programa koymaz: koşul da ileti de hesaplanmaz. |
+| `--hedef=asm`, `--asm`, `--yalnızca-asm` | Yalnız `# kip: sistem` programları için: doğrudan x86-64 Assembly hedefi ve ayarları ([C Arka Ucu](C_ARKA_UCU.md)). |
 
 Gereken araçlar (C derleyicisi; ondalıklı sayılar için **libmpdec**, isteğe bağlı çöp toplayıcı **libgc**) için bkz. [Kurulum](KURULUM.md#derleyici-için-isteğe-bağlı-bileşenler). Neyin derlendiği, hız ölçümleri ve bilinen farklar: [Derleme](DERLEME.md).
 
@@ -184,7 +193,7 @@ petek defter ders.defter --html               # tek dosya, çevrimdışı etkile
 petek defter ders.defter --html -o sayfa.html
 ```
 
-Defter, anlatımı, çalıştırılabilir kodu ve çıktısını tek bir Markdown dosyasında tutar. Gözler aynı ortamda yukarıdan sırayla çalışır; dosya yalnız çıktılar değiştiyse yeniden yazılır. `petek ders.defter` de deftere gider. Biçim ve VS Code defter görünümü: [Petek Defteri](DEFTER.md).
+Defter, anlatımı, çalıştırılabilir kodu ve çıktısını tek bir Markdown dosyasında tutar. Gözler aynı ortamda yukarıdan sırayla çalışır; dosya yalnız çıktılar değiştiyse yeniden yazılır. Gözler çalışırken defter başka bir yerde kaydedildiyse o değişiklik ezilmez: çıktılar yazılmaz, komut hata verir. `petek ders.defter` de deftere gider. Biçim ve VS Code defter görünümü: [Petek Defteri](DEFTER.md).
 
 ## `petek ogretici`: etkileşimli öğretici
 
@@ -237,10 +246,15 @@ VS Code eklentisi bu sunucuyu kendiliğinden kullanır. Başka editörlerde kuru
 | `NO_COLOR` | Boş değilse (değeri ne olursa olsun) Petek'in hata, uyarı ve bilgi iletileri, `petek test` ve `petek denetle` sonuçları ve etkileşimli kabuk renk kodsuz yazılır ([no-color.org](https://no-color.org)). Renk, bu değişken yokken de yalnız terminale yazarken kullanılır: çıktı bir dosyaya ya da başka bir programa yönlendirildiğinde ya da `TERM=dumb` iken iletiler renksizdir. `petek derle` ile derlenmiş programlar (sistem kipinin C ve Assembly hedefleri dahil) aynı kuralı çalışırken uygular. Programın kendi çıktısına dokunulmaz. |
 | `FORCE_COLOR` | Boş değilse iletiler yönlendirilmiş çıktıda ve `TERM=dumb` iken de renkli yazılır (renkli çıktıyı `less -R` ile sayfalarken işe yarar). `NO_COLOR` da ayarlıysa `NO_COLOR` geçerlidir. |
 
+## Çıktı dosyaları
+
+`petek derle`, `petek html`, `petek ogretici --html` ve `petek defter --html` başka bir dosyanın üzerine yazmaz: hedef bir `.bal` ya da `.defter` adıysa veya var olan ama aynı türden olmayan bir dosyaysa (örneğin `petek derle program.bal -o notlar.txt`) komut hata verir, dosyaya dokunmaz. Kendi ürettiği eski çıktıyı yeniler.
+
 ## Çıkış kodları
 
 | Kod | Anlamı |
 |---|---|
 | `0` | Başarılı (sınavların hepsi geçti, denetimde hata yok). |
 | `1` | Programda hata, kalan sınav, denetim hatası, bulunamayan dosya ya da derleme hatası. |
+| `2` | Yanlış komut satırı: tanınmayan ya da komutun kullanmadığı seçenek, fazla argüman. |
 | `130` | `Ctrl+C` ile durduruldu. |

@@ -23,7 +23,7 @@ import threading
 from decimal import Decimal
 
 from petek.hata import CalismaZamaniHatasi
-from petek.calisma import metne, tamsayiya_donustur, ekrana_yaz
+from petek.calisma import metne, tamsayiya_donustur, turkce_tur_adi, ekrana_yaz
 
 # SVG'ye yazılan renk: #hex, düz renk adı veya rgb(...). Başka bir şey SVG/HTML içine kod sızdırabilir.
 GECERLI_RENK = re.compile(r"#[0-9a-fA-F]{3,8}|[a-zA-Z]+|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)")
@@ -249,6 +249,8 @@ class AriCizim:
 
     def cizim_kaydet(self, dosya_yolu="petek.svg"):
         """Tüm çizimi modern ve ölçeklenebilir SVG dosyası olarak kaydeder."""
+        if not isinstance(dosya_yolu, str):
+            raise CalismaZamaniHatasi(f"Dosya yolu bir metin olmalıdır, {turkce_tur_adi(dosya_yolu)} verildi.")
         svg_icerik = self.svg_uret()
         try:
             with open(dosya_yolu, "w", encoding="utf-8") as f:

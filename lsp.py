@@ -7,7 +7,8 @@ Desteklenen LSP Yetenekleri:
   - Ayrıştırma (sözdizim) hataları ('petek' kaynağı, Severity 1).
   - Statik tür ve kural denetimi ('petek denetle' kaynağı; hata: Severity 1, uyarı: Severity 2, not: Severity 3).
     (initializationOptions: {"denetim": false} ile devre dışı bırakılabilir).
-- Tamamlama (Completion / textDocument/completion): Anahtar kelimeler, yerleşikler, belge içi semboller ve modül metotları.
+- Tamamlama (Completion / textDocument/completion): Anahtar kelimeler, yerleşikler, belge içi ve imlecin yerindeki yerel adlar,
+  'kullan' ile yüklenen kovanların üyeleri.
 - Bilgi Balonu (Hover / textDocument/hover): İşlev imzaları, sabitler, yerleşikler ve dokümantasyon bilgileri.
 - Belge Sembolleri (DocumentSymbol / textDocument/documentSymbol): İşlev, kalıp (metot/alan), sabit, değişken hiyerarşisi.
 - Yaşam Döngüsü: initialize, initialized, shutdown, exit, didOpen, didChange, didClose.
@@ -18,6 +19,7 @@ import os
 import json
 import re
 import io
+import pathlib
 import contextlib
 
 if "petek" not in sys.modules:
@@ -32,7 +34,7 @@ if "petek" not in sys.modules:
             _spec.loader.exec_module(_mod)
 
 from petek import __version__
-from petek.belirtec import SozcukCozumleyici, ANAHTAR_KELIMELER, turkce_kucuk, ascii_katla
+from petek.belirtec import SozcukCozumleyici, ANAHTAR_KELIMELER, turkce_kucuk, ascii_katla, gizli_ad_mi
 from petek.ayristirici import (
     Dugum,
     KURUCU_ADLARI,
@@ -99,7 +101,7 @@ from petek.calisma import _dugum_alanlari, ortaklik_koku
 from petek.yerlesik import varsayilan_ortami_olustur, YERLESIK_PARAMETRELERI, _VARSAYILAN_YOK
 from petek.hata import PetekHatasi, istisna_turkce, ilk_harf_kucuk
 from petek import cizim
-from petek.denetle import denetle_kaynak
+from petek.denetle import denetle_kaynak, govde_deyimleri, Denetleyici, IslevSembolu, KalipSembolu
 
 
 def _lsp_icin_ac(ast):
@@ -197,6 +199,41 @@ SEMANTIK_NITELEYICILER = [
     "readonly",        # bit 1 (2)
     "defaultLibrary",  # bit 2 (4)
 ]
+
+
+# Yalnız yerinde özel anlam taşıyan, başka yerde ad olabilen sözcükler (anahtar kelime tablosunda yoktur): tamamlamada
+# önerilir, üzerine gelince açıklanır
+BAGLAMSAL_KELIMELER = {
+    "olmazsa": (
+        "```petek\nifade olmazsa varsayılan\nifade olmazsa h => kurtarma\nifade olmazsa döndür\n```\n\n"
+        "**Tek Satır Hata Ele Alma (`olmazsa`)**\n\n"
+        "Sol ifade hata vermeden çalışırsa sonucu döner; çalışma hatası oluşursa (`dene/yakala` ile aynı "
+        "sözleşmeyle) varsayılan değeri üretir, `h` sabitini hata metnine bağlar veya işlevden `boş` döndürür "
+        "(sistem kipinde `Sonuç[T, H]` açma işlecidir)."
+    ),
+    "olmalı": (
+        "```petek\nkoşul olmalı\nkoşul olmalı \"ileti\"\n```\n\n"
+        "**Sözleşme (`olmalı`)**\n\n"
+        "Koşul doğru değilse program iletiyi yazıp durur; `dene/yakala` ile yakalanabilir. İleti yalnız gerektiğinde "
+        "hesaplanır. `petek derle --sözleşmesiz` bu satırları derlenen programa koymaz."
+    ),
+    "süresince": (
+        "```petek\nkaynak süresince ad\n    ...\n```\n\n"
+        "**Kaynak Bloğu (`süresince`)**\n\n"
+        "Kaynağı `ad` ile yalnız bu blokta kullandırır; blok hatayla ya da `döndür` ile bitse bile kaynağın "
+        "`bırakılınca()` metodu çağrılır."
+    ),
+    "örnekler": (
+        "```petek\nişlev kare(x) = x * x\nörnekler\n    kare(3) == 9\n```\n\n"
+        "**Örnekler Bloğu (`örnekler`)**\n\n"
+        "Hemen üstündeki işlevden ne beklendiğini yazar. Örnekler `petek test` ile sınanır, program çalışırken çalışmaz."
+    ),
+    "döndürür": (
+        "```petek\nişlev topla(a: tam, b: tam) tam döndürür\n    döndür a + b\n```\n\n"
+        "**Dönüş Türü (`döndürür`)**\n\n"
+        "İşlevin hangi türde değer döndürdüğünü bildirir."
+    ),
+}
 
 
 CIZIM_ISLEVLERI = {
@@ -379,6 +416,7 @@ class PetekDilSunucusu:
         self.belgeler = {}       # uri -> kaynak_kod (str)
         self.ast_onbellegi = {}   # uri -> ast (list of Dugum)
         self.derlenebilirlik_onbellegi = {}  # uri -> (kaynak_kod, sonuç)
+        self.kullan_onbellegi = {}  # uri -> (kullan satırları, {kovan dosyası: damga}, {ad: Sembol})
         self.denetim_aktif = True # initializationOptions ile denetim açılıp kapatılabilir
         self._shutdown = False
         self._durdur = False
@@ -642,6 +680,7 @@ class PetekDilSunucusu:
         if uri in self.ast_onbellegi:
             del self.ast_onbellegi[uri]
         self.derlenebilirlik_onbellegi.pop(uri, None)
+        self.kullan_onbellegi.pop(uri, None)
         self.bildirim_gonder("textDocument/publishDiagnostics", {
             "uri": uri,
             "diagnostics": []
@@ -692,7 +731,8 @@ class PetekDilSunucusu:
         """Özel istek 'petek/derlenebilirlik': belge 'petek derle' ile yerel koda derlenebilir mi?
         C derleyicisi çağrılmaz; tür çıkarımı ve C üretimi denenir (derleyicinin kendi açık ret kararı).
         Sonuç: {durum: derlenebilir|derlenemez|hatali|sistem|atlandi|bilinmiyor, neden, ipucu, satir, sutun}
-        (satir/sutun 1 tabanlı). Aynı metin için önbellekten döner."""
+        (satir/sutun 1 tabanlı); neden 'kullan' ile yüklenen bir dosyadaysa o dosyanın yolu 'dosya' ile verilir.
+        Aynı metin için önbellekten döner (başka dosya yükleyen program her istekte denetlenir: o dosya değişmiş olabilir)."""
         uri = (params or {}).get("textDocument", {}).get("uri")
         kod = self.belgeler.get(uri)
         if kod is None:
@@ -701,7 +741,15 @@ class PetekDilSunucusu:
         if onbellek is not None and onbellek[0] == kod:
             return onbellek[1]
         sonuc = self._derlenebilirlik_hesapla(kod, _uri_dosya_yolu(uri))
-        self.derlenebilirlik_onbellegi[uri] = (kod, sonuc)
+        if "kullan" not in kod:
+            self.derlenebilirlik_onbellegi[uri] = (kod, sonuc)
+        return sonuc
+
+    @staticmethod
+    def _derlenebilirlik_reddi(durum, h, dosya_adi):
+        sonuc = {"durum": durum, "neden": h.mesaj, "ipucu": h.ipucu, "satir": h.satir, "sutun": h.sutun}
+        if h.dosya_adi not in (None, "<kod>", dosya_adi):
+            sonuc["dosya"] = h.dosya_adi
         return sonuc
 
     def _derlenebilirlik_hesapla(self, kod, dosya_adi):
@@ -724,9 +772,9 @@ class PetekDilSunucusu:
         except TurCikarimHatasi as h:
             # Kesin hata ('[0] * 3' gibi): derleyicinin eksiği değil, program hatası; "yorumlayıcıda çalışır" denmez
             durum = "hatali" if getattr(h, "kesin", False) else "derlenemez"
-            return {"durum": durum, "neden": h.mesaj, "ipucu": h.ipucu, "satir": h.satir, "sutun": h.sutun}
+            return self._derlenebilirlik_reddi(durum, h, dosya_adi)
         except PetekHatasi as h:
-            return {"durum": "hatali", "neden": h.mesaj, "ipucu": h.ipucu, "satir": h.satir, "sutun": h.sutun}
+            return self._derlenebilirlik_reddi("hatali", h, dosya_adi)
         except RecursionError:
             return {"durum": "atlandi", "neden": "Program derlenebilirlik denetimi için çok derin iç içe."}
         except Exception as e:  # derleyici iç hatası: dil sunucusunu düşürmemeli
@@ -851,7 +899,7 @@ class PetekDilSunucusu:
         # 2. Durum: genel sembol öneki
         onek_eslesme = re.search(r'([a-zA-Z0-9_\u00c0-\u024f]+)$', satir_metni)
         onek = onek_eslesme.group(1) if onek_eslesme else ""
-        return self._genel_tamamla(uri, onek)
+        return self._genel_tamamla(uri, onek, line)
 
     def _nokta_tamamla(self, uri, nesne_adi, onek):
         items = []
@@ -879,6 +927,12 @@ class PetekDilSunucusu:
                             "value": f"**Çizim İşlevi**\n\n{aciklama}"
                         }
                     })
+
+        # 'kullan' ile yüklenen kovanın üyeleri ('_' ile başlayan iç adlar yalnız öyle yazılmaya başlanınca)
+        for ad, uye in (self._kovan_uyeleri(uri, nesne_adi) or {}).items():
+            if filtrele(ad) and ad not in gorulen and getattr(uye, "tur", None) != "modül" and (onek.startswith("_") or not ad.startswith("_")):
+                gorulen.add(ad)
+                items.append(self._kovan_uyesi_onerisi(ad, uye))
 
         # Belgedeki kalıpların metotları ve alanları (kalıp adı veya örnek değişkeni üzerinden)
         kaliplar = self._belge_kaliplari(uri)
@@ -908,7 +962,7 @@ class PetekDilSunucusu:
 
         return {"isIncomplete": False, "items": items}
 
-    def _genel_tamamla(self, uri, onek):
+    def _genel_tamamla(self, uri, onek, line=None):
         items = []
         gorulen = set()
 
@@ -916,6 +970,18 @@ class PetekDilSunucusu:
             if not onek:
                 return True
             return turkce_kucuk(ad).startswith(turkce_kucuk(onek)) or ascii_katla(ad).startswith(ascii_katla(onek))
+
+        # 0. İmlecin bulunduğu işlevin parametreleri ve değişkenleri
+        for ad, (deg, fn) in (self._yerel_tanimlar(uri, line).items() if line is not None else ()):
+            if filtrele(ad) and ad not in gorulen:
+                gorulen.add(ad)
+                islev = isinstance(deg, IslevTanimDugumu)
+                sabit = not islev and deg.sabit
+                items.append({
+                    "label": ad,
+                    "kind": 3 if islev else 21 if sabit else 6,
+                    "detail": f"işlev ({', '.join(deg.parametreler)})" if islev else "parametre" if fn is not None else "sabit" if sabit else "değişken"
+                })
 
         # 1. Belge içi işlevler
         for islev in self._belge_islevleri(uri):
@@ -957,6 +1023,10 @@ class PetekDilSunucusu:
                     "kind": 9,  # Module
                     "detail": f"modül ({hedef})"
                 })
+        for ad, uye in self._kullan_sembolleri(uri).items():
+            if filtrele(ad) and ad not in gorulen and getattr(uye, "tur", None) != "modül" and (onek.startswith("_") or not ad.startswith("_")):
+                gorulen.add(ad)
+                items.append(self._kovan_uyesi_onerisi(ad, uye))
 
         # 5. Yerleşik işlevler ve sabitler
         ortam = varsayilan_ortami_olustur()
@@ -978,9 +1048,8 @@ class PetekDilSunucusu:
                         "detail": f"sabit {ad}"
                     })
 
-        # 6. Anahtar kelimeler ('son' ayrılmış ama artık yazılmaz: önerilmez). 'olmazsa' bağlamda tanınan
-        # bir addır (anahtar kelime tablosunda yok); tek satır hata ele alma yazılırken o da önerilir.
-        for kw in [*ANAHTAR_KELIMELER.keys(), "olmazsa"]:
+        # 6. Anahtar kelimeler ('son' ayrılmış ama artık yazılmaz: önerilmez) ve bağlamda tanınan sözcükler
+        for kw in [*ANAHTAR_KELIMELER.keys(), *BAGLAMSAL_KELIMELER]:
             if kw == "son":
                 continue
             if filtrele(kw) and kw not in gorulen:
@@ -1047,10 +1116,14 @@ class PetekDilSunucusu:
                     if bilgi and (bilgi[0] == kelime or ascii_katla(bilgi[0]) == ascii_katla(kelime)):
                         md = f"```petek\nalan {hedef_kalip.ad}.{bilgi[0]}\n```\n\n*`{hedef_kalip.ad}` kalıbının alanı.*"
                         return {"contents": {"kind": "markdown", "value": md}}
+            uye = (self._kovan_uyeleri(uri, alici) or {}).get(kelime)
+            if uye is not None:
+                return {"contents": {"kind": "markdown", "value": self._kovan_uyesi_aciklamasi(f"{alici}.{kelime}", uye)}}
 
-        # 1. Belge içi işlev
+        # 1. Belge içi işlev (imlecin yerinde görünen yerel ad üst düzeydekini örter)
         satirlar = self.belgeler.get(uri, "").splitlines()
-        islev = self._belge_islev_bul(uri, kelime)
+        yerel, en_yakin_fn = self._yerel_tanimlar(uri, line).get(kelime, (None, None))
+        islev = self._belge_islev_bul(uri, kelime, line)
         if islev is not None:
             imza = self._islev_imza_metni(islev)
             donus = f" {islev.donus_turu.metin()} döndürür" if getattr(islev, "donus_turu", None) else ""
@@ -1060,7 +1133,7 @@ class PetekDilSunucusu:
             return {"contents": {"kind": "markdown", "value": md}}
 
         # 2. Belge içi kalıp
-        kalip = self._belge_kalip_bul(uri, kelime)
+        kalip = self._belge_kalip_bul(uri, kelime) if yerel is None else None
         if kalip is not None:
             alanlar = []
             for a in getattr(kalip, "alanlar", []):
@@ -1075,9 +1148,8 @@ class PetekDilSunucusu:
             md = f"```petek\nkalıp {kalip.ad}\n```{ek}{a_str}{m_str}"
             return {"contents": {"kind": "markdown", "value": md}}
 
-        # 2b. Çevreleyen işlev parametresi
-        en_yakin_fn = self._satir_icindeki_islev(uri, line)
-        if en_yakin_fn is not None and kelime in getattr(en_yakin_fn, "parametreler", []):
+        # 2b. Çevreleyen işlevin parametresi ya da değişkeni
+        if en_yakin_fn is not None:
             p_turler = getattr(en_yakin_fn, "parametre_turleri", None) or {}
             t_ek = ""
             if kelime in p_turler and p_turler[kelime] is not None:
@@ -1086,7 +1158,7 @@ class PetekDilSunucusu:
             return {"contents": {"kind": "markdown", "value": md}}
 
         # 3. Belge içi değişken / sabit
-        deg = self._belge_degisken_bul(uri, kelime)
+        deg = yerel or self._belge_degisken_bul(uri, kelime)
         if deg is not None:
             tur = "sabit" if deg.sabit else "değişken"
             tur_notu = ""
@@ -1106,6 +1178,9 @@ class PetekDilSunucusu:
             hedef = moduller[kelime]
             md = f"```petek\nkullan \"{hedef}\" {kelime} olarak\n```\n\n*İçe aktarılan modül.*"
             return {"contents": {"kind": "markdown", "value": md}}
+        uye = self._kullan_sembolleri(uri).get(kelime)
+        if uye is not None:
+            return {"contents": {"kind": "markdown", "value": self._kovan_uyesi_aciklamasi(kelime, uye)}}
 
         # 5. Yerleşik işlev veya sabit
         ortam = varsayilan_ortami_olustur()
@@ -1139,15 +1214,9 @@ class PetekDilSunucusu:
             return {"contents": {"kind": "markdown", "value": md}}
 
         # 7. Anahtar kelime
-        if ascii_katla(turkce_kucuk(kelime)) == "olmazsa":
-            md = (
-                "```petek\nifade olmazsa varsayılan\nifade olmazsa h => kurtarma\nifade olmazsa döndür\n```\n\n"
-                "**Tek Satır Hata Ele Alma (`olmazsa`)**\n\n"
-                "Sol ifade hata vermeden çalışırsa sonucu döner; çalışma hatası oluşursa (`dene/yakala` ile aynı "
-                "sözleşmeyle) varsayılan değeri üretir, `h` sabitini hata metnine bağlar veya işlevden `boş` döndürür "
-                "(sistem kipinde `Sonuç[T, H]` açma işlecidir)."
-            )
-            return {"contents": {"kind": "markdown", "value": md}}
+        for baglamsal, md in BAGLAMSAL_KELIMELER.items():
+            if ascii_katla(baglamsal) == ascii_katla(kelime):
+                return {"contents": {"kind": "markdown", "value": md}}
         if kelime in ANAHTAR_KELIMELER or ascii_katla(kelime) in ANAHTAR_KELIMELER:
             md = f"```petek\n(anahtar kelime) {kelime}\n```\n\n*Petek dili anahtar kelimesi.*"
             return {"contents": {"kind": "markdown", "value": md}}
@@ -1467,25 +1536,148 @@ class PetekDilSunucusu:
                 if isinstance(d.deger, IslevCagrisiDugumu) and isinstance(d.deger.hedef, DegiskenDugumu):
                     if d.deger.hedef.ad in kalip_adlari:
                         ornekler[d.hedef.ad] = d.deger.hedef.ad
+        for d, _, _ in self._butun_deyimler(ast):
+            if isinstance(d, SuresinceDugumu) and isinstance(d.kaynak, IslevCagrisiDugumu) and isinstance(d.kaynak.hedef, DegiskenDugumu):
+                if d.kaynak.hedef.ad in kalip_adlari:
+                    ornekler.setdefault(d.ad, d.kaynak.hedef.ad)
         kod = self.belgeler.get(uri, "")
         for m in re.finditer(r'(?:^|\n)\s*(?:değişken\s+|sabit\s+)?([a-zA-Z_\u00c0-\u024f][a-zA-Z0-9_\u00c0-\u024f]*)\s*=\s*([a-zA-Z_\u00c0-\u024f][a-zA-Z0-9_\u00c0-\u024f]*)\s*\(', kod):
             if m.group(2) in kalip_adlari and m.group(1) not in ornekler:
                 ornekler[m.group(1)] = m.group(2)
         return ornekler
 
-    def _belge_degiskenleri(self, uri):
-        ast = self._belge_ast_al(uri)
-        degiskenler = []
-        gorulen = set()
-        for d in ast:
+    @staticmethod
+    def _govde_tanimlari(deyimler):
+        """Gövdenin (program ya da işlev) değer verdiği adlar: {ad: DegiskenTanimDugumu}. Bloklar kapsam açmaz: içlerinde
+        bağlananlar ve döngü değişkenleri de gövdenindir; 'yakala h' ve 'süresince k' adları bloğa yereldir, burada yoktur."""
+        tanimlar = {}
+        for d, _, yakalar in govde_deyimleri(deyimler):
             if isinstance(d, DegiskenTanimDugumu):
-                if d.ad not in gorulen:
-                    gorulen.add(d.ad)
-                    degiskenler.append(d)
+                yeni = [d]
             elif isinstance(d, AtamaDugumu) and isinstance(d.hedef, DegiskenDugumu) and d.islec == "=":
-                if d.hedef.ad not in gorulen:
-                    gorulen.add(d.hedef.ad)
-                    degiskenler.append(DegiskenTanimDugumu(d.hedef.ad, d.deger, sabit=False, satir=d.satir, sutun=d.sutun))
+                h = d.hedef
+                yeni = [DegiskenTanimDugumu(h.ad, d.deger, sabit=False, satir=h.satir or d.satir, sutun=h.sutun or d.sutun)]
+            elif isinstance(d, (IcinDugumu, HerDugumu)):
+                yeni = [DegiskenTanimDugumu(ad, None, sabit=False, satir=d.satir, sutun=d.sutun)
+                        for ad in (d.degisken_adi, getattr(d, "degisken_adi2", None)) if ad and not gizli_ad_mi(ad)]
+            else:
+                continue
+            for t in yeni:
+                if t.ad not in yakalar:
+                    tanimlar.setdefault(t.ad, t)
+        return tanimlar
+
+    @classmethod
+    def _butun_deyimler(cls, deyimler):
+        """Programın ve işlevlerinin (metotlar ve iç işlevler dahil) bütün deyimleri: govde_deyimleri'nin üçlüleri."""
+        for uclu in govde_deyimleri(deyimler):
+            yield uclu
+            d = uclu[0]
+            for fn in getattr(d, "metotlar", ()) if isinstance(d, KalipTanimDugumu) else (d,) if isinstance(d, IslevTanimDugumu) else ():
+                yield from cls._butun_deyimler(fn.govde)
+
+    def _yerel_tanimlar(self, uri, line):
+        """line satırında görünen, üst düzeyde olmayan adlar: {ad: (tanım, parametresi olduğu işlev ya da None)}. Kapsayan
+        işlevlerin parametreleri, değişkenleri ve iç işlevleri ile içinde bulunulan 'yakala h' ve 'süresince k' bloklarının adları. İşlevde
+        'x = 5' dışta bağlı bir x'i değiştirir: öyle ad yerel sayılmaz."""
+        satirlar = self.belgeler.get(uri, "").splitlines()
+        ust_duzey = self._belge_ast_al(uri)
+
+        def kapsar_mi(satir):
+            return bool(satir) and self._blok_satiri_icerir_mi(satirlar, satir - 1, line)
+
+        def blok_adlari(deyimler):
+            for d, _, _ in govde_deyimleri(deyimler):
+                ad, satir, sutun = ((d.hata_degiskeni, d.hata_satir, d.hata_sutun) if isinstance(d, DeneDugumu)
+                                    else (d.ad, d.satir, d.sutun) if isinstance(d, SuresinceDugumu) else (None, None, None))
+                if ad and kapsar_mi(satir):
+                    deger = d.kaynak if isinstance(d, SuresinceDugumu) else None
+                    yerel[ad] = DegiskenTanimDugumu(ad, deger, sabit=False, satir=satir, sutun=sutun), None
+
+        yerel = {}
+        blok_adlari(ust_duzey)
+        disarida = {d.ad for d in ust_duzey if isinstance(d, (IslevTanimDugumu, KalipTanimDugumu))} | set(self._govde_tanimlari(ust_duzey))
+        fn = self._satir_icindeki_islev(uri, line)
+        while fn is not None:
+            for ad, tanim in self._govde_tanimlari(fn.govde).items():
+                if ad not in disarida or any(d is tanim for d, _, _ in govde_deyimleri(fn.govde)):  # ikincisi: 'değişken x = …'
+                    yerel[ad] = tanim, None
+            yerel.update((d.ad, (d, None)) for d, _, _ in govde_deyimleri(fn.govde) if isinstance(d, IslevTanimDugumu))
+            yerel.update((p, (DegiskenTanimDugumu(p, None, sabit=False, satir=fn.satir, sutun=fn.sutun), fn))
+                         for p in fn.parametreler if p not in ("bu", "kendisi"))
+            blok_adlari(fn.govde)
+            disarida |= set(yerel)
+            fn = next((d for d, _, _ in govde_deyimleri(fn.govde) if isinstance(d, IslevTanimDugumu) and d is not fn and kapsar_mi(d.satir)), None)
+        return yerel
+
+    def _kullan_sembolleri(self, uri):
+        """Belgenin 'kullan' satırlarının getirdiği adlar: {ad: Sembol}. Kovanlar çalıştırılmadan, denetleyicinin okuduğu gibi
+        okunur; dosyaları değişmedikçe yeniden okunmaz."""
+        kullanlar = [d for d, _, _ in govde_deyimleri(self._belge_ast_al(uri)) if isinstance(d, KullanDugumu)]
+        if not kullanlar:
+            return {}
+
+        def damga(yol):
+            try:
+                bilgi = os.stat(yol)
+                return bilgi.st_mtime_ns, bilgi.st_size
+            except OSError:
+                return None
+
+        anahtar = [(getattr(d.hedef, "deger", None) or getattr(d.hedef, "ad", None), d.takma_ad) for d in kullanlar]
+        onceki = self.kullan_onbellegi.get(uri)
+        if onceki and onceki[0] == anahtar and all(damga(yol) == eski for yol, eski in onceki[1].items()):
+            return onceki[2]
+        semboller, dosya = {}, _uri_dosya_yolu(uri)
+        denetleyici = Denetleyici(dosya_adi=dosya)
+        if dosya and os.path.isfile(dosya):
+            denetleyici._kovan_yigini.append(os.path.realpath(dosya))
+        try:
+            for d in kullanlar:
+                semboller.update(denetleyici._kullan_adlari(d, dosya, frozenset()))
+        except Exception as exc:
+            sys.stderr.write(f"petek kovan okuma istisnası: {istisna_turkce(exc)}\n")
+            return semboller
+        finally:
+            denetleyici._kovan_yigini.clear()
+        okunan = {uyeler.yol: damga(uyeler.yol) for uyeler in denetleyici._kovanlar.values() if uyeler.yol}
+        if len({hedef for hedef, _ in anahtar} - {"cizim", "çizim"}) <= len(okunan):  # bulunamayan kovan her istekte yeniden aranır
+            self.kullan_onbellegi[uri] = anahtar, okunan, semboller
+        return semboller
+
+    def _kovan_uyeleri(self, uri, ad):
+        """'ad' bir kovanın adıysa (kullan "…" ad olarak) kovanın üyeleri ({ad: Sembol}); değilse None. 'cizim' ayrıca ele alınır."""
+        uyeler = getattr(self._kullan_sembolleri(uri).get(ad), "modul_uyeleri", None)
+        return uyeler if getattr(uyeler, "yol", None) else None
+
+    def _kovan_uyesi_onerisi(self, ad, uye):
+        if isinstance(uye, IslevSembolu):
+            return {"label": ad, "kind": 3, "detail": f"işlev ({self._islev_imza_metni(uye)})"}
+        if isinstance(uye, KalipSembolu):
+            return {"label": ad, "kind": 7, "detail": f"kalıp {ad}"}
+        if getattr(uye, "sabit", False):
+            return {"label": ad, "kind": 21, "detail": "sabit"}
+        return {"label": ad, "kind": 6, "detail": "değişken"}
+
+    def _kovan_uyesi_aciklamasi(self, ad, uye):
+        yorum, kovan = None, getattr(uye, "kovan", None)
+        if isinstance(uye, IslevSembolu):
+            donus = f" {uye.donus_turu.metin()} döndürür" if getattr(uye, "donus_turu", None) else ""
+            baslik = f"işlev {ad}({self._islev_imza_metni(uye)}){donus}"
+            if kovan is not None and kovan.yol:
+                try:
+                    with open(kovan.yol, "r", encoding="utf-8") as fh:
+                        yorum = self._ust_yorum_al(fh.read().splitlines(), uye.satir)
+                except (OSError, UnicodeDecodeError):
+                    pass
+        else:
+            tur_ad = "kalıp" if isinstance(uye, KalipSembolu) else "sabit" if getattr(uye, "sabit", False) else "değişken"
+            baslik = f"{tur_ad} {ad}"
+        return f"```petek\n{baslik}\n```\n\n{yorum or '*Kovandan gelen ad.*'}"
+
+    def _belge_degiskenleri(self, uri):
+        degiskenler = list(self._govde_tanimlari(self._belge_ast_al(uri)).values())
+        gorulen = {d.ad for d in degiskenler}
         if not degiskenler:
             kod = self.belgeler.get(uri, "")
             for m in re.finditer(r'(değişken|sabit)\s+([a-zA-Z0-9_\u00c0-\u024f]+)', kod):
@@ -1525,7 +1717,12 @@ class PetekDilSunucusu:
 
         return sonuclar
 
-    def _belge_islev_bul(self, uri, ad):
+    def _belge_islev_bul(self, uri, ad, line=None):
+        """Belgenin 'ad' işlevi. line: o satırda görünen yerel ad üst düzeydekini örter (iç işlevse o, değilse None)."""
+        if line is not None:
+            yerel, _ = self._yerel_tanimlar(uri, line).get(ad, (None, None))
+            if yerel is not None:
+                return yerel if isinstance(yerel, IslevTanimDugumu) else None
         for islev in self._belge_islevleri(uri):
             if islev.ad == ad or ascii_katla(islev.ad) == ascii_katla(ad):
                 return islev
@@ -1704,19 +1901,15 @@ class PetekDilSunucusu:
                     bilgi = self._kalip_alan_bilgisi(alan)
                     if bilgi and (bilgi[0] == kelime or ascii_katla(bilgi[0]) == ascii_katla(kelime)):
                         return self._konum_yap(uri, satirlar, bilgi[1], bilgi[2], bilgi[0])
+            konum = self._kovan_uyesi_konumu((self._kovan_uyeleri(uri, alici) or {}).get(kelime))
+            if konum is not None:
+                return konum
 
         # 2. Çevreleyen işlev / metot içindeki parametre veya yerel değişken
         deyimler = self._belge_ast_al(uri)
-        en_yakin_fn = self._satir_icindeki_islev(uri, line)
-        if en_yakin_fn is not None:
-            for p in getattr(en_yakin_fn, "parametreler", []):
-                if p == kelime:
-                    return self._konum_yap(uri, satirlar, en_yakin_fn.satir, en_yakin_fn.sutun, p)
-            for gd in getattr(en_yakin_fn, "govde", []):
-                if isinstance(gd, DegiskenTanimDugumu) and gd.ad == kelime:
-                    return self._konum_yap(uri, satirlar, gd.satir, gd.sutun, gd.ad)
-                if isinstance(gd, AtamaDugumu) and isinstance(gd.hedef, DegiskenDugumu) and gd.islec == "=" and gd.hedef.ad == kelime:
-                    return self._konum_yap(uri, satirlar, gd.hedef.satir or gd.satir, gd.hedef.sutun or gd.sutun, gd.hedef.ad)
+        yerel, _ = self._yerel_tanimlar(uri, line).get(kelime, (None, None))
+        if yerel is not None:
+            return self._konum_yap(uri, satirlar, yerel.satir, yerel.sutun, yerel.ad)
 
         # 3. Üst düzey işlev
         islev = self._belge_islev_bul(uri, kelime)
@@ -1743,7 +1936,20 @@ class PetekDilSunucusu:
                 if takma == kelime:
                     return self._konum_yap(uri, satirlar, d.satir, d.sutun, takma)
 
-        return None
+        # 7. Kısa adsız 'kullan' ile gelen işlev
+        return self._kovan_uyesi_konumu(self._kullan_sembolleri(uri).get(kelime))
+
+    def _kovan_uyesi_konumu(self, uye):
+        """Kovandan gelen işlevin tanımı, kendi dosyasında; başka üyelerin dosyası bilinmez (None)."""
+        kovan = getattr(uye, "kovan", None)
+        if kovan is None or not kovan.yol:
+            return None
+        try:
+            with open(kovan.yol, "r", encoding="utf-8") as fh:
+                satirlar = fh.read().splitlines()
+        except (OSError, UnicodeDecodeError):
+            return None
+        return self._konum_yap(pathlib.Path(os.path.abspath(kovan.yol)).as_uri(), satirlar, uye.satir, uye.sutun, uye.ad)
 
     # -------------------------------------------------------------
     # İmza Yardımı (Signature Help)
@@ -1819,10 +2025,20 @@ class PetekDilSunucusu:
                         imza_etiketi = f"{hedef_kalip.ad}.{m.ad}({', '.join(gosterilen_p)})"
                         belgeleme = f"`{hedef_kalip.ad}` kalıbının metodu."
                         break
+            uye = (self._kovan_uyeleri(uri, alici) or {}).get(fn_adi)
+        else:
+            uye = self._kullan_sembolleri(uri).get(fn_adi)
+
+        # 1b. 'kullan' ile gelen işlev
+        if imza_etiketi is None and isinstance(uye, IslevSembolu):
+            imza_str = self._islev_imza_metni(uye)
+            imza_etiketi = f"işlev {alici + '.' if alici else ''}{fn_adi}({imza_str})"
+            param_listesi = [p.strip() for p in imza_str.split(",") if p.strip()]
+            belgeleme = f"`{uye.kovan.ad}` kovanından." if uye.kovan is not None else ""
 
         # 2. Belge içi işlev (UFCS dahil)
         if imza_etiketi is None:
-            islev = self._belge_islev_bul(uri, fn_adi)
+            islev = self._belge_islev_bul(uri, fn_adi, line)
             if islev is not None:
                 imza_str = self._islev_imza_metni(islev)
                 imza_etiketi = f"işlev {islev.ad}({imza_str})"
@@ -2143,31 +2359,10 @@ class PetekDilSunucusu:
             elif isinstance(d, DeneDugumu):
                 for alt in d.dene_govde:
                     gez_deyim(alt, mevcut_kalip)
-                # Hata değişkeni yakala bloğuna yereldir: blok boyunca tanımlı, sonra dıştaki aynı adlı tanım geri gelir
-                h_ad, ust = d.hata_degiskeni, kapsamlar[-1]
-                onceki = ust.get(h_ad) if h_ad else None
-                if h_ad:
-                    ust[h_ad] = (T_VAR, 0)
-                    if d.hata_satir:
-                        ekle(d.hata_satir, d.hata_sutun, h_ad, T_VAR, M_DECL)
-                try:
-                    for alt in d.yakala_govde:
-                        gez_deyim(alt, mevcut_kalip)
-                finally:
-                    if h_ad:
-                        if onceki is None:
-                            ust.pop(h_ad, None)
-                        else:
-                            ust[h_ad] = onceki
+                gez_adli_blok(d.hata_degiskeni, d.hata_satir, d.hata_sutun, d.yakala_govde, mevcut_kalip)
             elif isinstance(d, SuresinceDugumu):
                 gez_ifade(d.kaynak, mevcut_kalip)
-                kapsamlar.append({d.ad: (T_VAR, 0)})
-                try:
-                    ekle(d.satir, d.sutun, d.ad, T_VAR, M_DECL)
-                    for alt in d.govde:
-                        gez_deyim(alt, mevcut_kalip)
-                finally:
-                    kapsamlar.pop()
+                gez_adli_blok(d.ad, d.satir, d.sutun, d.govde, mevcut_kalip)
             elif isinstance(d, (DondurDugumu, HataDondurDugumu)):
                 if d.deger is not None:
                     gez_ifade(d.deger, mevcut_kalip)
@@ -2180,6 +2375,23 @@ class PetekDilSunucusu:
                     ekle(d.satir, d.sutun, d.takma_ad, T_NS, M_DECL)
                 elif isinstance(d.hedef, DegiskenDugumu):
                     ekle(d.hedef.satir, d.hedef.sutun, d.hedef.ad, T_NS, M_DECL)
+
+        def gez_adli_blok(ad, satir, sutun, govde, mevcut_kalip):
+            # 'yakala h' ve 'süresince k': ad bloğa yereldir; blok boyunca tanımlı, sonra dıştaki aynı adlı tanım geri gelir
+            ust = kapsamlar[-1]
+            onceki = ust.get(ad)
+            if ad:
+                ust[ad] = (T_VAR, 0)
+                if satir:
+                    ekle(satir, sutun, ad, T_VAR, M_DECL)
+            try:
+                for alt in govde:
+                    gez_deyim(alt, mevcut_kalip)
+            finally:
+                if onceki is not None:
+                    ust[ad] = onceki
+                else:
+                    ust.pop(ad, None)
 
         def gez_ifade(e, mevcut_kalip=None):
             if e is None:
@@ -2263,18 +2475,20 @@ class PetekDilSunucusu:
                     gez_ifade(el, mevcut_kalip)
             elif isinstance(e, ListeUreticiDugumu):
                 gez_ifade(e.koleksiyon, mevcut_kalip)
-                kapsamlar.append({e.degisken_adi: (T_VAR, 0)})
+                kapsamlar.append({ad: (T_VAR, 0) for ad in e.degiskenler})
                 try:
-                    ekle(e.satir, e.sutun, e.degisken_adi, T_VAR, M_DECL)
+                    for ad in e.degiskenler:
+                        ekle(e.satir, e.sutun, ad, T_VAR, M_DECL)
                     gez_ifade(e.kosul, mevcut_kalip)
                     gez_ifade(e.ifade, mevcut_kalip)
                 finally:
                     kapsamlar.pop()
             elif isinstance(e, SozlukUreticiDugumu):
                 gez_ifade(e.koleksiyon, mevcut_kalip)
-                kapsamlar.append({e.degisken_adi: (T_VAR, 0)})
+                kapsamlar.append({ad: (T_VAR, 0) for ad in e.degiskenler})
                 try:
-                    ekle(e.satir, e.sutun, e.degisken_adi, T_VAR, M_DECL)
+                    for ad in e.degiskenler:
+                        ekle(e.satir, e.sutun, ad, T_VAR, M_DECL)
                     gez_ifade(e.kosul, mevcut_kalip)
                     gez_ifade(e.anahtar, mevcut_kalip)
                     gez_ifade(e.deger, mevcut_kalip)
@@ -2682,8 +2896,23 @@ class PetekDilSunucusu:
                         True,
                     ))
 
+            def adli_blok_tara(ad, satir, sutun, govde, bagli_golge):
+                # 'yakala h' ve 'süresince k': ad bloğa yerel ayrı bir değişkendir, dıştaki aynı adın kullanımlarına girmez;
+                # imleç onun bildiriminde ya da bloktaki bir kullanımındaysa yalnız bu bloğunkiler döner.
+                nonlocal blok_secimi
+                bas = len(sonuclar)
+                aranan = ad == kelime and kelime not in bagli_golge
+                if aranan and satir:
+                    ekle(satir, sutun, kelime, yazma=True)
+                for alt in govde:
+                    ad_tara(alt, bagli_golge)
+                if aranan:
+                    blok_sonuclari = sonuclar[bas:]
+                    del sonuclar[bas:]
+                    if blok_secimi is None and any(s_ == line and b_ <= character <= e_ for s_, b_, e_, _y in blok_sonuclari):
+                        blok_secimi = blok_sonuclari
+
             def ad_tara(d, bagli_golge=frozenset()):
-                nonlocal yakala_secimi
                 if d is None:
                     return
                 if isinstance(d, IslevTanimDugumu):
@@ -2781,12 +3010,12 @@ class PetekDilSunucusu:
                         ad_tara(e, bagli_golge)
                 elif isinstance(d, ListeUreticiDugumu):
                     ad_tara(d.koleksiyon, bagli_golge)
-                    ic = bagli_golge | {d.degisken_adi}
+                    ic = bagli_golge | set(d.degiskenler)
                     ad_tara(d.kosul, ic)
                     ad_tara(d.ifade, ic)
                 elif isinstance(d, SozlukUreticiDugumu):
                     ad_tara(d.koleksiyon, bagli_golge)
-                    ic = bagli_golge | {d.degisken_adi}
+                    ic = bagli_golge | set(d.degiskenler)
                     ad_tara(d.kosul, ic)
                     ad_tara(d.anahtar, ic)
                     ad_tara(d.deger, ic)
@@ -2841,26 +3070,10 @@ class PetekDilSunucusu:
                 elif isinstance(d, DeneDugumu):
                     for alt in d.dene_govde:
                         ad_tara(alt, bagli_golge)
-                    if d.hata_degiskeni == kelime and kelime not in bagli_golge:
-                        # Hata değişkeni bloğa yerel ayrı bir değişkendir: dıştaki aynı adın kullanımlarına girmez;
-                        # imleç onun bildiriminde ya da bloktaki bir kullanımındaysa yalnız bu bloğunkiler döner.
-                        bas = len(sonuclar)
-                        if d.hata_satir:
-                            ekle(d.hata_satir, d.hata_sutun, kelime, yazma=True)
-                        for alt in d.yakala_govde:
-                            ad_tara(alt, bagli_golge)
-                        blok_sonuclari = sonuclar[bas:]
-                        del sonuclar[bas:]
-                        if yakala_secimi is None and any(s_ == line and b_ <= character <= e_ for s_, b_, e_, _y in blok_sonuclari):
-                            yakala_secimi = blok_sonuclari
-                    else:
-                        for alt in d.yakala_govde:
-                            ad_tara(alt, bagli_golge)
+                    adli_blok_tara(d.hata_degiskeni, d.hata_satir, d.hata_sutun, d.yakala_govde, bagli_golge)
                 elif isinstance(d, SuresinceDugumu):
                     ad_tara(d.kaynak, bagli_golge)
-                    ic = bagli_golge | {d.ad}
-                    for alt in d.govde:
-                        ad_tara(alt, ic)
+                    adli_blok_tara(d.ad, d.satir, d.sutun, d.govde, bagli_golge)
                 elif isinstance(d, (YoksaDugumu, OlmazsaDugumu)):
                     ad_tara(d.sol, bagli_golge)
                     ic = bagli_golge | ({d.hata_adi} if getattr(d, "kip", None) == "yakala" and getattr(d, "hata_adi", None) else set())
@@ -2880,14 +3093,14 @@ class PetekDilSunucusu:
                 elif isinstance(d, AriGorevDugumu):
                     ad_tara(d.cagri, bagli_golge)
 
-            yakala_secimi = None
+            blok_secimi = None
             if yerel_mi:
                 ad_tara(yerel_fn, frozenset())
             else:
                 for d in deyimler:
                     ad_tara(d, frozenset())
-            if yakala_secimi is not None:
-                sonuclar[:] = yakala_secimi
+            if blok_secimi is not None:
+                sonuclar[:] = blok_secimi
 
         # Tekilleştir ve sırala
         tekil = []
@@ -3024,8 +3237,26 @@ class PetekDilSunucusu:
                     })
                 continue
 
+            # Çağrılmadan okunan işlev adı: l.uzunluk -> l.uzunluk()
+            m_isl = re.search(r"'([^']+)' bir işlev: noktadan sonra parantezle çağrılır", mesaj)
+            if m_isl:
+                ad = m_isl.group(1)
+                py_s, py_e = _ad_konumu_bul(satir_m, ad, utf16_sutun_to_python(satir_m, aralik["start"]["character"]))
+                if satir_m[py_s:py_e] == ad:
+                    r_isl = {
+                        "start": {"line": s_no, "character": python_sutun_to_utf16(satir_m, py_s)},
+                        "end": {"line": s_no, "character": python_sutun_to_utf16(satir_m, py_e)},
+                    }
+                    eylemler.append({
+                        "title": f"'.{ad}()' olarak düzelt (işlevi çağırır)",
+                        "kind": "quickfix",
+                        "isPreferred": "Sözlükte" not in mesaj,
+                        "diagnostics": [tani],
+                        "edit": {"changes": {uri: [{"range": r_isl, "newText": f"{ad}()"}]}},
+                    })
+
             # 2. 0.7.0 sözlükte nokta erişimi: s.a -> s["a"]
-            m_soz = re.search(r'Sözlükte nokta erişimi desteklenmiyor;\s*([a-zA-Z0-9_\u00c0-\u024f]+)\["([^"]+)"\]\s*yaz\.', mesaj)
+            m_soz = re.search(r'Sözlükte nokta erişimi desteklenmiyor;\s*([a-zA-Z0-9_\u00c0-\u024f]+)\["([^"]+)"\](?:\(\.\.\.\))?\s*yaz\.', mesaj)
             if m_soz:
                 alici_ad, alan_ad = m_soz.group(1), m_soz.group(2)
                 m_nokta = re.search(rf'(?<![a-zA-Z0-9_\u00c0-\u024f]){re.escape(alici_ad)}\s*\.\s*{re.escape(alan_ad)}(?![a-zA-Z0-9_\u00c0-\u024f])', satir_m)
@@ -3085,7 +3316,10 @@ class PetekDilSunucusu:
                 continue
 
             # 3. İngilizce -> Türkçe önerisi
-            m_ing = re.search(r"İngilizce '([^']+)' yerine Türkçe '([^']+)' kullanmalısın", mesaj)
+            m_ing = (re.search(r"İngilizce '([^']+)' yerine Türkçe '([^']+)' kullanmalısın", mesaj)
+                     or re.search(r"Petek'te `([^`]+)` yerine `([^`]+)` kullanılır", mesaj))
+            if m_ing and re.search(r"\([^)]", m_ing.group(2)):
+                continue  # 'birleştir(dizi, ayraç)': argümanların sırası da değişir, elle düzeltilir
             if m_ing:
                 eski, yeni = m_ing.group(1), m_ing.group(2)
                 py_s, py_e = _ad_konumu_bul(satir_m, eski, utf16_sutun_to_python(satir_m, aralik["start"]["character"]))
@@ -3103,11 +3337,33 @@ class PetekDilSunucusu:
                     })
                 continue
 
+            # Metotta 'bu.' yazılmadan kullanılan alan ya da metot adı
+            m_uye = re.search(r"'([^']+)' bu kalıbın (?:alanı|metodu); metot içinde 'bu\.", mesaj)
+            if m_uye:
+                eski = m_uye.group(1)
+                py_s, py_e = _ad_konumu_bul(satir_m, eski, utf16_sutun_to_python(satir_m, aralik["start"]["character"]))
+                if satir_m[py_s:py_e] == eski:
+                    r_uye = {
+                        "start": {"line": s_no, "character": python_sutun_to_utf16(satir_m, py_s)},
+                        "end": {"line": s_no, "character": python_sutun_to_utf16(satir_m, py_e)},
+                    }
+                    eylemler.append({
+                        "title": f"'bu.{eski}' olarak düzelt",
+                        "kind": "quickfix",
+                        "isPreferred": True,
+                        "diagnostics": [tani],
+                        "edit": {"changes": {uri: [{"range": r_uye, "newText": f"bu.{eski}"}]}},
+                    })
+                continue
+
             # 4. Yazım hatası önerisi ("Bunu mu demek istedin: '...'")
             m_yazim = re.search(r"Bunu mu demek istedin: '([^']+)'", mesaj)
             if m_yazim:
                 oneri = m_yazim.group(1)
-                m_ad = re.search(r"'([^']+)' adında bir değişken ya da işlev tanımlanmamış", mesaj)
+                m_ad = re.search(
+                    r"'([^']+)' (?:tanımlı değil\. Bunu mu|adında bir (?:değişken ya da işlev tanımlanmamış|alan tanımlanmamış|"
+                    r"üye bulunamadı|alan veya metot bulunamadı))", mesaj
+                )
                 if m_ad:
                     eski = m_ad.group(1)
                     py_s, py_e = _ad_konumu_bul(satir_m, eski, utf16_sutun_to_python(satir_m, aralik["start"]["character"]))
