@@ -931,11 +931,29 @@ def uzerine_yazma_engeli(yol, tur):
     return None if uygun else f"'{yol}' zaten var ve {beklenen} değil; üzerine yazılmadı."
 
 
+def _cikti_klasoru_engeli(yol):
+    """Çıktının yazılacağı klasör yoksa ya da yazılamıyorsa Türkçe neden (bağlayıcı bunu en sonda, İngilizce söylüyordu)."""
+    klasor = os.path.dirname(yol)
+    if klasor and not os.path.isdir(klasor):
+        return f"'{klasor}' klasörü yok; derlenen program '{yol}' yoluna yazılamaz."
+    if not os.path.exists(yol) and not os.access(klasor or ".", os.W_OK):
+        return f"'{klasor or '.'}' klasörüne yazma izni yok; derlenen program '{yol}' yoluna yazılamaz."
+    return None
+
+
 def derleme_ciktisi_engeli(dosya_yolu, ikili_yolu, uretilen_yolu=None, renkli=True):
     """'petek derle' çıktılarının (ikili ve varsa üretilen C/Assembly dosyası) yazılmasını engelleyen neden ve ipucu,
     hazır ileti olarak; engel yoksa None."""
-    engel = ikili_yolu and uzerine_yazma_engeli(ikili_yolu, "program")
+    engel = ikili_yolu and _cikti_klasoru_engeli(ikili_yolu)
     ipucu = f"Çıktı için başka bir ad ver: petek derle {dosya_yolu} -o <ad>"
+    uzanti = os.path.splitext(ikili_yolu or "")[1].lower()
+    if not engel and uzanti in (".c", ".s"):
+        # '-o p.c' yazan genellikle üretilen kaynağı ister; '--c' ile aynı ad olursa C derleyicisi kendi girdisini ezecekti
+        secenek = "--c" if uzanti == ".c" else "--yalnızca-asm"
+        engel = f"'{ikili_yolu}' derlenen programın adı olamaz: '{uzanti}' {'C' if uzanti == '.c' else 'Assembly'} kaynağının uzantısıdır."
+        ipucu = f"Üretilen kaynağı görmek için: petek derle {dosya_yolu} {secenek}. Programın adı için: -o <ad>"
+    if not engel and ikili_yolu:
+        engel = uzerine_yazma_engeli(ikili_yolu, "program")
     if not engel and uretilen_yolu:
         engel = uzerine_yazma_engeli(uretilen_yolu, "uretilen")
         ipucu = f"Üretilen kod bu ada yazılır; önce '{uretilen_yolu}' dosyasını yeniden adlandır ya da taşı."

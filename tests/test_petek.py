@@ -11930,6 +11930,11 @@ class TestKomutSatiriGuvenligi(unittest.TestCase):
             (["derle", "prog"], "'prog' zaten var ve derlenmiş bir program değil"),
             (["derle", "B.BAL"], f"'B.BAL' {program}"),
             (["derle", "klasor.bal"], "'klasor' adında bir klasör var; derlenen program bu ada yazılamaz."),
+            (["derle", "p.bal", "-o", "yok/cikti"], "'yok' klasörü yok; derlenen program 'yok/cikti' yoluna yazılamaz."),
+            (["derle", "p.bal", "-o", "yok/"], "'yok' klasörü yok"),
+            (["derle", "p.bal", "-o", "klasor/"], "adında bir klasör var; derlenen program bu ada yazılamaz."),
+            (["derle", "p.bal", "--c", "-o", "p.c"], "'p.c' derlenen programın adı olamaz: '.c' C kaynağının uzantısıdır."),
+            (["derle", "p.bal", "-o", "yeni.c"], "Üretilen kaynağı görmek için: petek derle p.bal --c."),
             (["derle", "q.bal", "--c", "-o", "cikti"], "'q.c' zaten var ve Petek'in ürettiği bir dosya değil"),
         ):
             with self.subTest(argv=argv):
