@@ -11404,6 +11404,31 @@ def _ptyde_calistir(komut, ortam, cwd=None):
     return p.wait(timeout=120), b"".join(parcalar).decode("utf-8", "replace")
 
 
+class TestBozukGirdi(unittest.TestCase):
+    """UTF-8 olmayan girdi yerel ayardan bağımsız olarak hatadır (CI'ın C.UTF-8 ortamında sessizce geçiyordu)."""
+
+    def test_her_yerel_ayarda_ayni_hata(self):
+        import subprocess
+        import tempfile
+        ana = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ana.py")
+        ortam = {k: d for k, d in os.environ.items() if not k.startswith("LC_") and k not in ("LANG", "PYTHONUTF8", "PYTHONIOENCODING")}
+        with tempfile.TemporaryDirectory(prefix="petek_bozuk_girdi_") as td:
+            for ad, kod in (("oku", "yazdır(oku())\n"), ("sayi", "yazdır(sayı_oku())\n")):
+                yol = os.path.join(td, ad + ".bal")
+                with open(yol, "w", encoding="utf-8") as f:
+                    f.write(kod)
+                for yerel in ({"LC_ALL": "C.UTF-8"}, {"LC_ALL": "C"}, {"PYTHONUTF8": "1"}):
+                    for kip in ((), ("--hızlı",)):
+                        with self.subTest(program=ad, yerel=yerel, kip=kip):
+                            r = subprocess.run([sys.executable, ana, *kip, yol], input=b"a\xffb\n", capture_output=True,
+                                               timeout=60, env={**ortam, **yerel})
+                            self.assertEqual((r.returncode, r.stdout), (1, b""))
+                            self.assertIn("Veri UTF-8 olarak çözülemedi (bayt konumu 1).", r.stderr.decode("utf-8"))
+                            r = subprocess.run([sys.executable, ana, *kip, yol], input="12\n".encode(), capture_output=True,
+                                               timeout=60, env={**ortam, **yerel})
+                            self.assertEqual((r.returncode, r.stdout), (0, b"12\n"), r.stderr)
+
+
 class TestRenkliIletiler(unittest.TestCase):
     """Petek'in kendi iletileri yalnız terminalde renkli: NO_COLOR boş değilse renksiz, FORCE_COLOR boş değilse renkli
     (ikisi birden ayarlıysa NO_COLOR); ikisi de yoksa akış terminalse ve TERM 'dumb' değilse renkli. Renk biçimlendirmede

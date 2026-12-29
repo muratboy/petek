@@ -102,6 +102,7 @@ Petek'in sürümleri arasındaki önemli değişiklikler bu dosyada tutulur. Pet
 
 ### Düzeltmeler
 
+- **`oku` ve `sayı_oku` UTF-8 olmayan girdiyi her ortamda reddeder.** `C` ve `C.UTF-8` yerel ayarında (Docker ve CI makinelerinde yaygın) ya da `PYTHONUTF8=1` ile yorumlayıcı ve `--hızlı`, bozuk baytı hata vermeden metne katıyordu; öteki yerel ayarlarda ve derlenmiş programda aynı girdi `Veri UTF-8 olarak çözülemedi (bayt konumu 1).` hatasıdır. Artık her yerde hatadır.
 - **`petek derle`: büyük listeleri döngüyle kopyalayan program bozuk sonuç vermez (sessiz).** `hedef.ekle(kaynak[i])` gibi bir döngüde C derleyicisinin eniyilemesi `kaynak` listesinin adresini gizleyebiliyordu. Tam `hedef` büyürken çöp toplayıcı (libgc) çalışırsa kullanımdaki listenin belleğini geri alıyor, `hedef`e hata vermeden yanlış öğeler giriyordu. Hata çok seyrekti (gerçek bir ses kodlayıcıda yaklaşık 700 çalıştırmada bir), ama sonucu sessizce bozuyordu. O eniyileme artık kapalıdır; hız farkı ölçülen programlarda en çok %3. **Önceki sürümle derlediğin programları yeniden derle.** libgc kurulu olmayan bilgisayarda derlenen programlar etkilenmemişti ([Bellek](docs/DERLEME.md#bellek)).
 - **`petek derle`: `pay(1.5)` kesir kullanmayan programda da derlenir.** Program C derleyicisinin iletisiyle duruyordu.
 - **`json_çöz` JSON'da olmayan değerleri kabul etmez.** `json_çöz("NaN")` sessizce 0 veriyor, `-Infinity` ilgisiz bir karşılaştırma hatasıyla duruyor, eşi olmayan `\ud800` kaçışı ise ancak metin yazdırılırken patlıyordu. Üçü de artık okunurken Türkçe iletiyle hata verir.

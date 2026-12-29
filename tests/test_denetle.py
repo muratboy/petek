@@ -977,6 +977,11 @@ class TestDenetleYeniSozdizimi(unittest.TestCase):
         self.assertNotIn("calistir", mesajlar_ic)
 
 
+def _oku(yol):
+    with open(yol, encoding="utf-8") as f:
+        return f.read()
+
+
 def _iki_yoldan(td, kod):
     """(yorumlayıcının hatası ya da None, denetimin hataları)"""
     import contextlib
@@ -1698,7 +1703,7 @@ class TestDenetleKesinHatalar(unittest.TestCase):
             yaz_dosya("a.bal", 'kullan "b" b olarak\nişlev f() = 1\n')
             yaz_dosya("b.bal", 'kullan "a" a olarak\nişlev g() = a.f()\n')
             ana_d = yaz_dosya("ana_d.bal", 'kullan "a" a olarak\nyaz(a.f())\n')
-            h, n = denetle_kaynak(open(ana_d, encoding="utf-8").read(), dosya_adi=ana_d)
+            h, n = denetle_kaynak(_oku(ana_d), dosya_adi=ana_d)
             self.assertEqual(h, [])
             self.assertTrue(any(x.seviye == "uyarı" and "dosya ikinci kez çalıştırılmaz" in x.mesaj for x in n), n)
 
@@ -1711,7 +1716,7 @@ class TestDenetleKesinHatalar(unittest.TestCase):
             # 3. m.SABİT = ... -> hata; m.n = ... (değişken) -> temiz
             yaz_dosya("sayac.bal", "değişken n = 0\nsabit ÜST = 6\nişlev artır()\n    n += 1\n    döndür n\n")
             ana_s = yaz_dosya("ana_s.bal", 'kullan "sayac" s olarak\ns.n = 5\ns.ÜST = 3\n')
-            h, _ = denetle_kaynak(open(ana_s, encoding="utf-8").read(), dosya_adi=ana_s)
+            h, _ = denetle_kaynak(_oku(ana_s), dosya_adi=ana_s)
             self.assertEqual([(x.satir, x.mesaj) for x in h], [(3, "'ÜST' bir sabittir, değeri sonradan değiştirilemez.")])
 
             # 4. İki yoldan gelen aynı kalıp aynı türdür; farklı dosyanın aynı adlı kalıbı farklı türdür
@@ -1724,7 +1729,7 @@ class TestDenetleKesinHatalar(unittest.TestCase):
                 "işlev al(c: k.Kutu)\n    yaz(c.x)\n"
                 "al(s.sarmal_yap(2))\n",
             )
-            h, _ = denetle_kaynak(open(ana_t, encoding="utf-8").read(), dosya_adi=ana_t)
+            h, _ = denetle_kaynak(_oku(ana_t), dosya_adi=ana_t)
             self.assertEqual(h, [])
 
             ana_f = yaz_dosya(
@@ -1733,7 +1738,7 @@ class TestDenetleKesinHatalar(unittest.TestCase):
                 "işlev al(c: k.Kutu)\n    yaz(c.x)\n"
                 "al(bk.baska_yap(2))\n",
             )
-            h, _ = denetle_kaynak(open(ana_f, encoding="utf-8").read(), dosya_adi=ana_f)
+            h, _ = denetle_kaynak(_oku(ana_f), dosya_adi=ana_f)
             self.assertEqual(len(h), 1)
             self.assertEqual(h[0].satir, 5)
 

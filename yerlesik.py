@@ -464,10 +464,21 @@ def yerlesik_yazdir(*argumanlar):
     return None
 
 
+def _girdi_satiri(istem):
+    """input(), ama UTF-8 olmayan girdi her ortamda hatadır: Python, C ve C.UTF-8 yerel ayarında ve UTF-8 kipinde
+    (PYTHONUTF8=1) bozuk baytları sessizce vekil karaktere çevirir ('surrogateescape'); derlenmiş program çevirmez."""
+    if getattr(sys.stdin, "errors", None) == "surrogateescape":
+        try:
+            sys.stdin.reconfigure(errors="strict")
+        except (AttributeError, ValueError):  # okunmaya başlanmış ya da değiştirilmiş akış
+            pass
+    return input(istem)
+
+
 def yerlesik_oku(mesaj=""):
     """Kullanıcıdan terminal üzerinden girdi alır."""
     try:
-        return input(str(mesaj))
+        return _girdi_satiri(str(mesaj))
     except (EOFError, KeyboardInterrupt):
         return ""
 
@@ -512,7 +523,7 @@ def yerlesik_sayi_oku(mesaj=""):
     prompt = str(mesaj)
     while True:
         try:
-            ham = input(prompt)
+            ham = _girdi_satiri(prompt)
         except (EOFError, KeyboardInterrupt):
             raise CalismaZamaniHatasi("Girdi akışı kapandı, sayı okunamadı.")
         try:
