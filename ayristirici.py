@@ -16,7 +16,9 @@ if "petek" not in sys.modules:
             sys.modules["petek"] = _mod
             _spec.loader.exec_module(_mod)
 
+import contextlib
 import re
+import threading
 import unicodedata
 from petek.belirtec import (
     Belirtec,
@@ -37,10 +39,48 @@ from petek.hata import SozdizimHatasi, SozcukHatasi, ARA_SOZCUK_IPUCLARI, BAS_SO
 # tükenir. Ayrıştırıcı ve bütün motorlar aynı sınırla çalışır: derinlik davranışı çağrı sırasına bağlı kalmaz.
 PYTHON_OZYINELEME_SINIRI = 20000
 
+# Python 3.12'den önce her çerçeve C yığınından da harcar (3.10'da ~1 KB: 20000 çerçeve ~20 MB, 3.11'de ~10 MB).
+# 8 MB'lık olağan yığın özyineleme sınırından önce dolunca süreç ileti vermeden çöküyordu. Yığın yalnız adres alanıdır;
+# dokunulmayan sayfalar belleğe yansımaz. Python 3.12+ C yığınını kendisi denetler, orada hiçbir şey değiştirilmez.
+C_YIGINI_BOYU = 64 << 20 if sys.version_info < (3, 12) else 0
+_yigin_boyu_kilidi = threading.Lock()
+
 
 def ozyineleme_sinirini_yukselt():
     if sys.getrecursionlimit() < PYTHON_OZYINELEME_SINIRI:
+        if C_YIGINI_BOYU:
+            _ana_yigini_genislet()
         sys.setrecursionlimit(PYTHON_OZYINELEME_SINIRI)
+
+
+def _ana_yigini_genislet():
+    """Ana iş parçacığının yığın sınırını yükseltir (yığın çalışırken büyür). Windows'ta sınır programın dosyasında yazılıdır."""
+    try:
+        import resource
+        yumusak, kati = resource.getrlimit(resource.RLIMIT_STACK)
+        hedef = C_YIGINI_BOYU if kati == resource.RLIM_INFINITY else min(C_YIGINI_BOYU, kati)
+        if yumusak != resource.RLIM_INFINITY and yumusak < hedef:
+            resource.setrlimit(resource.RLIMIT_STACK, (hedef, kati))
+    except (ImportError, ValueError, OSError):
+        pass
+
+
+@contextlib.contextmanager
+def genis_c_yigini():
+    """Bu blokta başlatılan iş parçacıkları (arılar, 'petek web' istekleri) da özyineleme sınırına yetecek yığın alır."""
+    if not C_YIGINI_BOYU:
+        yield
+        return
+    with _yigin_boyu_kilidi:
+        try:
+            eski = threading.stack_size(C_YIGINI_BOYU)
+        except (ValueError, RuntimeError):  # platform bu boyu ya da ayarı kabul etmiyor
+            eski = None
+        try:
+            yield
+        finally:
+            if eski is not None:
+                threading.stack_size(eski)
 
 _RAKAM_ULESTIRME_RE = re.compile(r"^(\d+)'(?:şer|er|şar|ar|ser|sar)$")
 

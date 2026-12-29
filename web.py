@@ -27,7 +27,7 @@ if "petek" not in sys.modules:
             _spec.loader.exec_module(_mod)
 
 from petek.belirtec import SozcukCozumleyici
-from petek.ayristirici import SozdizimCozumleyici
+from petek.ayristirici import SozdizimCozumleyici, genis_c_yigini
 from petek.yorumlayici import Yorumlayici
 from petek.hata import PetekHatasi, istisna_turkce, renkli_mi, boya
 from petek import cizim
@@ -1175,6 +1175,11 @@ __PETEK_MOTOR_JS__
 class PetekThreadingHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+
+    def process_request(self, request, client_address):
+        # Program istek iş parçacığında çalışır: sonsuz özyineleme sunucuyu düşürmesin
+        with genis_c_yigini():
+            super().process_request(request, client_address)
 
 
 class PetekHttpIsleyici(BaseHTTPRequestHandler):

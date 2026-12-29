@@ -9632,6 +9632,44 @@ class TestKiyasBulgulari(unittest.TestCase):
             with self.subTest(bayrak=bayrak):
                 self.assertEqual(self._cli(kod, *bayrak), "2000")
 
+    @unittest.skipUnless(os.name == "posix", "yığın sınırı POSIX'te ayarlanır")
+    def test_sonsuz_ozyineleme_olagan_yiginda_cokmez(self):
+        # Python 3.10'da (3.11'de --hızlı) 8 MB'lık yığın özyineleme sınırından önce doluyor, süreç iletisiz çöküyordu
+        import resource
+        import subprocess
+        import tempfile
+        kok = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+        def olagan_yigin():
+            kati = resource.getrlimit(resource.RLIMIT_STACK)[1]
+            resource.setrlimit(resource.RLIMIT_STACK, (8 << 20, kati))
+
+        duz = "işlev f(x)\n    döndür f(x + 1)\n"
+        esle = "işlev f(x)\n    döndür eşle([x + 1], f)\n"
+        ari = "a = arı başlat f(1)\nyaz(a.bekle())\n"
+        metot = "kalıp K\n    a = 0\n    işlev f(bu, n)\n        döndür bu.f(n + 1)\nk = K()\ndene\n    k.f(1)\nyakala e\n    yaz(e)\n"
+        cok = "'f' işlevi kendini çok fazla çağırdı"
+        derinlik = "'eşle' çalışırken iç içe yapı ya da çağrı derinliği sınırı aşıldı"
+        surecler = []
+        with tempfile.TemporaryDirectory(prefix="petek_yigin_") as td:
+            for i, (kod, ileti) in enumerate(((duz + "f(1)\n", cok), (esle + "f(1)\n", ""), (duz + ari, cok), (metot, cok),
+                                              ("yaz(" + "(" * 3000 + "1" + ")" * 3000 + ")\n", "iç içe"))):
+                yol = os.path.join(td, f"y{i}.bal")
+                with open(yol, "w", encoding="utf-8") as fh:
+                    fh.write(kod)
+                for bayrak in ((), ("--hızlı",)):
+                    surecler.append((yol, bayrak, ileti, subprocess.Popen(
+                        [sys.executable, os.path.join(kok, "ana.py"), *bayrak, yol], stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding="utf-8",
+                        env={**os.environ, "PYTHONIOENCODING": "utf-8"}, preexec_fn=olagan_yigin)))
+            for yol, bayrak, ileti, p in surecler:
+                cikti = p.communicate(timeout=120)[0]
+                with self.subTest(dosya=os.path.basename(yol), bayrak=bayrak):
+                    self.assertGreaterEqual(p.returncode, 0, "süreç sinyalle çöktü")
+                    self.assertIn(ileti, cikti)
+                    if not ileti:  # hangi çağrının sınıra denk geldiği sürüme bağlı
+                        self.assertTrue(cok in cikti or derinlik in cikti, cikti[-300:])
+
     def test_derin_yapida_yerlesik_hatasi(self):
         kod = "a = []\n1 .. 100000 arası her i için:\n    a = [a]\nyazdır(a)\n"
         for hizli in (False, True):

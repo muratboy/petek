@@ -35,6 +35,7 @@ from decimal import Decimal, Context, ROUND_HALF_UP, InvalidOperation, DivisionB
 from fractions import Fraction
 from petek.hata import CalismaZamaniHatasi, TasmaHatasi, IndeksHatasi, AnahtarHatasi, en_yakin_oner, en_yakin_aday, oneri_cumlesi, turkce_kok_adaylari, INGILIZCE_SOZLUK, INGILIZCE_CAGRILAR, istisna_turkce, renkli_mi, boya
 from petek.belirtec import turkce_kucuk, ascii_katla
+from petek.ayristirici import genis_c_yigini
 
 
 # ---------------------------------------------------------------------------
@@ -1931,7 +1932,11 @@ class AriGorevi:
             for t in list(_aktif_tablolar_al())
         ]
         self._thread = threading.Thread(target=self._calistir, daemon=True)
-        self._thread.start()
+        try:
+            with genis_c_yigini():
+                self._thread.start()
+        except RuntimeError:  # adres alanı kısıtlı (ulimit -v): olağan yığınla dene
+            self._thread.start()
 
     def _calistir(self):
         for t, ata_tidler, ata_yollar in self._ari_kalitim:
