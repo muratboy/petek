@@ -304,7 +304,7 @@ class TestOgreticiMotor(unittest.TestCase):
         """Desteklenmeyen yapılar asla yanlış çıktı vermez; açık uyarı ile reddedilir."""
         reddedilecekler = [
             ("sistem_kipi", "# kip: sistem\ndeğişken x: tam32 = 1\nyazdır(x)\n"),
-            ("kesirli_us", "yazdır(2 ** 0.5)\n"),
+            ("ondalik_alt_tasma", "yazdır(0.1 ** 1000010 > 0)\n"),
             ("desteklenmeyen_yerlesik", "yazdır(bayttan_metin([65]))\n"),
             ("desteklenmeyen_yerlesik_geri_cagir", "yazdır(eşle([[65], [66]], bayttan_metin))\n"),
             ("saat_ve_tarih", "yazdır(tarih(), zaman())\n"),
@@ -1297,6 +1297,50 @@ process.stdout.write(JSON.stringify(girdiler.map(([desenler, kod]) => desenler.f
         ]
         self._denklik_dogrula(vakalar, red_yasak=True)
 
+    def test_44d_matematik_son_basamak(self):
+        """Matematik işlevleri son basamağa kadar yorumlayıcıdaki sonucu verir (json_metin sayının bütün basamaklarını yazar);
+        çok küçük ve çok büyük değerlerde de. Beklenenler sabittir: sınama bilgisayarın matematik kitaplığına bağlı kalmaz."""
+        beklenen = (
+            ("sinüs(240), sinüs(1), sinüs(-37.5), sinüs(5e-40), sinüs(123456789), sinüs(1e22), sinüs(359.999)",
+             "[-0.8660254037844384, 0.01745240643728351, -0.6087614290087207, 8.726646259971647e-42, -0.1564344648352744, -0.029746237434271357, -1.745329251903459e-05]"),
+            ("kosinüs(240), kosinüs(1), kosinüs(89.9999999), kosinüs(7e17), kosinüs(3e-12)",
+             "[-0.5000000000000004, 0.9998476951563913, 1.7453292757187862e-09, -0.18224051015680745, 1]"),
+            ("tanjant(330), tanjant(1), tanjant(89.9999999), tanjant(1.234e-25), tanjant(-200.75)",
+             "[-0.5773502691896265, 0.017455064928217585, 572957787.3425436, 2.1537362969610025e-27, -0.37886610869531406]"),
+            ("arksinüs(0.3), arksinüs(-0.999999), arksinüs(1e-300), arksinüs(1 - 1e-5), arkkosinüs(0.3), arkkosinüs(-0.7), arkkosinüs(1e-300)",
+             "[17.457603123722095, -89.91897152479233, 5.729577951308232e-299, 89.74376527084115, 72.54239687627792, 134.42700400080568, 90]"),
+            ("arktanjant(2.5), arktanjant(3, 7), arktanjant(-3, -7), arktanjant(1e-300, 3), arktanjant(2, 1e-300), arktanjant(1e300, -5e-324), arktanjant(7e-20)",
+             "[68.19859051364818, 23.19859051364819, -156.80140948635182, 1.909859317102744e-299, 90, 90, 4.010704565915763e-18]"),
+            ("ln(2), ln(1e-300), ln(123456789), ln(1 + 1e-5), logaritma(2), logaritma(0.0123), logaritma(1e22), logaritma(3, 2), logaritma(2, 3), logaritma(0.7, 7.5)",
+             "[0.6931471805599453, -690.7755278982137, 18.63140176616802, 9.999950000398841e-06, 0.3010299956639812, -1.9100948885606022, 22, 1.584962500721156, 0.6309297535714574, -0.17701841741382748]"),
+            ("üstel(2.7), üstel(-30.5), üstel(0.0001), üstel(-740), üstel(1e-300)",
+             "[14.879731724872837, 5.675685232632723e-14, 1.0001000050001667, 4.2e-322, 1]"),
+        )
+        sonuclar = _node_toplu_calistir(self.motor_js, [f"yaz(json_metin([{ifadeler}]))\n" for ifadeler, _ in beklenen])
+        for (ifadeler, degerler), r in zip(beklenen, sonuclar):
+            with self.subTest(ifadeler):
+                self.assertEqual((r["cikti"], r["hata"]), (degerler, ""))
+
+    def test_44e_us_alma_denkligi(self):
+        """Ondalık, kesirli ve eksi üs çevrimdışı motorda yorumlayıcıdaki 28 basamağın hepsini verir (ikinci sütun 12. basamaktan
+        sonrasıdır). Eskiden yalnız 28 basamağa tam sığan kuvvetler hesaplanıyordu."""
+        vakalar = [
+            ("us_genel",
+             "yaz(2 ** 0.5, 1000 * 1.045 ** 12, 3 ** -2, 4 ** 0.5, 2.25 ** 0.5, 10 ** -3, 27 ** (1 / 3), 1.10 ** 2, (-1.5) ** 3, (-3) ** -3)\n"
+             "yaz(2 ** 0.5 == 1.414213562373095048801688724, 1.000000000000000000000000063 ** 0.5 == 1.000000000000000000000000032, 160004000025 ** 2.5)\n"
+             "yaz(1 ** 0.5, 0 ** 2.5, 7 ** 0.0, 0.5 ** 10000000, 2 ** kesir(1, 2), kesir(1, 4) ** 0.5, 12345678901234567890123456789012345 ** 0.5, tür(4 ** 0.5))\n"
+             "her a içinde [2, 3.7, 0.2, 1.045, 12.5, 0.999, 123456.789, 0.000321, 1 / 3]\n"
+             "    her b içinde [0.5, -0.5, 1.5, 2.75, 0.1, -3.2, 7, -5, 11.0, kesir(2, 3)]\n"
+             "        x = a ** b\n"
+             "        yaz(a, b, x, (x - taban(x * 10 ** 6) / 10 ** 6) * 10 ** 12)\n"),
+            ("us_hatalari",
+             "işlev dene_(f)\n    dene\n        yaz(f())\n    yakala h\n        yaz(h)\n"
+             "dene_(() => (-8) ** 0.5)\ndene_(() => 0 ** -1)\ndene_(() => 0 ** -0.5)\ndene_(() => 0 ** 0.0)\ndene_(() => 1.5 ** 10000000)\n"
+             "dene_(() => 0.5 ** -4000000.5)\ndene_(() => 1.5 ** \"2\")\n"),
+            ("us_hatanin_yeri", "yaz(1.5 ** 10000000)\n"),
+        ]
+        self._denklik_dogrula(vakalar, red_yasak=True)
+
     def test_45_kullan_ad_olarak_denkligi(self):
         """kullan <modül> <ad> olarak ve eski kullan <modül> olarak <ad> Python ≡ JS AST ve çalışma denkliği."""
         vakalar = [
@@ -1590,6 +1634,22 @@ process.stdout.write(JSON.stringify(girdiler.map(([desenler, kod]) => desenler.f
         for r in _node_toplu_calistir(self.motor_js, ['# kip: sistm\n']):
             self.assertTrue(r["destek"], r)
             self.assertIn("Bilinmeyen kip 'sistm'", r["hata"] or "")
+
+    def test_59_ilk_satirin_girintisi(self):
+        """Çıktının yalnız sonundaki boşluklar kırpılır: ilk satırın girintisi ve baştaki boş satır programındır."""
+        uyarili = "x = 5\nişlev f()\n    x = 3\nf()\n"
+        vakalar = [
+            ("piramit", 'yaz("  *")\nyaz(" ***")\nyaz("*****")\n', "  *\n ***\n*****"),
+            ("bas_ve_son_bos_satir", 'yaz("")\nyaz("  a  ")\nyaz("")\n', "\n  a"),
+            ("yalniz_bosluk", 'yaz("   ")\n', ""),
+            ("yalniz_uyari", uyarili, "🐝 [Petek Uyarısı]"),
+            ("cikti_ve_uyari", uyarili + 'yaz("  a")\n', "  a\n\n🐝 [Petek Uyarısı]"),
+        ]
+        self._denklik_dogrula([(ad, kod) for ad, kod, _ in vakalar], red_yasak=True)
+        for ad, kod, bas in vakalar:
+            with self.subTest(ad):
+                cikti = web.petek_kodu_calistir(kod)["cikti"]
+                self.assertEqual(cikti.partition("[Petek Uyarısı]")[0], bas.partition("[Petek Uyarısı]")[0])
 
 
 if __name__ == "__main__":

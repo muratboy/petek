@@ -217,7 +217,7 @@ def petek_kodu_calistir(kod, izle=False):
         cikti = f_out.getvalue()
         err_cikti = f_err.getvalue()
         if err_cikti:
-            cikti += "\n" + err_cikti
+            cikti = f"{cikti}\n{err_cikti}" if cikti else err_cikti
         if len(cikti) > WEB_CIKTI_SINIRI:
             cikti = cikti[:WEB_CIKTI_SINIRI] + "\n... (çıktı çok uzun olduğu için kesildi)"
 
@@ -231,7 +231,7 @@ def petek_kodu_calistir(kod, izle=False):
 
         return {
             "basarili": basarili,
-            "cikti": cikti.strip(),
+            "cikti": cikti.rstrip(),  # baştaki boşluk programındır: yaz("  *")
             "hata": hata_mesaji,
             "cizim_svg": svg_kodu,
             "izleme": izleme_adimlari if izle else [],

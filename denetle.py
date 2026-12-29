@@ -123,7 +123,7 @@ from petek.calisma import (
     NOKTA_ERISIMI_IPUCU, NOKTA_CAGRISI_IPUCU, SOZLUK_NOKTA_CAGRISI_IPUCU, YERLESIK_NESNE_UYELERI, BOS_IPUCU,
     SISTEM_ORTAKLIK_HATA_MESAJI, SISTEM_ORTAKLIK_HATA_IPUCU,
 )
-from petek.kesin_hata import SABIT_YOK, kalip_ornegi, kesin_hata, sabit_degeri, temsilciler, yerlesik_hatasi
+from petek.kesin_hata import SABIT_YOK, kalip_ornekleri, kesin_hata, sabit_degeri, temsilciler, yerlesik_hatasi
 from petek.yerlesik import (
     _YERLESIK_ADLAR,
     YERLESIK_PARAMETRELERI,
@@ -1618,7 +1618,7 @@ class Denetleyici:
         if deger is not SABIT_YOK and _kucuk_mu(deger):
             return [deger]
         tur = self._islenen_turu(dugum, kapsam)
-        return [kalip_ornegi(self._alici_kalip_sembolu(dugum, kapsam).ad)] if tur == "hücre" else temsilciler(tur)
+        return kalip_ornekleri(self._alici_kalip_sembolu(dugum, kapsam).ad) if tur == "hücre" else temsilciler(tur)
 
     def _sira_ornekleri(self, dugum, kapsam):
         """Sıra ya da dilim sınırı olan ifadenin örnekleri. Yalnız türü denenir: tam sayı olabilen değerin sınırların dışında

@@ -73,6 +73,17 @@ def kalip_ornegi(ad):
     return OrnekNesnesi(SimpleNamespace(ad=ad))
 
 
+def kalip_ornekleri(ad):
+    """İki farklı alan düzeniyle kalıp temsilcileri: tür adına dayalı hatalar aynı, değere/biçime bağlılar ayrışır."""
+    from types import SimpleNamespace
+    from petek.yorumlayici import OrnekNesnesi
+    kalip = SimpleNamespace(ad=ad)
+    o1 = OrnekNesnesi(kalip)
+    o2 = OrnekNesnesi(kalip)
+    o2.nitelikler["_"] = 1
+    return [o1, o2]
+
+
 def kesin_hata(islev, *deger_listeleri):
     """islev(a, b …) değerlerin bütün birleşimlerinde aynı iletiyle Petek hatası veriyorsa (ileti, ipucu); biri bile
     çalışıyorsa, iletiler ayrışıyorsa ya da işlev başka bir hatayla duruyorsa None. İpucu birleşimler arasında aynı

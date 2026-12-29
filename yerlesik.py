@@ -32,7 +32,7 @@ import types
 from decimal import Decimal, Context, ROUND_HALF_UP, InvalidOperation
 from petek.calisma import (
     turkce_tur_adi, tamsayiya_donustur, sayi_metinlestir, metne, deger_metinlestir,
-    deger_temsil, TURKCE_ALFABE, turkce_sira_anahtari, sayi_mi_kontrol, sayi_beklenir,
+    deger_temsil, TURKCE_ALFABE, sira_anahtari, SiraCifti, sayi_mi_kontrol, sayi_beklenir,
     AriGorevi, PetekKuyrugu, GUVENLI_MODDA_KAPALI, dogru_mu, islem,
     sayiyi_yaziya_cevir, yazidan_sayiya_cevir,
     egitim_bit_ve, egitim_bit_veya, egitim_bit_ozel_veya, egitim_bit_degil,
@@ -2328,31 +2328,32 @@ def yerlesik_sirala(koleksiyon, anahtar=None, ters=None):
     if anahtar is not None:
         _islev_mi_kontrol(anahtar, "sırala", 'sırala(öğrenciler, ö => ö["not"])')
 
-    anahtarlar = []
+    degerler = ogeler
     if anahtar is not None:
+        degerler = []
         for oge in ogeler:
             try:
-                deger = anahtar(oge)
+                degerler.append(anahtar(oge))
             except TypeError as e:
                 raise CalismaZamaniHatasi(
                     "sırala() anahtar işlevi çağrılamadı veya geçersiz argüman aldı.",
                     ipucu="Anahtar işlevinin tek bir eleman aldığından ve doğru parametrelerle tanımlandığından emin ol."
                 ) from e
-            anahtarlar.append(turkce_sira_anahtari(deger) if isinstance(deger, str) else deger)
-    else:
-        for oge in ogeler:
-            anahtarlar.append(turkce_sira_anahtari(oge) if isinstance(oge, str) else oge)
+    try:
+        anahtarlar = [sira_anahtari(d) if isinstance(d, (str, list)) else d for d in degerler]
+    except RecursionError:
+        anahtarlar = [SiraCifti(d) for d in degerler]
 
     try:
         sirali_indeksler = sorted(range(len(ogeler)), key=anahtarlar.__getitem__, reverse=ters_bayrak)
     except TypeError:
-        tur_kumeleri = {turkce_tur_adi(a) for a in anahtarlar}
+        tur_kumeleri = {turkce_tur_adi(d) for d in degerler}
         if len(tur_kumeleri) > 1:
             raise CalismaZamaniHatasi(
                 "Farklı türdeki değerler birlikte sıralanamaz (örneğin sayı ile metin).",
                 ipucu="Sıralanacak dizideki elemanların hepsi sayı ya da hepsi metin olmalıdır."
             )
-        ilk_tur = turkce_tur_adi(anahtarlar[0]) if anahtarlar else "nesne"
+        ilk_tur = turkce_tur_adi(degerler[0]) if degerler else "nesne"
         raise CalismaZamaniHatasi(
             f"'{ilk_tur}' türündeki değerler sıralanamaz.",
             ipucu="Sıralama yapabilmek için sıralanabilir değerler (sayı veya metin) kullanmalı veya bir anahtar işlevi belirtmelisin."

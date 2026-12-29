@@ -139,7 +139,7 @@ dörtte üç 3/4'ü
 | `çıkar(koleksiyon, sıra=-1)` | Verilen konumdaki elemanı (varsayılan: son) çıkarıp döndürür; sözlükte anahtarı siler. Eş anlamlısı: `sil`. |
 | `dizi(eleman, ...)` | Argümanlardan liste kurar. Tek argüman liste ya da kümeyse öğelerinden yeni bir liste verir: `dizi(küme([3, 1, 3]))` → `[3, 1]`. Eş anlamlısı: `liste`. |
 | `aralık(başlangıç, bitiş, adım=1)` | İki uç dahil sayı listesi; `adım` eksi olabilir. |
-| `sırala(dizi, anahtar=boş, ters=yanlış)` | Türk alfabesine ve sayı sırasına göre sıralı kopya. Yerinde: `sıralan`. |
+| `sırala(dizi, anahtar=boş, ters=yanlış)` | Türk alfabesine ve sayı sırasına göre sıralı kopya. Birden çok ölçüt için anahtar liste döndürür: önce ilk öğelere, eşitse sonrakilere bakılır. Yerinde: `sıralan`. |
 | `ters(koleksiyon)` | Ters çevrilmiş kopya (metinde de çalışır). Yerinde: `terslen`. |
 | `eşle(koleksiyon, işlev)` | Her elemana işlevi uygular, yeni liste döndürür. |
 | `süz(koleksiyon, işlev)` | İşlevin doğru dediği elemanlar. Yerinde: `süzül`. |
@@ -158,6 +158,8 @@ l = [4, 8, 15, 16, 23, 42]
 yaz(uzunluk(l), toplam(l), ortalama(l), en_büyük(l), en_küçük(3, 1))
 yaz(eşle(l, x => x * 2), süz(l, x => x > 15))
 yaz(sırala(["çilek", "armut", "elma"]), sırala(l, ters: doğru))
+öğrenciler = [{"ad": "Çetin", "not": 90}, {"ad": "Can", "not": 90}, {"ad": "Bora", "not": 95}]
+yaz(sırala(öğrenciler, ö => [-ö["not"], ö["ad"]]))  # notu yüksekten düşüğe, eşitlerde ada göre
 yaz(en_büyük(["elma", "karpuz", "üzüm"], anahtar: m => uzunluk(m)))
 yaz(say([1, 2, 2, 3], 2), say(l, x => x.çift_mi()), tekil([1, 2, 2, 1]))
 yaz(grupla(["elma", "armut", "erik"], m => m[0]))
@@ -168,6 +170,7 @@ yaz(hepsi_mi(l, x => x > 0), herhangi_mi(l, x => x > 40), aralık(10, 1, -3))
 6 108 18 42 1
 [8, 16, 30, 32, 46, 84] [16, 23, 42]
 ["armut", "çilek", "elma"] [42, 23, 16, 15, 8, 4]
+[{"ad": "Bora", "not": 95}, {"ad": "Can", "not": 90}, {"ad": "Çetin", "not": 90}]
 karpuz
 2 4 [1, 2]
 {"e": ["elma", "erik"], "a": ["armut"]}

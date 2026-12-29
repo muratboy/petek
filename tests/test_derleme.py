@@ -840,7 +840,6 @@ RED_PROGRAMLAR = [
     ("karisik_ic_ice_liste", "değişken m = [[1], [küme([1])]]\nyazdır(m)\n"),
     ("kendini_iceren_liste", "değişken l = []\nekle(l, l)\nyazdır(l)\n"),
     ("karsilikli_dongusel_liste", "değişken a = []\ndeğişken b = []\nekle(a, b)\nekle(b, a)\nyazdır(a)\n"),
-    ("liste_kucuktur", "yazdır([1, 2] < [1, 3])\n"),
     ("toplam_ic_ice_liste", "yazdır(toplam([[1, 2], [3]]))\n"),
     ("sozluk_karisik_deger", "değişken s = {\"a\": 1, \"b\": küme([1])}\nyazdır(s)\n"),
     ("sozluk_karisik_anahtar", "değişken s = {1: \"a\", \"b\": \"c\"}\nyazdır(s)\n"),
@@ -2896,7 +2895,7 @@ class TestIslevDegeriDerleme(unittest.TestCase):
                 ("sayi", "f = yuvarla\nyaz(f(1.256, 2))\n", "değer olarak kullanılan 'yuvarla' derlemede 1 argümanla çağrılabilir, 2 verildi (Satır 2)"),
                 ("islev_alan", "f = eşle\nyaz(f([1], x => x + 1))\n", "işlev alan yerleşik 'eşle' değer olarak derlemede desteklenmiyor (Satır 1)"),
                 ("cizim", "f = çizim_temizle\nyaz(1)\n", "arı çizim modülü derlemede desteklenmiyor (Satır 1)"),
-                ("olcut", "yaz(en_büyük([1, 2], x => [x]))\n", "'en_büyük' derlemede yalnızca sayı, metin ya da mantık değerlerine göre seçebilir"),
+                ("olcut", 'yaz(en_büyük([1, 2], x => {"a": x}))\n', "'en_büyük' derlemede yalnızca sayı, metin, mantık ya da dizi değerlerine göre seçebilir"),
             ):
                 with self.subTest(ad):
                     yol = os.path.join(td, ad + ".bal")
@@ -3307,11 +3306,11 @@ class TestJsonDerleme(unittest.TestCase):
     def test_desteklenmeyen_deger_durur(self):
         # Derlenmiş programın karşılayamadığı birleşim: farklı bir sonuç vermez, 'dene' ile de yakalanmadan durur
         with tempfile.TemporaryDirectory(prefix="petek_deger_dur_") as td:
-            for i, kod in enumerate(('sırala(v)', 'temizlen(v[2])', 'en_büyük(v, 2)')):
+            for i, kod in enumerate(('temizlen(v[2])',)):
                 with self.subTest(kod=kod):
                     yol = os.path.join(td, f"d{i}.bal")
                     with open(yol, "w", encoding="utf-8") as f:
-                        f.write('v = json_çöz("[[2], [1], \\{\\"a\\": 1\\}]")\n' + ("v = v[:2]\n" if i == 0 else "")
+                        f.write('v = json_çöz("[[2], [1], \\{\\"a\\": 1\\}]")\n'
                                 + f"dene\n    yaz({kod})\nyakala h\n    yaz(h)\n")
                     ikili = os.path.join(td, f"d{i}")
                     d_rc, d_cikti = _derle(yol, ikili)
@@ -7270,6 +7269,233 @@ class TestTurKorumasiDerleme(unittest.TestCase):
                     self._uret(kod)
                 self.assertTrue(h.exception.kesin)
                 self.assertEqual((h.exception.satir, h.exception.mesaj), (satir, ileti))
+
+
+def _siralama_rastgele_deger(r, derinlik=0, mod="normal", sabit_der=None):
+    """Rastgele liste karşılaştırma/sıralama programı için Petek değeri (iç içe dizi, Türkçe metin, kesir, mantık, boş)."""
+    if mod == "kesir" and sabit_der is None:
+        sabit_der = r.choice([1, 2])
+    if (sabit_der is not None and derinlik >= sabit_der) or (sabit_der is None and (derinlik > 1 or (derinlik > 0 and r.random() < 0.65))):
+        secenek = r.choice(["tam", "gercek", "mantik", "metin", "bos"]) if mod == "normal" else mod
+        if secenek == "tam":
+            return str(r.randint(-5, 5))
+        if secenek == "gercek":
+            return r.choice(["-1.5", "0.0", "0.5", "1.0", "2.5"])
+        if secenek == "kesir":
+            return r.choice(["kesir(1, 2)", "kesir(3, 2)", "kesir(-1, 3)", "kesir(2, 1)", "1", "0"])
+        if secenek == "mantik":
+            return r.choice(["doğru", "yanlış"])
+        if secenek == "bos":
+            return "boş"
+        return '"' + r.choice(["c", "ç", "d", "g", "ğ", "ı", "i", "o", "ö", "s", "ş", "u", "ü", "a", "Ç", "Ş", "ca", "ça"]) + '"'
+    uzunluk = r.randint(0, 3)
+    return "[" + ", ".join(_siralama_rastgele_deger(r, derinlik + 1, mod=mod, sabit_der=sabit_der) for _ in range(uzunluk)) + "]"
+
+
+def _siralama_rastgele_toplu_program(tohum, adet=22):
+    import random
+    r = random.Random(tohum)
+    satirlar = []
+    for k in range(adet):
+        satirlar.append("dene")
+        sec = r.random()
+        if sec < 0.45:
+            op = r.choice(["<", "<=", ">", ">="])
+            ma = "kesir" if r.random() < 0.2 else "normal"
+            mb = "kesir" if r.random() < 0.2 else "normal"
+            a, b = _siralama_rastgele_deger(r, 0, mod=ma), _siralama_rastgele_deger(r, 0, mod=mb)
+            satirlar.append(f'    yaz("P{k}", {a} {op} {b})')
+        elif sec < 0.75:
+            hom_mod = r.choice(["metin", "tam", "gercek", "mantik", "kesir"])
+            el_say = r.randint(0, 4)
+            ic_mod = "kesir" if hom_mod == "kesir" else ("normal" if r.random() < 0.4 else hom_mod)
+            ogeler = [
+                "[" + ", ".join(_siralama_rastgele_deger(r, 2, mod=(ic_mod if (i % 2 == 0 or ic_mod == "kesir") else "normal")) for i in range(r.randint(0, 3))) + "]"
+                for _ in range(el_say)
+            ]
+            ters = ", ters: doğru" if r.random() < 0.3 else ""
+            fn = r.choice(["sırala", "en_büyük", "en_küçük"])
+            arg_ek = ters if fn == "sırala" else ""
+            satirlar.append(f'    yaz("P{k}", {fn}([{", ".join(ogeler)}]{arg_ek}))')
+        else:
+            ogeler = []
+            for _ in range(r.randint(1, 4)):
+                m = r.choice(["c", "ç", "d", "Şen", "Can", "Çetin", "iğ", "ış"])
+                ogeler.append(f'[{r.randint(-3, 3)}, "{m}", {r.randint(0, 2)}]')
+            satirlar.append(f'    yaz("P{k}", sırala([{", ".join(ogeler)}], x => [x[0], x[1], -x[2]]))')
+        satirlar.extend(("yakala h", f'    yaz("H{k}", h)'))
+    return "\n".join(satirlar) + "\n"
+
+
+class TestSiralamaVeMantikDerleme(unittest.TestCase):
+    """Listelerin sırası, mantık değeriyle hesap ve yerleşiklerin sonradan derlenen biçimleri (basamağı değişken yuvarla,
+    başlangıç değerli toplam ve çarpım, metin alan en_büyük, boş olabilen biçimle): derlenmiş program ↔ yorumlayıcı."""
+
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_degisken_basamak_baslangic_degeri_ve_en_uc(self):
+        kod = (
+            'işlev b(x)\n    eğer x < 0 ise döndür boş\n    döndür x\n'
+            'işlev bmetin(x)\n    eğer x < 0 ise döndür boş\n    döndür "merhaba"\n'
+            'n1 = 2; n2 = 2.0; n3 = kesir(4, 2); n4 = doğru; n5 = b(1); n6 = b(-1)\n'
+            'yaz(yuvarla(1.2345, n1), yuvarla(1.2345, n2), yuvarla(1.2345, n3), yuvarla(3.6, 0), yuvarla(3.6, n5))\n'
+            'dene\n    yaz(yuvarla(1.5, n4))\nyakala h\n    yaz(h)\n'
+            'dene\n    yaz(yuvarla(1.5, n6))\nyakala h\n    yaz(h)\n'
+            'dene\n    yaz(yuvarla(1.5, 1.5))\nyakala h\n    yaz(h)\n'
+            'yaz(toplam([], 5), toplam([1, 2], 0.5), toplam([1, 2], kesir(1, 2)), çarpım([], 7), çarpım([2, 3], 0.5), çarpım([2, 3], kesir(1, 4)))\n'
+            'yaz(toplam([kesir(1, 2)], 3), toplam([kesir(1, 2), kesir(1, 2)], kesir(1, 4)), toplam({kesir(1, 2), kesir(1, 3)}, 1))\n'
+            'yaz(en_büyük(["ç", "d", "c"]), en_küçük(["ç", "d", "c"]), en_büyük([doğru, yanlış]), en_küçük([doğru, yanlış]))\n'
+            'yaz(en_büyük("çdc"), en_küçük("çdc"), en_büyük({1, 9, 3}), en_küçük({1, 9, 3}), en_büyük("ab", "ç"), en_küçük("ab", "ç"))\n'
+            'yaz(en_büyük(3, doğru), en_küçük(0, doğru))\n'
+            'dene\n    yaz(en_büyük([]))\nyakala h\n    yaz(h)\n'
+            'yaz(biçimle(bmetin(1), genişlik: 9), biçimle(b(3.1415), n1))\n'
+            'dene\n    yaz(biçimle(b(-1), 2))\nyakala h\n    yaz(h)\n'
+            'v = json_çöz("[[2], [1], \\{\\"a\\": 1\\}]")\n'
+            'v2 = v[:2]\nsıralan(v2)\nyaz(v2)\n'
+        )
+        with tempfile.TemporaryDirectory(prefix="petek_yerlesik_bicim_") as td:
+            (_ad, _b, y, sonuclar), = _vakalari_isle(td, [("bicimler", kod, None)])
+            self.assertEqual(y[0], 0, y[1])
+            for kip, (d_rc, d_cikti), c in sonuclar:
+                with self.subTest(kip=kip):
+                    self.assertEqual(d_rc, 0, d_cikti)
+                    self.assertEqual(c, y)
+
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_kosullu_tuzaklar_ve_iletiler(self):
+        from petek.tur_cikarimi import TurCikarimHatasi
+        from petek.c_arka_uc import c_uret_egitim
+        for red_kod in (
+            "yaz(say({1, 2}))\n", "yaz(say({1, 2}, boş))\n", "yaz(toplam([doğru]))\n",
+            'kalıp K\n    a = 1\nyaz(ek(3, K()))\n',
+        ):
+            with self.subTest(red=red_kod.strip()):
+                with self.assertRaises(TurCikarimHatasi):
+                    c_uret_egitim(red_kod)
+
+        kod = (
+            'işlev b(x)\n    eğer x < 0 ise döndür boş\n    döndür x\n'
+            'v = json_çöz("[1, \\"x\\", [3, 1, 2], \\{\\"k\\": 2\\}]")\n'
+            'dene\n    yaz(say({1, 2}))\nyakala h\n    yaz(h)\n'
+            'dene\n    yaz(say({1, 2}, boş))\nyakala h\n    yaz(h)\n'
+            'dene\n    yaz(say({1, 2}, b(-1)))\nyakala h\n    yaz(h)\n'
+            'dene\n    yaz({3, v[2]})\nyakala h\n    yaz(h)\n'
+            'dene\n    yaz(küme(v[2]))\nyakala h\n    yaz(h)\n'
+            'dene\n    yaz(v[2] v[2] içinde)\nyakala h\n    yaz(h)\n'
+            'dene\n    yaz(kesir([3, 1, 2], boş))\nyakala h\n    yaz(h)\n'
+            'dene\n    yaz(kesir(["b"], b(-1)))\nyakala h\n    yaz(h)\n'
+            'dene\n    yaz(kes_böl(v[1], 2))\nyakala h\n    yaz(h)\n'
+            'dene\n    yaz(kes_kalan(v[1], 2))\nyakala h\n    yaz(h)\n'
+            'dene\n    yaz(yakın_mı(v[1], 1))\nyakala h\n    yaz(h)\n'
+            'dene\n    yaz(bit_ve(v[1], 1))\nyakala h\n    yaz(h)\n'
+            'dene\n    yaz(sola_kaydır(v[1], 1))\nyakala h\n    yaz(h)\n'
+            'dene\n    yaz(logaritma(10, v[1]))\nyakala h\n    yaz(h)\n'
+            'dene\n    yaz(en_büyük(v, 2))\nyakala h\n    yaz(h)\n'
+            'dene\n    yaz(en_küçük(v, 2))\nyakala h\n    yaz(h)\n'
+        )
+        with tempfile.TemporaryDirectory(prefix="petek_kosullu_tuzak_") as td:
+            (_ad, _b, y, sonuclar), = _vakalari_isle(td, [("tuzak", kod, None)])
+            self.assertEqual(y[0], 0, y[1])
+            for kip, (d_rc, d_cikti), c in sonuclar:
+                with self.subTest(kip=kip):
+                    self.assertEqual(d_rc, 0, d_cikti)
+                    self.assertEqual(c, y)
+
+    def test_toplamda_kesir_ile_gercek_sayi(self):
+        """Kesirle toplanan gerçek sayı çalışırken tamsayı çıkarsa yorumlayıcının sonucu kesirdir, çıkmazsa gerçek sayıdır:
+        derleyici bunu önceden bilemez, farklı bir sonuç vermek yerine reddeder. Kesir ile tamsayı derlenir."""
+        from petek.c_arka_uc import c_uret_egitim
+        from petek.tur_cikarimi import TurCikarimHatasi
+        v = 'v = json_çöz("[1, 2, false, 0]")\n'
+        for islev, kod in (
+            ("toplam", "yaz(toplam([kesir(1, 2), kesir(1, 3)], 0.5))\n"), ("çarpım", "yaz(çarpım([1.5, 2.5], kesir(1, 2)))\n"),
+            ("toplam", v + "yaz(toplam([kesir(1, 2), kesir(1, 3)], v[3]))\n"), ("çarpım", v + "yaz(çarpım(v[:2], kesir(1, 2)))\n"),
+            ("toplam", v + "yaz(toplam([kesir(1, 2), kesir(1, 3)], v[2] ** doğru))\n"),
+        ):
+            with self.subTest(kod):
+                with self.assertRaises(TurCikarimHatasi) as h:
+                    c_uret_egitim(kod)
+                self.assertIn(f"'{islev}' içinde kesir ile gerçek sayı derlemede desteklenmiyor", str(h.exception))
+
+    @unittest.skipUnless(C_DERLEYICI, "C derleyicisi bulunamadı")
+    def test_yerlesik_tek_basina_c_sozdizimi(self):
+        """Her yerleşik programda tek başınayken de derlenir: üretilen C, yardımcılarının bildirimini kendisi getirir."""
+        import concurrent.futures
+        from petek.c_arka_uc import c_uret_egitim
+        ornekler = [
+            "yaz(1)", "yazdır(1)", "yaz(uzunluk([1]))", "a=[1]; ekle(a,2); yaz(a)",
+            'a=[1,2]; yaz(çıkar(a), a)', "a=[1,2]; sil(a,0); yaz(a)", 'yaz(al({"a":1},"a",0))',
+            'yaz(anahtarlar({"a":1}))', 'yaz(değerler({"a":1}))', "yaz(eşle([1], x=>x+1))",
+            "yaz(süz([1,2], x=>x>1))", "a=[1,2]; süzül(a, x=>x>1); yaz(a)", "yaz(hepsi_mi([1]))",
+            "yaz(herhangi_mi([1]))", "yaz(toplam([1]))", "yaz(toplam([1], 2))", "yaz(en_büyük([1,2]))",
+            "yaz(en_büyük(1, 2))", "yaz(en_küçük([1,2]))", "yaz(en_küçük(1, 2))", "yaz(mutlak(-1))",
+            "yaz(mutlak(doğru))", "yaz(karekök(4))", "yaz(çift_mi(2))", "yaz(tek_mi(3))",
+            'yaz(boş_mu(boş))', 'yaz(değer_al("1"))', "yaz(metin(1))", "yaz(mantık(1))",
+            'yaz(sayı("1"))', "yaz(dizi(1,2))", "yaz(liste(1,2))", "yaz(sözlük())",
+            "yaz(aralık(1,3))", "yaz(rastgele(1, 5))", "yaz(tür(1))", 'doğrula(doğru, "ok")',
+            'dene\n    hata_fırlat("x")\nyakala h\n    yaz(h)', "yaz(ters([1,2]))",
+            "yaz(ekli([1],2))", 'yaz(kırp(" a "))', 'yaz(böl("a,b", ","))',
+            'yaz(birleştir(["a","b"], ","))', 'yaz(değiştir("ab", "a", "c"))',
+            'yaz(başlar_mı("ab", "a"))', 'yaz(biter_mi("ab", "b"))', 'yaz(bul("ab", "b"))',
+            "yaz(yuvarla(1.5))", "yaz(yuvarla(1.5, 1))", "yaz(ortalama([1,2]))",
+            "yaz(çarpım([2,3]))", "yaz(çarpım([2,3], 2))", "yaz(taban(1.5))", "yaz(tavan(1.5))",
+            "yaz(pozitif_mi(1))", "yaz(negatif_mi(-1))", "yaz(asal_mı(7))", "yaz(tam_mı(1.0))",
+            'yaz(sayı_mı(1))', 'yaz(metin_mi("a"))', "yaz(dizi_mi([]))", "yaz(sözlük_mü({}))",
+            "yaz(mantık_mı(doğru))", "yaz(sırala([2,1]))", "a=[2,1]; sıralan(a); yaz(a)",
+            'yaz(büyük_harf("a"))', 'yaz(küçük_harf("A"))', 'yaz(ek("ev", "de"))',
+            'yaz(içerir_mi("ab", "a"))', "yaz(sayı_yaz(kesir(1,2)))", "yaz(sayı_okunuşu(kesir(1,2)))",
+            'yaz(yazıdan_sayı("bir"))', "yaz(tekil([1,1]))", "a=[1,1]; tekilleş(a); yaz(a)",
+            "a=[1]; terslen(a); yaz(a)", "a=[1]; temizlen(a); yaz(a)",
+            'yaz(bayt_sayısı("a"))', 'yaz(baytlar("a"))', 'yaz(karakter_sayısı("a"))',
+            'yaz(karakterler("a"))', "yaz(bayttan_metin([65]))",
+            "yaz(sinüs(0), kosinüs(0), tanjant(0), arksinüs(0), arkkosinüs(1), arktanjant(1))",
+            "yaz(ln(1), logaritma(10), üstel(0))", "yaz(yakın_mı(1.0, 1.0))",
+            "yaz(kes_böl(7, 2), kes_kalan(7, 2))",
+            "yaz(bit_ve(3, 1), bit_veya(1, 2), bit_özel_veya(3, 1), bit_değil(0), sola_kaydır(1, 2), sağa_kaydır(4, 1))",
+            "yaz(zaman(), tarih(), zaman_damgası())", "bekle(0)", "yaz(kopya([1]))",
+            "yaz(say([1,1], 1))", "yaz(grupla([1,2], x=>x%2))",
+            "yaz(kesir(1,2), pay(kesir(1,2)), payda(kesir(1,2)), kesir_mi(kesir(1,2)))",
+            "yaz(küme([1,2]), küme_mi(küme([1])), birleşim({1},{2}), kesişim({1},{1}), fark({1,2},{1}), alt_küme_mi({1},{1,2}))",
+            'yaz(json_çöz("[1]"), json_metin([1]))', 'yaz(csv_çöz("a,b\\n1,2"))',
+            "yaz(biçimle(1.5, 1))", "dene\n    çıkış(kesir(1,2))\nyakala h\n    yaz(h)",
+            'hata_yaz("x")', "yaz(argümanlar())", 'yaz(ortam_al("PATH"))',
+            'yaz(dosya_var_mı("/nonexistent"))', "yaz(grafik_çiz([1,2]))",
+            "yaz(doğru < 2.5, kesir(1, 2) >= doğru)",
+        ]
+        with tempfile.TemporaryDirectory(prefix="petek_tekli_c_") as td:
+            c_yollari = []
+            for i, kod in enumerate(ornekler):
+                yol = os.path.join(td, f"y{i}.c")
+                with open(yol, "w", encoding="utf-8") as f:
+                    f.write(c_uret_egitim(kod + "\n"))
+                c_yollari.append((kod, yol))
+
+            def denetle_c(item):
+                kod, yol = item
+                r = subprocess.run([C_DERLEYICI, "-std=c11", "-fsyntax-only", "-Werror=implicit-function-declaration", yol],
+                                   capture_output=True, text=True, timeout=30)
+                return kod, r.returncode, r.stderr
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as havuz:
+                for kod, rc, err in havuz.map(denetle_c, c_yollari):
+                    with self.subTest(kod=kod):
+                        self.assertEqual(rc, 0, err)
+
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_rastgele_liste_karsilastirma_ve_siralama(self):
+        """En az 300 rastgele karşılaştırma/sıralama/en_büyük senaryosu (15 toplu program) yorumlayıcıyla birebir aynı."""
+        toplam_senaryo = 0
+        with tempfile.TemporaryDirectory(prefix="petek_rastgele_sira_") as td:
+            partiler = []
+            for i in range(15):
+                partiler.append((f"s{i}", _siralama_rastgele_toplu_program(20261230 + i, 22), None))
+                toplam_senaryo += 22
+            self.assertGreaterEqual(toplam_senaryo, 300)
+            for ad, _b, y, sonuclar in _vakalari_isle(td, partiler):
+                self.assertEqual(y[0], 0, y[1])
+                for kip, (d_rc, d_cikti), c in sonuclar:
+                    with self.subTest(ad, kip=kip):
+                        self.assertEqual(d_rc, 0, d_cikti)
+                        self.assertEqual(c, y)
 
 
 if __name__ == "__main__":

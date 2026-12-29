@@ -4584,10 +4584,148 @@ TUR_KORUMA_VAKALARI = [
      "doğru yanlış doğru yanlış doğru yanlış yanlış\ndoğru yanlış doğru\n", None, None, None, True),
 ]
 
+LISTE_SIRALAMA_VAKALARI = [
+    ("liste sıra: türkçe metin küçük mü",
+     'yaz(["ç"] < ["d"], ["d"] < ["e"], ["ş"] > ["s"], ["ı"] < ["i"], ["ü"] > ["u"], ["c"] < ["ç"])\n',
+     "doğru doğru doğru doğru doğru doğru\n", None, None, None, True),
+    ("liste sıra: çoklu metin ve eşit önek",
+     'yaz(["a", "ç"] < ["a", "d"], ["a", "b"] < ["a", "b", "c"], [] < [1], [1] <= [1], [1, 2] >= [1, 2], [2] > [1, 99])\n',
+     "doğru doğru doğru doğru doğru doğru\n", None, None, None, True),
+    ("liste sıra: iç içe ve boş öğeli",
+     'yaz([[1], ["ç"]] < [[1], ["d"]], [boş, 1] < [boş, 2], [boş, "ç"] < [boş, "d"], [[[]]] < [[[1]]])\n',
+     "doğru doğru doğru doğru\n", None, None, None, True),
+    ("liste sıra: sayı mantık ve kesir karışımı",
+     'yaz([doğru, "ç"] < [2, "a"], [yanlış, 5] < [0.5, 1], [kesir(1, 2), 1] < [kesir(1, 2), 2], [1, 2] < [1, kesir(5, 2)])\n',
+     "doğru doğru doğru doğru\n", None, None, None, True),
+    ("liste sıra: çalışırken değişen öğeli liste",
+     'd = [[1, "ç"], [1, "c"], [1, "d"], [0, "z"]]\nyaz(sırala(d))\nyaz(en_büyük(d), en_küçük(d))\n',
+     '[[0, "z"], [1, "c"], [1, "ç"], [1, "d"]]\n[1, "d"] [0, "z"]\n', None, None, None, True),
+    ("liste sıra: sırala ve sıralan iç içe",
+     'k = [["ç", 1], ["d", 2], ["c", 3], ["ç", 0]]\nyaz(sırala(k))\nsıralan(k, ters: doğru)\nyaz(k)\n',
+     '[["c", 3], ["ç", 0], ["ç", 1], ["d", 2]]\n[["d", 2], ["ç", 1], ["ç", 0], ["c", 3]]\n', None, None, None, True),
+    ("liste sıra: ölçüt dizisi karışık ad soyad",
+     'kişiler = [{"ad": "Çetin", "soyad": "Şen"}, {"ad": "Can", "soyad": "Şen"}, '
+     '{"ad": "Zeynep", "soyad": "Özer"}, {"ad": "Ali", "soyad": "Demir"}]\n'
+     'yaz(eşle(sırala(kişiler, k => [k["soyad"], k["ad"]]), k => k["ad"] + " " + k["soyad"]))\n',
+     '["Ali Demir", "Zeynep Özer", "Can Şen", "Çetin Şen"]\n', None, None, None, True),
+    ("liste sıra: karışık not eksi ve ad",
+     'ogrenciler = [{"ad": "Çiğdem", "not": 90}, {"ad": "Can", "not": 90}, '
+     '{"ad": "Bora", "not": 95}, {"ad": "Deniz", "not": 90}]\n'
+     'yaz(eşle(sırala(ogrenciler, o => [-o["not"], o["ad"]]), o => o["ad"]))\n'
+     'yaz(en_büyük(ogrenciler, o => [o["not"], o["ad"]])["ad"])\n',
+     '["Bora", "Can", "Çiğdem", "Deniz"]\nBora\n', None, None, None, True),
+    ("liste sıra: belki öğeli listeler",
+     'işlev b(x)\n    eğer x < 0 ise döndür boş\n    döndür x\n'
+     'yaz([b(-1), b(2)] < [b(-1), b(3)], [b(-1), "ç"] < [b(-1), "d"], [b(1), 0] < [b(2), 0])\n',
+     "doğru doğru doğru\n", None, None, None, True),
+    ("liste sıra: json değeri dizi karşılaştırma",
+     'v = json_çöz(\'[[1, "ç"], [1, "c"], [1, "d"], [2, "a"]]\')\n'
+     'yaz(v[0] < v[2], v[1] < v[0], v[2] < v[3])\nyaz(sırala(v))\n',
+     'doğru doğru doğru\n[[1, "c"], [1, "ç"], [1, "d"], [2, "a"]]\n', None, None, None, True),
+    ("liste sıra: json ölçüt dizisiyle sıralama",
+     'v = json_çöz(json_metin([{"s": "Şen", "a": "Çetin"}, {"s": "Şen", "a": "Can"}, {"s": "Demir", "a": "Ali"}]))\n'
+     'yaz(eşle(sırala(v, k => [k["s"], k["a"]]), k => k["a"]))\n',
+     '["Ali", "Can", "Çetin"]\n', None, None, None, True),
+    ("liste sıra: en_büyük ve en_küçük anahtarlı dizi",
+     'yaz(en_büyük([[1, "c"], [1, "ç"], [1, "d"]], x => x))\n'
+     'yaz(en_küçük(["Çetin", "Can", "Şule"], a => [uzunluk(a), a]))\n',
+     '[1, "d"]\nCan\n', None, None, None, True),
+    ("liste sıra: eşit dizilerde kararlı sıralama",
+     'veriler = [["a", 1], ["a", 2], ["a", 3]]\nyaz(sırala(veriler, x => [x[0]]))\n',
+     '[["a", 1], ["a", 2], ["a", 3]]\n', None, None, None, True),
+    ("liste sıra: dene ile karşılaştırılamayan öğe",
+     'dene\n    yaz([boş, 1] < [1, 2])\nyakala h\n    yaz(h)\nv = json_çöz(json_metin([{}, {}]))\ndene\n    yaz(sırala(v))\nyakala h\n    yaz(h)\n',
+     "'dizi' türündeki değerler büyüklük/küçüklük olarak karşılaştırılamaz.\n'sözlük' türündeki değerler sıralanamaz.\n",
+     None, None, None, True),
+    ("liste sıra: boş ve iç liste kenar durumları",
+     'yaz([] < [boş], [boş] < [boş, 1], [[], ["ç"]] < [[], ["d"]], [[1, 2]] > [[1], [9]])\n',
+     "doğru doğru doğru doğru\n", None, None, None, True),
+    ("liste sıra: kalıp ölçüt dizi sıralama",
+     'kalıp Kişi\n    ad = ""\n    soyad = ""\n'
+     'l = [Kişi("Şebnem", "Öztürk"), Kişi("Çınar", "Öztürk"), Kişi("Cem", "Demir")]\n'
+     'yaz(eşle(sırala(l, k => [k.soyad, k.ad]), k => k.ad))\n',
+     '["Cem", "Çınar", "Şebnem"]\n', None, None, None, True),
+    ("liste sıra: sözlük ve küme öğeler",
+     'yaz([{"a": 1}] >= [{"a": 1}, ["", 2]], [{1.0}] < [{1}, {2}], [{"k": [1]}, 1] < [{"k": [1.0]}, 2], [{1, 2}] <= [{2.0, 1}], [[{1}]] < [[{1.0}], [{2}]])\n',
+     "yanlış doğru doğru doğru doğru\n", None, None, None, True),
+    ("liste sıra: eşit olmayan sözlük ve kümeler",
+     "işlev dene_(f)\n    dene\n        yaz(f())\n    yakala h\n        yaz(h)\n"
+     'dene_(() => [{"a": 1}] < [{"a": 2}])\ndene_(() => [küme()] < [küme([1])])\ndene_(() => [[{"k": 1}], 1] < [[{"k": 1}], "a"])\n',
+     "'dizi' türündeki değerler büyüklük/küçüklük olarak karşılaştırılamaz.\n" * 3, None, None, None, True),
+    ("liste sıra: json sözlüğü ile sözlük",
+     'v = json_çöz(json_metin([{"a": 1}, 2]))\nyaz([v[0], 3] > [{"a": 1}, 2], [{"a": 1}, 2] <= [v[0], 2], [[{"a": 1.0}], 2] < [[v[0]], 5], v < [{"a": 1}, 3])\n'
+     's = {"x": [{"a": 1}]}\nl = [{"a": 1}, [1]]\nyaz(s["x"] < l, l > s["x"])\n',
+     "doğru doğru doğru doğru\ndoğru doğru\n", None, None, None, True),
+    ("liste sıra: nesne ve işlev öğeler",
+     "kalıp K\n    x = 1\nf = x => x\nyaz([K()] < [K(), K()], [f] < [f, f])\n", "doğru doğru\n", None, None, None, True),
+    ("liste sıra: kendini içeren liste",
+     "x = [1]\nx.ekle(x)\nyaz(x < [2], x < x, x <= x, x > [0, 5])\nyaz(uzunluk(sırala([[2], x])[0]), uzunluk(sırala([x, [2]], ters: doğru)[0]))\n"
+     'yaz(uzunluk(en_büyük([x, [2]])), uzunluk(en_küçük([x, [2]])))\ny = []\ny.ekle(y)\nyaz(y < [y, 3], sırala([[y, "ç"], [y, "d"], [y, "c"]])[0][1])\n',
+     "doğru yanlış doğru doğru\n2 1\n1 2\ndoğru c\n", None, None, None, None),
+]
+
+# Kurucuda anahtar ve öğeler sırayla yerleştirilir: anahtar olamayan değerden sonrakiler hesaplanmaz
+KURUCU_SIRASI_VAKALARI = [
+    ("kurucuda sıra: sözlük",
+     'işlev f(x)\n    yaz("f", x)\n    döndür x\nl = [5]\ndene\n    yaz({[1]: 1, f(2): 2})\nyakala h\n    yaz(h)\n'
+     'dene\n    yaz({l: f(4), "a": f(5)})\nyakala h\n    yaz(h)\ndene\n    yaz({"a": f(1), f(2): f(3), l: 1, "b": 2})\nyakala h\n    yaz(h)\n',
+     "Sözlük anahtarı olarak dizi türü kullanılamaz.\nf 4\nSözlük anahtarı olarak dizi türü kullanılamaz.\n"
+     "f 1\nf 2\nf 3\nSözlük anahtarı olarak dizi türü kullanılamaz.\n", None, None, None, None),
+    ("kurucuda sıra: küme",
+     'işlev f(x)\n    yaz("f", x)\n    döndür x\ndene\n    yaz({f(1), [2], f(3)})\nyakala h\n    yaz(h)\ndene\n    yaz({[2], 1 // f(0)})\nyakala h\n    yaz(h)\n'
+     'a = 3\nyaz({a: [], -a: [1, a], "{a}": f(7), a + 1: -2}, {a, -3, "x{a}", boş})\n',
+     'f 1\nKümeye dizi türünde eleman eklenemez.\nKümeye dizi türünde eleman eklenemez.\nf 7\n{3: [], -3: [1, 3], "3": 7, 4: -2} {3, -3, "x3", boş}\n',
+     None, None, None, None),
+    ("kurucuda sıra: hatanın yeri",
+     'işlev f(x)\n    yaz("f", x)\n    döndür x\nyaz({f(1): 1, [2]: 2, f(3): 3})\n', "f 1\n",
+     "Sözlük anahtarı olarak dizi türü kullanılamaz.", "Sözlük anahtarları metin veya sayı gibi değişmez değerler olmalıdır.", 4, False),
+]
+
+MANTIK_HESAP_VAKALARI = [
+    ("mantık hesap: temel dört işlem ve öncelik",
+     "yaz(doğru + 1, yanlış + 5, doğru * 2.5, yanlış * 9, doğru - 3, 10 - doğru, doğru / 2, doğru // 2, 5 // doğru, 5 % (doğru + 1), 2 ** doğru)\n",
+     "2 5 2.5 0 -2 9 0.5 0 5 1 2\n", None, None, None, True),
+    ("mantık hesap: tekli artı eksi ve mantık arası",
+     "x = doğru\ny = yanlış\nyaz(-x, -y, +x, +y, x + x, x + y, y + y)\n",
+     "-1 0 doğru yanlış 2 1 0\n", None, None, None, True),
+    ("mantık hesap: bileşik atama += ve *=",
+     "sayaç = 0\nher k içinde [1, 5, 2, 8, 4]\n    sayaç += (k > 3)\ncarpim_d = 1\ncarpim_d *= (5 > 2)\nyaz(sayaç, carpim_d)\n",
+     "3 1\n", None, None, None, True),
+    ("mantık hesap: kesir ile aritmetik ve karşılaştırma",
+     "yaz(kesir(1, 2) + doğru, doğru + kesir(1, 2), kesir(3, 2) - doğru, doğru * kesir(2, 3), kesir(1, 2) / doğru)\n"
+     "yaz(doğru < 2.5, 0.5 < doğru, kesir(1, 2) >= yanlış, kesir(3, 2) > doğru, kesir(2, 2) >= doğru)\n",
+     "3/2 3/2 1/2 2/3 1/2\ndoğru doğru doğru doğru doğru\n", None, None, None, True),
+    ("mantık hesap: mutlak taban tavan yuvarla",
+     "yaz(mutlak(doğru), mutlak(yanlış), taban(doğru), tavan(yanlış), yuvarla(doğru), yuvarla(doğru, 2))\n"
+     "dene\n    yaz(yuvarla(yanlış, doğru))\nyakala h\n    yaz(h)\n",
+     "1 0 1 0 1 1\nYuvarlama basamağı tamsayı olmalıdır.\n", None, None, None, True),
+    ("mantık hesap: karekök sinüs ln logaritma üstel",
+     "yaz(karekök(doğru), karekök(yanlış), üstel(yanlış), üstel(doğru) > 2.7, ln(doğru), logaritma(doğru), logaritma(100, doğru + 9))\n",
+     "1 0 1 doğru 0 0 2\n", None, None, None, True),
+    ("mantık hesap: trigonometri ve yakın_mı",
+     "yaz(sinüs(yanlış), kosinüs(yanlış), tanjant(yanlış), arksinüs(yanlış), arkkosinüs(doğru), arktanjant(doğru, doğru))\n"
+     "yaz(yakın_mı(doğru, 1.0), yakın_mı(yanlış, 0.0), yakın_mı(doğru, yanlış))\n",
+     "0 1 0 0 0 45\ndoğru doğru yanlış\n", None, None, None, True),
+    ("mantık hesap: biçimle en_büyük ve en_küçük",
+     'yaz(biçimle(doğru, genişlik: 7), biçimle(yanlış, hizala: "sağ", genişlik: 8))\n'
+     "yaz(en_büyük(3, doğru), en_küçük(3, doğru), en_büyük(yanlış, doğru), en_büyük([doğru, yanlış, doğru]), en_küçük([doğru, yanlış]))\n"
+     "dene\n    yaz(biçimle(doğru, 2))\nyakala h\n    yaz(h)\n",
+     "doğru     yanlış\n3 doğru doğru doğru yanlış\n'biçimle' işlevinde basamak yalnız sayılarla kullanılabilir, mantık verildi.\n",
+     None, None, None, True),
+    ("mantık hesap: belirsiz ve json değerli mantık",
+     'v = json_çöz("[true, false, 3]")\nyaz(v[0] + 1, v[1] + 2, -v[0], mutlak(v[0]), en_büyük(v[2], v[0]))\n',
+     "2 2 -1 1 3\n", None, None, None, True),
+    ("mantık hesap: toplam([doğru]) dene içinde yakalanır",
+     'v = json_çöz("[true]")\ndene\n    yaz(toplam(v))\nyakala h\n    yaz(h)\nv2 = json_çöz("[false]")\ndene\n    yaz(çarpım(v2))\nyakala h\n    yaz(h)\n',
+     "'toplam' işlevi yalnızca sayılarla çalışır, mantık verildi.\n'çarpım' işlevi yalnızca sayılarla çalışır, mantık verildi.\n",
+     None, None, None, True),
+]
+
 DORT_MOTOR_VAKALARI = (DEGILSE_VAKALARI + GIRINTI_VAKALARI + BASIBOS_DAL_VAKALARI + SOZLESME_VAKALARI
                        + YAZIM_VAKALARI + ISLEM_IPUCU_VAKALARI + UYELIK_LISTESI_VAKALARI + ZINCIR_VAKALARI + BOS_KAP_VAKALARI + CAGRI_VAKALARI
                        + YUMUSAK_AD_VAKALARI + IKILI_KURUCU_VAKALARI + JSON_VAKALARI + ISLEV_DEGERI_VAKALARI + IC_ISLEV_VAKALARI
-                       + BLOK_ISLEV_VAKALARI + DONUSUM_VAKALARI + TUR_DEGISIR_VAKALARI + TUR_KORUMA_VAKALARI)
+                       + BLOK_ISLEV_VAKALARI + DONUSUM_VAKALARI + TUR_DEGISIR_VAKALARI + TUR_KORUMA_VAKALARI
+                       + LISTE_SIRALAMA_VAKALARI + KURUCU_SIRASI_VAKALARI + MANTIK_HESAP_VAKALARI)
 
 
 class TestDortMotorVakalari(unittest.TestCase):
@@ -4600,6 +4738,15 @@ class TestDortMotorVakalari(unittest.TestCase):
             for motor in ("yorumlayici", "cevirici"):
                 with self.subTest(ad, motor=motor):
                     self.assertEqual(_hata_ipucu(motor, kod), (cikti, ileti, ipucu, satir))
+
+    def test_uzun_listenin_yalniz_basi_okunur(self):
+        """İlk öğesi farklı iki uzun liste karşılaştırılırken gerisine bakılmaz (liste önden çevrilmez)."""
+        from petek.calisma import islem
+        import time
+        a, b = [0] + ["a"] * 200_000, [1] + ["a"] * 200_000
+        bas = time.perf_counter()
+        self.assertTrue(all(islem(a, "<", b) and not islem([a], ">=", [b]) for _ in range(200)))
+        self.assertLess(time.perf_counter() - bas, 0.5)
 
 
 if __name__ == "__main__":

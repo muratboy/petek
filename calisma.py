@@ -648,6 +648,47 @@ def turkce_sira_anahtari(metin):
     return (tuple(birincil), metin)
 
 
+def sira_anahtari(deger):
+    """Sıralama anahtarı: metin Türkçe sıra anahtarına, dizinin öğeleri kendi sıra anahtarlarına çevrilir."""
+    if isinstance(deger, str):
+        return turkce_sira_anahtari(deger)
+    if isinstance(deger, list):
+        return [sira_anahtari(x) for x in deger]
+    return deger
+
+
+def sira_cifti(sol, sag):
+    """sol ile sag'ın sırasını belirleyen çift: dizilerde baştan ilk farklı öğe çifti (ikisi de dizi ise onların içindeki),
+    fark yoksa uzunluklar; iki metin Türkçe sıra anahtarına çevrilir. Öğeler gerektikçe okunur: uzun dizi bütünüyle
+    çevrilmez, kendini içeren dizi de karşılaştırılır."""
+    while isinstance(sol, list) and isinstance(sag, list):
+        i, n = 0, 16
+        while (x := sol[i:i + n]) == (y := sag[i:i + n]) and x:  # eşit parçalar Python'un kendi hızında geçilir
+            i += n
+            n = min(2 * n, 4096)
+        for a, b in zip(x, y):
+            if a is not b and a != b:
+                sol, sag = a, b
+                break
+        else:
+            return len(sol), len(sag)
+    if isinstance(sol, str) and isinstance(sag, str):
+        return turkce_sira_anahtari(sol), turkce_sira_anahtari(sag)
+    return sol, sag
+
+
+class SiraCifti:
+    """Kendini içeren dizinin sıralama anahtarı (sira_anahtari bitmezdi): öğeler karşılaştırıldıkça okunur."""
+    __slots__ = ("deger",)
+
+    def __init__(self, deger):
+        self.deger = deger
+
+    def __lt__(self, oteki):
+        a, b = sira_cifti(self.deger, oteki.deger)
+        return a < b
+
+
 # ---------------------------------------------------------------------------
 # Tür ve Sayı Dönüşüm Yardımcıları
 # ---------------------------------------------------------------------------
@@ -1465,8 +1506,7 @@ def islem(sol, islec, sag):
                 f"Farklı türler karşılaştırılamaz: '{tur_sol}' ve '{tur_sag}'.",
                 ipucu=islenen_ipucu(sol, sag)
             )
-        karsilas_sol = turkce_sira_anahtari(sol) if isinstance(sol, str) else sol
-        karsilas_sag = turkce_sira_anahtari(sag) if isinstance(sag, str) else sag
+        karsilas_sol, karsilas_sag = sira_cifti(sol, sag) if isinstance(sol, (str, list)) else (sol, sag)
         try:
             if islec == '<':
                 return karsilas_sol < karsilas_sag

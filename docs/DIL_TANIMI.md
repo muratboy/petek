@@ -386,9 +386,9 @@ Koşul ifadelerinde (`eğer`, `iken`, `olana kadar`, `ve`, `veya`, `değil`) bir
 
 ### 4.3 Eşitlik ve Karşılaştırma
 - `==` ve `!=` işleçleri değer eşitliğini denetler. Sayılarda `int` ve `Decimal` eşitliği desteklenir (`1 == 1.0` doğrudur).
-- `<, <=, >, >=` işleçleri sayı ve metinlerde sıralama yapar. Farklı uyumsuz türlerin karşılaştırılması `CalismaZamaniHatasi` fırlatır.
+- `<, <=, >, >=` işleçleri sayı, metin ve dizilerde sıralama yapar. Dizilerde sırayı baştan ilk farklı öğe çifti belirler; biri ötekinin başıysa kısa olan küçüktür (`[1, 2] < [1, 3]`, `[1] < [1, 0]`). Farklı uyumsuz türlerin karşılaştırılması `CalismaZamaniHatasi` fırlatır.
 - **Zincirli karşılaştırma (karar: 2026-12-05):** Karşılaştırma işleçleri matematikteki gibi zincirlenir: `0 < x < 10`, `a == b == c`, `1 <= i < n`. `a op1 b op2 c` ifadesi `a op1 b ve b op2 c` anlamına gelir; her terim bir kez ve soldan sağa hesaplanır, bir halka yanlışsa sağındaki terimler hesaplanmaz. Hata, yanlış giden karşılaştırmanın işlecinde gösterilir. Parantezli `(a < b) < c` zincir değildir (önce `a < b` mantık değeri hesaplanır). Sistem kipinde zincirli karşılaştırma desteklenmez.
-- **Türkçe Alfabe Sıralaması:** Metinlerin sıralanmasında ve karşılaştırılmasında Türk alfabesi geçerlidir:  
+- **Türkçe Alfabe Sıralaması:** Metinlerin (dizilerin içindekiler dahil) sıralanmasında ve karşılaştırılmasında Türk alfabesi geçerlidir:  
   `a < b < c < ç < d < ... < g < ğ < h < ı < i < ... < o < ö < ... < s < ş < ... < u < ü < v < y < z`.
   Şapkalı harfler (`â -> a`, `î -> i`, `û -> u`) taban harfle birincil düzeyde eşlenir; büyük/küçük harf ayrımı metinler yalnızca aynı harflerden oluştuğunda ikincil ayırıcıdır.
 

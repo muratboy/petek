@@ -566,6 +566,11 @@ function pyStrip(s) {
   while (b > a && PY_BOSLUK.has(s[b - 1])) b--;
   return s.slice(a, b);
 }
+function pyRstrip(s) {
+  let b = s.length;
+  while (b > 0 && PY_BOSLUK.has(s[b - 1])) b--;
+  return s.slice(0, b);
+}
 function pyLstrip(s) {
   let a = 0;
   while (a < s.length && PY_BOSLUK.has(s[a])) a++;
@@ -707,8 +712,8 @@ function onK(n) {
 function basamak(k) { return k === 0n ? 1 : (k < 0n ? (-k).toString().length : k.toString().length); }
 
 class Ondalik {
-  // değer = (-1)^isaret * k * 10^us ; belirsiz: üs Python'la aynı olmayabilir (str/repr reddedilir)
-  constructor(isaret, k, us, belirsiz) { this.isaret = isaret; this.k = k; this.us = us; this.belirsiz = !!belirsiz; }
+  // değer = (-1)^isaret * k * 10^us
+  constructor(isaret, k, us) { this.isaret = isaret; this.k = k; this.us = us; }
 }
 
 class Kesir {   // fractions.Fraction: sadeleşmiş, payda > 0 (yalnız kesirYap ile kurulur)
@@ -794,8 +799,8 @@ function ondalikTamdan(n) { return new Ondalik(n < 0n ? 1 : 0, n < 0n ? -n : n, 
 
 function duzelt(o) {   // Decimal._fix (yalnız sonlu sayılar; uç durumlar reddedilir)
   if (o.k === 0n) {   // sıfırın üssü sessizce [ETINY, EMAX] aralığına kırpılır (Clamped tuzak değildir)
-    if (o.us < ETINY) return new Ondalik(o.isaret, 0n, ETINY, o.belirsiz);
-    if (o.us > EMAX) return new Ondalik(o.isaret, 0n, EMAX, o.belirsiz);
+    if (o.us < ETINY) return new Ondalik(o.isaret, 0n, ETINY);
+    if (o.us > EMAX) return new Ondalik(o.isaret, 0n, EMAX);
     return o;
   }
   const d = basamak(o.k);
@@ -811,45 +816,43 @@ function duzelt(o) {   // Decimal._fix (yalnız sonlu sayılar; uç durumlar red
     if (r > yarim || (r === yarim && (q % 2n === 1n))) q += 1n;
     if (basamak(q) > PREC) { q /= 10n; usMin += 1; }
     if (usMin > ETOP) ret("Ondalık taşma");
-    return new Ondalik(o.isaret, q, usMin, o.belirsiz);
+    return new Ondalik(o.isaret, q, usMin);
   }
   return o;
 }
 
 function ondalikTopla(a, b) {
-  const belirsiz = a.belirsiz || b.belirsiz;
   const us = Math.min(a.us, b.us);
-  if (a.k === 0n && b.k === 0n) return duzelt(new Ondalik(Math.min(a.isaret, b.isaret), 0n, us, belirsiz));
+  if (a.k === 0n && b.k === 0n) return duzelt(new Ondalik(Math.min(a.isaret, b.isaret), 0n, us));
   if (a.k === 0n || b.k === 0n) {   // Decimal.__add__: sıfırın üssü öteki sayıyı en çok PREC + 1 basamak kaydırır
     const o = a.k === 0n ? b : a;
     const usK = Math.max(us, o.us - PREC - 1);
-    return duzelt(new Ondalik(o.isaret, o.k * onK(o.us - usK), usK, belirsiz));
+    return duzelt(new Ondalik(o.isaret, o.k * onK(o.us - usK), usK));
   }
   if (Math.abs(a.us - b.us) > 2000) ret("Ondalık üs farkı çok büyük");
   const ka = (a.isaret ? -a.k : a.k) * onK(a.us - us);
   const kb = (b.isaret ? -b.k : b.k) * onK(b.us - us);
   const t = ka + kb;
-  if (t === 0n) return duzelt(new Ondalik(0, 0n, us, belirsiz));
-  return duzelt(new Ondalik(t < 0n ? 1 : 0, t < 0n ? -t : t, us, belirsiz));
+  if (t === 0n) return duzelt(new Ondalik(0, 0n, us));
+  return duzelt(new Ondalik(t < 0n ? 1 : 0, t < 0n ? -t : t, us));
 }
 function ondalikEksi(a) {   // Decimal.__neg__
-  if (a.k === 0n) return duzelt(new Ondalik(0, 0n, a.us, a.belirsiz));
-  return duzelt(new Ondalik(a.isaret ? 0 : 1, a.k, a.us, a.belirsiz));
+  if (a.k === 0n) return duzelt(new Ondalik(0, 0n, a.us));
+  return duzelt(new Ondalik(a.isaret ? 0 : 1, a.k, a.us));
 }
 function ondalikMutlak(a) {  // Decimal.__abs__
-  if (a.k === 0n) return duzelt(new Ondalik(0, 0n, a.us, a.belirsiz));
-  return duzelt(new Ondalik(0, a.k, a.us, a.belirsiz));
+  if (a.k === 0n) return duzelt(new Ondalik(0, 0n, a.us));
+  return duzelt(new Ondalik(0, a.k, a.us));
 }
 function ondalikCikar(a, b) {
-  return ondalikTopla(a, new Ondalik(b.isaret ? 0 : 1, b.k, b.us, b.belirsiz));
+  return ondalikTopla(a, new Ondalik(b.isaret ? 0 : 1, b.k, b.us));
 }
 function ondalikCarp(a, b) {
-  return duzelt(new Ondalik(a.isaret ^ b.isaret, a.k * b.k, a.us + b.us, a.belirsiz || b.belirsiz));
+  return duzelt(new Ondalik(a.isaret ^ b.isaret, a.k * b.k, a.us + b.us));
 }
 function ondalikBol(a, b) {   // Decimal.__truediv__
   if (b.k === 0n) ret("Ondalık sıfıra bölme");
   const isaret = a.isaret ^ b.isaret;
-  const belirsiz = a.belirsiz || b.belirsiz;
   let us, q;
   if (a.k === 0n) { us = a.us - b.us; q = 0n; }
   else {
@@ -864,7 +867,7 @@ function ondalikBol(a, b) {   // Decimal.__truediv__
       while (us < ideal && q % 10n === 0n) { q /= 10n; us += 1; }
     }
   }
-  return duzelt(new Ondalik(isaret, q, us, belirsiz));
+  return duzelt(new Ondalik(isaret, q, us));
 }
 function ondalikKarsilastir(a, b) {
   const sa = a.k === 0n ? 0 : (a.isaret ? -1 : 1);
@@ -901,7 +904,6 @@ function ondalikTavan(a) {
   return t;
 }
 function ondalikStr(a) {      // Decimal.__str__
-  if (a.belirsiz) ret("Ondalık sayının Python gösterimi (üs) kesin değil");
   const isaret = a.isaret ? "-" : "";
   const int = a.k.toString();
   const solBasamak = a.us + int.length;
@@ -945,7 +947,7 @@ function ondalikKok(a) {      // Decimal.sqrt (birebir aktarım)
     else n = n * onK(-shift);
     e += shift;
   } else if (n % 5n === 0n) n += 1n;
-  return duzelt(new Ondalik(0, n, e, a.belirsiz));
+  return duzelt(new Ondalik(0, n, e));
 }
 
 // calisma.sayi_metinlestir: en çok 15 anlamlı basamak, ROUND_HALF_UP, sondaki sıfırlar atılır
@@ -1233,6 +1235,22 @@ function metinKarsilastir(a, b) {
   }
   if (x.length !== y.length) return x.length < y.length ? -1 : 1;
   return kodNoktasiKarsilastir(a, b);
+}
+function diziElemanKarsilastir(a, b) {
+  if (typeof a === "string" && typeof b === "string") return metinKarsilastir(a, b);
+  if (a === b || pyEsit(a, b)) return 0;
+  if ((sayiMi(a) || a instanceof Kesir) && (sayiMi(b) || b instanceof Kesir)) return sayiKarsilastir(a, b);
+  if (Array.isArray(a) && Array.isArray(b)) return diziKarsilastir(a, b);
+  return null;
+}
+function diziKarsilastir(a, b) {
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) {
+    const c = diziElemanKarsilastir(a[i], b[i]);
+    if (c === null) return null;
+    if (c !== 0) return c;
+  }
+  return a.length < b.length ? -1 : (a.length > b.length ? 1 : 0);
 }
 
 function tamsayiyaDonustur(v) {   // calisma.tamsayiya_donustur
@@ -4627,33 +4645,96 @@ function tamUs(a, b) {        // int ** int (b >= 0), tam
   if (b > 100000n || tahmin > 20000) ret("Çok büyük üs");
   return a ** b;
 }
-function ondalikUs(a, b) {    // Decimal ** Decimal: yalnız kesin sonuçlar
-  if (!ondalikTamMi(b)) ret("Kesirli üs çevrimdışı motorda desteklenmiyor");
-  const n = ondalikKesik(b);
+// Üs alma yorumlayıcının ondalık kitaplığıyla (libmpdec) aynı yolu izler, ara sonuçları da onun yuvarladığı basamağa
+// yuvarlar: tam üste birkaç basamak fazlasıyla art arda kare alınır, kesirli üste e ** (b * ln a) hesaplanır.
+function _haneyeYuvarla(o, hane) {   // en çok hane basamak, eşitlikte çifte
+  let at = basamak(o.k) - hane;
+  if (at <= 0) return o;
+  const b = onK(at), r = o.k % b, yari = b / 2n;
+  let q = o.k / b;
+  if (r > yari || (r === yari && (q & 1n))) q += 1n;
+  if (q === onK(hane)) { q /= 10n; at += 1; }
+  return new Ondalik(o.isaret, q, o.us + at);
+}
+function _usTasmasi() { return czh("Sayı sınırı aşıldı (sonuç sonsuz veya tanımsız)."); }
+function _tamUslu(a, n, hane) {   // |a| ** n
+  let t = new Ondalik(0, a.k, a.us);
+  if (n < 0n) {   // tabanın tersi alınır; bölme kesinse sonucun üssü elden geldiğince -a.us'tur
+    n = -n; hane += 1;
+    const kayma = basamak(a.k) + hane, pay = onK(kayma);
+    let q = pay / a.k, us = -a.us - kayma;
+    if (pay % a.k !== 0n) { if (q % 5n === 0n) q += 1n; }
+    else while (us < -a.us && q % 10n === 0n) { q /= 10n; us += 1; }
+    t = _haneyeYuvarla(new Ondalik(0, q, us), hane);
+  }
+  let s = t;
+  const bitler = n.toString(2);
+  for (let i = 1; i < bitler.length; i++) {
+    s = _haneyeYuvarla(new Ondalik(0, s.k * s.k, 2 * s.us), hane);
+    if (bitler[i] === "1") s = _haneyeYuvarla(new Ondalik(0, s.k * t.k, s.us + t.us), hane);
+    const ust = basamak(s.k) - 1 + s.us;
+    if (ust > EMAX) throw _usTasmasi();
+    if (ust < ETINY - 1) return new Ondalik(0, 0n, 0);
+  }
+  return s;
+}
+const _lnSabitleri = new Map();
+function _lnSabit(p) {   // [ln 2, ln 10], p ikilik basamak
+  let s = _lnSabitleri.get(p);
+  if (!s) {
+    const seri = (n) => { let t = (1n << (p + 32n)) / n, s = 0n; for (let k = 1n; t !== 0n; k += 2n) { s += t / k; t /= n * n; } return 2n * s; };
+    const ln2 = seri(3n);   // ln((n + 1) / (n - 1)) = 2 artanh(1 / n); 10 = 2 ** 3 * 5/4
+    _lnSabitleri.set(p, s = [ln2 >> 32n, (3n * ln2 + seri(9n)) >> 32n]);
+  }
+  return s;
+}
+function _sabitOndalik(v, p, hane) {   // v / 2 ** p (v > 0), hane basamağa yuvarlanmış
+  const us = Math.floor((v.toString(2).length - Number(p)) * Math.LOG10E * Math.LN2) - hane - 2;   // en az iki fazla basamak
+  const k = us < 0 ? (v * onK(-us)) >> p : (v / onK(us)) >> p;
+  return _haneyeYuvarla(new Ondalik(0, k | 1n, us), hane);   // | 1n: atılan kısım sıfır değildir, eşitlik sayılmasın
+}
+function _kesirliUslu(a, b) {   // a ** b; a > 0, b tam sayı değil
+  const ab = basamak(a.k), hane = Math.max(PREC, ab) + 23;
+  if (ab === 1 - a.us && a.k === onK(ab - 1)) return new Ondalik(0, onK(PREC - 1), 1 - PREC);   // 1 ** b
+  if (hane > 2000) ret("Çok uzun sayının kesirli kuvveti");
+  // a 1'e yakınsa ln a'nın başındaki sıfırlar da (en çok ab basamak) duyarlıktan gider
+  const p = BigInt(Math.ceil((hane + ab) / 48) * 160 + 64), bir = 1n << p, [ln2, ln10] = _lnSabit(p);
+  const bit = BigInt(a.k.toString(2).length) - 1n;   // a.k = 2 ** bit * m, 1 <= m < 2
+  const m = bit <= p ? a.k << (p - bit) : a.k >> (bit - p), z = ((m - bir) << p) / (m + bir), z2 = (z * z) >> p;
+  let ln = 0n;
+  for (let t = z, i = 1n; t !== 0n; i += 2n) { ln += t / i; t = (t * z2) >> p; }
+  ln = 2n * ln + bit * ln2 + BigInt(a.us) * ln10;
+  const l = _sabitOndalik(ln < 0n ? -ln : ln, p, hane), c = _haneyeYuvarla(new Ondalik(0, l.k * b.k, l.us + b.us), hane);
+  const eksi = (ln < 0n) !== (b.isaret === 1);
+  if (basamak(c.k) + c.us > 8) { if (eksi) return new Ondalik(0, 0n, 0); throw _usTasmasi(); }
+  let y = c.us < 0 ? (c.k << p) / onK(-c.us) : (c.k * onK(c.us)) << p;
+  if (eksi) y = -y;
+  let n = y / ln10, r = y - n * ln10;   // e ** y = 10 ** n * e ** r, 0 <= r < ln 10
+  if (r < 0n) { r += ln10; n -= 1n; }
+  if (n < BigInt(ETINY - 1)) return new Ondalik(0, 0n, 0);
+  let e = 0n;
+  for (let t = bir, i = 1n; t !== 0n; i += 1n) { e += t; t = ((t * r) >> p) / i; }
+  const s = _sabitOndalik(e, p, hane);
+  return new Ondalik(0, s.k, s.us + Number(n));
+}
+function ondalikUs(a, b) {    // Decimal ** Decimal
   if (a.k === 0n) {
-    if (n === 0n) throw czh("Karmaşık sayı sonuçları desteklenmiyor.");
-    if (n < 0n) throw czh("Sıfırın negatif kuvveti alınamaz.");
-    return new Ondalik(0, 0n, 0, true);
+    if (b.k === 0n) throw czh("Karmaşık sayı sonuçları desteklenmiyor.");
+    if (b.isaret) throw czh("Sıfırın negatif kuvveti alınamaz.");
+    return new Ondalik(0, 0n, 0);
   }
-  if (n > 2000n || n < -2000n) ret("Çok büyük üs");
-  const m = Number(n < 0n ? -n : n);
-  let k = a.k ** BigInt(m);
-  let us = a.us * m;
-  while (k % 10n === 0n) { k /= 10n; us += 1; }   // değer kesin; üs gösterimi zaten belirsiz sayılır
-  const isaret = (a.isaret && (m % 2 === 1)) ? 1 : 0;
-  if (n >= 0n) {
-    if (basamak(k) > PREC) ret("Üs sonucu 28 basamağa sığmıyor (yuvarlama kesin değil)");
-    return duzelt(new Ondalik(isaret, k, us, true));
+  if (b.k === 0n) return new Ondalik(0, 1n, 0);
+  let s;
+  if (ondalikTamMi(b)) {
+    const n = ondalikKesik(b);
+    s = _tamUslu(a, n, PREC + basamak(b.k) + b.us + 2);
+    if (a.isaret && (n & 1n)) s = new Ondalik(1, s.k, s.us);
+  } else {
+    if (a.isaret) throw czh("Karmaşık sayı sonuçları desteklenmiyor.");
+    s = _kesirliUslu(a, b);
   }
-  // 1 / (k * 10^us): yalnız 2 ve 5 çarpanlı paydalar kesin bölünür
-  let p = k, iki = 0, bes = 0;
-  while (p % 2n === 0n) { p /= 2n; iki++; }
-  while (p % 5n === 0n) { p /= 5n; bes++; }
-  if (p !== 1n) ret("Negatif üslü sonuç kesin değil");
-  const t = Math.max(iki, bes);
-  const pay = (2n ** BigInt(t - iki)) * (5n ** BigInt(t - bes));   // 10^t / k
-  if (basamak(pay) > PREC) ret("Üs sonucu 28 basamağa sığmıyor");
-  return duzelt(new Ondalik(isaret, pay, -t - us, true));
+  if (s.k !== 0n && basamak(s.k) - 1 + s.us > EMAX) throw _usTasmasi();
+  return duzelt(s);
 }
 
 function islem(sol, islec, sag) {
@@ -4732,7 +4813,10 @@ function islem(sol, islec, sag) {
     let c;
     if (sayiMi(sol)) c = sayiKarsilastir(sol, sag);
     else if (typeof sol === "string") c = metinKarsilastir(sol, sag);
-    else if (Array.isArray(sol)) ret("Listelerin büyüklük karşılaştırması çevrimdışı motorda desteklenmiyor");
+    else if (Array.isArray(sol)) {
+      c = diziKarsilastir(sol, sag);
+      if (c === null) throw czh("'dizi' türündeki değerler büyüklük/küçüklük olarak karşılaştırılamaz.", islenenIpucu([sol, sag]));
+    }
     else {
       if (tSol === tSag) {
         throw czh(`'${tSol}' türündeki değerler büyüklük/küçüklük olarak karşılaştırılamaz.`,
@@ -6221,7 +6305,7 @@ class Yorumlayici {
   ciktiMetni() {
     let c = this.stdout.join("");
     const e = this.stderr.join("");
-    if (e) c += "\n" + e;
+    if (e) c = c ? c + "\n" + e : e;
     return c;
   }
 }
@@ -6436,8 +6520,8 @@ function siraliKopya(ogeler, ters, anahtarlar = ogeler) {
   if (ogeler.length < 2) return ogeler.slice();
   const turler = new Set(anahtarlar.map(o => typeof o === "string" ? "tuple" : turAdi(o)));
   const hepsiSayi = anahtarlar.every(o => sayiMi(o) || o instanceof Kesir), hepsiMetin = anahtarlar.every(o => typeof o === "string");
-  if (!hepsiSayi && !hepsiMetin) {
-    if (anahtarlar.every(o => Array.isArray(o))) ret("Listelerin sıralanması (Python liste karşılaştırması)");
+  const hepsiDizi = anahtarlar.every(o => Array.isArray(o));
+  if (!hepsiSayi && !hepsiMetin && !hepsiDizi) {
     if (turler.size > 1) {
       throw czh("Farklı türdeki değerler birlikte sıralanamaz (örneğin sayı ile metin).",
         { ipucu: "Sıralanacak dizideki elemanların hepsi sayı ya da hepsi metin olmalıdır." });
@@ -6445,7 +6529,14 @@ function siraliKopya(ogeler, ters, anahtarlar = ogeler) {
     throw czh(`'${turler.values().next().value}' türündeki değerler sıralanamaz.`,
       { ipucu: "Sıralama yapabilmek için sıralanabilir değerler (sayı veya metin) kullanmalı veya bir anahtar işlevi belirtmelisin." });
   }
-  const kars = hepsiSayi ? sayiKarsilastir : metinKarsilastir;
+  const kars = hepsiSayi ? sayiKarsilastir : (hepsiMetin ? metinKarsilastir : (a, b) => {
+    const c = diziKarsilastir(a, b);
+    if (c === null) {
+      throw czh("'dizi' türündeki değerler sıralanamaz.",
+        { ipucu: "Sıralama yapabilmek için sıralanabilir değerler (sayı veya metin) kullanmalı veya bir anahtar işlevi belirtmelisin." });
+    }
+    return c;
+  });
   const sirali = anahtarlar.map((o, i) => [o, i]);
   sirali.sort((p, q) => { const c = ters ? kars(q[0], p[0]) : kars(p[0], q[0]); return c !== 0 ? c : p[1] - q[1]; });
   return sirali.map(p => ogeler[p[1]]);
@@ -7028,6 +7119,131 @@ function _trigSonuc(v) {
   return ondalikMetinden(String(v));
 }
 
+// Sabit noktalı (128 ikilik basamaklı) matematik. Math.sin, Math.log gibi işlevlerin son basamağı tarayıcıya göre değişir;
+// yorumlayıcının kullandığı C kitaplığı sonucu hemen her zaman doğru yuvarlar. Burada da doğru yuvarlanır: iki motor aynı
+// basamakları yazar.
+const _FP = 128n, _FONE = 1n << _FP;
+const _F_KUCUK = 2 ** -27;   // bundan küçük x için sin x, tan x, asin x ve atan x'in doğru yuvarlanmışı x'tir
+const _fdv = new DataView(new ArrayBuffer(8));
+let _fpSabitler = null;
+function _fmul(a, b) { const p = a * b; return p >= 0n ? (p >> _FP) : -((-p) >> _FP); }
+function _fdiv(a, b) { return (a << _FP) / b; }
+function _fsqrt(a) {
+  if (a <= 0n) return 0n;
+  const c = a << _FP, n = BigInt(c.toString(16).length * 4 - 104);   // Math.sqrt'un 52 basamağı, sonra iki Newton adımı
+  let x = BigInt(Math.floor(Math.sqrt(Number(c >> n)))) << (n >> 1n);
+  x = (x + c / x) >> 1n;
+  return (x + c / x) >> 1n;
+}
+function _f64Parcala(x) {   // [eksi mi, m, e]: |x| = m * 2^e
+  _fdv.setFloat64(0, x, false);
+  const b = _fdv.getBigUint64(0, false);
+  const e = Number((b >> 52n) & 0x7FFn), m = b & ((1n << 52n) - 1n);
+  return e === 0 ? [x < 0, m, -1074] : [x < 0, (1n << 52n) | m, e - 1075];
+}
+function _f64Sabit(x, us = 0) {   // x * 2^us, sabit noktalı
+  const [eksi, m, e] = _f64Parcala(x), n = BigInt(e + us) + _FP;
+  const v = n >= 0n ? (m << n) : (m >> -n);
+  return eksi ? -v : v;
+}
+function _sabitF64(v, us = 0) {   // v * 2^us, en yakın 64 bitlik sayıya (eşitlikte çifte) yuvarlanmış
+  if (v === 0n) return 0;
+  const eksi = v < 0n;
+  if (eksi) v = -v;
+  const bit = v.toString(2).length;
+  let e = bit - 1 - Number(_FP) + us;
+  if (e >= 1024) return eksi ? -Infinity : Infinity;
+  if (e < -1075) return 0;
+  const n = bit - 53 + Math.max(0, -1022 - e);   // 2^-1022'den küçükler daha az basamakla saklanır
+  let m = n > 0 ? v >> BigInt(n) : v << BigInt(-n);
+  if (n > 0) {
+    const kalan = v - (m << BigInt(n)), yari = 1n << BigInt(n - 1);
+    if (kalan > yari || (kalan === yari && (m & 1n))) m += 1n;
+  }
+  // m 2^53'e yuvarlandıysa taşan basamak üsse geçer
+  _fdv.setBigUint64(0, (BigInt(Math.max(e, -1023) + 1023) << 52n) + (e < -1022 ? m : m - (1n << 52n)), false);
+  const s = _fdv.getFloat64(0, false);
+  return eksi ? -s : s;
+}
+function _fpSabit() {
+  if (_fpSabitler) return _fpSabitler;
+  const EK = 32n, bir = _FONE << EK;   // seri 32 basamak fazlasıyla toplanır, sonra kesilir
+  const seri = (n, isaret) => {   // arctan(1/n) (isaret -1) ya da artanh(1/n) (isaret 1)
+    let t = bir / n, s = 0n;
+    for (let k = 1n; t !== 0n; k += 2n) { s += t / k; t = isaret * t / (n * n); }
+    return s;
+  };
+  const piYari = (2n * (4n * seri(5n, -1n) - seri(239n, -1n))) >> EK;
+  _fpSabitler = { piYari, ln2: (2n * seri(3n, 1n)) >> EK, kok2: _fsqrt(2n * _FONE) };
+  return _fpSabitler;
+}
+function _fSinKos(a) {   // sabit noktalı açının (radyan) sinüsü ve kosinüsü
+  const { piYari } = _fpSabit();
+  const ceyrek = (a + (a >= 0n ? (piYari >> 1n) : -(piYari >> 1n))) / piYari;
+  const r = a - ceyrek * piYari, r2 = _fmul(r, r);
+  let ts = r, s = r, tk = _FONE, k = _FONE;
+  for (let i = 2n; ts !== 0n || tk !== 0n; i += 2n) {
+    tk = -_fmul(tk, r2) / ((i - 1n) * i); k += tk;
+    ts = -_fmul(ts, r2) / (i * (i + 1n)); s += ts;
+  }
+  const q = Number(((ceyrek % 4n) + 4n) % 4n);
+  return q === 0 ? [s, k] : q === 1 ? [k, -s] : q === 2 ? [-s, -k] : [-k, s];
+}
+function _trigF64(x, islev) {   // islev: "sin" | "cos" | "tan"
+  const b = Math.abs(x);
+  if (!(b <= 1e15)) return Math[islev](x);
+  if (b < _F_KUCUK) return islev === "cos" ? 1 : x;
+  const [s, k] = _fSinKos(_f64Sabit(x));
+  return _sabitF64(islev === "sin" ? s : islev === "cos" ? k : _fdiv(s, k));
+}
+// Ters işlevlerde Math'in sonucu a ilk yaklaşımdır: gerçek açıyla farkı sin(gerçek - a)'dan çıkar (farkın küpü ~2^-156)
+function _asinF64(x, kosinus) {   // arcsin x ya da arccos x
+  if (kosinus ? x === 1 : Math.abs(x) < _F_KUCUK) return kosinus ? 0 : x;
+  const xf = _f64Sabit(x), a = _f64Sabit(Math.asin(x)), [s, k] = _fSinKos(a);
+  const aci = a + _fmul(xf, k) - _fmul(_fsqrt(_FONE - _fmul(xf, xf)), s);
+  return _sabitF64(kosinus ? _fpSabit().piYari - aci : aci);
+}
+function _atan2F64(y, x) {
+  const kaba = Math.atan2(y, x);
+  if (y === 0 || x === 0 || Math.abs(kaba) < 2 ** -50) return kaba;   // küçük açı y / x'tir, bölme doğru yuvarlanır
+  const us = -52 - Math.max(_f64Parcala(y)[2], _f64Parcala(x)[2]);   // büyüğü 1 ile 2 arasına gelir; oran değişmez
+  const yf = _f64Sabit(y, us), xf = _f64Sabit(x, us), a = _f64Sabit(kaba), [s, k] = _fSinKos(a);
+  return _sabitF64(a + _fdiv(yf * k - xf * s, xf * k + yf * s));
+}
+function _fLn(x) {   // x = 2^k * m, m (kök2/2, kök2] aralığında: [k, ln m]
+  const { kok2 } = _fpSabit(), [, m64, e] = _f64Parcala(x), bit = m64.toString(2).length;
+  let k = bit - 1 + e, m = m64 << (_FP - BigInt(bit - 1));
+  if (m > kok2) { m >>= 1n; k += 1; }
+  const y = _fdiv(m - _FONE, m + _FONE), y2 = _fmul(y, y);
+  let t = y, s = 0n;
+  for (let j = 1n; t !== 0n; j += 2n) { s += t / j; t = _fmul(t, y2); }
+  return [k, s << 1n];
+}
+function _lnF64(x) {
+  if (!(x > 0 && x < Infinity)) return Math.log(x);
+  const [k, l] = _fLn(x);
+  return _sabitF64(BigInt(k) * _fpSabit().ln2 + l);
+}
+function _log2F64(x) {
+  if (!(x > 0 && x < Infinity)) return Math.log2(x);
+  const [k, l] = _fLn(x);
+  return _sabitF64((BigInt(k) << _FP) + _fdiv(l, _fpSabit().ln2));
+}
+function _log10F64(x) {   // C kitaplığının log10'u ln'den üç yuvarlamayla geçer; aynı basamaklar için aynı yol izlenir
+  if (!(x > 0 && x < Infinity)) return Math.log10(x);
+  const [, m64, e] = _f64Parcala(x), bit = m64.toString(2).length, k = bit - 1 + e, i = k < 0 ? 1 : 0;
+  const m = Number(m64) / 2 ** (bit - 1 + i), n = k + i;
+  return (n * 3.69423907715893078616e-13 + 4.34294481903251816668e-01 * _lnF64(m)) + n * 3.01029995663611771306e-01;
+}
+function _expF64(x) {
+  if (!(x > -750 && x < 710)) return Math.exp(x);
+  const { ln2 } = _fpSabit(), xf = _f64Sabit(x);
+  const k = (xf + (xf >= 0n ? (ln2 >> 1n) : -(ln2 >> 1n))) / ln2, r = xf - k * ln2;
+  let t = _FONE, s = _FONE;
+  for (let i = 1n; t !== 0n; i += 1n) { t = _fmul(t, r) / i; s += t; }
+  return _sabitF64(s, Number(k));
+}
+
 function _logSayisi(v, mesaj) {   // yerlesik._gercek_sayi_al
   let d;
   if (v instanceof Kesir) d = Number(v.p) / Number(v.q);
@@ -7440,28 +7656,28 @@ const UYGULAMALAR = {
   },
   yerlesik_sinus: (y, [derece]) => {
     const r = _trigDereceRadyan(derece);
-    return _trigSonuc(Math.sin(r));
+    return _trigSonuc(_trigF64(r, "sin"));
   },
   yerlesik_kosinus: (y, [derece]) => {
     const r = _trigDereceRadyan(derece);
-    return _trigSonuc(Math.cos(r));
+    return _trigSonuc(_trigF64(r, "cos"));
   },
   yerlesik_tanjant: (y, [derece]) => {
     const r = _trigDereceRadyan(derece);
-    return _trigSonuc(Math.tan(r));
+    return _trigSonuc(_trigF64(r, "tan"));
   },
   yerlesik_arksinus: (y, [s]) =>
-    _dereceyeCevir(Math.asin(_birAraligi(_logSayisi(s, "Arksinüs için bir sayı gereklidir."), "Arksinüs"))),
+    _dereceyeCevir(_asinF64(_birAraligi(_logSayisi(s, "Arksinüs için bir sayı gereklidir."), "Arksinüs"), false)),
   yerlesik_arkkosinus: (y, [s]) =>
-    _dereceyeCevir(Math.acos(_birAraligi(_logSayisi(s, "Arkkosinüs için bir sayı gereklidir."), "Arkkosinüs"))),
+    _dereceyeCevir(_asinF64(_birAraligi(_logSayisi(s, "Arkkosinüs için bir sayı gereklidir."), "Arkkosinüs"), true)),
   yerlesik_arktanjant: (y, [dikey, yatay]) => {
     const d = _logSayisi(dikey, "Arktanjant için bir sayı gereklidir.");
-    return _dereceyeCevir(Math.atan2(d + 0, _logSayisi(yatay, "Arktanjant için bir sayı gereklidir.") + 0));
+    return _dereceyeCevir(_atan2F64(d + 0, _logSayisi(yatay, "Arktanjant için bir sayı gereklidir.") + 0));
   },
   yerlesik_ln: (y, [s]) => {
     const x = _logSayisi(s, "Logaritma için bir sayı gereklidir.");
     _logDenetle(s, x);
-    return ondalikMetinden(String(Math.log(x)));
+    return ondalikMetinden(String(_lnF64(x)));
   },
   yerlesik_logaritma: (y, [s, taban]) => {
     const x = _logSayisi(s, "Logaritma için bir sayı gereklidir.");
@@ -7469,10 +7685,10 @@ const UYGULAMALAR = {
     _logDenetle(s, x);
     if (t <= 0 || t === 1) throw czh("Logaritma tabanı 0'dan büyük ve 1'den farklı olmalıdır.");
     let r;
-    if (t === 10) r = Math.log10(x);
-    else if (t === 2) r = Math.log2(x);
+    if (t === 10) r = _log10F64(x);
+    else if (t === 2) r = _log2F64(x);
     else {
-      r = Math.log(x) / Math.log(t);
+      r = _lnF64(x) / _lnF64(t);
       const tam = Math.round(r);
       if (Math.abs(r - tam) < 1e-9 && Math.abs(tam) <= 1024 && t ** tam === x) r = tam;
     }
@@ -7481,7 +7697,7 @@ const UYGULAMALAR = {
   yerlesik_ustel: (y, [us]) => {
     const x = _logSayisi(us, "Üstel işlev için bir sayı gereklidir.");
     if (x > 709.782712893384) throw czh("Üstel işlevin sonucu çok büyük: üs en çok 709 olabilir.");
-    return ondalikMetinden(String(Math.exp(x)));
+    return ondalikMetinden(String(_expF64(x)));
   },
   yerlesik_taban: (y, [s]) => {
     if (s instanceof Kesir) return pyTamBol(s.p, s.q);
@@ -7840,7 +8056,7 @@ function calistir(kod, secenekler) {
     const kp_ = kp(cikti);
     if (kp_.length > CIKTI_SINIRI) cikti = kp_.slice(0, CIKTI_SINIRI).join("") + "\n... (çıktı çok uzun olduğu için kesildi)";
     const svg = cizim.cizgiler.length ? cizim.svgUret() : "";
-    return { basarili, cikti: pyStrip(cikti), hata, cizim_svg: svg, destek: true, rastgele: !!(y && y.rastgeleKullanildi) };
+    return { basarili, cikti: pyRstrip(cikti), hata, cizim_svg: svg, destek: true, rastgele: !!(y && y.rastgeleKullanildi) };
   } catch (e) {
     if (e instanceof Desteklenmiyor) return destekDisi(e.neden);
     if (e instanceof RangeError) return destekDisi("yığın sınırı aşıldı");

@@ -46,6 +46,7 @@ from petek.ayristirici import (
     KURUCU_ADLARI, kalip_alan_adlari,
 )
 from petek.hata import PetekHatasi, CalismaZamaniHatasi, DogrulamaHatasi, ZamanAsimiHatasi, istisna_turkce, ic_hata_mi, ic_hata_isaretle
+from petek.kesin_hata import SABIT_YOK, sabit_degeri
 from petek.yerlesik import (
     varsayilan_ortami_olustur, turkce_tur_adi, YERLESIK_PARAMETRELERI, _VARSAYILAN_YOK,
     GUVENLI_MODDA_KAPALI, _YERLESIK_ADLAR, yerlesik_kopya, _YERLESIK_BASLANGIC, ISLEV_CAGIRAN_YERLESIKLER
@@ -699,6 +700,44 @@ def _p_sira_bilesik_ata(koleksiyon, sira, deger, islec, satir=0, dosya_adi="<kod
     yeni = _c.islem(eski, islec, deger())
     _c.sira_ata(koleksiyon, sira, yeni)
     return yeni
+
+
+def _p_sozluk_kur(*ciftler):
+    """Sözlüğü yorumlayıcının sırasıyla kurar: anahtar, değer, ekleme (bkz. _kurma_sirasi_gozlenir_mi)."""
+    s = {}
+    for anahtar, deger in ciftler:
+        k = anahtar()
+        v = deger()
+        s[k] = v
+    return s
+
+
+def _p_kume_kur(*ogeler):
+    """Kümeyi yorumlayıcının sırasıyla kurar: her öğe hesaplanır hesaplanmaz eklenir."""
+    kume = _c.Kume()
+    for oge in ogeler:
+        kume.ekle(oge())
+    return kume
+
+
+def _yan_etkisiz_mi(d):
+    """Hesaplanması gözlenemeyen ifade: değişken ya da sabit (sayı, metin, mantık, boş, bunlardan liste)."""
+    if isinstance(d, ListeDugumu):
+        return all(_yan_etkisiz_mi(e) for e in d.elemanlar)
+    return isinstance(d, DegiskenDugumu) or sabit_degeri(d) is not SABIT_YOK
+
+
+def _kurma_sirasi_gozlenir_mi(ciftler):
+    """Sözlük (anahtar, değer) ya da küme (öğe,) kurucusunda, eklenirken hata verebilen bir anahtardan sonra yan etkisi ya da
+    kendi hatası olabilen bir ifade var mı? Python'un kurucusu önce bütün ifadeleri hesaplar, yorumlayıcı her çifti
+    hesapladığı anda ekler; fark yalnız bu durumda görünür."""
+    hatali_olabilir = False
+    for cift in ciftler:
+        if hatali_olabilir and not all(_yan_etkisiz_mi(x) for x in cift):
+            return True
+        if not isinstance(cift[0], (SayiDugumu, MetinDugumu, MantikDugumu, BosDugumu, BicimliMetinDugumu)):
+            hatali_olabilir = True
+    return False
 
 
 def _p_yikici_cagir(nesne, satir=0, dosya_adi="<kod>", kaynak_kod=""):
@@ -2322,6 +2361,8 @@ class PythonCevirici:
             "_p": _p,
             "_c": _c,
             "_p_YOK": _P_YOK,
+            "_p_sozluk_kur": _p_sozluk_kur,
+            "_p_kume_kur": _p_kume_kur,
             "_p_yakala_araliklari": tuple(self.yakala_araliklari),
         }
         _p.modul_sozluk = ortam
@@ -3289,10 +3330,15 @@ class PythonCevirici:
             return f"{self._coklu_gecici}[{d.sira}]"
 
         elif isinstance(d, SozlukDugumu):
+            if _kurma_sirasi_gozlenir_mi(d.ciftler):
+                parcalar = [f"(lambda: {self._ifade_uret(k)}, lambda: {self._ifade_uret(v)})" for k, v in d.ciftler]
+                return f"_p_sozluk_kur({', '.join(parcalar)})"
             ciftler = [f"{self._ifade_uret(k)}: {self._ifade_uret(v)}" for k, v in d.ciftler]
             return "{" + ", ".join(ciftler) + "}"
 
         elif isinstance(d, KumeDugumu):
+            if _kurma_sirasi_gozlenir_mi([(e,) for e in d.elemanlar]):
+                return f"_p_kume_kur({', '.join(f'lambda: {self._ifade_uret(e)}' for e in d.elemanlar)})"
             return f"_c.Kume([{', '.join(self._ifade_uret(e) for e in d.elemanlar)}])"
 
         elif isinstance(d, DegiskenDugumu):
