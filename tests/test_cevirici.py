@@ -4522,10 +4522,72 @@ TUR_DEGISIR_VAKALARI = [
      "2 -9007199254740990 -1\n", None, None, None, True),
 ]
 
+# 2026-12-29: türden belli olan koşulun çalışmayacak dalı derlemeyi durdurmaz; koşullu yerdeki kesin hata çalışınca verilir
+TUR_KORUMA_VAKALARI = [
+    ("tür koruması: işlev her türle çağrılır", "işlev özet(x)\n    eğer dizi_mi(x) ise\n        döndür uzunluk(x)\n    değilse eğer metin_mi(x) ise\n        döndür x.büyük_harf()\n"
+     '    değilse eğer x == boş ise\n        döndür "yok"\n    döndür x + 1\nyaz(özet([1, 2]), özet("bal"), özet(boş), özet(4), özet(2.5))\n',
+     "2 BAL yok 5 3.5\n", None, None, None, True),
+    ("tür koruması: tür(x) değişkende ve değerine göre", 'işlev f(x)\n    t = tür(x)\n    eğer t == "sayı" ise\n        döndür x * 2\n    t değerine göre\n        "metin" ise\n'
+     '            döndür x + "!"\n        "dizi", "küme" ise\n            döndür uzunluk(x)\n    döndür t\n'
+     'yaz(f(3), f("a"), f([1, 2]), f(doğru), f({"a": 1}))\n',
+     "6 a! 2 mantık sözlük\n", None, None, None, True),
+    ("tür koruması: kısa devre ve dallı ifade", 'işlev f(x)\n    eğer metin_mi(x) ve uzunluk(x) > 2 ise\n        döndür "uzun"\n    eğer sayı_mı(x) veya uzunluk(x) == 0 ise\n'
+     '        döndür "sayı ya da boş"\n    döndür dizi_mi(x) ise x[0] yoksa "kısa"\nyaz(f("arı"), f("a"), f(""), f(7), f([]), f(["ilk"]))\n',
+     "uzun kısa sayı ya da boş sayı ya da boş sayı ya da boş ilk\n", None, None, None, True),
+    ("tür koruması: iç içe diziyi düzleştirme", "işlev düzleştir(x)\n    eğer değil dizi_mi(x) ise döndür [x]\n    sonuç = []\n    her o içinde x\n        her p içinde düzleştir(o)\n"
+     "            sonuç.ekle(p)\n    döndür sonuç\nyaz(düzleştir([1, [2, 3], [[4], 5]]), düzleştir(7))\n",
+     "[1, 2, 3, 4, 5] [7]\n", None, None, None, True),
+    ("tür koruması: kurucu ve döngü koşulunda", "işlev f(l)\n    döndür [uzunluk(x) her x için l eğer metin_mi(x)]\nişlev g(x)\n    n = 0\n    sayı_mı(x) ve n < x iken\n        n += 2\n"
+     '    döndür n\nyaz(f(["ab", "c"]), f([1, 2]), g(5), g("a"))\n',
+     "[2, 1] [] 6 0\n", None, None, None, True),
+    ("tür koruması: çalışmayan dalda atanan ad", 'işlev f(x)\n    eğer metin_mi(x) ise\n        s = x + "!"\n    döndür s\nyaz(f("a"))\nyaz(f(3))\n',
+     "a!\n", "'s' adında bir değişken veya işlev tanımlanmamış.", 'Bunu metin olarak yazmak istediysen tırnak içine al: "s"', 4, True),
+    ("tür koruması: iki boş liste ve birlikte dönüş", "işlev ayır(l)\n    küçük = []\n    büyük = []\n    her x içinde l\n        eğer x < 3 ise küçük.ekle(x)\n        değilse büyük.ekle(x)\n"
+     "    döndür [küçük, büyük]\nyaz(ayır([1, 5, 2]), ayır([]))\n",
+     "[[1, 2], [5]] [[], []]\n", None, None, None, True),
+    ("koşullu hata: çalışmayan dal", 'yaş = 5\neğer yaş > 10 ise\n    yaz(yaş + "a", yaş[0], -"a", büyük_harf(yaş))\n    her x içinde yaş\n        yaz(x)\nyaz("bitti")\n',
+     "bitti\n", None, None, None, True),
+    ("koşullu hata: çalışan dal", 'yaş = 5\neğer yaş > 3 ise\n    yaz("önce")\n    yaz(yaş + "a")\nyaz("bitti")\n',
+     "önce\n", "Metin ile sayı doğrudan toplanamaz.", 'Birleştirmek için metin(...) kullan ya da değeri metnin içine yaz: "Yaş: {yaş}"; toplamak için metni sayı(...) ile çevir.', 4, True),
+    ("koşullu hata: dene ile yakalanır", 'işlev ses(x)\n    yaz("ses", x)\n    döndür x\nişlev dene_(f)\n    dene\n        f()\n    yakala h\n        yaz(h)\n'
+     'dene_(() => ses(5)[ses(0)])\ndene_(() => ses(5)[ses(0):ses(1)])\ndene_(() => -ses("a"))\ndene_(() => ses("a") - ses(1))\n'
+     'dene_(() => ses("a") ses(5) içinde)\ndene_(() => ses([1])[ses("a")])\ndene_(() => büyük_harf(ses(3)))\n'
+     "dene_(() => 5.olmayan(ses(1)))\n",
+     "ses 5\nses 0\nsayı türünde indeks erişimi yapılamaz.\nses 5\nses 0\nses 1\nsayı türünde dilimleme yapılamaz.\nses a\n"
+     "Eksi işareti (-) yalnızca sayılar için geçerlidir, metin verildi.\nses a\nses 1\n"
+     "'-' işlemi yalnızca sayılar arasında yapılabilir ('metin' ve 'sayı' verildi).\nses a\nses 5\n"
+     "'sayı' üzerinde 'içinde' kontrolü yapılamaz.\nses [1]\nses a\nİndeks bir tamsayı olmalıdır, metin verildi.\nses 3\n"
+     "'büyük_harf' bir metin bekliyor, sayı verildi.\n'sayı' nesnesinde nitelik erişimi yapılamaz.\n", None, None, None, True),
+    ("koşullu hata: anahtar, eleman ve atama", 'işlev ses(x)\n    yaz("ses", x)\n    döndür x\nd = {"a": 1}\ndene\n    d[ses([2])] = ses(5)\nyakala h\n    yaz(h)\ndene\n'
+     '    ses("abc")[ses(0)] = ses("x")\nyakala h\n    yaz(h)\ndene\n    ses([1])[ses("a")] += ses(4)\nyakala h\n    yaz(h)\ndene\n'
+     "    ses(5).ad = ses(3)\nyakala h\n    yaz(h)\ndene\n    d.ad = ses(3)\nyakala h\n    yaz(h)\ndene\n    yaz(ses([1]) d içinde)\nyakala h\n"
+     "    yaz(h)\nyaz(d)\n",
+     "ses [2]\nses 5\nSözlük anahtarı olarak dizi türü kullanılamaz.\nses abc\nses 0\nses x\n"
+     "Yalnızca liste veya sözlük elemanlarına atama yapılabilir (metin verilemez).\nses [1]\nses a\n"
+     "İndeks bir tamsayı olmalıdır, metin verildi.\nses 5\nses 3\n'sayı' nesnesine nitelik ataması yapılamaz.\n"
+     'Sözlükte nokta erişimi desteklenmiyor; d["ad"] yaz.\nses [1]\nSözlük anahtarı olarak dizi türü kullanılamaz.\n{"a": 1}\n', None, None, None, True),
+    ("koşullu hata: döngü başlığı", 'işlev ses(x)\n    yaz("ses", x)\n    döndür x\ndene\n    her a, b içinde ses(5)\n        yaz(a)\nyakala h\n    yaz(h)\ndene\n'
+     '    ses("a") kez tekrarla\n        yaz(1)\nyakala h\n    yaz(h)\ndene\n    1 .. ses("a") arası her i için\n        yaz(i)\nyakala h\n'
+     "    yaz(h)\ndene\n    yaz([q her q için ses(doğru) içinde])\nyakala h\n    yaz(h)\n",
+     "ses 5\n'sayı' üzerinde döngü kurulamaz.\nses a\nTekrar sayısı tam sayı olmalı.\nses a\n"
+     "Döngü aralık değerleri tamsayı olmalıdır.\nses doğru\n'mantık' üzerinde döngü kurulamaz.\n", None, None, None, True),
+    ("işlenenler önce hesaplanır, sonra denetlenir", 'işlev ses(x)\n    yaz("ses", x)\n    döndür x\nl = [1, 2, 3]\ndene\n    ses(1.5) .. ses(3) arası her i için\n        yaz(i)\nyakala h\n'
+     "    yaz(h)\ndene\n    yaz(ses(1.5) .. ses(3))\nyakala h\n    yaz(h)\ndene\n    l[ses(1.5)] = ses(7)\nyakala h\n    yaz(h)\n",
+     "ses 1.5\nses 3\nDöngü aralık değerleri tamsayı olmalıdır.\nses 1.5\nses 3\nAralık parametreleri tamsayı olmalıdır.\nses 1.5\n"
+     "ses 7\nİndeks bir tamsayı olmalıdır, sayı verildi.\n", None, None, None, True),
+    ("içinde: metne dönüşen değer ve farklı tür", 'işlev bul_(x)\n    eğer x > 2 ise döndür "a"\n'
+     'yaz(5 "a5" içinde, 2.5 "12.5" içinde, doğru "doğru söz" içinde, boş "boş ver" içinde, bul_(1) "boş ver" içinde, bul_(3) "bal" içinde)\n'
+     'yaz(5 ["a"] içinde, "a" [[1]] içinde, 5 {"a": 1} içinde, [1] [[1], [2]] içinde)\n',
+     "doğru doğru doğru doğru doğru doğru\nyanlış yanlış yanlış doğru\n", None, None, None, True),
+    ("mantık ile sayı eşitliği", 'işlev f(x)\n    döndür x == 1\nyaz(f(doğru), f(yanlış), f(1), f("1"), 1.0 == doğru, 0 != yanlış, 2 == doğru)\n'
+     "yaz(doğru [1, 2] içinde, 0 [doğru] içinde, [1, 0] == [doğru, yanlış])\n",
+     "doğru yanlış doğru yanlış doğru yanlış yanlış\ndoğru yanlış doğru\n", None, None, None, True),
+]
+
 DORT_MOTOR_VAKALARI = (DEGILSE_VAKALARI + GIRINTI_VAKALARI + BASIBOS_DAL_VAKALARI + SOZLESME_VAKALARI
                        + YAZIM_VAKALARI + ISLEM_IPUCU_VAKALARI + UYELIK_LISTESI_VAKALARI + ZINCIR_VAKALARI + BOS_KAP_VAKALARI + CAGRI_VAKALARI
                        + YUMUSAK_AD_VAKALARI + IKILI_KURUCU_VAKALARI + JSON_VAKALARI + ISLEV_DEGERI_VAKALARI + IC_ISLEV_VAKALARI
-                       + BLOK_ISLEV_VAKALARI + DONUSUM_VAKALARI + TUR_DEGISIR_VAKALARI)
+                       + BLOK_ISLEV_VAKALARI + DONUSUM_VAKALARI + TUR_DEGISIR_VAKALARI + TUR_KORUMA_VAKALARI)
 
 
 class TestDortMotorVakalari(unittest.TestCase):

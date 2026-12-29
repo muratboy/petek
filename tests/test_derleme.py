@@ -132,6 +132,9 @@ hava değerine göre
 
 # Yorumlayıcıyla birebir aynı çıktı vermesi gereken programlar
 AYNI_PROGRAMLAR = [
+    # doğru 1'e eşittir ama say onları ayrı sayar (2026-12-29)
+    ("mantik_sayi_capraz", 'yaz(içerir_mi([1, 2], doğru), içerir_mi({1: "a"}, doğru), say([1, 2, 1], doğru), say([doğru, yanlış], 1), say([1, boş], doğru))\n'
+     'yaz(say([doğru, boş], 1), say([doğru], doğru), say([[1], [doğru]], [1]), bul([1, 2], doğru), al({1: "a"}, doğru), al({doğru: "a"}, 2, "z"))\n'),
     # Adımın asıl yeri (2026-11-27): A .. B arası N adım her x için; eski yerler de aynı
     ("adim_asil_bicim_ve_eski_yerler", "2 .. 10 arası 2 adım her çift için\n    yazdır(çift)\ndeğişken k = 3\n10 .. 1 arası -k adım her i için\n    yazdır(i)\n1 .. 7 arası (k - 1) adım her j için:\n    yazdır(j)\n1 .. 5 adım 2 arası her a için\n    yazdır(a)\n1 .. 5 arası adım 2 her b için\n    yazdır(b)\n1 .. 5 arası her c için adım 2\n    yazdır(c)\n1 .. 6 arası üçer her d için\n    yazdır(d)\n"),
     # Aşama 4.1: PI/pi, metin kodlama, trigonometri, yakın_mı, kes_*, bit_*, kopya, say, grupla
@@ -825,8 +828,6 @@ RED_PROGRAMLAR = [
     # Aşama 3.4 açık retleri (Python TypeError / çapraz bool-sayı / S13 / metin dışı dosya yolu)
     ("a34_icerir_mi_metin_sayi", 'yazdır(içerir_mi("abc", 1))\n'),
     ("a34_icerir_mi_metin_bos", 'yazdır(içerir_mi("abc", boş))\n'),
-    ("a34_icerir_mi_mantik_tam_liste", 'yazdır(içerir_mi([1, 2], doğru))\n'),
-    ("a34_icerir_mi_mantik_tam_sozluk", 'yazdır(içerir_mi({1: "a"}, doğru))\n'),
     ("a34_icerir_mi_liste_anahtar_sozluk", 'yazdır(içerir_mi({"a": 1}, [1]))\n'),
     ("a34_siralan_s13_uc_arg_mantik", 'değişken l = [3, 1, 2]\nyazdır(sıralan(l, doğru, yanlış))\n'),
     ("a34_dosya_oku_sayi_yol", 'yazdır(dosya_oku(123))\n'),
@@ -861,10 +862,9 @@ RED_PROGRAMLAR = [
     ("belki_uyumsuz_tur", "değişken x = boş\nx = 5\nx = küme([1])\nyazdır(x)\n"),
     ("bos_kendini_iceren_liste", "değişken l = [boş]\nekle(l, l)\nyazdır(l)\n"),
     ("toplam_belki_listesi", "yazdır(toplam([1, boş]))\n"),
-    ("karma_ve_degeri", "değişken x = 5\nyazdır(x ve \"a\")\n"),
+    ("karma_ve_degeri", "değişken x = 5\nyazdır(x ve küme([1]))\n"),
     # Aşama 4.1 açık retler
     ("a41_bekle_metin", 'bekle("1")\n'),
-    ("a41_say_mantik_sayi_capraz", "yazdır(say([1, 2], doğru))\n"),
     ("a41_grupla_liste_anahtar", "yazdır(grupla([1, 2], x => [x]))\n"),
     ("a41_grupla_sozluk_anahtar", 'yazdır(grupla([1, 2], x => {"a": x}))\n'),
     ("a41_grupla_kalip_anahtar", "kalıp K:\n    v = 1\nyazdır(grupla([1, 2], x => K(x)))\n"),
@@ -2685,7 +2685,6 @@ CSV_RET_PROGRAMLARI = [
     ('s = csv_çöz("a,b\\n1,x\\n")\nyazdır(kesir(s[0]["a"]))\n', "'kesir' derlemede çalışma anı değeriyle desteklenmiyor"),
     ('s = csv_çöz("a,b\\n1,x\\n")\nyazdır(s[0]["a"] + kesir(1, 2))\n', "çalışma anı değeri ile kesir arasında '+' derlemede desteklenmiyor"),
     ('s = csv_çöz("a,b\\n1,x\\n")\nyazdır(s[0]["a"] == küme([1]))\n', "çalışma anı değeri ile küme[tam] derlemede karşılaştırılamaz"),
-    ("yazdır(csv_çöz(5))\n", "'csv_çöz' derlemede metin bekler"),
 ]
 
 
@@ -2760,7 +2759,6 @@ JSON_RET_PROGRAMLARI = [
     ('v = json_çöz("[1]")\nyaz(dosya_bayt_yaz("/yok/a", v))\n', "'dosya_bayt_yaz' bayt listesi ister, çalışma anı değeri verildi", "[sayı(x) her x için liste]"),
     ('v = json_çöz("[1]")\nyaz(v[0] + kesir(1, 2))\n', "çalışma anı değeri ile kesir arasında '+' derlemede desteklenmiyor", "Değeri önce sayı(...)"),
     ('yaz([json_çöz("1"), kesir(1, 2)])\n', "karışık liste türleri: çalışma anı değeri ve kesir", "petek program.bal"),
-    ("yaz(json_çöz(5))\n", "'json_çöz' derlemede metin bekler", "petek program.bal"),
 ]
 
 
@@ -4600,12 +4598,16 @@ BELKI_UFCS_VAKALARI = [
      '        döndür K()\n    döndür boş\nişlev f(n)\n    değişken selam = x => "yerel"\n'
      '    döndür bul(n).selam()\nyazdır(f(1))\nyazdır(f(0))\n',
      'ret:aynı adlı değişkene ya da kalıba bağlı'),
-    ('bos_dali_derlenemez',
+    ('bos_dali_hep_hata',
      'kalıp Yığın:\n    öğeler = []\n    işlev uzunluk()\n        döndür uzunluk(bu.öğeler)\n    işlev ekle(x)\n'
      '        bu.öğeler.ekle(x)\nişlev al(n)\n    eğer n > 0 ise\n        döndür Yığın()\n    döndür boş\n'
      'işlev arg(v)\n    yazdır("arg " + metin(v))\n    döndür v\ndeğişken y = al(1)\ny.ekle(arg(3))\n'
      'yazdır(y.uzunluk())\nyazdır(al(0).ekle(arg(9)))\n',
-     'ret:ekle(boş, …) çağrılır ve bu dal derlenemiyor'),
+     'ayni'),
+    ('bos_dali_derlenemez',
+     'kalıp Yığın:\n    öğeler = []\n    işlev süz(x)\n        döndür x\nişlev al(n)\n    eğer n > 0 ise\n        döndür Yığın()\n'
+     '    döndür boş\nyazdır(al(1).süz(3))\nyazdır(al(0).süz(4))\n',
+     'ret:süz(boş, …) çağrılır ve bu dal derlenemiyor'),
 ]
 
 class TestBosOlabilenAlicidaUfcsDerleme(unittest.TestCase):
@@ -5639,8 +5641,8 @@ class TestYuklenenDosyaninHatasiDerleme(unittest.TestCase):
                          "kovan.bal", 4, "'x' önce tam (Satır 2), sonra küme[metin] oluyor"),
         # Hata ana programda: yalnız satır yazılır
         "ana programda": ('kullan "kovan"\n\nyaz([0] * k(1))\n', {"kovan.bal": "işlev k(a) = a\n"}, None, 3, CARPMA),
-        "ana programın kısa işlevinde": ('kullan "kovan"\n\nyaz(k([1], x => [x] * 3))\n', {
-            "kovan.bal": "işlev k(l, f)\n    döndür l.eşle(f)\n"}, None, 3, CARPMA),
+        "ana programın kısa işlevinde": ('kullan "kovan"\n\nyaz(k([1], x => [x, küme([x])]))\n', {
+            "kovan.bal": "işlev k(l, f)\n    döndür l.eşle(f)\n"}, None, 3, "karışık liste türleri: tam ve küme[tam]"),
         "modülün değişkenini çağırma": ('kullan "kovan" k olarak\nyaz(k.sayaç(1))\n', {"kovan.bal": "sayaç = 5\n"}, None, 2,
                                         "'sayaç' bir işlev değildir (sayı türünde)."),
         # Çevrilemeyen satırdan önce bulunamayan kovan varsa o söylenir: ondan gelen adlar bilinmiyor
@@ -7162,6 +7164,112 @@ class TestBilinmeyenOgeDerleme(unittest.TestCase):
         with self.assertRaises(TurCikarimHatasi) as h:
             c_uret_egitim(kod)
         self.assertEqual(h.exception.satir, 2)
+
+
+
+def _tur_korumali_rastgele_program(r):
+    """Parametresinin türünü sınayan işlevler, her türden değerle: dalların çoğu o türde çalışmaz, kimi tür hatası verir."""
+    degerler = {"sayı": ("3", "0", "7.5"), "metin": ('"ab"', '""'), "dizi": ("[1, 2]", '["a"]', "[]", "[[1], [2, 3]]"),
+                "sözlük": ('{"a": 1}', '{"a": "z"}'), "mantık": ("doğru", "yanlış"), "boş": ("boş",)}
+    sinama = {"sayı": "sayı_mı", "metin": "metin_mi", "dizi": "dizi_mi", "sözlük": "sözlük_mü", "mantık": "mantık_mı", "boş": "boş_mu"}
+    islemler = {"sayı": ("x + 1", "mutlak(x)", "-x", "x > 2"), "metin": ('x + "!"', "büyük_harf(x)", "ters(x)", "x[0:1]"),
+                "dizi": ("uzunluk(x)", "x + x", "[o her o için x]", "x[0]"), "sözlük": ("anahtarlar(x)", 'x["a"]', '"a" x içinde'),
+                "mantık": ("değil x", "x == 1"), "boş": ('"boştu"', "0")}
+    turler = list(degerler)
+
+    def kosul(tur, d=0):
+        k = r.random()
+        if d < 2 and k < 0.3:
+            return f"({kosul(tur, d + 1)} {r.choice(('ve', 'veya'))} {kosul(r.choice(turler), d + 1)})"
+        if k < 0.4:
+            return f'tür(x) ["{tur}", "{r.choice(turler)}"] içinde'
+        return r.choice((f'tür(x) == "{tur}"', f't == "{tur}"', f"{sinama[tur]}(x)", f"{sinama[tur]}(x)", f"değil {sinama[tur]}(x)"))
+
+    def ifade(tur):
+        return f"metin({r.choice(islemler[tur if r.random() < 0.8 else r.choice(turler)])})"
+
+    def govde(b, derinlik):
+        for tur in r.sample(turler, r.randint(2, 3)):
+            k = r.random()
+            if k < 0.2:
+                s.append(f"{b}s.ekle({kosul(tur)} ise {ifade(tur)} yoksa {ifade(r.choice(turler))})")
+            elif k < 0.35:
+                s.extend((f"{b}eğer {kosul(tur)} ise v = {ifade(tur)}", f"{b}dene", f"{b}    s.ekle(v)", f"{b}yakala h", f"{b}    s.ekle(h)"))
+            elif k < 0.5:
+                s.extend((f"{b}tür(x) değerine göre", f'{b}    "{tur}" ise', f"{b}        s.ekle({ifade(tur)})",
+                          f"{b}    değilse", f"{b}        s.ekle({ifade(r.choice(turler))})"))
+            else:
+                s.extend((f"{b}eğer {kosul(tur)} ise", f"{b}    s.ekle({ifade(tur)})"))
+                if derinlik and r.random() < 0.5:
+                    govde(b + "    ", derinlik - 1)
+                if r.random() < 0.3:
+                    s.append(f"{b}    döndür [s, {ifade(tur)}]")
+
+    s = ["işlev f(x)", "    s = []", "    t = tür(x)"]
+    govde("    ", 2)
+    s.append('    döndür [s, ""]')
+    for tur in turler:
+        s.extend(("dene", f"    yaz(f({r.choice(degerler[tur])}))", "yakala h", '    yaz("hata:", h)'))
+    return "\n".join(s) + "\n"
+
+
+class TestTurKorumasiDerleme(unittest.TestCase):
+    """2026-12-29: türden belli olan koşulun çalışmayacak dalı çözümlenmez ve üretilmez; koşullu yerdeki kesin hata tuzak ve
+    uyarı olur (ortak vakalar: TUR_KORUMA_VAKALARI)."""
+
+    @staticmethod
+    def _uret(kod):
+        from petek.c_arka_uc import c_uret_egitim_ayrintili
+        uyarilar = []
+        return c_uret_egitim_ayrintili(kod, uyarilar=uyarilar, renkli=False)[0], uyarilar
+
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_rastgele_programlar_yorumlayici_ile_ayni(self):
+        import random
+        r = random.Random(20261229)
+        derlenen = 0
+        with tempfile.TemporaryDirectory(prefix="petek_tur_korumasi_") as td:
+            for ad, _b, y, sonuclar in _vakalari_isle(td, [(f"r{i}", _tur_korumali_rastgele_program(r), None) for i in range(40)]):
+                for kip, (d_rc, _d_cikti), c in sonuclar:
+                    with self.subTest(ad, kip=kip):
+                        if d_rc:  # açık ret
+                            continue
+                        derlenen += 1
+                        self.assertEqual(c, y)
+        self.assertGreater(derlenen, 60)
+
+    def test_calismayan_dal_uretilmez(self):
+        kod, uyarilar = self._uret("işlev f(x)\n    eğer metin_mi(x) ise\n        döndür x - 987651\n    döndür sayı_mı(x) ise x + 987652 yoksa x[987653]\nyaz(f(3))\n")
+        self.assertEqual([n in kod for n in ("987651LL", "987652LL", "987653LL")], [False, True, False])
+        self.assertEqual(uyarilar, [])
+
+    def test_uyari(self):
+        """Çalışırsa kesin hata verecek satır bir kez bildirilir; aynı satır başka türle hatasızsa bildirilmez."""
+        for ad, kod, satirlar in (
+                ("koşullu", 'yaş = 5\neğer yaş > 10 ise\n    yaz(yaş + "a")\nyaz("bitti")\n', [3]),
+                ("dene", 'dene\n    yaz(5[0])\nyakala h\n    yaz(h)\n', [2]),
+                ("işlev", 'işlev f(x)\n    döndür x - 1\neğer 1 > 2 ise f("a")\n', [2]),
+                ("iki örnek", 'işlev f(x)\n    döndür x - 1\ndene\n    yaz(f("a"))\nyakala h\n    yaz(f(3))\n', []),
+                ("çıkıştan sonra", 'yaz("a")\nçıkış()\nyaz(-"a")\n', [3])):
+            with self.subTest(ad):
+                _kod, uyarilar = self._uret(kod)
+                self.assertEqual([int(re.search(r"Satır (\d+)", u).group(1)) for u in uyarilar], satirlar, uyarilar)
+                for u in uyarilar:
+                    self.assertIn("Bu satır çalışırsa hata verir: ", u)
+
+    def test_kesin_calisan_hata_derlemeyi_durdurur(self):
+        from petek.tur_cikarimi import TurCikarimHatasi
+        for ad, kod, satir, ileti in (
+                ("işlem", 'yaş = 5\nyaz("önce")\nyaz(yaş + "a")\n', 3, "Metin ile sayı doğrudan toplanamaz."),
+                ("sıra", "işlev f(x)\n    döndür x[0]\nyaz(f(5))\n", 2, "sayı türünde indeks erişimi yapılamaz."),
+                ("yerleşik", "yaz(json_çöz(5))\n", 1, "JSON çözme işlemi için metin gereklidir, sayı verildi."),
+                ("yerleşik 2", "yaz(csv_çöz(5))\n", 1, "'csv_çöz' işlevi metin bekler, sayı verildi."),
+                ("döngü", "işlev f(x)\n    döndür x\nher i içinde f(5)\n    yaz(i)\n", 3, "'sayı' üzerinde döngü kurulamaz.")):
+            with self.subTest(ad):
+                with self.assertRaises(TurCikarimHatasi) as h:
+                    self._uret(kod)
+                self.assertTrue(h.exception.kesin)
+                self.assertEqual((h.exception.satir, h.exception.mesaj), (satir, ileti))
 
 
 if __name__ == "__main__":

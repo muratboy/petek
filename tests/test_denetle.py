@@ -1593,12 +1593,15 @@ class TestDenetleKesinHatalar(unittest.TestCase):
             "yerleşik değer: hata çağrının yerinde", "yerleşik değer: eşlemede hata", "anahtarlı en büyük: boş dizi",
             "anahtarlı en büyük: farklı ölçütler",
             "kısa işlevde varsayılan: hata varsayılanın yerinde", "iç işlev: hata içteki satırda",
-            "blokta işlev: çalışmayan dal", "blokta işlev: hata kendi satırında"}
-        yakalanan = ("sabit_yakalanir", "tanımsız işleve adlı argüman")  # 'dene' içinde bilerek denenirken de bildirilir
+            "blokta işlev: çalışmayan dal", "blokta işlev: hata kendi satırında", "tür koruması: çalışmayan dalda atanan ad"}
+        # 'dene' içinde bilerek denenirken de bildirilir
+        yakalanan = ("sabit_yakalanir", "tanımsız işleve adlı argüman", "koşullu hata: dene ile yakalanır", "koşullu hata: anahtar, eleman ve atama")
         # Tanımsız adın, sabite atamanın ve boş nesnenin denetimdeki iletisi eskiden beri farklıdır; satır aynıdır
         kendi_iletisi = {"anahtar_tirnaksiz", "sirada_tirnaksiz", "sabite_atama", "sabite_ekleme", "sabit_coklu_atama", "sabit_dongude",
                          "oneri_uzak_ad", "oneri_yakin_ad", "bos_nokta", "iç işlev: önerilen ad dıştakinin"}
         for ad, kod, _cikti, ileti, ipucu, satir, _derleme in DORT_MOTOR_VAKALARI:
+            if ad == "koşullu hata: çalışmayan dal":  # hiç çalışmayan satırdaki hatalar da bildirilir
+                continue
             with self.subTest(ad):
                 hatalar = [(h.mesaj, h.ipucu, h.satir) for h in denetle_kaynak(kod)[0]]
                 if ileti is None:

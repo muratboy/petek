@@ -2658,6 +2658,16 @@ def kapsam_uyarisi_yaz(ad, dosya_adi="<kod>", satir=None, uyari_akisi=None, renk
     print(f"{baslik}\n{mesaj}\n{ipucu}", file=akisi)
 
 
+def tuzak_uyarisi_yaz(ileti, ipucu, dosya_adi="<kod>", satir=None, uyari_akisi=None, renkli=None):
+    """'petek derle' uyarısı: belki hiç çalışmayacak bir satır çalışırsa her değerde hata verecek."""
+    akisi = uyari_akisi if uyari_akisi is not None else sys.stderr
+    r = renkli_mi(akisi) if renkli is None else renkli
+    satir_str = f" - Satır {satir}" if satir is not None else ""
+    print(f"{boya(f'🐝 [Petek Uyarısı] {dosya_adi}{satir_str}', '1;33', r)}\n"
+          f"  {boya(f'Bu satır çalışırsa hata verir: {ileti}', '1', r)}"
+          + (f"\n  {boya('🍯 Petek İpucu:', '1;32', r)} {ipucu}" if ipucu else ""), file=akisi)
+
+
 def modul_yolu_coz(hedef_str, dosya_adi="<kod>"):
     """
     Bir 'kullan' hedefinin .bal dosyasını tek bir arama sırasıyla bulur:
