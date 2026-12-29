@@ -6838,6 +6838,7 @@ typedef double p_gercek;
 #define P_G_SIFIR 0.0
 
 static inline p_gercek p_g_tamdan(int64_t v) { return (double)v; }
+static inline p_gercek p_g_mantiktan(bool v) { return (double)v; }
 static inline p_gercek p_g_topla(p_gercek a, p_gercek b, int satir, int sutun) { (void)satir; (void)sutun; return a + b; }
 static inline p_gercek p_g_cikar(p_gercek a, p_gercek b, int satir, int sutun) { (void)satir; (void)sutun; return a - b; }
 static inline p_gercek p_g_carp(p_gercek a, p_gercek b, int satir, int sutun) { (void)satir; (void)sutun; return a * b; }
@@ -7136,6 +7137,8 @@ static void p_mpd_hazirla(void) {
 #define P_BUYUK_IPUCU "Bu programı yorumlayıcıda çalıştırabilirsin: petek program.bal (orada tam sayılar sınırsızdır)"
 
 static inline p_sayi p_g_tamdan(int64_t v) { p_sayi s = {0}; s.t = v; return s; }
+/* İşlemdeki mantık değeri: calisma.islem onu Decimal'e çevirir (1 + doğru ondalık 2'dir) */
+static inline p_sayi p_g_mantiktan(bool v) { p_sayi s = {0}; s.tur = 1; s.k[0] = v; return s; }
 static inline bool p_tamsi(p_sayi a) { return a.tur != 1; }
 
 static void p_sayi_mpd(const p_sayi *s, mpd_t *m) {
@@ -12241,7 +12244,7 @@ static p_deger p_deger_islem(p_deger a, int op, p_deger b, int satir, int sutun)
     }
     if (a.tur == P_D_METIN) return p_deger_metin(p_egitim_metin_birlestir(a.m, b.m));
     if (a.tur == P_D_DIZI) return p_deger_dizi_birlestir(a, b);
-    p_gercek x = p_deger_sayisi(a), y = p_deger_sayisi(b);
+    p_gercek x = a.tur == P_D_MANTIK ? p_g_mantiktan(a.b) : a.s, y = b.tur == P_D_MANTIK ? p_g_mantiktan(b.b) : b.s;
     switch (op) {
         case 0: return p_deger_sayi(p_g_topla(x, y, satir, sutun));
         case 1: return p_deger_sayi(p_g_cikar(x, y, satir, sutun));
@@ -16963,15 +16966,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             return self._okuma_kodu(e)
 
         if isinstance(e, ListeDugumu):
-            liste_tur = self._tur(e)
-            elem_tur = liste_tur.eleman_turu if isinstance(liste_tur, ListeTur) else TamTur()
-            tag = elem_tur.etiket()
-            var_l = self._yeni_gecici("lst")
-            parcalar = [f"({{ p_liste_{tag} *{var_l} = p_liste_{tag}_yeni({len(e.elemanlar)});"]
-            for el in e.elemanlar:
-                parcalar.append(f"p_liste_{tag}_ekle({var_l}, {self._ifade_uret(el, elem_tur)});")
-            parcalar.append(f"{var_l}; }})")
-            return " ".join(parcalar)
+            return self._liste_kodu(e.elemanlar, self._tur(e))
 
         if isinstance(e, KumeDugumu):
             kume_tur = self._tur(e)
@@ -17881,6 +17876,38 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
     def _yok_eki(self, tur):
         """Öğe türü bilinmeyen (hep boş) kabı da olan türün yardımcı adına eki: C türü tam öğeliyle aynıdır, dönüşümü değil."""
         return f"_yok{self._yok_turleri.setdefault(repr(tur), len(self._yok_turleri) + 1)}" if "bilinmiyor" in repr(tur) else ""
+
+    def _liste_kodu(self, elemanlar, liste_tur):
+        """[elemanlar] listesini soldan sağa kuran C ifadesi."""
+        elem_tur = liste_tur.eleman_turu if isinstance(liste_tur, ListeTur) else TamTur()
+        tag = elem_tur.etiket()
+        var_l = self._yeni_gecici("lst")
+        parcalar = [f"({{ p_liste_{tag} *{var_l} = p_liste_{tag}_yeni({len(elemanlar)});"]
+        for el in elemanlar:
+            parcalar.append(f"p_liste_{tag}_ekle({var_l}, {self._ifade_uret(el, elem_tur)});")
+        parcalar.append(f"{var_l}; }})")
+        return " ".join(parcalar)
+
+    def _dizi_kodu(self, e, args, turler):
+        """dizi(...) / liste(...): tek argüman dizi, küme ya da dizi tutan çalışma anı değeriyse sığ kopya, yoksa [args]."""
+        t = turler[0] if len(turler) == 1 else None
+        if not isinstance(t, (ListeTur, KumeTur, DegerTur)):
+            return self._liste_kodu(args, self._tur(e))
+        r_el = self._tur(e).eleman_turu
+        tag = r_el.etiket()
+        ak = self._ifade_uret(args[0])
+        vl, vr, vi = (self._yeni_gecici(x) for x in ("dl", "dr", "i"))
+        on = son = ""
+        if isinstance(t, DegerTur):
+            vd = self._yeni_gecici("dd")
+            on, ak = f"p_deger {vd} = ({ak}); ", f"{vd}.tur == P_D_DIZI ? p_deger_l({vd}) : NULL"
+            son = f"if ({vd}.tur != P_D_DIZI) p_liste_{tag}_ekle({vr}, {vd}); "
+            t = ListeTur(t)
+        elif isinstance(t, KumeTur):
+            ak, t = f"p_{t.etiket()}_listeye({ak})", ListeTur(t.hucre)
+        return (f"({{ {on}{t.c_tur()} {vl} = ({ak}); p_liste_{tag} *{vr} = p_liste_{tag}_yeni({vl} ? {vl}->uzunluk : 1); "
+                f"for (int64_t {vi} = 0; {vl} != NULL && {vi} < {vl}->uzunluk; {vi}++) "
+                f"p_liste_{tag}_ekle({vr}, {self._donustur(f'{vl}->elemanlar[{vi}]', t.eleman_turu, r_el)}); {son}{vr}; }})")
 
     def _tekil_yardimcisi(self, kaynak_t, sonuc_t):
         """İlk görülme sırasını koruyarak tekilleştiren özelleşmiş C yardımcısı (tüm eşitlik destekli türler)."""
@@ -20886,6 +20913,15 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
 
         if cagri == "yerlesik_bos_mu":
             return self._bos_mu_kodu(self._ifade_uret(args[0]), turler[0])
+
+        if cagri == "yerlesik_mantik":
+            return self._dogruluk(self._ifade_uret(args[0]), turler[0])
+
+        if cagri == "yerlesik_sozluk":
+            return f"p_{self._tur(e).etiket()}_yeni(0)"
+
+        if cagri == "yerlesik_dizi":
+            return self._dizi_kodu(e, args, turler)
 
         if cagri == "ic_sozlesme":
             # İndirgenmiş sözleşme: k olmalı m -> eğer değil k ise $olmalı(m)

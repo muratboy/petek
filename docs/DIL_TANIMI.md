@@ -627,7 +627,7 @@ yaz(2 içinde A, alt_küme_mi({1, 2}, A))          # doğru doğru
 - `ekle(liste, eleman)`: Listenin sonuna yeni bir eleman ekler ve listeyi döndürür.
 - `çıkar(koleksiyon, sıra=-1)`: Belirtilen indeksteki (0 tabanlı; negatifse sondan, varsayılan son eleman) elemanı diziden veya anahtarı sözlükten siler ve döndürür.
 - `aralık(başlangıç, bitiş, adım=1)`: İki uç da dahil olmak üzere sayı dizisi listesi üretir.
-- `dizi(*elemanlar)`: Verilen argümanlardan yeni bir liste oluşturur.
+- `dizi(*elemanlar)`: Verilen argümanlardan yeni bir liste oluşturur. Tek argüman liste ya da kümeyse öğelerinden yeni bir liste verir (sığ kopya); başka tek değer tek öğeli listeye girer (`dizi("abc")` → `["abc"]`).
 - `sözlük()`: Yeni ve boş bir sözlük oluşturur.
 - `al(sözlük, anahtar, varsayılan=boş)`: Sözlükten anahtarın değerini döndürür; anahtar yoksa `varsayılan` (`boş`) döner (anahtar sözlükte olup değeri `boş` ise `boş` döner). UFCS ile `s.al("k", 0)` biçiminde de çağrılabilir.
 - `anahtarlar(sözlük)`: Sözlüğün tüm anahtarlarını liste olarak döndürür.

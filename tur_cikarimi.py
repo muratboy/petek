@@ -943,6 +943,18 @@ def ayni_tur(a, b):
     return a == b
 
 
+def tur_birlestir_degerle(t1, t2, dugum=None):
+    """tur_birlestir; türler birleşmiyorsa ama ikisi de çalışma anı değeri olabiliyorsa (x = 5, sonra x = "beş") sonuç
+    çalışma anı değeridir. Değişken, kalıp alanı, dönüş değeri ve dallı ifadeler içindir."""
+    try:
+        return tur_birlestir(t1, t2, dugum=dugum)
+    except TurCikarimHatasi:
+        if not (deger_olabilir_mi(t1) and deger_olabilir_mi(t2)):
+            raise
+        degere_cevir(t1, dugum)
+        return degere_cevir(t2, dugum)
+
+
 SAYI_TURLERI = (TamTur, GercekTur)
 # Kesir de sayıdır; ama gerçekle aynı değerde birleşemediği için SAYI_TURLERI'ne girmez (her kullanım yeri ayrıca ele alır)
 KESIRLI_SAYI_TURLERI = (TamTur, GercekTur, KesirTur)
@@ -1074,6 +1086,7 @@ SAF_YERLESIKLER = {
     "sinus", "kosinus", "tanjant", "arksinus", "arkkosinus", "arktanjant", "ln", "logaritma", "ustel", "yakin_mi", "kes_bol", "kes_kalan",
     "bit_ve", "bit_veya", "bit_ozel_veya", "bit_degil", "sola_kaydir", "saga_kaydir",
     "kopya", "kesir", "pay", "payda", "kesir_mi", "kume", "birlesim", "kesisim", "fark", "alt_kume_mi", "kume_mi",
+    "mantik", "dizi", "liste", "sozluk",
 }
 
 # Gölgeleme olmadığında yerleşik sabit olarak çözülen adlar (yerlesik.py satır 1558 ile birebir)
@@ -2523,7 +2536,7 @@ class TurCikarici:
             return
         eski = tablo.get(ad)
         try:
-            yeni = tur_birlestir(eski, tur, dugum=dugum)
+            yeni = tur_birlestir_degerle(eski, tur, dugum=dugum)
         except TurCikarimHatasi:
             ilk = satirlar.get(ad)
             g_ad = self.degisken_gorunen_adlari.get(ad, ad)
@@ -4912,7 +4925,7 @@ class TurCikarici:
         try:
             donus = self._ifade_analiz_et(kisa_ornegi.dugum.govde)
             for dt, _s in kisa_dt:
-                donus = dt if donus is None else tur_birlestir(donus, dt, dugum=kisa_ornegi.dugum)
+                donus = dt if donus is None else tur_birlestir_degerle(donus, dt, dugum=kisa_ornegi.dugum)
             if donus is not None:
                 if not ayni_tur(kisa_ornegi.donus_turu, donus):
                     kisa_ornegi.donus_turu = donus
@@ -5071,7 +5084,7 @@ class TurCikarici:
                     ornek.donus_hucresi.genislet(BosDegerTur())
                 else:
                     for t, _s in dondur_turleri:
-                        ornek.donus_hucresi.genislet(t)
+                        self._hucreye_kat(ornek.donus_hucresi, t, None)
         finally:
             ornek.cozuluyor = False
             self.aktif_islev_ornegi = eski_aktif
@@ -5478,7 +5491,7 @@ class TurCikarici:
             if isinstance(sol_t, (BosDegerTur, BosTur)):
                 return sag_t
             if isinstance(sol_t, BelkiTur):
-                return tur_birlestir(sol_t.ic_tur, sag_t, dugum=e)
+                return tur_birlestir_degerle(sol_t.ic_tur, sag_t, dugum=e)
             if isinstance(sol_t, DegerTur):
                 return tur_birlestir(sol_t, sag_t, dugum=e)
             return sol_t
@@ -5610,10 +5623,10 @@ class TurCikarici:
                 self._kosul_analiz_et(k)
                 dt = self._ifade_analiz_et(d)
                 self._deger_tasiyabilir_mi(dt, d)
-                sonuc_turu = tur_birlestir(sonuc_turu, dt, dugum=e)
+                sonuc_turu = tur_birlestir_degerle(sonuc_turu, dt, dugum=e)
             vt = self._ifade_analiz_et(e.varsayilan)
             self._deger_tasiyabilir_mi(vt, e.varsayilan)
-            return tur_birlestir(sonuc_turu, vt, dugum=e)
+            return tur_birlestir_degerle(sonuc_turu, vt, dugum=e)
 
         if isinstance(e, BicimliMetinDugumu):
             for p in e.parcalar:
@@ -6976,6 +6989,37 @@ class TurCikarici:
                 # _kesir_ondalik ile gerçek sayı olur (kalansızsa tam); CSV değeri sayıysa kendisi, metinse çözülür
                 return GercekTur()
             raise TurCikarimHatasi(f"{t} türü derlemede sayıya dönüştürülemiyor", satir=dugum.satir)
+
+        if norm_ad == "mantik":
+            arg_sayisi(1)
+            self._not(dugum, "cagri_turu", "yerlesik_mantik")
+            return MantikTur()
+
+        if norm_ad == "sozluk":
+            arg_sayisi(0)
+            self._not(dugum, "cagri_turu", "yerlesik_sozluk")
+            return self._yeni_sozluk(dugum)
+
+        if norm_ad in ("dizi", "liste"):
+            # yerlesik_dizi: tek argüman dizi ya da kümeyse yeni dizide aynı öğeler, öteki durumlarda [argümanlar]
+            self._not(dugum, "cagri_turu", "yerlesik_dizi")
+            lst = self._yeni_liste(dugum)
+            if len(arg_turleri) == 1:
+                t = arg_turleri[0]
+                if isinstance(t, BelkiTur) and (isinstance(t.ic_tur, (ListeTur, KumeTur)) or self._bilinmiyor_mu(t.ic_tur)):
+                    raise TurCikarimHatasi(f"'{hedef_adi}' boş olabilen diziyle derlemede desteklenmiyor", satir=dugum.satir)
+                if isinstance(t, (ListeTur, KumeTur)):
+                    arg_turleri = [] if self._bilinmiyor_mu(t.eleman_turu) else [t.eleman_turu]
+                elif self._bilinmiyor_mu(t):
+                    if self.kesin:
+                        raise TurCikarimHatasi(f"'{hedef_adi}' türü belirlenemeyen değerle derlemede desteklenmiyor", satir=dugum.satir)
+                    return lst
+            for t in arg_turleri:
+                try:
+                    self._hucreye_kat(lst.hucre, t, dugum)
+                except TurCikarimHatasi:
+                    raise TurCikarimHatasi(f"karışık liste türleri: {lst.eleman_turu} ve {t}", satir=dugum.satir)
+            return lst
 
         if norm_ad == "kesir":
             # yerlesik_kesir: kesir(sayı | "3/4"), kesir(pay, payda); tür hataları çalışma anında yorumlayıcının iletisiyle

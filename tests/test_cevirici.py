@@ -4485,10 +4485,47 @@ BLOK_ISLEV_VAKALARI = [
      "'olmayan' adında bir değişken veya işlev tanımlanmamış.\n", None, None, None, True),
 ]
 
+DONUSUM_VAKALARI = [
+    ("dönüşüm: mantık", 'yaz(mantık(0), mantık("bal"), mantık([]), mantık([0]), mantık(boş), mantık({"a": 1}), mantık(küme()), [].mantık(), mantık(değer: 2))\n'
+     'yaz(süz([0, 1, "", "a", boş], mantık), eşle([0, 2], mantık))\n',
+     'yanlış doğru yanlış doğru yanlış doğru yanlış yanlış doğru\n[1, "a"] [yanlış, doğru]\n', None, None, None, True),
+    ("dönüşüm: dizi kopyadır", 'l = [[1], [2]]\nk = dizi(l)\nk.ekle([3])\nk[0].ekle(9)\nyaz(l, k)\n'
+     'm = liste(küme([3, 1, 3]))\nm.ekle(1.5)\nyaz(m, dizi(1 .. 3), eşle([küme([1, 2])], liste))\n',
+     "[[1, 9], [2]] [[1, 9], [2], [3]]\n[3, 1, 1.5] [1, 2, 3] [[1, 2]]\n", None, None, None, True),
+    ("dönüşüm: dizi ögelerden", 'yaz(dizi(), dizi(5), liste(1, 2), dizi("abc"), dizi([1], [2]), dizi({"a": 1}), dizi(boş), dizi(1, "a"))\n',
+     '[] [5] [1, 2] ["abc"] [[1], [2]] [{"a": 1}] [boş] [1, "a"]\n', None, None, None, True),
+    ("dönüşüm: dizi çalışma anı değerinden", 'v = json_çöz(json_metin({"a": [1, "x"], "b": 5}))\nw = dizi(v["a"])\nw.ekle(2)\n'
+     'yaz(w, v["a"], dizi(v["b"]), mantık(v["b"]))\n', '[1, "x", 2] [1, "x"] [5] doğru\n', None, None, None, True),
+    ("dönüşüm: boş sözlük", 'işlev say_(m)\n    s = sözlük()\n    her h içinde m\n        s[h] = s.al(h, 0) + 1\n    döndür s\n'
+     'yaz(say_("aba"), sözlük(), uzunluk(sözlük()))\n', '{"a": 2, "b": 1} {} 0\n', None, None, None, True),
+]
+
+TUR_DEGISIR_VAKALARI = [
+    ("türü değişen: metinden sayıya", 'yaş = "12"\nyaş = sayı(yaş)\nyaş += 1\nyaz(yaş, tür(yaş), yaş > 5, yaş == 13, [i her i için yaş .. 14])\n',
+     "13 sayı doğru doğru [13, 14]\n", None, None, None, True),
+    ("türü değişen: her türden", 'x = 1\nyaz(x + 1)\nx = "a"\nyaz(x + "b", uzunluk(x))\nx = [1]\nx.ekle("c")\nyaz(x, x[1])\nx = {"k": 5}\nx["m"] = x["k"] / 2\nyaz(x)\n'
+     'x = boş\nyaz(x, x boşsa "yok")\nx = 3 > 2\neğer x ise yaz("evet")\n',
+     '2\nab 1\n[1, "c"] c\n{"k": 5, "m": 2.5}\nboş yok\nevet\n', None, None, None, True),
+    ("türü değişen: işlevin sonucu", 'işlev ara(l, x)\n    her i, v içinde l\n        v == x ise döndür i\n    döndür "yok"\n'
+     'yaz(ara([5, 6], 6), ara([5, 6], 9), [10, 20][ara([5, 6], 6)])\ndene\n    yaz(ara([5], 9) + 1)\nyakala h\n    yaz(h)\n',
+     "1 yok 20\nMetin ile sayı doğrudan toplanamaz.\n", None, None, None, True),
+    ("türü değişen: parametre ve kapanış", 'işlev süsle(x)\n    x = metin(x) + "!"\n    döndür x\ndeğer = 1\noku_ = () => değer\ndeğer = "son"\n'
+     'yaz(süsle(3), süsle("a"), süsle([1]), oku_(), eşle([1, 2], x => x > 1 ise "çok" yoksa x))\n',
+     '3! a! [1]! son [1, "çok"]\n', None, None, None, True),
+    ("türü değişen: kalıp alanı", 'kalıp Kutu\n    içi = 0\nk = Kutu()\nk.içi = "a"\nk.içi += "b"\nyaz(k, k.içi.büyük_harf(), [y.içi her y için [Kutu(1), Kutu("iki"), Kutu(boş)]])\n',
+     'Kutu(içi="ab") AB [1, "iki", boş]\n', None, None, None, True),
+    ("türü değişen: takma ad", 'l = [1]\nm = l\nl = "yok"\nm.ekle(2)\na, b = 1, "x"\na, b = b, a\nyaz(l, m, a, b)\n', "yok [1, 2] x 1\n", None, None, None, True),
+    ("türü değişen: hata son türle", 'x = 5\nx = "elma"\nyaz(x)\nyaz(x - 1)\n', "elma\n",
+     "'-' işlemi yalnızca sayılar arasında yapılabilir ('metin' ve 'sayı' verildi).",
+     "Metni sayıya çevirmek için sayı(...) kullan; sayı okurken oku yerine sayı_oku kullan.", 4, True),
+    ("mantık değeriyle büyük sayı", 'x = [doğru, "a"][0]\nyaz(x + 1, (x + 1) - 9007199254740993, -x)\n',
+     "2 -9007199254740990 -1\n", None, None, None, True),
+]
+
 DORT_MOTOR_VAKALARI = (DEGILSE_VAKALARI + GIRINTI_VAKALARI + BASIBOS_DAL_VAKALARI + SOZLESME_VAKALARI
                        + YAZIM_VAKALARI + ISLEM_IPUCU_VAKALARI + UYELIK_LISTESI_VAKALARI + ZINCIR_VAKALARI + BOS_KAP_VAKALARI + CAGRI_VAKALARI
                        + YUMUSAK_AD_VAKALARI + IKILI_KURUCU_VAKALARI + JSON_VAKALARI + ISLEV_DEGERI_VAKALARI + IC_ISLEV_VAKALARI
-                       + BLOK_ISLEV_VAKALARI)
+                       + BLOK_ISLEV_VAKALARI + DONUSUM_VAKALARI + TUR_DEGISIR_VAKALARI)
 
 
 class TestDortMotorVakalari(unittest.TestCase):

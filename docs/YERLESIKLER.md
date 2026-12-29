@@ -137,7 +137,7 @@ dörtte üç 3/4'ü
 | `ekle(dizi, eleman)` | Sona ekler (yerinde); listeyi döndürür. |
 | `ekli(dizi, eleman)` | Listeye dokunmadan eklenmiş bir kopya döndürür. |
 | `çıkar(koleksiyon, sıra=-1)` | Verilen konumdaki elemanı (varsayılan: son) çıkarıp döndürür; sözlükte anahtarı siler. Eş anlamlısı: `sil`. |
-| `dizi(eleman, ...)` | Argümanlardan liste kurar. Eş anlamlısı: `liste`. |
+| `dizi(eleman, ...)` | Argümanlardan liste kurar. Tek argüman liste ya da kümeyse öğelerinden yeni bir liste verir: `dizi(küme([3, 1, 3]))` → `[3, 1]`. Eş anlamlısı: `liste`. |
 | `aralık(başlangıç, bitiş, adım=1)` | İki uç dahil sayı listesi; `adım` eksi olabilir. |
 | `sırala(dizi, anahtar=boş, ters=yanlış)` | Türk alfabesine ve sayı sırasına göre sıralı kopya. Yerinde: `sıralan`. |
 | `ters(koleksiyon)` | Ters çevrilmiş kopya (metinde de çalışır). Yerinde: `terslen`. |
