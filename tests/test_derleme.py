@@ -849,7 +849,6 @@ RED_PROGRAMLAR = [
     ("kalip_dinamik_dis_alan", "kalıp N:\n    x = 1\ndeğişken n = N()\nn.yeni = 2\n"),
     ("kalip_deger_olarak", "kalıp N:\n    x = 1\nyazdır(N)\n"),
     ("kalip_kucuktur", "kalıp N:\n    x = 1\nyazdır(N() < N())\n"),
-    ("s3_cift_ust_duzey_islev", "işlev f():\n    döndür 1\nişlev f():\n    döndür 2\nyazdır(f())\n"),
     ("s4_ufcs_bildirim_oncesi_golge", "işlev iki(x):\n    döndür x * 2\nişlev dene_f():\n    a = (5).iki()\n    değişken iki = x => x + 100\n    döndür a + (5).iki()\nyazdır(dene_f())\n"),
     ("kendini_iceren_islev", "değişken f = x => x(x)\nyazdır(f(f))\n"),
     ("farkli_param_sayisi_islev", "değişken f = x => x + 1\nf = (a, b) => a + b\nyazdır(f(1))\n"),
@@ -3043,8 +3042,122 @@ class TestIcIslevDerleme(unittest.TestCase):
                 ("once", "işlev f()\n    yaz(g())\n    işlev g()\n        döndür 1\nf()\n", "(Satır 2)"),
                 ("kuresel", "a = 1\nişlev f()\n    a = 2\n    işlev g()\n        döndür a\n    döndür g()\nyaz(f())\n",
                  "'a' işlevin dışında da var; yerel olması için dıştaki işlevde 'değişken a = ...' yaz"),
-                ("blok", "1 < 2 ise\n    işlev g()\n        döndür 1\n    yaz(g())\n",
-                 "koşul, döngü ya da 'dene' içinde iç içe işlev tanımı derlemede henüz desteklenmiyor"),
+            ):
+                with self.subTest(ad):
+                    yol = os.path.join(td, ad + ".bal")
+                    with open(yol, "w", encoding="utf-8") as f:
+                        f.write(kod)
+                    d_rc, d_cikti = _derle(yol, os.path.join(td, ad))
+                    self.assertNotEqual(d_rc, 0)
+                    self.assertIn(ileti, d_cikti)
+
+
+def _blok_islev_rastgele_program(r):
+    """f, g, h işlevleri dosya düzeyinde ve iç içe bloklarda (koşul, döngü, 'dene') yeniden yeniden tanımlanır; çağrıların
+    bir kısmı tanımdan öncedir. Baştaki blok üç adı da en az iki kez tanımlı yapar."""
+    s = ["A = 3", "B = [1, 2]", "sayı_ = 0", f"eğer A {r.choice('<>')} 2 ise"]
+    for a in "fgh":
+        s += [f"    işlev {a}(x)", f"        döndür x * {r.randint(1, 9)}"]
+
+    def ifade(yerel, d=0):
+        k = r.random()
+        if k < 0.3:
+            return str(r.randint(0, 9))
+        if k < 0.65 or d > 1:
+            return r.choice(yerel + ["A", "sayı_", "uzunluk(B)"])
+        return f"({ifade(yerel, d + 1)} {r.choice('+-*')} {ifade(yerel, d + 1)}) % 97"
+
+    def cagri(yerel):
+        a = r.choice("fgh")
+        return r.choice((f"{a}({ifade(yerel)})", f"{a}({ifade(yerel)})", f"{a}(x: {ifade(yerel)})", f"toplam(eşle([1, {ifade(yerel)}], {a}))",
+                         f"toplam([{a}(k) her k için B])", f"(y => {a}(y) + 1)({ifade(yerel)})"))
+
+    def tanim(b):
+        a, k = r.choice("fgh"), r.random()
+        s.append(f"{b}işlev {a}(x)")
+        if k < 0.3:
+            s.extend((f"{b}    eğer x > {r.randint(0, 3)} ve x < 50 ise", f"{b}        döndür {a}(x - 1) + {ifade(['x'])}"))
+        elif k < 0.45:
+            s.extend((f"{b}    eğer x < 0 ise", f"{b}        döndür {cagri(['x'])}"))
+        elif k < 0.6:
+            s.extend((f"{b}    değişken t = {ifade(['x'])}", f"{b}    işlev iç(m)", f"{b}        t += m", f"{b}        döndür t",
+                      f"{b}    iç({ifade(['x'])})"))
+        elif k < 0.7:
+            s.append(f"{b}    sayı_ += 1")
+        s.append(f"{b}    döndür {'iç(1)' if 0.45 <= k < 0.6 else ifade(['x'])}")
+
+    def blok(d, n):
+        b = "    " * d
+        for _i in range(n):
+            k = r.random()
+            if k < 0.33:
+                tanim(b)
+            elif k < 0.6 or d > 2:
+                s.extend((f"{b}dene", f"{b}    yaz({cagri([])}, {cagri([])})", f"{b}yakala e", f"{b}    yaz(e)"))
+            elif k < 0.7:
+                s.append(b + r.choice((f"A = {ifade([])}", f"B.ekle({ifade([])})", f"yaz({r.choice('fgh')})")))
+            elif k < 0.85:
+                s.append(f"{b}eğer {ifade([])} > {r.randint(0, 5)} ise")
+                blok(d + 1, r.randint(1, 3))
+                s.append(f"{b}değilse")
+                blok(d + 1, r.randint(1, 3))
+            elif k < 0.93:
+                s.append(b + r.choice(("2 kez tekrarla", f"her i{d} içinde [1, 2]")))
+                blok(d + 1, r.randint(1, 3))
+            else:
+                s.append(f"{b}dene")
+                blok(d + 1, r.randint(1, 2))
+                s.extend((f"{b}    yaz(1 / {r.choice('01')})", f"{b}yakala h{d}"))
+                blok(d + 1, r.randint(1, 2))
+
+    blok(0, r.randint(5, 9))
+    s.extend(("dene", "    yaz(f(1), g(2), h(3))", "yakala e", "    yaz(e)"))
+    return "\n".join(s) + "\n"
+
+
+class TestBlokIslevDerleme(unittest.TestCase):
+    """2026-12-29: dosya düzeyindeki blokta tanımlanan ve yeniden tanımlanan işlevler (ortak vakalar: BLOK_ISLEV_VAKALARI)."""
+
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_rastgele_programlar_yorumlayici_ile_ayni(self):
+        import random
+        r = random.Random(20261229)
+        derlenen = 0
+        with tempfile.TemporaryDirectory(prefix="petek_blok_islev_") as td:
+            for ad, _b, y, sonuclar in _vakalari_isle(td, [(f"r{i}", _blok_islev_rastgele_program(r), None) for i in range(24)]):
+                for kip, (d_rc, d_cikti), c in sonuclar:
+                    with self.subTest(ad, kip=kip):
+                        if d_rc:  # yalnız yorumlayıcıda da hata verecek satır bildirilebilir
+                            self.assertIn("Bu programda hata var", d_cikti)
+                            continue
+                        derlenen += 1
+                        self.assertEqual(c, y)
+        self.assertGreater(derlenen, 40)
+
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_yuklenen_dosyada(self):
+        with tempfile.TemporaryDirectory(prefix="petek_blok_islev_modul_") as td:
+            with open(os.path.join(td, "m.bal"), "w", encoding="utf-8") as f:
+                f.write("taban = 10\neğer taban > 5 ise\n    işlev kat(x, n = taban)\n        döndür x * n\ndeğilse\n    işlev kat(x, n = taban)\n"
+                        "        döndür 0\nişlev kullanan(x)\n    döndür kat(x, 2) + 1\n")
+            kod = ('kullan "m" a olarak\neğer doğru ise\n    işlev kat(x)\n        döndür x + 1000\nyaz(kat(1), a.kat(2), a.kat(n: 3, x: 5), a.kullanan(4))\n'
+                   "a.taban = 7\nyaz(a.kat(2), eşle([1, 2], a.kat))\n")
+            (_ad, _b, y, sonuclar), = _vakalari_isle(td, [("ana", kod, None)])
+            self.assertEqual(y, (0, "1001 20 15 9\n14 [7, 14]"))
+            for kip, (d_rc, d_cikti), c in sonuclar:
+                with self.subTest(kip=kip):
+                    self.assertEqual(d_rc, 0, d_cikti)
+                    self.assertEqual(c, y)
+
+    def test_acik_ret(self):
+        with tempfile.TemporaryDirectory(prefix="petek_blok_islev_ret_") as td:
+            for ad, kod, ileti in (
+                ("yakala", "dene\n    yaz(1 / 0)\nyakala h\n    işlev f()\n        döndür h\n    yaz(f())\n",
+                 "'yakala h' bloğunda tanımlanan bir iç işlev ya da kısa işlev hata değişkenini kullanıyor"),
+                ("parametre", "eğer 1 < 2 ise\n    işlev f(x)\n        döndür x\ndeğilse\n    işlev f(x, y)\n        döndür x + y\nyaz(f(1))\n",
+                 "'f' önce işlev(tam) => tam (Satır 2), sonra 2 parametreli işlev oluyor (Satır 5)"),
+                ("sayi", "işlev f(x)\n    döndür x\nf = 5\nyaz(f)\n", "'f' önce 1 parametreli işlev (Satır 1), sonra tam oluyor (Satır 3)"),
+                ("kalip", "kalıp f\n    a = 1\neğer doğru ise\n    işlev f(x)\n        döndür x\n", "'f' hem kalıp hem işlev olarak tanımlanıyor"),
             ):
                 with self.subTest(ad):
                     yol = os.path.join(td, ad + ".bal")
@@ -5807,7 +5920,7 @@ class TestYuklenenDosyaninKoduDerleme(unittest.TestCase):
             ("yakala bloğunda aynı adlı takma ad", yakala.format('kullan "kovan" h olarak'), "aynı adlı yeni bir modül adı bildiriliyor"),
             ("yakala bloğunda aynı adlı öge", yakala.format('kullan "kovan"'), "hata değişkeniyle aynı adlı bir öge aktarıyor"),
             ("yakala bloğunda aynı adlı dosya", yakala.format('kullan "h"'), "aynı adlı yeni bir modül adı bildiriliyor"),
-            ("dene içinde işlev", 'kullan "kovan" m olarak\ndene\n    işlev f(x) = x\nyakala e\n    yaz(e)\nyaz(f(3))\n', "iç içe işlev tanımı"),
+            ("kovanın işlevini blokta yeniden tanımlama", 'kullan "kovan"\ndene\n    işlev f(x) = x\nyakala e\n    yaz(e)\nyaz(f(3))\n', "'f' adı hem modülden aktarılıyor"),
             ("dene içinde kalıp", 'kullan "kovan" m olarak\ndene\n    kalıp K:\n        x = 1\nyakala e\n    yaz(e)\n', "iç içe kalıp tanımı"),
             ("akış ekinin döndürdüğü modül", 'kullan "kovan" m olarak\ny = m.f(5)ıp\n', "modül nesnesi değer olarak kullanılamaz"),
             # 'kullan'dan önce yerleşik, sonra kovanın işlevi çağrılırdı

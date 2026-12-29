@@ -320,6 +320,134 @@ def _isaretle(deyimler):
                 _isaretle(d)
 
 
+def _dosya_islevlerini_bul(deyimler, ust_deyim=None, golge=frozenset()):
+    """Dosya düzeyindeki işlev tanımları, bloklardakiler dahil (işlev, kısa işlev ve kalıp gövdelerine inmeden):
+    (deyim listesi, sıra, onu içeren üst düzey deyim, çevreleyen 'yakala' değişkenleri)."""
+    if isinstance(deyimler, dict):
+        deyimler = list(deyimler.values())
+    if isinstance(deyimler, (list, tuple)):
+        for i, d in enumerate(deyimler):
+            if isinstance(d, IslevTanimDugumu):
+                yield deyimler, i, ust_deyim or d, golge
+            else:
+                yield from _dosya_islevlerini_bul(d, ust_deyim or d, golge)
+    elif isinstance(deyimler, DeneDugumu):
+        yield from _dosya_islevlerini_bul(deyimler.dene_govde, ust_deyim, golge)
+        yield from _dosya_islevlerini_bul(deyimler.yakala_govde, ust_deyim,
+                                          golge | {deyimler.hata_degiskeni} if deyimler.hata_degiskeni else golge)
+    elif isinstance(deyimler, Dugum) and not isinstance(deyimler, (KisaIslevDugumu, KalipTanimDugumu, OrneklerDugumu)):
+        for y in _cocuklar(deyimler):
+            yield from _dosya_islevlerini_bul(y, ust_deyim, golge)
+
+
+def _ad_gecisleri(x, okuma, baglanan):
+    """x'in içindeki bütün adlar: okunan DegiskenDugumu'lar 'okuma'ya, ada değer veren ya da adı örten her yer
+    (atama, parametre, döngü, kurucu ve 'yakala' değişkeni, kalıp adı) 'baglanan'a."""
+    if isinstance(x, dict):
+        x = list(x.values())
+    if isinstance(x, (list, tuple)):
+        for y in x:
+            _ad_gecisleri(y, okuma, baglanan)
+        return
+    if not isinstance(x, Dugum):
+        return
+    if isinstance(x, DegiskenDugumu):
+        okuma.append(x)
+        return
+    if isinstance(x, AtamaDugumu) and isinstance(x.hedef, DegiskenDugumu):
+        baglanan.add(x.hedef.ad)
+    elif isinstance(x, CokluAtamaDugumu):
+        baglanan.update(h.ad for h in x.hedefler if isinstance(h, DegiskenDugumu))
+    elif isinstance(x, (ListeUreticiDugumu, SozlukUreticiDugumu)):
+        baglanan.update(x.degiskenler)
+    elif isinstance(x, (DegiskenTanimDugumu, KalipTanimDugumu)):
+        baglanan.add(x.ad)
+    if isinstance(x, (IslevTanimDugumu, KisaIslevDugumu)):
+        baglanan.update(x.parametreler or ())
+    for alan in ("degisken_adi", "degisken_adi2", "hata_degiskeni", "hata_adi"):
+        ad = getattr(x, alan, None)
+        if isinstance(ad, str):
+            baglanan.add(ad)
+    for y in _cocuklar(x):
+        _ad_gecisleri(y, okuma, baglanan)
+
+
+def _serbest_mi(x, ad):
+    """'ad', x'in içinde dışarıdaki değişken olarak geçebilir mi? Parametre, kurucu ve 'yakala' değişkeni kendi yerinde örter."""
+    if isinstance(x, dict):
+        x = list(x.values())
+    if isinstance(x, (list, tuple)):
+        return any(_serbest_mi(y, ad) for y in x)
+    if not isinstance(x, Dugum):
+        return False
+    if isinstance(x, (IslevTanimDugumu, KisaIslevDugumu)):
+        return _serbest_mi(x.varsayilanlar, ad) or (ad not in (x.parametreler or ()) and _serbest_mi(x.govde, ad))
+    if isinstance(x, (ListeUreticiDugumu, SozlukUreticiDugumu)) and ad in x.degiskenler:
+        return _serbest_mi(x.koleksiyon, ad)
+    if isinstance(x, DeneDugumu) and x.hata_degiskeni == ad:
+        return _serbest_mi(x.dene_govde, ad)
+    if isinstance(x, OlmazsaDugumu) and x.kip == "yakala" and x.hata_adi == ad:
+        return _serbest_mi(x.sol, ad)
+    return (isinstance(x, (DegiskenDugumu, DegiskenTanimDugumu)) and x.ad == ad
+            or isinstance(x, (HerDugumu, IcinDugumu)) and ad in (x.degisken_adi, getattr(x, "degisken_adi2", None))
+            or any(_serbest_mi(y, ad) for y in _cocuklar(x)))
+
+
+def blok_islevlerini_cikar(kok, gorunen_adlar, atanan_adlar, sayac):
+    """Dosya düzeyindeki bir blokta (koşul, döngü, 'dene') tanımlanan, birden çok kez tanımlanan ya da adına başka değer de
+    verilen işlevleri (yerinde) benzersiz adlı ($bN_ad) üst düzey işlev yapar; tanımın yerinde 'ad = $bN_ad' ataması
+    kalır. Yorumlayıcıda da tanım, çalıştığında o adın değişkenine yeni bir işlev değeri koyar: hangi tanımın geçerli
+    olduğu ve adın o anda tanımlı olup olmadığı değişken kurallarıyla bulunur.
+
+    Adın tek tanımı varsa tanımdan sonra kesin çalışan yerler (aynı bloğun kalanı, işlevin kendi gövdesi) işlevi doğrudan
+    adıyla çağırır: bu çağrılarda işlev, öteki üst düzey işlevler gibi her türle ayrı ayrı kullanılabilir."""
+    if not isinstance(kok, ProgramDugumu):
+        return
+    yerler = list(_dosya_islevlerini_bul(kok.deyimler))
+    sayilar = {}
+    for liste, i, _ust, _golge in yerler:
+        sayilar[liste[i].ad] = sayilar.get(liste[i].ad, 0) + 1
+    atanan = atanan_adlar(kok.deyimler)
+    adlar = {liste[i].ad for liste, i, ust, _golge in yerler if ust is not liste[i] or sayilar[liste[i].ad] > 1 or liste[i].ad in atanan}
+    adlar -= {d.ad for d in kok.deyimler if isinstance(d, KalipTanimDugumu)}  # 'hem kalıp hem işlev' iletisi kalsın
+    if not adlar:
+        return
+    tasinan = []
+    for liste, i, ust, golge in yerler:
+        fn = liste[i]
+        if fn.ad not in adlar:
+            continue
+        if fn.ad in golge or any(_serbest_mi(fn, ad) for ad in golge):  # yakala_degiskenlerini_yerellestir reddeder
+            adlar.discard(fn.ad)
+            continue
+        tasinan.append((liste, i, fn, ust))
+    baglanan = set()
+    _ad_gecisleri(kok.deyimler, [], baglanan)
+    deyimler, tanimlar = list(kok.deyimler), {}
+    for liste, i, fn, ust in tasinan:
+        if fn.ad not in adlar:
+            continue
+        ad = fn.ad
+        sayac[0] += 1
+        ic_ad = f"$b{sayac[0]}_{ad}"
+        gorunen_adlar[ic_ad] = ad
+        if sayilar[ad] == 1 and ad not in baglanan:
+            okuma = []
+            _ad_gecisleri([fn, *liste[i + 1:]] if liste is not kok.deyimler else [fn], okuma, set())
+            for dugum in okuma:
+                if dugum.ad == ad:
+                    dugum.ad = ic_ad
+        yer = {"satir": fn.satir, "sutun": fn.sutun}
+        fn.gorunen_ad, fn.ad = ad, ic_ad
+        liste[i] = AtamaDugumu(DegiskenDugumu(ad, **yer), DegiskenDugumu(ic_ad, **yer), **yer)
+        tanimlar.setdefault(id(ust), []).append(fn)
+    sonuc = []
+    for eski, yeni in zip(deyimler, kok.deyimler):
+        sonuc.extend(tanimlar.get(id(eski), ()))
+        sonuc.append(yeni)
+    kok.deyimler[:] = sonuc
+
+
 def ic_islevleri_cikar(kok, gorunen_adlar, atanan_adlar, sayac):
     """Üst düzey işlevlerin ve kalıp metotlarının içindeki işlevleri (yerinde) üst düzeye taşır; derleme hattının ilk
     geçişidir, her dosya için ayrı çalışır. atanan_adlar: TurCikarici._atanan_adlari_topla; sayac: dosyalar arasında

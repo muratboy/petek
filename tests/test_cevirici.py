@@ -4459,9 +4459,36 @@ IC_ISLEV_VAKALARI = [
      "'fiyta' adında bir değişken veya işlev tanımlanmamış.", "'fiyta' tanımlı değil. Bunu mu demek istedin: 'fiyat'?", 3, True),
 ]
 
+# 2026-12-29: dosya düzeyindeki blokta tanımlanan ve yeniden tanımlanan işlev derlenmiş programda da çalışır
+BLOK_ISLEV_VAKALARI = [
+    ("blokta işlev: iki dal", 'kip = "kare"\neğer kip == "kare" ise\n    işlev işle(x, k = 2)\n        döndür x ** k\ndeğilse\n    işlev işle(x, k = 2)\n'
+     '        döndür x + k\nyaz(işle(3), işle(2, 3), işle(k: 1, x: 7), 5.işle(), eşle([1, 2], işle), işle)\n',
+     "9 8 7 25 [1, 4] <işlev işle(x, k)>\n", None, None, None, True),
+    ("blokta işlev: çalışmayan dal", 'eğer 1 > 2 ise\n    işlev f(x)\n        döndür x\nyaz("önce")\nyaz(f(4))\n', "önce\n",
+     "'f' adında bir değişken veya işlev tanımlanmamış.", None, 5, True),
+    ("blokta işlev: döngü değişkenini okur", 'işler = []\nher i içinde [1, 2, 3]\n    işlev f(x)\n        döndür x * i\n    işler.ekle(f)\n    yaz(f(10))\n'
+     'yaz([g(1) her g için işler], f(2))\n', "10\n20\n30\n[3, 3, 3] 6\n", None, None, None, True),
+    ("blokta işlev: dene ve yakala", 'dene\n    işlev f()\n        döndür 1\n    yaz(f(), 1 / 0)\nyakala h\n    işlev f()\n        döndür 2\n    yaz(h)\nyaz(f())\n',
+     "Sıfıra bölme hatası: Bir sayı 0'a bölünemez.\n2\n", None, None, None, True),
+    ("blokta işlev: her türle çağrılır", 'eğer doğru ise\n    işlev ikile(x)\n        döndür [x, x]\n    yaz(ikile(1), ikile("a"), ikile([2]))\n',
+     '[1, 1] ["a", "a"] [[2], [2]]\n', None, None, None, True),
+    ("blokta işlev: birbirini ve kendini çağırır", 'eğer doğru ise\n    işlev çift(n)\n        döndür n == 0 ise doğru yoksa tek(n - 1)\n    işlev tek(n)\n'
+     '        döndür n == 0 ise yanlış yoksa çift(n - 1)\n    işlev fak(n)\n        döndür n <= 1 ise 1 yoksa n * fak(n - 1)\n    yaz(çift(10), fak(5))\nyaz(tek(4), fak(6))\n',
+     "doğru 120\nyanlış 720\n", None, None, None, True),
+    ("blokta işlev: iç işleviyle", 'eğer doğru ise\n    işlev sayaç(n)\n        işlev artır(m = 2)\n            n += m\n            döndür n\n        artır()\n'
+     '        döndür artır(5)\n    yaz(sayaç(1))\nyaz(sayaç(10))\n', "8\n17\n", None, None, None, True),
+    ("işlev yeniden tanımlanır", 'işlev f(x)\n    döndür x\nişlev g(x)\n    döndür f(x) + 100\nyaz(f(1), g(1))\nişlev f(x)\n    döndür x + 1\nyaz(f(1), g(1))\n',
+     "1 101\n2 102\n", None, None, None, True),
+    ("blokta işlev: hata kendi satırında", 'eğer doğru ise\n    işlev böl_(a, b)\n        döndür a / b\nyaz(böl_(6, 3))\nyaz(böl_(1, 0))\n', "2\n",
+     "Sıfıra bölme hatası: Bir sayı 0'a bölünemez.", None, 3, True),
+    ("tanımsız işleve adlı argüman", 'dene\n    yaz(olmayan(x: yaz("hesaplanmaz")))\nyakala h\n    yaz(h)\n',
+     "'olmayan' adında bir değişken veya işlev tanımlanmamış.\n", None, None, None, True),
+]
+
 DORT_MOTOR_VAKALARI = (DEGILSE_VAKALARI + GIRINTI_VAKALARI + BASIBOS_DAL_VAKALARI + SOZLESME_VAKALARI
                        + YAZIM_VAKALARI + ISLEM_IPUCU_VAKALARI + UYELIK_LISTESI_VAKALARI + ZINCIR_VAKALARI + BOS_KAP_VAKALARI + CAGRI_VAKALARI
-                       + YUMUSAK_AD_VAKALARI + IKILI_KURUCU_VAKALARI + JSON_VAKALARI + ISLEV_DEGERI_VAKALARI + IC_ISLEV_VAKALARI)
+                       + YUMUSAK_AD_VAKALARI + IKILI_KURUCU_VAKALARI + JSON_VAKALARI + ISLEV_DEGERI_VAKALARI + IC_ISLEV_VAKALARI
+                       + BLOK_ISLEV_VAKALARI)
 
 
 class TestDortMotorVakalari(unittest.TestCase):

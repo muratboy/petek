@@ -105,7 +105,7 @@ from petek.calisma import (
     _dugum_alanlari, kalip_uyesi_ipucu, modul_bulunamadi_ipucu, modul_disi_ipucu,
     modul_ogesi_onerisi, ortaklik_koku, ortaklik_hata_bilgisi, KENDINI_YUKLEME_IPUCU,
 )
-from petek.ic_islev import IcIslevIsaretiDugumu, ic_islevleri_cikar
+from petek.ic_islev import IcIslevIsaretiDugumu, blok_islevlerini_cikar, ic_islevleri_cikar
 from petek.kesin_hata import SABIT_YOK, kalip_ornegi, kesin_hata, sabit_degeri, temsilciler, yerlesik_hatasi
 from petek.yerlesik import _YERLESIK_BASLANGIC, ISLEV_CAGIRAN_YERLESIKLER
 
@@ -783,8 +783,10 @@ class IslevTur(Tur):
         return self.hucre.kok().donus_hucresi.coz()
 
     def __repr__(self):
-        ps = ", ".join(str(t) for t in self.param_turleri)
-        return f"işlev({ps}) => {self.donus_turu}"
+        turler = self.param_turleri
+        if turler and all(isinstance(t, BosTur) for t in turler):  # henüz çağrılmamış işlev
+            return f"{len(turler)} parametreli işlev"
+        return f"işlev({', '.join(str(t) for t in turler)}) => {self.donus_turu}"
 
     def __eq__(self, other):
         return (
@@ -4702,6 +4704,7 @@ class TurCikarici:
         return self._cikar()
 
     def _ic_islevleri_cikar(self, ast):
+        blok_islevlerini_cikar(ast, self.degisken_gorunen_adlari, self._atanan_adlari_topla, self.ic_islev_sayaci)
         self.dongu_ic_adlari |= ic_islevleri_cikar(ast, self.degisken_gorunen_adlari, self._atanan_adlari_topla, self.ic_islev_sayaci)
 
     def _cikar(self):
@@ -5318,6 +5321,8 @@ class TurCikarici:
             neden = getattr(getattr(self.aktif_islev_ornegi, "orijinal_dugum", None), "ic_ret", None)
             if neden:
                 raise TurCikarimHatasi(f"iç içe işlev tanımı '{d.ad}' derlenemiyor: {neden}", satir=d.satir)
+            if d.ad in self.kalip_bilgileri:
+                raise TurCikarimHatasi(f"'{d.ad}' hem kalıp hem işlev olarak tanımlanıyor (derlemede desteklenmiyor)", satir=d.satir)
             raise TurCikarimHatasi("koşul, döngü ya da 'dene' içinde iç içe işlev tanımı derlemede henüz desteklenmiyor",
                                    satir=d.satir)
 
@@ -6674,6 +6679,7 @@ class TurCikarici:
                 # _alici_nitelik_tuzagi). 'eklen': tanımsız ad iletisi (aşağıda)
                 self._not(dugum, "cagri_turu", "sozluk_nokta_tuzak")
                 return BosTur()
+            adli_var = False  # hiçbir yerde tanımlı olmayan ad: argümanlar hesaplanmadan 'tanımlanmamış' hatası
 
         if adli_var:
             konumsal = self._yerlesik_adli_bagla(dugum, hedef_adi, arg_dugumleri)
