@@ -11404,6 +11404,32 @@ def _ptyde_calistir(komut, ortam, cwd=None):
     return p.wait(timeout=120), b"".join(parcalar).decode("utf-8", "replace")
 
 
+class TestJsonSondakiVirgul(unittest.TestCase):
+    """json_çöz'ün iletisi Python sürümüne bağlı değildir (CI'da 3.13 öncesi sürümlerde derlenmiş programdan ayrılıyordu)."""
+
+    def test_her_python_surumunde_ayni_ileti(self):
+        import json
+        from petek.hata import json_hatasi_turkce
+        deger, anahtar = "Expecting value", "Expecting property name enclosed in double quotes"
+        dizi, nesne = "dizinin sonunda fazladan virgül var", "nesnenin sonunda fazladan virgül var"
+        for metin, eski_ileti, eski_yer, beklenen in (  # eski_*: Python 3.10-3.12'nin verdiği ileti ve konum
+            ("[1,]", deger, 3, dizi + " (satır 1, sütun 3)"),
+            ("[1,\n ]", deger, 5, dizi + " (satır 1, sütun 3)"),
+            ('[2,\n["ü" ,\t]]', deger, 11, dizi + " (satır 2, sütun 6)"),
+            ('{"a":1,}', anahtar, 7, nesne + " (satır 1, sütun 7)"),
+            ('{"a":1 ,\n\n  }', anahtar, 12, nesne + " (satır 1, sütun 8)"),
+            ("[1,}", deger, 3, "bir değer bekleniyordu (satır 1, sütun 4)"),
+            ("[,]", deger, 1, "bir değer bekleniyordu (satır 1, sütun 2)"),
+            ("[1,", deger, 3, "bir değer bekleniyordu (satır 1, sütun 4)"),
+            ('{"a":1,]', anahtar, 7, "çift tırnak içinde bir anahtar adı bekleniyordu (satır 1, sütun 8)"),
+        ):
+            with self.subTest(metin=metin):
+                self.assertEqual(json_hatasi_turkce(json.JSONDecodeError(eski_ileti, metin, eski_yer)), beklenen)
+                with self.assertRaises(json.JSONDecodeError) as h:
+                    json.loads(metin)
+                self.assertEqual(json_hatasi_turkce(h.exception), beklenen)
+
+
 class TestBozukGirdi(unittest.TestCase):
     """UTF-8 olmayan girdi yerel ayardan bağımsız olarak hatadır (CI'ın C.UTF-8 ortamında sessizce geçiyordu)."""
 

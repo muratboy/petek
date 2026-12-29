@@ -774,8 +774,16 @@ JSON_VEKIL_ILETISI = "Geçersiz JSON metni: \\uD800 - \\uDFFF kaçış dizileri 
 def json_hatasi_turkce(e):
     """json.JSONDecodeError -> 'bir değer bekleniyordu (satır 1, sütun 1)'."""
     msg = getattr(e, "msg", "") or str(e)
-    tr = next((karsilik for ing, karsilik in _JSON_ILETILERI if msg.startswith(ing)), "biçim hatası")
     satir, sutun = getattr(e, "lineno", None), getattr(e, "colno", None)
+    # Sondaki fazladan virgülü ('[1,]') Python 3.13 virgülün yerinde, öncekiler kapanan ayraçta başka iletiyle bildirir
+    for ing, son, yeni in (("Expecting value", "]", "Illegal trailing comma before end of array"),
+                           ("Expecting property name", "}", "Illegal trailing comma before end of object")):
+        if msg.startswith(ing) and e.doc[e.pos:e.pos + 1] == son:
+            onceki = e.doc[:e.pos].rstrip(" \t\n\r")
+            if onceki.endswith(","):
+                yer = len(onceki) - 1
+                msg, satir, sutun = yeni, onceki.count("\n") + 1, yer - onceki.rfind("\n")
+    tr = next((karsilik for ing, karsilik in _JSON_ILETILERI if msg.startswith(ing)), "biçim hatası")
     return f"{tr} (satır {satir}, sütun {sutun})" if satir is not None else tr
 
 

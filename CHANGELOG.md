@@ -102,6 +102,7 @@ Petek'in sürümleri arasındaki önemli değişiklikler bu dosyada tutulur. Pet
 
 ### Düzeltmeler
 
+- **`json_çöz` sondaki fazladan virgülü her Python sürümünde aynı iletiyle bildirir.** `[1,]` için Python 3.13 ve sonrasında `dizinin sonunda fazladan virgül var`, daha eski sürümlerde `bir değer bekleniyordu` yazıyordu; ileti artık her sürümde virgülün yerini gösterir.
 - **`oku` ve `sayı_oku` UTF-8 olmayan girdiyi her ortamda reddeder.** `C` ve `C.UTF-8` yerel ayarında (Docker ve CI makinelerinde yaygın) ya da `PYTHONUTF8=1` ile yorumlayıcı ve `--hızlı`, bozuk baytı hata vermeden metne katıyordu; öteki yerel ayarlarda ve derlenmiş programda aynı girdi `Veri UTF-8 olarak çözülemedi (bayt konumu 1).` hatasıdır. Artık her yerde hatadır.
 - **`petek derle`: büyük listeleri döngüyle kopyalayan program bozuk sonuç vermez (sessiz).** `hedef.ekle(kaynak[i])` gibi bir döngüde C derleyicisinin eniyilemesi `kaynak` listesinin adresini gizleyebiliyordu. Tam `hedef` büyürken çöp toplayıcı (libgc) çalışırsa kullanımdaki listenin belleğini geri alıyor, `hedef`e hata vermeden yanlış öğeler giriyordu. Hata çok seyrekti (gerçek bir ses kodlayıcıda yaklaşık 700 çalıştırmada bir), ama sonucu sessizce bozuyordu. O eniyileme artık kapalıdır; hız farkı ölçülen programlarda en çok %3. **Önceki sürümle derlediğin programları yeniden derle.** libgc kurulu olmayan bilgisayarda derlenen programlar etkilenmemişti ([Bellek](docs/DERLEME.md#bellek)).
 - **`petek derle`: `pay(1.5)` kesir kullanmayan programda da derlenir.** Program C derleyicisinin iletisiyle duruyordu.
