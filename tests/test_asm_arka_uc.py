@@ -45,6 +45,28 @@ from petek.denetle import sistem_kipi_calistirma_oncesi_denetle
 from petek.yorumlayici import SistemYorumlayici
 from petek.hata import PetekHatasi
 
+# 'belki T dizisi' boş olabilen bir dizidir; değeri dizi olan sözlüğün 'al' sonucu da bu türdedir (C takımı da kullanır)
+BELKI_DIZI_KODU = """# kip: sistem
+kalıp Kutu:
+    d: belki tam32 dizisi = boş
+işlev tekli(x: tam32) belki tam32 dizisi döndürür:
+    eğer x > 0 ise:
+        döndür [x]
+    döndür boş
+değişken d: belki tam32 dizisi = boş
+yazdır(d, d boşsa [7], tekli(3), tekli(0), Kutu(), Kutu([4]))
+d = [10, 20, 30]
+yazdır(d, d != boş, d.değer_al()[1])
+değişken s: sözlük[metin, tam32 dizisi] = {"a": [1, 2]}
+s["b"] = [3]
+yazdır(s, s["a"], s.al("b") boşsa [9], s.al("c") boşsa [9])
+"""
+OGESI_BELKI_KODLARI = (
+    ("değişken x: belki tam32 = 5\ndeğişken d = [x]\nyazdır(d)\n", "öğeleri 'belki' türünde olan dizi"),
+    ("değişken d: dizi[belki tam32] = []\nd.ekle(5)\nyazdır(d)\n", "öğeleri 'belki' türünde olan dizi"),
+    ('değişken s: sözlük[metin, belki tam32] = {"a": 5}\nyazdır(s)\n', "değerleri 'belki' türünde olan sözlük"),
+)
+
 AS_YOL, BAGLAYICI_YOL = asm_araclari_bul()
 ASM_HAZIR = (AS_YOL is not None) and (BAGLAYICI_YOL is not None)
 
@@ -83,8 +105,12 @@ def calistir_referans(kod: str, dosya_adi: str = "<test>", girdi_metni: str | No
 
 @unittest.skipUnless(ASM_HAZIR, "Sistemde /usr/bin/as veya bağlayıcı (gcc) bulunamadı.")
 class AsmDiferansiyelTaban(unittest.TestCase):
-    def diferansiyel_sinav(self, kod: str, mesaj: str = "", girdi_metni: str | None = None):
+    def diferansiyel_sinav(self, kod: str, mesaj: str = "", girdi_metni: str | None = None, denetimde: bool = False):
         rc_ref, out_ref, err_ref = calistir_referans(kod, dosya_adi="<test>", girdi_metni=girdi_metni)
+        if not denetimde:
+            # İki taraf da aynı sözdizimi ya da denetim hatasını verince vaka hiçbir şey sınamadan geçiyordu.
+            self.assertNotRegex(ansi_temizle(err_ref), r"\[Petek (Sözcük|Sözdizim|Denetim) Hatası\]",
+                                f"Vaka çalışmadan denetimde durdu [{mesaj}]; bilerek öyleyse denetimde=True ver.")
         rc_asm, out_asm, err_asm = asm_derle_ve_calistir(kod, dosya_adi="<test>", girdi_metni=girdi_metni)
 
         if rc_ref == 0:
@@ -282,7 +308,7 @@ x -= 3
 x *= 4
 x //= 5
 x %= 7
-x ^= 3
+x **= 3
 yazdır(x)
 """
         self.diferansiyel_sinav(kod, "bilesik_atamalar")
@@ -309,9 +335,11 @@ yazdır(d64.bit_değil(), d64.sağa_kaydır(32), d64.bit_ve(65535))
         self.diferansiyel_sinav(kod, "bit_islemleri_tum_genislikler")
 
     def test_19_tuzak_kaydirma_aralik_disi(self):
-        self.diferansiyel_sinav("# kip: sistem\ndeğişken a: tam8 = 1\nyazdır(sola_kaydır(a, 8))\n", "kaydir_tam8_8")
-        self.diferansiyel_sinav("# kip: sistem\ndeğişken a: tam32 = 1\nyazdır(sağa_kaydır(a, -1))\n", "kaydir_neg")
-        self.diferansiyel_sinav("# kip: sistem\ndeğişken a: doğal64 = 1\nyazdır(a.sağa_kaydır(64))\n", "kaydir_d64_64")
+        self.diferansiyel_sinav("# kip: sistem\ndeğişken a: tam8 = 1\ndeğişken n: tam32 = 8\nyazdır(sola_kaydır(a, n))\n", "kaydir_tam8_8")
+        self.diferansiyel_sinav("# kip: sistem\ndeğişken a: tam32 = 1\ndeğişken n: tam32 = -1\nyazdır(sağa_kaydır(a, n))\n", "kaydir_neg")
+        self.diferansiyel_sinav("# kip: sistem\ndeğişken a: doğal64 = 1\ndeğişken n: tam32 = 64\nyazdır(a.sağa_kaydır(n))\n", "kaydir_d64_64")
+        # Miktar sabitse aynı hata program başlamadan verilir
+        self.diferansiyel_sinav("# kip: sistem\ndeğişken a: tam8 = 1\nyazdır(sola_kaydır(a, 8))\n", "kaydir_sabit", denetimde=True)
 
     def test_20_sarmal_ve_doygun_aritmetik(self):
         kod = """# kip: sistem
@@ -418,11 +446,14 @@ yazdır(b1 == boş, b1 != boş, b2 == boş, b2 != boş, boş == b3, boş != b4)
 
     def test_28_kisa_devreli_bossa(self):
         kod = """# kip: sistem
+işlev patla(n: tam32) tam32 döndürür:
+    döndür 1 // n
 değişken b1: belki tam32 = boş
 değişken b2: belki tam32 = 42
 değişken m1: belki metin = boş
 değişken m2: belki metin = "dolu"
-yazdır(b1 boşsa 10, b2 boşsa (1 // 0), m1 boşsa "yedek", m2 boşsa "yedek")
+yazdır(b1 boşsa 10, b2 boşsa patla(0), m1 boşsa "yedek", m2 boşsa "yedek")
+yazdır(b1 boşsa patla(0))
 """
         self.diferansiyel_sinav(kod, "kisa_devreli_bossa")
 
@@ -462,8 +493,8 @@ class TestMetinUTF8(AsmDiferansiyelTaban):
 değişken tr = "çiçek"
 değişken emoji = "🐝ar"
 yazdır(bayt_sayısı(tr), karakter_sayısı(tr), tr.bayt_sayısı(), tr.karakter_sayısı())
-yazdır(emoji.bayt_sayısı(), emoji.karakter_sayısı(), uzunluk(tr))
-yazdır(tr[0], tr[1], tr[-1], tr[1:4], dilim(tr, 1, 3))
+yazdır(emoji.bayt_sayısı(), emoji.karakter_sayısı())
+yazdır(dilim(tr, 1, 3), dilim(emoji, 0, 2))
 yazdır(tr.baytlar(), tr.karakterler())
 """
         self.diferansiyel_sinav(kod, "utf8_metin_api")
@@ -803,14 +834,15 @@ yazdır("sonuç:", kare(x))
         kod = """# kip: sistem
 değişken m = "arı🐝"
 değişken c_say: tam32 = 0
-her i, c içinde m:
+her i, c içinde m.karakterler():
     yazdır(i, c)
     c_say += 1
-yazdır(c_say, m[:2], m[1:], m[-2:])
+değişken h = m.karakterler()
+yazdır(c_say, h[:2], h[1:], h[-2:])
 """
         self.diferansiyel_sinav(kod, "her_metin_ve_dilimler")
-        self.diferansiyel_sinav('# kip: sistem\ndeğişken m = "ab"\nyazdır(m[0])\n', "metin_idx0")
-        self.diferansiyel_sinav('# kip: sistem\ndeğişken m = "ab"\nyazdır(m[2])\n', "metin_idx3")
+        self.diferansiyel_sinav('# kip: sistem\ndeğişken m = "ab"\nyazdır(m[0])\n', "metin_idx0", denetimde=True)
+        self.diferansiyel_sinav('# kip: sistem\ndeğişken m = "ab"\nyazdır(m[:2])\n', "metin_dilim", denetimde=True)
 
     def test_48_belki_kalip_ve_dizi_icinde(self):
         kod = """# kip: sistem
@@ -819,10 +851,16 @@ kalıp Kayit:
     puan: belki tam32 = boş
 değişken k1 = Kayit("Ali", 95)
 değişken k2 = Kayit(boş, boş)
-değişken d: belki tam32 dizisi = [10, boş, 30]
-yazdır(k1, k2, d)
+yazdır(k1, k2)
 """
         self.diferansiyel_sinav(kod, "belki_kalip_dizi")
+        self.diferansiyel_sinav(BELKI_DIZI_KODU, "belki_dizi")
+
+    def test_48b_ogeleri_belki_olan_kaplar_reddedilir(self):
+        """Tür adı 'belki T dizisi' ile karıştığından çöken program üretiliyordu."""
+        for kod, konu in OGESI_BELKI_KODLARI:
+            with self.subTest(kod=kod), self.assertRaisesRegex(PetekHatasi, f"Assembly arka ucunda henüz desteklenmiyor: {konu}"):
+                asm_kod_uret("# kip: sistem\n" + kod)
 
     def test_49_dogrula_ve_tur_ve_cikar_bos_tuzak(self):
         kod = """# kip: sistem

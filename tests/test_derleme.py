@@ -832,6 +832,67 @@ AYNI_PROGRAMLAR = [
      'yazdır(toplam([s["oran"], 1]), ortalama([s["oran"], 1]))\n'
      'l = [N(), {1}, x => x, s["oran"]]\n'
      'her o içinde l:\n    dene\n        yazdır(json_metin(o))\n    yakala h\n        yazdır(h)\n'),
+    ("bagli_metot_varsayilanli", 'kalıp K:\n    a = 1\n    işlev topla(bu, c = 10):\n        döndür bu.a + c\nk = K()\ndeğişken f = k.topla\nyazdır(f())\n'),
+    ("varsayilanli_metot_degeri",
+     "adım = 10\n"
+     "işlev varsay()\n"
+     "    yazdır(\"hesaplandı\")\n"
+     "    döndür 3\n"
+     "kalıp Sayaç\n"
+     "    işlev kur(n)\n"
+     "        bu.n = n\n"
+     "    işlev artır(k = 1)\n"
+     "        bu.n += k\n"
+     "        döndür bu.n\n"
+     "    işlev çok(a, b = adım, c = varsay())\n"
+     "        döndür [bu.n, a, b, c]\n"
+     "    işlev açık(bu, k = 5)\n"
+     "        döndür bu.n + k\n"
+     "    işlev hepsi(l)\n"
+     "        döndür eşle(l, bu.artır)\n"
+     "s = Sayaç(5)\n"
+     "f = s.artır\n"
+     "yazdır(f(), f(10), s.n, f, tür(f), f == s.artır)\n"
+     "h = s.çok\n"
+     "yazdır(h(1), h(1, 2, 3), h(1, c: 7))\n"
+     "adım = 20\n"
+     "yazdır(h(1))\n"
+     "s = Sayaç(100)\n"
+     "yazdır(f(), s.n, s.hepsi([1, 2]), eşle([1, 2], s.açık))\n"
+     "g = s.açık\n"
+     "yazdır(g(), g(1))\n"),
+    ("varsayilanli_metot_degeri_alici",
+     "kalıp Daire\n"
+     "    işlev kur(r)\n"
+     "        bu.r = r\n"
+     "    işlev alan(k = 3)\n"
+     "        döndür k * bu.r * bu.r\n"
+     "kalıp Kare\n"
+     "    işlev kur(a)\n"
+     "        bu.a = a\n"
+     "    işlev alan(k = 1, ek = 0)\n"
+     "        döndür bu.a * bu.a * k + ek\n"
+     "işlev yap(var)\n"
+     "    yazdır(\"yap\")\n"
+     "    döndür var ise Daire(5) yoksa boş\n"
+     "l = [Daire(2), Kare(3)]\n"
+     "her f içinde [ş.alan her ş için l]\n"
+     "    yazdır(f(), f(2), f)\n"
+     "t = {\"d\": Daire(2).alan, \"k\": Kare(2).alan, \"x\": x => x}\n"
+     "yazdır(t[\"d\"](), t[\"k\"](5, ek: 100), t[\"k\"](ek: 7), t[\"x\"](1))\n"
+     "f = yap(doğru).alan\n"
+     "yazdır(f(), f(1))\n"
+     "dene\n"
+     "    f = yap(yanlış).alan\n"
+     "    yazdır(\"gelmez\")\n"
+     "yakala h\n"
+     "    yazdır(h)\n"
+     "her o içinde [Daire(1), \"metin\"]\n"
+     "    dene\n"
+     "        a = o.alan\n"
+     "        yazdır(a(), a(k: 0))\n"
+     "    yakala h\n"
+     "        yazdır(h)\n"),
 ]
 
 # Girdi okuyan programlar: (ad, kod, stdin). Yorumlayıcı ile derlenmiş ikili aynı girdiyle çalışır.
@@ -855,7 +916,6 @@ RED_PROGRAMLAR = [
     ("a34_siralan_s13_uc_arg_mantik", 'değişken l = [3, 1, 2]\nyazdır(sıralan(l, doğru, yanlış))\n'),
     ("a34_dosya_oku_sayi_yol", 'yazdır(dosya_oku(123))\n'),
     # Varsayılanlı metodu/işlevi değer olarak kullanma: işlev değeri sabit sayıda argümanla çağrılır (Aşama 3.2b kapsam dışı)
-    ("bagli_metot_varsayilanli", 'kalıp K:\n    a = 1\n    işlev topla(bu, c = 10):\n        döndür bu.a + c\nk = K()\ndeğişken f = k.topla\nyazdır(f())\n'),
     # Bildirimden önceki yazma küresele gider; küresel başka türde olduğundan derlenemez (sessizce yerele yazılmaz)
     ("golge_yazma_tur_farki", "b = 1\nişlev f():\n    b = \"x\"\n    değişken b = \"y\"\n    yazdır(b)\nf()\nyazdır(b)\n"),
     ("toplam_ic_ice_liste", "yazdır(toplam([[1, 2], [3]]))\n"),

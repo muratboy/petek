@@ -834,7 +834,7 @@
         },
         {
           "name": "keyword.operator.assignment.petek",
-          "match": "//=|\\+=|-=|\\*=|/=|%=|="
+          "match": "\\*\\*=|//=|\\+=|-=|\\*=|/=|%=|="
         },
         {
           "name": "keyword.operator.logical.petek",

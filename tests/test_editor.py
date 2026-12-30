@@ -1139,6 +1139,10 @@ class TestEditorVSCode(unittest.TestCase):
         sunucu.belgeler[uri_f] = "vur( a )ma( yas==18 )\nkaydet(isim,yas)me(isim==boş)\n"
         duz = sunucu.textDocument_formatting({"textDocument": {"uri": uri_f}, "options": {"tabSize": 4, "insertSpaces": True}})
         self.assertEqual(duz[0]["newText"], "vur(a)ma(yas == 18)\nkaydet(isim, yas)me(isim == boş)\n")
+        # Üç karakterli atama işleçleri ortasından bölünmemeli
+        sunucu.belgeler[uri_f] = "x**=2\ny//=3\nz*=x**2\n"
+        duz = sunucu.textDocument_formatting({"textDocument": {"uri": uri_f}, "options": {"tabSize": 4, "insertSpaces": True}})
+        self.assertEqual(duz[0]["newText"], "x **= 2\ny //= 3\nz *= x**2\n")
 
     def test_ortaklik_cagrisi_lsp_hover_ve_tanilama(self):
         from petek.lsp import PetekDilSunucusu

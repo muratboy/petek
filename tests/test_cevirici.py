@@ -4765,6 +4765,15 @@ KUVVET_VAKALARI = [
     ("yuvarlama: basamak değişkenken de tam sayı",
      'işlev s(x)\n    döndür x\nv = [2.5, "a"]\nyaz(yuvarla(2.5, s(-7)) ** 0, yuvarla(-2.5, s(-1)), yuvarla(v[0], s(0)) ** 2, yuvarla(1234.5, s(-2)))\n',
      "1 0 9 1200\n", None, None, None, True),
+    ("üs alarak atama: değişken, öğe, alan",
+     "kalıp Kutu\n    işlev kur(a)\n        bu.a = a\n    işlev büyüt(n)\n        bu.a **= n\n"
+     'x = 3\nx **= 2\nl = [1, 2, 3]\nl[-1] **= 1 + 2\ns = {"a": 4}\ns["a"] **= 0.5\nk = Kutu(5)\nk.a **= 2\nk.büyüt(2)\n'
+     "b = kesir(1, 2)\nb **= 3\nz = 2\n5 kez tekrarla\n    z **= 2\nyaz(x, l, s, k.a, b, z)\n",
+     '9 [1, 2, 27] {"a": 2} 625 1/8 4294967296\n', None, None, None, True),
+    ("üs alarak atama: metinde hata",
+     'x = "a"\nyaz(x)\nx **= 2\n',
+     "a\n", "'**' işlemi yalnızca sayılar arasında yapılabilir ('metin' ve 'sayı' verildi).",
+     "Metni sayıya çevirmek için sayı(...) kullan; sayı okurken oku yerine sayı_oku kullan.", 3, False),
 ]
 
 MANTIK_HESAP_VAKALARI = [

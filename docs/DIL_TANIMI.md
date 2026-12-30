@@ -124,7 +124,7 @@ Satır başında ardından `.` gelen yumuşak kelime her zaman addır: `döngü.
 
 ### 2.7 İşleçler ve Noktalama
 - **Aritmetik İşleçler:** `+`, `-`, `*`, `/`, `//` (tam bölme), `%` (mod), `**` (üs alma; Python'daki gibi). `^` işleci kullanılmaz: yazılırsa sözcük hatası verilir ve `**` önerilir (bit düzeyinde özel veya için `bit_özel_veya`).
-- **Atama İşleçleri:** `=`, `+=`, `-=`, `*=`, `/=`.
+- **Atama İşleçleri:** `=`, `+=`, `-=`, `*=`, `/=`, `//=`, `%=`, `**=`.
 - **Karşılaştırma İşleçleri:** `==`, `!=`, `<`, `<=`, `>`, `>=`.
 - **Akış ve Fonksiyonel İşleçler:** `->` veya `|>` (boru hattı akışı), `=>` (isimsiz/kısa işlev).
 - **Noktalama İşaretleri:** `(`, `)`, `[`, `]`, `{`, `}`, `,`, `:`, `..` (aralık), `.` (nitelik erişimi), `;` (yeni satır ayracı).
@@ -178,7 +178,7 @@ sabit_tanimi        ::= "sabit" ad [ ":" tur_ifadesi ] "=" deger_ifadesi
                       | "sabit" ad "," ad { "," ad } "=" coklu_degerler
 
 atama_veya_ifade    ::= coklu_atama
-                      | atama_hedefi ( "=" | "+=" | "-=" | "*=" | "/=" | "//=" | "%=" ) deger_ifadesi
+                      | atama_hedefi ( "=" | "+=" | "-=" | "*=" | "/=" | "//=" | "%=" | "**=" ) deger_ifadesi
                       | ifade
 
 /* Çoklu atama (2026-11-30): yalnız '='; sağda ya hedef sayısı kadar virgüllü değer ya da tek bir liste/metin
@@ -1342,7 +1342,7 @@ envanter içinden her anahtar, deger için:
 - **İşlemler ve Tuzaklar:**
   - `s[k]` $\rightarrow$ `D`: Anahtar yoksa üç motorda birebir **`Anahtar Hatası`** (`AnahtarHatasi`) tuzağı tetiklenir (`"'<k>' anahtarı sözlükte bulunamadı."`, ipucu: `"Önce 'k s içinde' veya 's.al(k)' ile denetleyebilirsin."`).
   - `s.al(k)` / `al(s, k)` $\rightarrow$ `belki D`: Anahtar varsa dolu `belki D` (DBT değerlerinde taze derin kopya), yoksa `boş` döndürür; `s.al(k) boşsa varsayılan` ile doğrudan kullanılır.
-  - `s[k] = v` ekleme/güncelleme (mevcut anahtarda ekleme sırasını korur) ve bileşik atama (`+=`, `-=`, `*=`, `//=`, `%=` — anahtar yoksa `AnahtarHatasi` tuzağı, varsa taşma denetimli güncelleme).
+  - `s[k] = v` ekleme/güncelleme (mevcut anahtarda ekleme sırasını korur) ve bileşik atama (`+=`, `-=`, `*=`, `//=`, `%=`, `**=` — anahtar yoksa `AnahtarHatasi` tuzağı, varsa taşma denetimli güncelleme).
   - `k s içinde` $\rightarrow$ `mantık`, `s.sil(k)` $\rightarrow$ `mantık`, `uzunluk(s)` / `s.uzunluk()` $\rightarrow$ `tam64`, `s.boş_mu()` $\rightarrow$ `mantık`, `s.temizlen()`, `s.kopya()` $\rightarrow$ `sözlük[A, D]`, `s.anahtarlar()` $\rightarrow$ `A dizisi`, `s.değerler()` $\rightarrow$ `D dizisi` (ekleme sırasıyla).
   - Yineleme: `s içinde her anahtar için:` ve `s içinden her anahtar, deger için:` (ekleme sırasıyla; silinen kayıtlar atlanır).
   - Yazdırma: `yazdır(s)` ve `metin(s)` ekleme sırasıyla `{"elma": 10, "armut": 20}` biçimini üretir.

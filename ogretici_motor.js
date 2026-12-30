@@ -983,8 +983,10 @@ class SozcukCozumleyici {
       }
       if (ch === "*") {
         this.ilerle();
-        if (this.mevcut() === "*") { this.ilerle(); ekle("US", "**", s, c); }
-        else if (this.mevcut() === "=") { this.ilerle(); ekle("CARPI_ATAMA", "*=", s, c); } else ekle("CARPI", "*", s, c);
+        if (this.mevcut() === "*") {
+          this.ilerle();
+          if (this.mevcut() === "=") { this.ilerle(); ekle("US_ATAMA", "**=", s, c); } else ekle("US", "**", s, c);
+        } else if (this.mevcut() === "=") { this.ilerle(); ekle("CARPI_ATAMA", "*=", s, c); } else ekle("CARPI", "*", s, c);
         continue;
       }
       if (ch === "/") {
@@ -1274,7 +1276,7 @@ const ACICILAR = ["SOL_PARANTEZ", "SOL_KOSELI", "SOL_SUSLU"];
 const KAPATICILAR = ["SAG_PARANTEZ", "SAG_KOSELI", "SAG_SUSLU"];
 const UYELIK_SONU = ["ISE", "DEGIL", "DEGILSE", "IKEN", "VE", "VEYA", ...KAPATICILAR, "VIRGUL", "IKI_NOKTA", "YENI_SATIR", "CIKINTI", "DOSYA_SONU"];
 const KURUCU_ADLARI = ["kur", "başlat", "baslat"];   // ayristirici.KURUCU_ADLARI: sırayla aranır, kalıpta yalnız biri olur
-const ATAMA_ISLECLERI = ["ATAMA", "ARTI_ATAMA", "EKSI_ATAMA", "CARPI_ATAMA", "BOLU_ATAMA", "TAM_BOLU_ATAMA", "MOD_ATAMA"];
+const ATAMA_ISLECLERI = ["ATAMA", "ARTI_ATAMA", "EKSI_ATAMA", "CARPI_ATAMA", "BOLU_ATAMA", "TAM_BOLU_ATAMA", "MOD_ATAMA", "US_ATAMA"];
 const BUYUK_ESIT_IPUCU = "'Büyük ya da eşit' `>=` ile yazılır; `=>` kısa işlev içindir: x => x * 2";
 const SATIR_BITIRENLER = ["YENI_SATIR", "CIKINTI", "DOSYA_SONU"];
 const ACAN_AYRAC = { SAG_PARANTEZ: "(", SAG_KOSELI: "[", SAG_SUSLU: "{" };
@@ -5689,7 +5691,7 @@ class Yorumlayici {
     ret("Geçersiz atama hedefi");
   }
   bilesikAtamaDegeri(eski, d, deger) {
-    if (!["+=", "-=", "*=", "/=", "//=", "%="].includes(d.islec)) throw czh(`Geçersiz atama işleci: ${d.islec}`, { satir: d.satir });
+    if (!["+=", "-=", "*=", "/=", "//=", "%=", "**="].includes(d.islec)) throw czh(`Geçersiz atama işleci: ${d.islec}`, { satir: d.satir });
     return this.islemUygula(eski, d.islec.slice(0, -1), deger, d);
   }
   z_DegiskenTanimDugumu(d) {

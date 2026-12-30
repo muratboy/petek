@@ -3438,6 +3438,19 @@ SISTEM_SAYI_TURLERI = SISTEM_TAMSAYI_TURLERI | SISTEM_GERCEK_TURLERI
 SISTEM_SKALER_TURLERI = SISTEM_TAMSAYI_TURLERI | SISTEM_GERCEK_TURLERI | {"mantık", "karakter", "metin"}
 
 
+def dizi_turu_mu(tur):
+    """Kanonik tür bir dizi mi? 'belki T dizisi' boş olabilen bir dizidir, dizi gibi kullanılamaz."""
+    return tur.endswith(" dizisi") and not tur.startswith("belki ")
+
+
+def dizi_ogesi_turu(tur, dugum, arka_uc):
+    """ekle/ekli/çıkar alıcısının öğe türü. 'dizi[belki T]' ile 'belki T dizisi'nin kanonik adı aynı olduğundan
+    arka uçlar öğeleri belki olan diziyi açıkça reddeder."""
+    if tur.startswith("belki "):
+        raise PetekHatasi(f"{arka_uc} arka ucunda henüz desteklenmiyor: öğeleri 'belki' türünde olan dizi", satir=dugum.satir, sutun=dugum.sutun)
+    return tur[:-7].strip() if dizi_turu_mu(tur) else "tam64"
+
+
 def kanonik_tur_adi(tur_adi):
     """Tür adını kanonik biçime dönüştürür."""
     if not tur_adi:

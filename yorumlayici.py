@@ -1643,8 +1643,8 @@ class Yorumlayici:
                 raise self._konum_ekle(e, d)
 
     def _bilesik_atama_degeri(self, eski_deger, d, deger):
-        """x += 1 gibi atamalarda yeni değeri '+', '-', '*', '/', '//', '%' işlemlerinin kurallarıyla hesaplar."""
-        if d.islec not in ('+=', '-=', '*=', '/=', '//=', '%='):
+        """x += 1 gibi atamalarda yeni değeri '+', '-', '*', '/', '//', '%', '**' işlemlerinin kurallarıyla hesaplar."""
+        if d.islec not in ('+=', '-=', '*=', '/=', '//=', '%=', '**='):
             raise CalismaZamaniHatasi(f"Geçersiz atama işleci: {d.islec}", satir=d.satir)
         return self._islem_uygula(eski_deger, d.islec[:-1], deger, d)
 

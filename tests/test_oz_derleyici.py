@@ -49,7 +49,7 @@ SISTEM_BAGLAMSAL_ANAHTARLAR = {"ACIK", "SIKISIK", "HATA", "OLMALI", "OLMAZSA", "
 
 ISLEC_VE_NOKTALAMA_TURLERI = {
     "ARTI", "EKSI", "CARPI", "BOLU", "TAM_BOLU", "MOD", "US",
-    "ATAMA", "ARTI_ATAMA", "EKSI_ATAMA", "CARPI_ATAMA", "BOLU_ATAMA", "TAM_BOLU_ATAMA", "MOD_ATAMA",
+    "ATAMA", "ARTI_ATAMA", "EKSI_ATAMA", "CARPI_ATAMA", "BOLU_ATAMA", "TAM_BOLU_ATAMA", "MOD_ATAMA", "US_ATAMA",
     "ESIT", "ESIT_DEGIL", "KUCUK", "KUCUK_ESIT", "BUYUK", "BUYUK_ESIT",
     "SOL_PARANTEZ", "SAG_PARANTEZ", "SOL_KOSELI", "SAG_KOSELI", "SOL_SUSLU", "SAG_SUSLU",
     "VIRGUL", "IKI_NOKTA", "ARALIK", "NOKTA_NOKTA", "NOKTA", "OK", "BORU", "KISA_ISLEV",
@@ -315,7 +315,7 @@ Bölge() süresince bolge:
 kullan "tur" olarak t
 kullan "belirtec" olarak b
 
-değişken ornek: metin = "1 .. 10 3.14 == != <= >= += -= *= /= //= %= // -> => + - * / % ** = < > ( ) [ ] { } : , . ğüşıöçĞÜŞİÖÇ _ad \"a\\nb\\tc\\\"\\\\\" 'tek'\n"
+değişken ornek: metin = "1 .. 10 3.14 == != <= >= += -= *= /= //= %= **= // -> => + - * / % ** = < > ( ) [ ] { } : , . ğüşıöçĞÜŞİÖÇ _ad \"a\\nb\\tc\\\"\\\\\" 'tek'\n"
 değişken toks: t.Belirtec dizisi = b.cozumle(ornek) olmazsa []
 değişken turler: metin = ""
 değişken i: tam64 = 0
@@ -336,7 +336,7 @@ yazdır(turler)
         beklenen = (
             "SAYI,ARALIK,SAYI,SAYI,"
             "ESIT,ESIT_DEGIL,KUCUK_ESIT,BUYUK_ESIT,"
-            "ARTI_ATAMA,EKSI_ATAMA,CARPI_ATAMA,BOLU_ATAMA,TAM_BOLU_ATAMA,MOD_ATAMA,"
+            "ARTI_ATAMA,EKSI_ATAMA,CARPI_ATAMA,BOLU_ATAMA,TAM_BOLU_ATAMA,MOD_ATAMA,US_ATAMA,"
             "TAM_BOLU,OK,KISA_ISLEV,"
             "ARTI,EKSI,CARPI,BOLU,MOD,US,ATAMA,KUCUK,BUYUK,"
             "SOL_PARANTEZ,SAG_PARANTEZ,SOL_KOSELI,SAG_KOSELI,SOL_SUSLU,SAG_SUSLU,"

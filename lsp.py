@@ -3627,7 +3627,7 @@ class PetekDilSunucusu:
             # Virgülden önceki gereksiz boşluğu sil, sonra tek boşluk koy
             metin = re.sub(r"\s*,\s*", ", ", metin)
             # İki karakterli/üç karakterli ikili işleçlerin etrafında tek boşluk
-            metin = re.sub(r"\s*(//=|==|!=|<=|>=|\+=|-=|\*=|/=|%=|=>|\|>|->)\s*", r" \1 ", metin)
+            metin = re.sub(r"\s*(\*\*=|//=|==|!=|<=|>=|\+=|-=|\*=|/=|%=|=>|\|>|->)\s*", r" \1 ", metin)
             # Tek '=' etrafında tek boşluk (==, !=, <=, >=, +=, -=, *=, /=, %=, => hariç)
             metin = re.sub(r"(?<![=!<>+\-*/%])\s*=\s*(?![=>])", " = ", metin)
             # Parantez iç kenarlarındaki fazlalık boşlukları temizle

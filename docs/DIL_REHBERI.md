@@ -139,7 +139,7 @@ yaz(ad, yaş, şehir, KOVAN_SAYISI)
 Deniz 13 Rize 8
 ```
 
-Bileşik atamalar: `+=`, `-=`, `*=`, `/=`. Birden çok değişkene aynı anda atama yapılabilir; önce sağ tarafın tamamı hesaplanır, bu yüzden takas için ara değişken gerekmez:
+Bileşik atamalar: `+=`, `-=`, `*=`, `/=`, `//=`, `%=`, `**=` (`x **= 2`, `x = x ** 2` demektir). Birden çok değişkene aynı anda atama yapılabilir; önce sağ tarafın tamamı hesaplanır, bu yüzden takas için ara değişken gerekmez:
 
 ```petek
 a, b = 1, 2

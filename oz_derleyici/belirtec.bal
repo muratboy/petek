@@ -297,12 +297,17 @@ işlev ham_belirtecleri_coz(kaynak: metin) Sonuç[t.Belirtec dizisi, metin] dön
                 ekle(sonuc, t.Belirtec("EKSI", "-", s_satir, s_sutun))
             devam
 
-        # ** (üs), *=, *
+        # **=, ** (üs), *=, *
         eğer ch == "*" ise:
             eğer sonraki_var ve k_dizi[uzaklık: konum + 1] == "*" ise:
-                konum += 2
-                sutun += 2
-                ekle(sonuc, t.Belirtec("US", "**", s_satir, s_sutun))
+                eğer konum + 2 < n ve k_dizi[uzaklık: konum + 2] == "=" ise:
+                    konum += 3
+                    sutun += 3
+                    ekle(sonuc, t.Belirtec("US_ATAMA", "**=", s_satir, s_sutun))
+                değilse:
+                    konum += 2
+                    sutun += 2
+                    ekle(sonuc, t.Belirtec("US", "**", s_satir, s_sutun))
             değilse eğer sonraki_var ve k_dizi[uzaklık: konum + 1] == "=" ise:
                 konum += 2
                 sutun += 2

@@ -122,6 +122,7 @@ class BelirtecTuru(Enum):
     BOLU_ATAMA = auto()     # /=
     TAM_BOLU_ATAMA = auto() # //=
     MOD_ATAMA = auto()      # %=
+    US_ATAMA = auto()       # **=
 
     # Karşılaştırma İşleçleri
     ESIT = auto()           # ==
@@ -546,12 +547,16 @@ class SozcukCozumleyici:
                     self.belirtecler.append(Belirtec(BelirtecTuru.BORU, "|", s_satir, s_sutun))
                 continue
 
-            # **, *, *= (üs işleci Python'daki gibi '**'; karar: 2026-11-26)
+            # **, **=, *, *= (üs işleci Python'daki gibi '**'; karar: 2026-11-26)
             if ch == '*':
                 self._ilerle()
                 if self._mevcut_karakter() == '*':
                     self._ilerle()
-                    self.belirtecler.append(Belirtec(BelirtecTuru.US, "**", s_satir, s_sutun))
+                    if self._mevcut_karakter() == '=':
+                        self._ilerle()
+                        self.belirtecler.append(Belirtec(BelirtecTuru.US_ATAMA, "**=", s_satir, s_sutun))
+                    else:
+                        self.belirtecler.append(Belirtec(BelirtecTuru.US, "**", s_satir, s_sutun))
                 elif self._mevcut_karakter() == '=':
                     self._ilerle()
                     self.belirtecler.append(Belirtec(BelirtecTuru.CARPI_ATAMA, "*=", s_satir, s_sutun))

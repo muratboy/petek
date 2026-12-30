@@ -1299,7 +1299,7 @@ class SozdizimCozumleyici:
     _ACAN_AYRAC = {BelirtecTuru.SAG_PARANTEZ: "(", BelirtecTuru.SAG_KOSELI: "[", BelirtecTuru.SAG_SUSLU: "{"}
     _ATAMA_ISLECLERI = (
         BelirtecTuru.ATAMA, BelirtecTuru.ARTI_ATAMA, BelirtecTuru.EKSI_ATAMA, BelirtecTuru.CARPI_ATAMA,
-        BelirtecTuru.BOLU_ATAMA, BelirtecTuru.TAM_BOLU_ATAMA, BelirtecTuru.MOD_ATAMA,
+        BelirtecTuru.BOLU_ATAMA, BelirtecTuru.TAM_BOLU_ATAMA, BelirtecTuru.MOD_ATAMA, BelirtecTuru.US_ATAMA,
     )
 
     def _deyim_sonunu_dogrula(self):
@@ -1786,6 +1786,7 @@ class SozdizimCozumleyici:
             BelirtecTuru.BOLU_ATAMA,
             BelirtecTuru.TAM_BOLU_ATAMA,
             BelirtecTuru.MOD_ATAMA,
+            BelirtecTuru.US_ATAMA,
         )
 
         idx = self.indeks + 1
@@ -2091,6 +2092,7 @@ class SozdizimCozumleyici:
             BelirtecTuru.BOLU_ATAMA,
             BelirtecTuru.TAM_BOLU_ATAMA,
             BelirtecTuru.MOD_ATAMA,
+            BelirtecTuru.US_ATAMA,
         )
         return b_islec.tur in atama_islecleri
 
@@ -2119,6 +2121,7 @@ class SozdizimCozumleyici:
             BelirtecTuru.BOLU_ATAMA,
             BelirtecTuru.TAM_BOLU_ATAMA,
             BelirtecTuru.MOD_ATAMA,
+            BelirtecTuru.US_ATAMA,
         )
         return self.belirtecler[idx].tur in atama_islecleri
 
@@ -3488,7 +3491,7 @@ class SozdizimCozumleyici:
         ):
             return self._suresince_deyimi(sol_ifade)
 
-        # Atama kontrolü: =, +=, -=, *=, /=, //=, %=
+        # Atama kontrolü: =, +=, -=, *=, /=, //=, %=, **=
         atama_islecleri = (
             BelirtecTuru.ATAMA,
             BelirtecTuru.ARTI_ATAMA,
@@ -3497,6 +3500,7 @@ class SozdizimCozumleyici:
             BelirtecTuru.BOLU_ATAMA,
             BelirtecTuru.TAM_BOLU_ATAMA,
             BelirtecTuru.MOD_ATAMA,
+            BelirtecTuru.US_ATAMA,
         )
 
         if self._eslesiyor_mu(*atama_islecleri):
@@ -4100,7 +4104,7 @@ class SozdizimCozumleyici:
             BelirtecTuru.HER, BelirtecTuru.ICIN, BelirtecTuru.EGER,
             # Atama hedefi ('x = "a" s içinde') sağdaki 'içinde'nin öğesi sanılmasın.
             BelirtecTuru.ATAMA, BelirtecTuru.ARTI_ATAMA, BelirtecTuru.EKSI_ATAMA, BelirtecTuru.CARPI_ATAMA,
-            BelirtecTuru.BOLU_ATAMA, BelirtecTuru.TAM_BOLU_ATAMA, BelirtecTuru.MOD_ATAMA,
+            BelirtecTuru.BOLU_ATAMA, BelirtecTuru.TAM_BOLU_ATAMA, BelirtecTuru.MOD_ATAMA, BelirtecTuru.US_ATAMA,
         )
         while idx < len(self.belirtecler):
             b = self.belirtecler[idx]

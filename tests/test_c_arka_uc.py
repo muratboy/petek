@@ -142,8 +142,12 @@ def calistir_c11(kod, dosya_adi="<test>", girdi_metni=None):
 
 @unittest.skipUnless(C_DERLEYICI is not None, "Sistemde C derleyicisi (cc, gcc, clang) bulunamadı.")
 class DiferansiyelTestTabani(unittest.TestCase):
-    def diferansiyel_sinav(self, kod, mesaj="", girdi_metni=None):
+    def diferansiyel_sinav(self, kod, mesaj="", girdi_metni=None, denetimde=False):
         rc_ref, out_ref, err_ref = calistir_referans(kod, girdi_metni=girdi_metni)
+        if not denetimde:
+            # İki taraf da aynı sözdizimi ya da denetim hatasını verince vaka hiçbir şey sınamadan geçiyordu.
+            self.assertNotRegex(ansi_temizle(err_ref), r"\[Petek (Sözcük|Sözdizim|Denetim) Hatası\]",
+                                f"Vaka çalışmadan denetimde durdu [{mesaj}]; bilerek öyleyse denetimde=True ver.")
         rc_c, out_c, err_c = calistir_c11(kod, girdi_metni=girdi_metni)
 
         if rc_ref == 0:
@@ -657,6 +661,17 @@ class TestBelkiDiferansiyel(DiferansiyelTestTabani):
         """
         self.diferansiyel_sinav(kod, "belki_donduren_islevler")
 
+    def test_belki_dizi_ve_degeri_dizi_olan_sozluk(self):
+        """'belki T dizisi' öğeleri belki olan dizi sanılıyor, değeri dizi olan sözlük de derlenmiyordu."""
+        from petek.tests.test_asm_arka_uc import BELKI_DIZI_KODU
+        self.diferansiyel_sinav(BELKI_DIZI_KODU, "belki_dizi")
+
+    def test_ogeleri_belki_olan_kaplar_reddedilir(self):
+        from petek.tests.test_asm_arka_uc import OGESI_BELKI_KODLARI
+        for kod, konu in OGESI_BELKI_KODLARI:
+            with self.subTest(kod=kod), self.assertRaisesRegex(PetekHatasi, f"C arka ucunda henüz desteklenmiyor: {konu}"):
+                c_uret("# kip: sistem\n" + kod)
+
 
 class TestMetinDiferansiyel(DiferansiyelTestTabani):
     """Metin arena işlemleri, UTF-8, operatörler ve yerleşikler."""
@@ -807,11 +822,11 @@ class TestTumTuzakTurleriDiferansiyel(DiferansiyelTestTabani):
         ("tekli_eksi_tasma", "# kip: sistem\ndeğişken a: tam8 = -128\nyazdır(-a)\n"),
         ("donusum_tasma_float", "# kip: sistem\ndeğişken g: gerçek64 = 1000.0\nyazdır(tam8(g))\n"),
         ("donusum_tasma_metin", "# kip: sistem\nyazdır(tam8(\"200\"))\n"),
-        ("sifira_bolme_tam", "# kip: sistem\ndeğişken a: tam32 = 10\nyazdır(a // 0)\n"),
-        ("sifira_bolme_kalan", "# kip: sistem\ndeğişken a: tam32 = 10\nyazdır(a % 0)\n"),
-        ("sifira_bolme_gercek", "# kip: sistem\ndeğişken a: gerçek64 = 1.0\nyazdır(a / 0.0)\n"),
-        ("kaydirma_miktari_asimi", "# kip: sistem\ndeğişken a: tam8 = 1\nyazdır(sola_kaydır(a, 8))\n"),
-        ("kaydirma_miktari_negatif", "# kip: sistem\ndeğişken a: tam32 = 1\nyazdır(sağa_kaydır(a, -1))\n"),
+        ("sifira_bolme_tam", "# kip: sistem\ndeğişken a: tam32 = 10\ndeğişken b: tam32 = 0\nyazdır(a // b)\n"),
+        ("sifira_bolme_kalan", "# kip: sistem\ndeğişken a: tam32 = 10\ndeğişken b: tam32 = 0\nyazdır(a % b)\n"),
+        ("sifira_bolme_gercek", "# kip: sistem\ndeğişken a: gerçek64 = 1.0\ndeğişken b: gerçek64 = 0.0\nyazdır(a / b)\n"),
+        ("kaydirma_miktari_asimi", "# kip: sistem\ndeğişken a: tam8 = 1\ndeğişken n: tam32 = 8\nyazdır(sola_kaydır(a, n))\n"),
+        ("kaydirma_miktari_negatif", "# kip: sistem\ndeğişken a: tam32 = 1\ndeğişken n: tam32 = -1\nyazdır(sağa_kaydır(a, n))\n"),
         ("karekok_negatif", "# kip: sistem\nyazdır(karekök(-4.0))\n"),
         ("gecersiz_karakter_kodu", "# kip: sistem\nyazdır(karakter(1114112))\n"),
         ("metin_ayristirma_gecersiz", "# kip: sistem\nyazdır(tam32(\"sayi_degil\"))\n"),
@@ -885,7 +900,7 @@ class TestDiziVeKalipDiferansiyel(DiferansiyelTestTabani):
         ("kalip_kur_metodu", "# kip: sistem\nkalıp Point:\n    x: tam32 = 0\n    y: tam32 = 0\n    işlev kur(bu, a: tam32, b: tam32)\n        bu.x = a * 10\n        bu.y = b * 10\ndeğişken p = Point(3, 4)\nyazdır(p.x, p.y)\n"),
         ("kalip_degismeyen_metot", "# kip: sistem\nkalıp K:\n    a: tam32 = 5\n    işlev oku() tam32 döndürür:\n        döndür bu.a\ndeğişken k = K()\nyazdır(k.oku())\n"),
         ("kalip_gecisli_metot", "# kip: sistem\nkalıp A:\n    n: tam32 = 0\n    işlev bir()\n        bu.n += 1\n    işlev iki()\n        bu.bir()\n        bu.bir()\ndeğişken a = A()\na.iki()\nyazdır(a.n)\n"),
-        ("ic_ice_kalip_metot", "# kip: sistem\nkalıp Inner:\n    v: tam32 = 1\n    işlev inc() bu.v += 1 son\nkalıp Outer:\n    i: Inner = Inner()\ndeğişken o = Outer()\no.i.inc()\nyazdır(o.i.v)\n"),
+        ("ic_ice_kalip_metot", "# kip: sistem\nkalıp Inner:\n    v: tam32 = 1\n    işlev inc():\n        bu.v += 1\nkalıp Outer:\n    i: Inner = Inner()\ndeğişken o = Outer()\no.i.inc()\nyazdır(o.i.v)\n"),
         ("bilesik_atama_dizi", "# kip: sistem\ndeğişken d: tam32 dizisi = [10, 20]\nd[0] += 5\nd[1] *= 2\nyazdır(d)\n"),
         ("bilesik_atama_kalip", "# kip: sistem\nkalıp K:\n    x: tam32 = 10\ndeğişken k = K()\nk.x += 7\nyazdır(k.x)\n"),
         ("bilesik_atama_ic_ice", "# kip: sistem\nkalıp P:\n    x: tam32 = 1\nkalıp Box:\n    p: P = P()\ndeğişken b = Box()\nb.p.x += 9\nyazdır(b.p.x)\n"),
@@ -1102,8 +1117,10 @@ yazdır(tam64(nan_val))
     def test_b6_bossa_kisa_devre(self):
         """B6: boşsa kısa devrelidir; a doluysa b kesinlikle değerlendirilmez."""
         kod = """# kip: sistem
+işlev patla(n: tam32) tam32 döndürür:
+    döndür 1 // n
 değişken b: belki tam32 = 42
-değişken s = b boşsa (1 // 0)
+değişken s = b boşsa patla(0)
 yazdır(s)
 """
         self.diferansiyel_sinav(kod, "b6_bossa_kisa_devre")

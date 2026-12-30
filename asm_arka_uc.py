@@ -102,6 +102,8 @@ from petek.denetle import (
     denetle_kaynak,
     tur_adi_norm,
     kanonik_tur_adi,
+    dizi_turu_mu,
+    dizi_ogesi_turu,
     kalip_degistiren_metotlari_analiz_et,
     tum_kaliplar_degistiren_metotlari_analiz_et,
     KalipSembolu,
@@ -159,7 +161,7 @@ def kalip_mi_tur(tur_str, kalip_adlari=None) -> bool:
         return False
     if kalip_adlari:
         return k in kalip_adlari or turkce_kucuk(k) in [turkce_kucuk(x) for x in kalip_adlari]
-    if k.endswith(" dizisi") or k.startswith("kesit ") or k.startswith("belki ") or k.startswith("sözlük["):
+    if dizi_turu_mu(k) or k.startswith("kesit ") or k.startswith("belki ") or k.startswith("sözlük["):
         return False
     if re.match(r"^\d+\s+", k):
         return False
@@ -170,7 +172,7 @@ def dbt_mi_tur(tur_str, kalip_adlari=None) -> bool:
     if not tur_str:
         return False
     k = kanonik_tur(tur_str)
-    if k.endswith(" dizisi") or sozluk_turlerini_ayir(k) is not None:
+    if dizi_turu_mu(k) or sozluk_turlerini_ayir(k) is not None:
         return True
     if re.match(r"^\d+\s+", k):
         return True
@@ -184,7 +186,7 @@ def bilesik_bellek_turu_mu(tur_str, kalip_adlari=None) -> bool:
     k = kanonik_tur(tur_str)
     if k == "Bölge":
         return True
-    if k.endswith(" dizisi") or sozluk_turlerini_ayir(k) is not None or re.match(r"^\d+\s+", k):
+    if dizi_turu_mu(k) or sozluk_turlerini_ayir(k) is not None or re.match(r"^\d+\s+", k):
         return True
     return kalip_mi_tur(k, kalip_adlari)
 
@@ -209,7 +211,7 @@ def tur_etiketi(tur_adi) -> str:
         return f"belki_{tur_etiketi(k[6:].strip())}"
     if k.startswith("kesit "):
         return f"kesit_{tur_etiketi(k[6:].strip())}"
-    if k.endswith(" dizisi"):
+    if dizi_turu_mu(k):
         return f"dizi_{tur_etiketi(k[:-7].strip())}"
     if m := re.match(r"^(\d+)\s+(.+)$", k):
         return f"arr_{m.group(1)}_{tur_etiketi(m.group(2).strip())}"
@@ -5323,7 +5325,7 @@ class AsmUretici:
             return 48
         if ikili_yazmac_turu_mu(k):
             return 16
-        if k.endswith(" dizisi"):
+        if dizi_turu_mu(k):
             return 24
         if m := re.match(r"^(\d+)\s+(.+)$", k):
             n = int(m.group(1))
@@ -5431,10 +5433,12 @@ class AsmUretici:
 
         toplanan_turler = {"kesit doğal8", "karakter dizisi"} | set(self.kaliplar.keys())
 
-        def _ekle_tur(t_str):
+        def _ekle_tur(t_str, d=None):
             if not t_str:
                 return
             k = kanonik_tur(t_str)
+            if (sozluk_turlerini_ayir(k) or ("", ""))[1].startswith("belki "):
+                raise PetekHatasi("Assembly arka ucunda henüz desteklenmiyor: değerleri 'belki' türünde olan sözlük", satir=getattr(d, "satir", 0), sutun=getattr(d, "sutun", 0))
             if not k or k in ("hata", "herhangi", "yok", "boş", "bos", "işlev", "kalıp", "metot", "yerleşik", "tür", "genel_kalıp", "genel_işlev") or k.startswith("modül<"):
                 return
             toplanan_turler.add(k)
@@ -5444,7 +5448,7 @@ class AsmUretici:
                 return
             if isinstance(d, (KalipTanimDugumu, IslevTanimDugumu)) and getattr(d, "tur_parametreleri", None):
                 return
-            _ekle_tur(getattr(d, "statik_tur", None))
+            _ekle_tur(getattr(d, "statik_tur", None), d)
             _ekle_tur(getattr(d, "ortuk_donusum", None))
             for attr_ad in ("sonuc_turu", "hedef_sonuc_turu", "sol_sonuc_turu", "kaynak_turu"):
                 _ekle_tur(getattr(d, attr_ad, None))
@@ -5501,7 +5505,7 @@ class AsmUretici:
                 el = k[6:].strip()
                 res.add(el)
                 res.add(f"{el} dizisi")
-            elif k.endswith(" dizisi"):
+            elif dizi_turu_mu(k):
                 elem = k[:-7].strip()
                 res.add(elem)
                 res.add(f"kesit {elem}")
@@ -5793,7 +5797,7 @@ class AsmUretici:
                     for _a_ad, a_tur_raw, ofset, a_boy in yerlesim:
                         a_tur = kanonik_tur(a_tur_raw)
                         a_tag = tur_etiketi(a_tur)
-                        if a_tur.endswith(" dizisi") or (a_tur in self.kaliplar):
+                        if dizi_turu_mu(a_tur) or (a_tur in self.kaliplar):
                             emit(f"    lea  rdi, [r12 + {ofset}]")
                             emit(f"    call _p_kopya_{a_tag}")
                             emit(f"    lea  rdi, [r13 + {ofset}]")
@@ -6146,7 +6150,7 @@ class AsmUretici:
                 emit("    pop  rbp")
                 emit("    ret")
 
-            elif k.endswith(" dizisi"):
+            elif dizi_turu_mu(k):
                 elem_tur = k[:-7].strip()
                 elem_tag = tur_etiketi(elem_tur)
                 elem_boy = self.tur_boyutu(elem_tur)
@@ -8156,7 +8160,7 @@ class AsmUretici:
             elem_tag = tur_etiketi(elem_tur)
             if ks.startswith("kesit "):
                 return
-            if ks.endswith(" dizisi"):
+            if dizi_turu_mu(ks):
                 self._emit("    mov  rdi, rax")
                 self._emit(f"    call _p_dizi_to_kesit_{elem_tag}")
                 return
@@ -8358,7 +8362,7 @@ class AsmUretici:
                 self._yerel_ofset = eski_of
                 return
 
-            if h_tur.endswith(" dizisi"):
+            if dizi_turu_mu(h_tur):
                 elem_tur = h_tur[:-7].strip()
                 elem_boy = self.tur_boyutu(elem_tur)
                 if isinstance(dugum.hedef, (DegiskenDugumu, NitelikErisimDugumu, IndeksErisimDugumu)) and not getattr(dugum.hedef, "ortuk_donusum", None):
@@ -8970,7 +8974,7 @@ class AsmUretici:
                 self._ifade_uret(dugum.dizi_ifadesi)
                 self._emit(f"    mov  qword ptr [rbp - {off_ptr}], rax")
                 self._emit(f"    mov  qword ptr [rbp - {off_len}], rdx")
-            elif kol_tur.endswith(" dizisi"):
+            elif dizi_turu_mu(kol_tur):
                 elem_tur = kol_tur[:-7].strip()
                 elem_boy = self.tur_boyutu(elem_tur)
                 if isinstance(dugum.dizi_ifadesi, (DegiskenDugumu, NitelikErisimDugumu, IndeksErisimDugumu)) and not getattr(dugum.dizi_ifadesi, "ortuk_donusum", None):
@@ -9433,6 +9437,8 @@ class AsmUretici:
 
         if isinstance(dugum, ListeDugumu):
             st = kanonik_tur(getattr(dugum, "statik_tur", ""))
+            if st.startswith("belki "):  # 'belki T dizisi' boş olabilen dizidir; öğeleri belki olan dizinin ayrı adı yok
+                raise PetekHatasi("Assembly arka ucunda henüz desteklenmiyor: öğeleri 'belki' türünde olan dizi", satir=dugum.satir, sutun=dugum.sutun)
             eski_of = self._yerel_ofset
             if m := re.match(r"^(\d+)\s+(.+)$", st):
                 N = int(m.group(1))
@@ -9455,7 +9461,7 @@ class AsmUretici:
                 self._yerel_ofset = eski_of
                 return
             else:
-                elem_tur = st[:-7].strip() if st.endswith(" dizisi") else "tam64"
+                elem_tur = st[:-7].strip() if dizi_turu_mu(st) else "tam64"
                 elem_boy = self.tur_boyutu(elem_tur)
                 n = len(dugum.elemanlar)
                 self._emit("    mov  edi, 24")
@@ -9781,7 +9787,7 @@ class AsmUretici:
             self._emit(f"    mov  qword ptr [rbp - {t_ptr}], rax")
             self._emit(f"    mov  qword ptr [rbp - {t_len}], rdx")
             elem_tag = None if h_tur == "metin" else tur_etiketi(h_tur[6:].strip())
-        elif h_tur.endswith(" dizisi"):
+        elif dizi_turu_mu(h_tur):
             elem_tag = tur_etiketi(h_tur[:-7].strip())
             if isinstance(hedef_d, (DegiskenDugumu, NitelikErisimDugumu, IndeksErisimDugumu)) and not getattr(hedef_d, "ortuk_donusum", None):
                 self._ref_uret(hedef_d, is_write=False)
@@ -9877,7 +9883,7 @@ class AsmUretici:
 
         if kol_tur.startswith("kesit "):
             elem_tur = kol_tur[6:].strip()
-        elif kol_tur.endswith(" dizisi"):
+        elif dizi_turu_mu(kol_tur):
             elem_tur = kol_tur[:-7].strip()
         elif m := re.match(r"^(\d+)\s+(.+)$", kol_tur):
             elem_tur = m.group(2).strip()
@@ -9902,7 +9908,7 @@ class AsmUretici:
         if kol_tur.startswith("kesit "):
             self._ifade_uret(dugum.koleksiyon)
             # rax=veri, rdx=uzunluk
-        elif kol_tur.endswith(" dizisi"):
+        elif dizi_turu_mu(kol_tur):
             if isinstance(dugum.koleksiyon, (DegiskenDugumu, NitelikErisimDugumu, IndeksErisimDugumu)) and not getattr(dugum.koleksiyon, "ortuk_donusum", None):
                 self._ref_uret(dugum.koleksiyon, is_write=False)
             else:
@@ -10840,7 +10846,7 @@ class AsmUretici:
             elif a_tur.startswith("kesit "):
                 self._ifade_uret(a)
                 self._emit("    mov  rax, rdx")
-            elif a_tur.endswith(" dizisi"):
+            elif dizi_turu_mu(a_tur):
                 self._ifade_uret(a)
                 self._emit("    mov  rax, qword ptr [rax + 8]")
             elif sozluk_turlerini_ayir(a_tur) is not None:
@@ -10931,7 +10937,7 @@ class AsmUretici:
             d_node = _arg0(0)
             x_node = _arg0(1)
             d_tur = kanonik_tur(getattr(d_node, "statik_tur", ""))
-            elem_tur = d_tur[:-7].strip() if d_tur.endswith(" dizisi") else "tam64"
+            elem_tur = dizi_ogesi_turu(d_tur, dugum, "Assembly")
             elem_tag = tur_etiketi(elem_tur)
             self._ref_uret(d_node, is_write=True)
             t_d = self._alan_ayir(8)
@@ -10962,7 +10968,7 @@ class AsmUretici:
             d_node = _arg0(0)
             x_node = _arg0(1)
             d_tur = kanonik_tur(getattr(d_node, "statik_tur", ""))
-            elem_tur = d_tur[:-7].strip() if d_tur.endswith(" dizisi") else "tam64"
+            elem_tur = dizi_ogesi_turu(d_tur, dugum, "Assembly")
             elem_tag = tur_etiketi(elem_tur)
             self._ifade_uret(d_node)
             self._emit("    mov  rdi, rax")
@@ -10994,7 +11000,7 @@ class AsmUretici:
         if islev_adi in ("çıkar", "cikar"):
             d_node = _arg0(0)
             d_tur = kanonik_tur(getattr(d_node, "statik_tur", ""))
-            elem_tur = d_tur[:-7].strip() if d_tur.endswith(" dizisi") else "tam64"
+            elem_tur = dizi_ogesi_turu(d_tur, dugum, "Assembly")
             elem_tag = tur_etiketi(elem_tur)
             self._ref_uret(d_node, is_write=True)
             t_d = self._alan_ayir(8)
@@ -11058,7 +11064,7 @@ class AsmUretici:
                 self._emit("    mov  rdi, rax")
                 self._emit("    mov  rsi, rdx")
                 self._emit(f"    call _p_kesit_to_dizi_{elem_tag}")
-            elif a_tur.endswith(" dizisi"):
+            elif dizi_turu_mu(a_tur):
                 elem_tag = tur_etiketi(a_tur[:-7].strip())
                 self._ifade_uret(a)
                 self._emit("    mov  rdi, rax")
@@ -11103,7 +11109,7 @@ class AsmUretici:
                 self._emit("    test rdx, rdx")
                 self._emit("    sete al")
                 self._emit("    movzx eax, al")
-            elif a_tur.endswith(" dizisi"):
+            elif dizi_turu_mu(a_tur):
                 self._ifade_uret(a)
                 self._emit("    cmp  qword ptr [rax + 8], 0")
                 self._emit("    sete al")

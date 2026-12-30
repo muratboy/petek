@@ -57,7 +57,7 @@ Bu belge, Petek dilinin Sistem Kipi (`# kip: sistem`) programlarını doğrudan 
 
 ### 2.3 Deyimler ve Denetim Akışı
 - Değişken ve Sabit Tanımları: `değişken x: tür = değer`, `sabit y: tür = değer`.
-- Atama ve Bileşik Atama: `=`, `+=`, `-=`, `*=`, `//=`, `%=`, `/=`. Değişken ataması, dizi öğesi ataması (`d[i] += 1`), kalıp alanı ataması (`k.p.x = 3`).
+- Atama ve Bileşik Atama: `=`, `+=`, `-=`, `*=`, `//=`, `%=`, `**=`, `/=`. Değişken ataması, dizi öğesi ataması (`d[i] += 1`), kalıp alanı ataması (`k.p.x = 3`).
 - Şartlı Dallanma: `eğer ... ise`, `yoksa eğer ... ise`, `değilse`.
 - Döngüler:
   - `iken <koşul>:`
@@ -328,9 +328,7 @@ komutuyla derlenip çalıştırılmış, 0 bellek hatası, 0 sızıntı/taşma v
 ## 10. Sınırlamalar ve Desteklenmeyen Yapılar
 
 Bu aşamada bilinçli olarak kapsam dışı bırakılan ve karşılaşıldığında derleme anında açık hata veren yapılar:
-- **Sözlükler (`sözlük[K, V]`):** C arka ucunda henüz desteklenmiyor: sözlük.
-- **Koleksiyon Eşitliği (`==`, `!=`):** C arka ucunda henüz desteklenmiyor: dizi veya kalıp eşitliği.
-- **Seçimli DBT (`belki T dizisi`, `belki Nokta`):** C arka ucunda henüz desteklenmiyor: belki içinde DBT.
+- **Kalıp Eşitliği (`==`, `!=`):** C arka ucunda henüz desteklenmiyor: dizi veya kalıp eşitliği (dizi eşitliğini denetleyici reddeder).
+- **Öğeleri ya da Değerleri `belki` Olan Kaplar (`dizi[belki T]`, `sözlük[K, belki V]`):** C arka ucunda henüz desteklenmiyor. Kendisi boş olabilen dizi, sözlük ve kalıp (`belki T dizisi`, `belki Nokta`) desteklenir.
 - **Akış ve Görev Yapıları:** `seç`, `arı` (Aşama D ve C sonrası ele alınacaktır).
-- **Modüller:** `kullan` (modül içe aktarımı).
 - **Açık bellek yönetimi ve dinamik serbest bırakma:** K14 açık ayırıcı Aşama E'de ele alınacaktır.

@@ -1569,7 +1569,7 @@ def _sirali_dugum_alanlari(sinif):
 
 _SONRASI_EK_DUGUM_ALANLARI = {
     DegiskenDugumu: ("adli_islev_hedef", "yerlesik_sarmal"),
-    NitelikErisimDugumu: ("bagli_metot_hedef", "deger_okuma_dallari"),
+    NitelikErisimDugumu: ("bagli_metot_hedef", "deger_okuma_dallari", "yerlesik_sarmal"),
     AkisCagriDugumu: ("akis_h_ifade", "akis_sentetik_cagri", "akis_v_ifade"),
     ZincirCagriDugumu: ("zincir_cagri",),
     IslevCagrisiDugumu: (
@@ -2900,6 +2900,33 @@ class TurCikarici:
         self._not(dugum, "yerlesik_sarmal", kayit[1])
         return self._ifade_analiz_et(kayit[1])
 
+    def _metot_sarmali_turu(self, kb, fn, dugum):
+        """Değer olarak kullanılan varsayılan değerli metot (o.fn): '(o => ((x, n = 2) => o.fn(x, n)))(alıcı)' gibi
+        çözümlenir. Alıcı, değer okunurken bir kez hesaplanıp geçici düğümle verilir (C üreteci)."""
+        kayit = self._islev_sarmallari.get((id(dugum), kb.ad))
+        if kayit is None or kayit[0] is not dugum or kayit[2] is not fn:
+            yer = {"satir": dugum.satir, "sutun": dugum.sutun}
+            paramlar = fn.parametreler[1:] if fn.parametreler[:1] in (["bu"], ["kendisi"]) else fn.parametreler
+            for p in paramlar:
+                self.degisken_gorunen_adlari.setdefault(f"$a_{p}", p)
+            sarmal = KisaIslevDugumu(
+                [f"$a_{p}" for p in paramlar],
+                IslevCagrisiDugumu(NitelikErisimDugumu(DegiskenDugumu("$alici", **yer), fn.ad, **yer),
+                                   [DegiskenDugumu(f"$a_{p}", **yer) for p in paramlar], **yer),
+                varsayilanlar={f"$a_{p}": d for p, d in fn.varsayilanlar.items()}, **yer)
+            sarmal.islev_degeri, sarmal.bagli_metot = fn, True
+            dis = KisaIslevDugumu(["$alici"], sarmal, **yer)
+            for k in (sarmal, dis):
+                k.kaynak_id = getattr(dugum, "kaynak_id", 0)
+                k.modul_id = self.aktif_modul_id
+            cagri = IslevCagrisiDugumu(dis, [OrtaklikGeciciDugumu(**yer)], **yer)
+            self._islev_sarmallari[(id(dugum), kb.ad)] = kayit = (dugum, cagri, fn)
+        alici_turu = KalipTur(kb.ad, kb)
+        self._not(kayit[1].argumanlar[0], "ortaklik_gecici_tur", alici_turu)
+        self._not(kayit[1].argumanlar[0], "cikarilan_tur", alici_turu)
+        self._not(dugum, "yerlesik_sarmal", kayit[1])
+        return self._ifade_analiz_et(kayit[1])
+
     @staticmethod
     def _kaynak_imzasi(kaynak):
         """İşlev değeri kaynağının yorumlayıcıdaki (adı, parametre adları, varsayılanlı parametreleri); yerleşikte None."""
@@ -2912,7 +2939,8 @@ class TurCikarici:
         else:
             fn = nesne if tur == "adli" else nesne[1]
         paramlar = list(fn.parametreler)
-        if tur == "bagli_metot" and paramlar and paramlar[0] in ("bu", "kendisi"):
+        bagli = tur == "bagli_metot" or tur == "kisa" and getattr(d, "bagli_metot", False)
+        if bagli and paramlar and paramlar[0] in ("bu", "kendisi"):
             return None
         ad = getattr(fn, "gorunen_ad", None) or getattr(fn, "ad", "isimsiz")
         return ad, paramlar, [p for p in paramlar if p in (fn.varsayilanlar or {})]
@@ -3599,9 +3627,7 @@ class TurCikarici:
     def _bagli_metot_turu_al(self, kb, fn, dugum):
         """o.metot değer ifadesi (bağlı metot) için IslevTur döndürür."""
         if fn.varsayilanlar:
-            # İşlev değeri sabit sayıda argümanla çağrılır; yorumlayıcı eksik argümanda varsayılanı uygular
-            raise TurCikarimHatasi("varsayılan değerli metodu değer olarak kullanma derlemede henüz desteklenmiyor",
-                                   satir=getattr(dugum, "satir", None))
+            return self._metot_sarmali_turu(kb, fn, dugum)
         n_user, _p_adlari, _ek = self._metot_param_bilgisi(fn, kurucu_mu=False)
         anahtar = (self._aktif_baglam_anahtari(), dugum)
         h = self.islev_hucreleri.get(anahtar)

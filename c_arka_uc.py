@@ -110,7 +110,7 @@ from petek.calisma import (
     nitelik_bulunamadi_ipucu,
 )
 from petek.denetle import (
-    denetle_kaynak, tur_adi_norm, kanonik_tur_adi,
+    denetle_kaynak, tur_adi_norm, kanonik_tur_adi, dizi_turu_mu, dizi_ogesi_turu,
     kalip_degistiren_metotlari_analiz_et,
     tum_kaliplar_degistiren_metotlari_analiz_et,
     KalipSembolu, IslevSembolu
@@ -182,7 +182,7 @@ def kalip_mi_tur(tur_str, kalip_adlari=None):
         return False
     if kalip_adlari:
         return k in kalip_adlari or turkce_kucuk(k) in [turkce_kucuk(x) for x in kalip_adlari]
-    if k.endswith(" dizisi") or k.startswith("kesit ") or k.startswith("belki ") or k.startswith("sözlük["):
+    if dizi_turu_mu(k) or k.startswith("kesit ") or k.startswith("belki ") or k.startswith("sözlük["):
         return False
     if re.match(r"^\d+\s+", k):
         return False
@@ -194,7 +194,7 @@ def dbt_mi_tur(tur_str, kalip_adlari=None):
     if not tur_str:
         return False
     k = kanonik_tur(tur_str)
-    if k.endswith(" dizisi") or k.startswith("kesit ") or sozluk_turlerini_ayir(k) is not None:
+    if dizi_turu_mu(k) or k.startswith("kesit ") or sozluk_turlerini_ayir(k) is not None:
         return True
     if re.match(r"^\d+\s+", k):
         return True
@@ -214,7 +214,7 @@ def tur_etiketi(tur_adi):
         return f"belki_{tur_etiketi(k[6:].strip())}"
     if k.startswith("kesit "):
         return f"kesit_{tur_etiketi(k[6:].strip())}"
-    if k.endswith(" dizisi"):
+    if dizi_turu_mu(k):
         return f"dizi_{tur_etiketi(k[:-7].strip())}"
     if m := re.match(r"^(\d+)\s+(.+)$", k):
         return f"arr_{m.group(1)}_{tur_etiketi(m.group(2).strip())}"
@@ -251,7 +251,7 @@ def tur_c_karsiligi(tur_adi, dugum=None):
     if k.startswith("kesit "):
         alt = k[6:].strip()
         return f"p_kesit_{tur_etiketi(alt)}"
-    if k.endswith(" dizisi"):
+    if dizi_turu_mu(k):
         alt = k[:-7].strip()
         return f"p_dizi_{tur_etiketi(alt)}"
     if m := re.match(r"^(\d+)\s+(.+)$", k):
@@ -2779,10 +2779,12 @@ class CUretici:
         # 2. Türleri topla (çözülmüş kanonik türleri kullan)
         toplanan_turler = set(self.kaliplar.keys())
 
-        def _ekle_tur(t_str):
+        def _ekle_tur(t_str, d=None):
             if not t_str:
                 return
             k = kanonik_tur(t_str)
+            if (sozluk_turlerini_ayir(k) or ("", ""))[1].startswith("belki "):
+                raise PetekHatasi("C arka ucunda henüz desteklenmiyor: değerleri 'belki' türünde olan sözlük", satir=getattr(d, "satir", 0), sutun=getattr(d, "sutun", 0))
             if not k or k in ("hata", "herhangi", "yok", "boş", "bos", "işlev", "kalıp", "metot", "yerleşik", "tür", "genel_kalıp", "genel_işlev") or k.startswith("modül<"):
                 return
             toplanan_turler.add(k)
@@ -2792,7 +2794,7 @@ class CUretici:
                 return
             if isinstance(d, (KalipTanimDugumu, IslevTanimDugumu)) and getattr(d, "tur_parametreleri", None):
                 return
-            _ekle_tur(getattr(d, "statik_tur", None))
+            _ekle_tur(getattr(d, "statik_tur", None), d)
             _ekle_tur(getattr(d, "ortuk_donusum", None))
             for attr_ad in ("sonuc_turu", "hedef_sonuc_turu", "sol_sonuc_turu", "kaynak_turu"):
                 _ekle_tur(getattr(d, attr_ad, None))
@@ -2835,7 +2837,7 @@ class CUretici:
             res = set()
             if k.startswith("kesit "):
                 res.add(k[6:].strip())
-            elif k.endswith(" dizisi"):
+            elif dizi_turu_mu(k):
                 elem = k[:-7].strip()
                 res.add(elem)
                 res.add(f"kesit {elem}")
@@ -3506,7 +3508,7 @@ class CUretici:
                         kod.append("}")
                     kod.append("")
 
-                elif k.endswith(" dizisi"):
+                elif dizi_turu_mu(k):
                     elem_tur = k[:-7].strip()
                     tag = tur_etiketi(elem_tur)
                     c_elem = tur_c_karsiligi(elem_tur)
@@ -3941,7 +3943,7 @@ class CUretici:
             return expr
         if k in self.kaliplar:
             return f"p_kalip_kopya_{c_ad_parcasi(k)}({expr})"
-        if k.endswith(" dizisi"):
+        if dizi_turu_mu(k):
             return f"p_dizi_kopya_{tur_etiketi(k[:-7].strip())}({expr})"
         if m := re.match(r"^(\d+)\s+(.+)$", k):
             return f"p_arr_kopya_{m.group(1)}_{tur_etiketi(m.group(2).strip())}({expr})"
@@ -4106,7 +4108,7 @@ class CUretici:
                 if uzaklik_mi:
                     return f"p_arr_ref_uzaklik_{N}_{elem_tag}({base_ref}, (int64_t)({idx_kodu}), {sat}, {sut})"
                 return f"p_arr_ref_{N}_{elem_tag}({base_ref}, (int64_t)({idx_kodu}), {sat}, {sut}, {wr})"
-            elif h_tur.endswith(" dizisi"):
+            elif dizi_turu_mu(h_tur):
                 elem_tur = h_tur[:-7].strip()
                 elem_tag = tur_etiketi(elem_tur)
                 if uzaklik_mi:
@@ -4201,7 +4203,7 @@ class CUretici:
             h_sut = getattr(dugum.hedef, "sutun", dugum.sutun)
             op_map = {
                 "+=": "topla", "-=": "cikar", "*=": "carp",
-                "//=": "taban_bol", "%=": "taban_kalan", "^=": "us", "/=": "bol"
+                "//=": "taban_bol", "%=": "taban_kalan", "**=": "us", "/=": "bol"
             }
 
             if isinstance(dugum.hedef, IndeksErisimDugumu):
@@ -4256,7 +4258,7 @@ class CUretici:
                     )
                     c_arr_type = f"p_arr_{N}_{elem_tag}"
                     base_type = f"{c_arr_type}*"
-                elif h_tur.endswith(" dizisi"):
+                elif dizi_turu_mu(h_tur):
                     elem_tur = h_tur[:-7].strip()
                     elem_tag = tur_etiketi(elem_tur)
                     ref_call = (
@@ -4547,7 +4549,7 @@ class CUretici:
                 elem_tur = kol_tur[6:].strip()
                 len_expr = f"({kol_ref})->uzunluk"
                 elem_access_tmpl = f"({kol_ref})->veri[{{_i}}]"
-            elif kol_tur.endswith(" dizisi"):
+            elif dizi_turu_mu(kol_tur):
                 elem_tur = kol_tur[:-7].strip()
                 len_expr = f"({kol_ref})->uzunluk"
                 elem_access_tmpl = f"({kol_ref})->veri[{{_i}}]"
@@ -4921,7 +4923,7 @@ class CUretici:
                         ham = f"((p_belki_{alt_tag}){{ .var_mi = false }})" if isinstance(dugum, BosDugumu) else f"((p_belki_{alt_tag}){{ .var_mi = true, .deger = ({ham}) }})"
                     elif ht.startswith("kesit "):
                         elem_tag = tur_etiketi(ht[6:].strip())
-                        if src_tur.endswith(" dizisi"):
+                        if dizi_turu_mu(src_tur):
                             ham = f"p_dizi_to_kesit_{elem_tag}({ham})"
                         elif m_arr := re.match(r"^(\d+)\s+(.+)$", src_tur):
                             ham = f"p_arr_to_kesit_{m_arr.group(1)}_{elem_tag}({ham})"
@@ -4934,7 +4936,7 @@ class CUretici:
                 tag = tur_etiketi(elem_tur)
                 src_tur = kanonik_tur(getattr(dugum, "statik_tur", ""))
                 ham = self._ifade_uret_ham(dugum)
-                if src_tur.endswith(" dizisi"):
+                if dizi_turu_mu(src_tur):
                     return f"p_dizi_to_kesit_{tag}({ham})"
                 elif m := re.match(r"^(\d+)\s+(.+)$", src_tur):
                     N = m.group(1)
@@ -5035,6 +5037,8 @@ class CUretici:
 
         if isinstance(dugum, ListeDugumu):
             st = kanonik_tur(getattr(dugum, "statik_tur", ""))
+            if st.startswith("belki "):  # 'belki T dizisi' boş olabilen dizidir; öğeleri belki olan dizinin ayrı adı yok
+                raise PetekHatasi("C arka ucunda henüz desteklenmiyor: öğeleri 'belki' türünde olan dizi", satir=dugum.satir, sutun=dugum.sutun)
             if m := re.match(r"^(\d+)\s+(.+)$", st):
                 N = m.group(1)
                 elem_tur = m.group(2).strip()
@@ -5042,7 +5046,7 @@ class CUretici:
                 elem_kodlar = [self._ifade_uret(e) for e in dugum.elemanlar]
                 return f"((p_arr_{N}_{tag}){{ {{ {', '.join(elem_kodlar)} }} }})"
             else:
-                elem_tur = st[:-7].strip() if st.endswith(" dizisi") else "tam64"
+                elem_tur = st[:-7].strip() if dizi_turu_mu(st) else "tam64"
                 tag = tur_etiketi(elem_tur)
                 c_elem = tur_c_karsiligi(elem_tur)
                 n = len(dugum.elemanlar)
@@ -5076,7 +5080,7 @@ class CUretici:
                 if uzaklik_mi:
                     return f"p_arr_get_uzaklik_{N}_{elem_tag}({a_kodu}, (int64_t)({idx_kodu}), {sat}, {sut})"
                 return f"p_arr_get_{N}_{elem_tag}({a_kodu}, (int64_t)({idx_kodu}), {sat}, {sut})"
-            elif h_tur.endswith(" dizisi"):
+            elif dizi_turu_mu(h_tur):
                 elem_tag = tur_etiketi(h_tur[:-7].strip())
                 d_kodu = self._ifade_uret(dugum.hedef)
                 if uzaklik_mi:
@@ -5115,7 +5119,7 @@ class CUretici:
                 elem_tag = tur_etiketi(m.group(2).strip())
                 ref = self._ref_uret(dugum.hedef, is_write=False)
                 return f"p_arr_dilim_{N}_{elem_tag}({ref}, {has_bas}, (int64_t)({bas_kodu}), {has_bit}, (int64_t)({bit_kodu}), {sat}, {sut})"
-            elif h_tur.endswith(" dizisi"):
+            elif dizi_turu_mu(h_tur):
                 elem_tag = tur_etiketi(h_tur[:-7].strip())
                 d_kodu = self._ifade_uret(dugum.hedef)
                 return f"p_dizi_dilim_{elem_tag}({d_kodu}, {has_bas}, (int64_t)({bas_kodu}), {has_bit}, (int64_t)({bit_kodu}), {sat}, {sut})"
@@ -5314,7 +5318,7 @@ class CUretici:
                 elem_kodu = self._ifade_uret(dugum.eleman)
                 kol_kodu = self._ifade_uret(dugum.koleksiyon)
                 return f"p_icinde_arr_{N}_{elem_tag}({elem_kodu}, {kol_kodu})"
-            elif kol_tur.endswith(" dizisi"):
+            elif dizi_turu_mu(kol_tur):
                 elem_tag = tur_etiketi(kol_tur[:-7].strip())
                 elem_kodu = self._ifade_uret(dugum.eleman)
                 kol_kodu = self._ifade_uret(dugum.koleksiyon)
@@ -5613,7 +5617,7 @@ class CUretici:
             if m := re.match(r"^(\d+)\s+", a_tur):
                 val = self._ifade_uret(arg)
                 return f"({{ (void)({val}); (int64_t){m.group(1)}; }})"
-            if a_tur.endswith(" dizisi") or a_tur.startswith("kesit ") or sozluk_turlerini_ayir(a_tur) is not None:
+            if dizi_turu_mu(a_tur) or a_tur.startswith("kesit ") or sozluk_turlerini_ayir(a_tur) is not None:
                 val = self._ifade_uret(arg)
                 return f"({val}).uzunluk"
 
@@ -5637,7 +5641,7 @@ class CUretici:
             if sozluk_p := sozluk_turlerini_ayir(s_tur):
                 soz_ek = f"{tur_etiketi(sozluk_p[0])}__{tur_etiketi(sozluk_p[1])}"
                 return f"p_sozluk_temizlen_{soz_ek}({self._ref_uret(s_node, is_write=True)})"
-            if s_tur.endswith(" dizisi") or s_tur == "karakter dizisi":
+            if dizi_turu_mu(s_tur) or s_tur == "karakter dizisi":
                 return f"((void)(({self._ref_uret(s_node, is_write=True)})->uzunluk = 0))"
 
         if islev_adi == "anahtarlar" and raw_args:
@@ -5658,7 +5662,7 @@ class CUretici:
             d_node = raw_args[0]
             x_node = raw_args[1]
             d_tur = kanonik_tur(getattr(d_node, "statik_tur", ""))
-            elem_tur = d_tur[:-7].strip() if d_tur.endswith(" dizisi") else "tam64"
+            elem_tur = dizi_ogesi_turu(d_tur, dugum, "C")
             tag = tur_etiketi(elem_tur)
             ref = self._ref_uret(d_node, is_write=True)
             x_val = self._ifade_uret(x_node)
@@ -5668,7 +5672,7 @@ class CUretici:
             d_node = raw_args[0]
             x_node = raw_args[1]
             d_tur = kanonik_tur(getattr(d_node, "statik_tur", ""))
-            elem_tur = d_tur[:-7].strip() if d_tur.endswith(" dizisi") else "tam64"
+            elem_tur = dizi_ogesi_turu(d_tur, dugum, "C")
             tag = tur_etiketi(elem_tur)
             d_val = self._ifade_uret(d_node)
             x_val = self._ifade_uret(x_node)
@@ -5677,7 +5681,7 @@ class CUretici:
         if islev_adi in ("çıkar", "cikar"):
             d_node = raw_args[0]
             d_tur = kanonik_tur(getattr(d_node, "statik_tur", ""))
-            elem_tur = d_tur[:-7].strip() if d_tur.endswith(" dizisi") else "tam64"
+            elem_tur = dizi_ogesi_turu(d_tur, dugum, "C")
             tag = tur_etiketi(elem_tur)
             ref = self._ref_uret(d_node, is_write=True)
             idx_kodu = self._ifade_uret(raw_args[1]) if len(raw_args) > 1 else "-1"
@@ -5694,7 +5698,7 @@ class CUretici:
             if a_tur in self.kaliplar:
                 c_kad = c_ad_parcasi(a_tur)
                 return f"p_kalip_kopya_{c_kad}({self._ifade_uret(arg)})"
-            if a_tur.endswith(" dizisi"):
+            if dizi_turu_mu(a_tur):
                 tag = tur_etiketi(a_tur[:-7].strip())
                 return f"p_dizi_kopya_{tag}({self._ifade_uret(arg)})"
             if m := re.match(r"^(\d+)\s+(.+)$", a_tur):
@@ -5742,7 +5746,7 @@ class CUretici:
                 return f"(!(({val_kodu}).var_mi))"
             if a_tur == "metin":
                 return f"(({val_kodu})[0] == '\\0')"
-            if a_tur.endswith(" dizisi") or a_tur.startswith("kesit ") or sozluk_turlerini_ayir(a_tur) is not None:
+            if dizi_turu_mu(a_tur) or a_tur.startswith("kesit ") or sozluk_turlerini_ayir(a_tur) is not None:
                 return f"(({val_kodu}).uzunluk == 0)"
             if m := re.match(r"^(\d+)\s+", a_tur):
                 return f"({{ (void)({val_kodu}); {'true' if int(m.group(1)) == 0 else 'false'}; }})"
@@ -18346,7 +18350,10 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 self.ek_yardimcilar.setdefault(f"yerlesik_kimlik_{parca}", f"static const char p_yerlesik_kimlik_{parca} = 0;")
                 kimlik = f"&p_yerlesik_kimlik_{parca}"
             fn_d = getattr(e, "islev_degeri", None)
-            if fn_d is not None:
+            bagli = getattr(e, "bagli_metot", False)
+            if bagli:
+                temsil = c_egitim_metin_kacir(f"<bağlı metot {fn_d.ad}>")
+            elif fn_d is not None:
                 temsil = c_egitim_metin_kacir(f"<işlev {getattr(fn_d, 'gorunen_ad', None) or fn_d.ad}({', '.join(fn_d.parametreler)})>")
                 parca = c_ad_parcasi(fn_d.ad)
                 self.ek_yardimcilar.setdefault(f"islev_kimlik_{parca}", f"static const char p_islev_kimlik_{parca} = 0;")
@@ -18374,7 +18381,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 if getattr(e, "yerlesik_degeri", None):
                     tanim = self._islev_tanimi(e.yerlesik_imzasi[0], e.yerlesik_imzasi[1], esnek=not e.kesin_arg_sayisi)
                 elif fn_d is not None:
-                    tanim = self._islev_tanimi(getattr(fn_d, "gorunen_ad", None) or fn_d.ad, fn_d.parametreler, fn_d.varsayilanlar)
+                    alici = 1 if bagli and fn_d.parametreler[:1] in (["bu"], ["kendisi"]) else 0
+                    tanim = self._islev_tanimi(getattr(fn_d, "gorunen_ad", None) or fn_d.ad, fn_d.parametreler, fn_d.varsayilanlar, alici)
                 else:
                     tanim = self._islev_tanimi("isimsiz", e.parametreler, e.varsayilanlar)
                 parcalar.append(f"{vfn}->tanim = {tanim};")
@@ -18710,6 +18718,13 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 return self._nitelik_yok_kodu(e.nitelik_yok_kalip, hedef_ic, hk, e.nitelik, e.satir, e.sutun, self._tur(e))
             if nt == "deger_kalip_okuma":
                 return self._deger_nitelik_okuma_uret(e, hk)
+            if nt == "bagli_metot" and getattr(e, "yerlesik_sarmal", None) is not None:
+                vo, gecici = self._yeni_gecici("ko"), e.yerlesik_sarmal.argumanlar[0]
+                self._ortaklik_gecici_adlari[id(gecici)] = vo
+                try:
+                    return f"({{ {hedef_ic.c_tur()} {vo} = {hk}; {self._ifade_uret(e.yerlesik_sarmal)}; }})"
+                finally:
+                    del self._ortaklik_gecici_adlari[id(gecici)]
             if nt == "bagli_metot":
                 kb, fn_m = e.bagli_metot_hedef
                 it = self._tur(e)
