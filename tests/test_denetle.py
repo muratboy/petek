@@ -1598,18 +1598,20 @@ class TestDenetleKesinHatalar(unittest.TestCase):
             "kısa işlevde varsayılan: hata varsayılanın yerinde", "iç işlev: hata içteki satırda",
             "blokta işlev: çalışmayan dal", "blokta işlev: hata kendi satırında", "tür koruması: çalışmayan dalda atanan ad",
             "içerir_mi: kümede dizi aranamaz", "boş olabilen öğeler: boşta duran işlevler"}
-        # 'dene' içinde bilerek denenirken de bildirilir
-        yakalanan = ("sabit_yakalanir", "tanımsız işleve adlı argüman", "koşullu hata: dene ile yakalanır", "koşullu hata: anahtar, eleman ve atama")
+        # 'dene' içinde bilerek denenirken de bildirilir (hata sayısı)
+        yakalanan = {"sabit_yakalanir": 1, "tanımsız işleve adlı argüman": 1, "koşullu hata: dene ile yakalanır": 1,
+                     "koşullu hata: anahtar, eleman ve atama": 1, "karışık değer: yerleşikte eksik ve fazla argüman dene içinde": 2}
         # Tanımsız adın, sabite atamanın ve boş nesnenin denetimdeki iletisi eskiden beri farklıdır; satır aynıdır
         kendi_iletisi = {"anahtar_tirnaksiz", "sirada_tirnaksiz", "sabite_atama", "sabite_ekleme", "sabit_coklu_atama", "sabit_dongude",
-                         "oneri_uzak_ad", "oneri_yakin_ad", "bos_nokta", "iç işlev: önerilen ad dıştakinin"}
+                         "oneri_uzak_ad", "oneri_yakin_ad", "bos_nokta", "iç işlev: önerilen ad dıştakinin",
+                         "karışık değer: yakalanmayan eksik nitelik önerisi"}
         for ad, kod, _cikti, ileti, ipucu, satir, _derleme in DORT_MOTOR_VAKALARI:
             if ad == "koşullu hata: çalışmayan dal":  # hiç çalışmayan satırdaki hatalar da bildirilir
                 continue
             with self.subTest(ad):
                 hatalar = [(h.mesaj, h.ipucu, h.satir) for h in denetle_kaynak(kod)[0]]
                 if ileti is None:
-                    self.assertEqual(hatalar, [] if ad not in yakalanan else hatalar[:1])
+                    self.assertEqual(hatalar, hatalar[:yakalanan.get(ad, 0)])
                 elif ad in kendi_iletisi:
                     self.assertEqual(hatalar[0][2], satir)
                 elif hatalar or ad not in susabilir:

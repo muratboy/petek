@@ -4351,12 +4351,11 @@ function _kesirliUslu(a, b) {   // a ** b; a > 0, b tam sayı değil
   return new Ondalik(0, s.k, s.us + Number(n));
 }
 function ondalikUs(a, b) {    // Decimal ** Decimal
+  if (b.k === 0n) return new Ondalik(0, 1n, 0);
   if (a.k === 0n) {
-    if (b.k === 0n) throw czh("Karmaşık sayı sonuçları desteklenmiyor.");
     if (b.isaret) throw czh("Sıfırın negatif kuvveti alınamaz.");
     return new Ondalik(0, 0n, 0);
   }
-  if (b.k === 0n) return new Ondalik(0, 1n, 0);
   let s;
   if (ondalikTamMi(b)) {
     const n = ondalikKesik(b);
@@ -6565,7 +6564,7 @@ function pyJsonDumps(deger, girinti) {
     if (typeof v === "string") return pyJsonMetinKacis(v);
     if (Array.isArray(v)) {
       if (!v.length) return "[]";
-      if (gorulen.has(v)) ret("json_metin: döngüsel başvuru");
+      if (gorulen.has(v)) throw czh("JSON metnine dönüştürme hatası: yapı kendini içeriyor (döngüsel başvuru).");
       gorulen.add(v);
       try {
         const ogeler = v.map(x => yaz(x, derinlik + 1));
@@ -6576,7 +6575,7 @@ function pyJsonDumps(deger, girinti) {
     }
     if (v instanceof Sozluk && !v.modul) {
       if (v.boyut === 0) return "{}";
-      if (gorulen.has(v)) ret("json_metin: döngüsel başvuru");
+      if (gorulen.has(v)) throw czh("JSON metnine dönüştürme hatası: yapı kendini içeriyor (döngüsel başvuru).");
       gorulen.add(v);
       try {
         const ciftler = [];

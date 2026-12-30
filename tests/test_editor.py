@@ -498,7 +498,7 @@ class TestEditorVSCode(unittest.TestCase):
         sunucu = PetekDilSunucusu(girdi_akisi=io.BytesIO(), cikti_akisi=io.BytesIO())
         istek = lambda uri: sunucu.petek_derlenebilirlik({"textDocument": {"uri": uri}})
         sunucu.belgeler["file:///tmp/a.bal"] = "değişken x = 2\nyazdır(x ** 10)\n"
-        sunucu.belgeler["file:///tmp/b.bal"] = 'yazdır(1)\ndeğişken s = {"a": 1, "b": küme([1])}\n'
+        sunucu.belgeler["file:///tmp/b.bal"] = 'yazdır(1)\ndeğişken s = {1: "a", "b": 2}\n'
         sunucu.belgeler["file:///tmp/c.bal"] = "# kip: sistem\nişlev ana() -> tam32:\n    döndür 0\n"
         sunucu.belgeler["file:///tmp/d.bal"] = "yazdır((1\n"
         stdout = io.StringIO()
@@ -538,7 +538,7 @@ class TestEditorVSCode(unittest.TestCase):
                 sonuc = sunucu.petek_derlenebilirlik({"textDocument": {"uri": ana.as_uri()}})
                 return tuple(sonuc.get(a) for a in ("durum", "dosya", "satir"))
 
-            self.assertEqual(istek('işlev k(a)\n    döndür {"a": 1, "b": küme([1])}\n'), ("derlenemez", str(kovan), 2))
+            self.assertEqual(istek('işlev k(a)\n    döndür {1: "a", "b": 2}\n'), ("derlenemez", str(kovan), 2))
             self.assertEqual(istek("işlev k(a)\n    döndür [0] * 3\n"), ("hatali", str(kovan), 2))
             self.assertEqual(istek("işlev k(a)\n    döndür = a\n"), ("hatali", str(kovan), 2))
             self.assertEqual(istek("işlev k(a) = a\n"), ("derlenebilir", None, None))

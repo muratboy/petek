@@ -909,6 +909,19 @@ yaz(say())
 3
 ```
 
+İşlev de bir değerdir: listede ya da sözlükte durabilir ve oradan çağrılabilir. Uzun bir `eğer` zinciri yerine bir işlem tablosu yazılabilir:
+
+```petek
+işlemler = {"topla": (a, b) => a + b, "çarp": (a, b) => a * b}
+her ad, işlem içinde işlemler
+    yaz(ad, işlem(6, 7))
+```
+
+```çıktı
+topla 13
+çarp 42
+```
+
 **Kapsam kuralı.** İşlevin içinde, dışarıda tanımlı bir değişkene `=` ile atama yapmak dıştaki değişkeni değiştirir; Petek bunu bir uyarıyla bildirir. Yalnızca işlevin içinde kullanılacak yeni bir değişken için `değişken x = ...` yaz.
 
 ```petek
@@ -1174,6 +1187,34 @@ yaz(Tarla(1, 2).ilk_alan, Tarla(1, 2).alan())
 ```çıktı
 600 1500
 600 2
+```
+
+Farklı kalıplardan nesneler aynı listede durabilir; aynı adlı metotları birlikte kullanılır:
+
+```petek
+kalıp Dikdörtgen:
+    en = 1
+    boy = 1
+
+    işlev alan()
+        döndür bu.en * bu.boy
+
+kalıp Kare:
+    kenar = 1
+
+    işlev alan()
+        döndür bu.kenar * bu.kenar
+
+şekiller = [Dikdörtgen(2, 5), Kare(3)]
+her ş içinde şekiller
+    yaz(ş.alan())
+yaz(toplam(eşle(şekiller, ş => ş.alan())))
+```
+
+```çıktı
+10
+9
+19
 ```
 
 ## 16. Hatalar ve hata yakalama

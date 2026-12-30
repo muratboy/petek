@@ -1713,6 +1713,8 @@ def islem(sol, islec, sag):
         d_sag = Decimal(sag) if isinstance(sag, int) else sag
         if d_sol == 0 and d_sag < 0:
             raise CalismaZamaniHatasi("Sıfırın negatif kuvveti alınamaz.")
+        if d_sag == 0:
+            return 1  # Decimal 0 ** 0'ı tanımsız sayar; tam sayılarda da 1'dir
         try:
             sonuc = d_sol ** d_sag
         except DivisionByZero:

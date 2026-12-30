@@ -401,7 +401,7 @@ Koşul ifadelerinde (`eğer`, `iken`, `olana kadar`, `ve`, `veya`, `değil`) bir
 - **Tam sayılar sınırsızdır (karar: 2026-12-12):** `2 ** 20000` hesaplanır ve 6021 basamağıyla yazdırılır; `sayı(...)`, `json_çöz` ve kaynaktaki uzun sayılar için de basamak sınırı yoktur (Python'un 4300 basamaklık tam sayı ↔ metin sınırı Petek'e geçmez). Yalnız web oyun alanı bu sınırı korur (bkz. §4.13). Derlenmiş programda tam sayılar 64 bittir (`docs/DERLEME.md`).
 - **Bölme (`/`):** Her zaman duyarlıklı bölme yapar; sonuç tamsa tam sayıdır (`4 / 2` → `2`), değilse 28 basamaklı ondalık (`1 / 3` ekrana `0.333333333333333` yazılır). `%` ve `**` da tam çıkan sonucu tam sayı yapar; `+`, `-`, `*` ise ondalık işlenenle ondalık kalır (`1.5 + 0.5` ondalık `2.0`'dır, ekrana `2` yazılır). Ayrım kesirle işlemde görünür: tam sayı ile kesir kesir verir (`(4 / 2) + kesir(1, 3)` → `7/3`), ondalık ile kesir ondalık (`2.0 + kesir(1, 3)` → `2.33333333333333`). Sıfıra bölme `CalismaZamaniHatasi` verir.
 - **Tam Bölme (`//`) ve Kalan (`%`):** Tam sayılı bölme ve kalan işlemlerini yapar. Tam sayılarda `int`, ondalıklarda `Decimal` üretir.
-- **Üs Alma (`**`):** Sağdan birleşimlidir (`2 ** 3 ** 2` -> `2 ** 9 = 512`); tekli eksiden önce bağlanır (`-2 ** 2` -> `-4`). Tam sayı ya da kesir sonucunun yaklaşık 80 milyondan (2²⁸ ikili) çok basamağı olacaksa işlem yapılmadan `Üs almanın sonucu çok büyük: …` hatası verilir (`9 ** 9 ** 9`).
+- **Üs Alma (`**`):** Sağdan birleşimlidir (`2 ** 3 ** 2` -> `2 ** 9 = 512`); tekli eksiden önce bağlanır (`-2 ** 2` -> `-4`). Her sayının sıfırıncı kuvveti 1'dir, sıfırınki de (`0 ** 0`, `0.0 ** 0`). Tam sayı ya da kesir sonucunun yaklaşık 80 milyondan (2²⁸ ikili) çok basamağı olacaksa işlem yapılmadan `Üs almanın sonucu çok büyük: …` hatası verilir (`9 ** 9 ** 9`).
 - **Normalize Gösterim:** Sayılar metne çevrilirken ve ekrana yazdırılırken en çok 15 anlamlı basamakla yuvarlanır ve `1e+20` gibi bilimsel üslü gösterim yerine açık basamaklar yazılır (`sayi_metinlestir`).
 - **Okul Yuvarlaması:** `yuvarla(sayı, basamak=0)` işlevi okul matematiğindeki "yarım yukarı" (`ROUND_HALF_UP`) kuralıyla çalışır (örn. `2.5 -> 3`, `-2.5 -> -3`).
 
@@ -555,7 +555,7 @@ işlev kare(x)
 - **Elemanlar** sözlük anahtarı gibi değişmez değerlerdir (sayı, metin, mantık, boş); dizi, sözlük ya da küme eleman olamaz. Aynı eleman bir kez bulunur (`{1, 1.0, "1"}` → `{1, "1"}`). Ekleme sırası korunur: yazdırma ve yineleme bütün motorlarda aynıdır.
 - **Yazdırma:** `{1, 2, 3}`; boş küme `küme()`. `tür(A)` → `"küme"`, boş küme yanlış sayılır.
 - **İşlemler:** `x içinde A`, `uzunluk(A)`, `her x için A içinde`, `A == B` (sıradan bağımsız), `ekle(A, x)` (yerinde), `çıkar(A, x)` (yoksa hata), `birleşim(A, B)`, `kesişim(A, B)`, `fark(A, B)`, `alt_küme_mi(A, B)`, `küme_mi(x)`, `boş_mu(A)`, `içerir_mi(A, x)` (`x A içinde` ile aynı); UFCS ile `A.birleşim(B)`. `dizi(A)`, `sırala(A)`, `toplam(A)`, `en_büyük(A)` gibi dizi işlevleri kümeyi elemanlarının dizisi olarak alır. `A + B`, `A - B`, `A < B` hata verir ve küme işlevlerine yönlendirir.
-- Derleyici (`petek derle`) tek türlü kümeleri derler (`küme[tam]`, `küme[metin]` ...); sistem kipinde desteklenmez.
+- Derleyici (`petek derle`) kümeleri derler, elemanları farklı türde olanları da; sistem kipinde desteklenmez.
 
 ```petek
 A = {1, 2, 3}
@@ -830,7 +830,6 @@ Aşağıdaki kurallar kodda uygulanmış olmakla birlikte henüz doğrudan adanm
 1. **Güvenli Mod Dosya Engeli Varyasyonları:** `dosya_sil`, `dosya_ekle`, `dosya_var_mı`, `petek_yaz`, `petek_oku` işlevlerinin güvenli modda `CalismaZamaniHatasi` fırlattığının doğrudan testi (`test_petek.py`'da yalnızca `sayı_oku` ve `web_guvenli_mod` test edilmiştir).
 2. **Hatalı Girinti Seviyesi Hatası:** Önceki girinti seviyeleriyle örtüşmeyen girintide fırlatılan `SozcukHatasi("Hatalı girinti seviyesi...")` testi.
 3. **Çok Satırlı Blok Yorumu:** `/* ... */` çok satırlı yorum sözdiziminin belirteç çözümleyicide yok sayıldığının doğrudan testi.
-4. **Sıfır Üssü Sıfır ve Negatif Üsler:** `0 ** 0` ve kesirli negatif üs köşe durumlarının matematiksel hata davranış testi.
 
 ---
 

@@ -809,6 +809,29 @@ AYNI_PROGRAMLAR = [
     ("yaz_es_adlari", "yaz(\"bal\", 1, 2.5, doğru, boş, [1, 2])\nyaz()\nyazdır(\"eş\")\nyazdir(\"ascii\")\n10 -> yaz\n\"nokta\".yaz()\nişlev f()\n    yaz(\"iç\")\n    döndür 1\nyaz(f(), \"{f()}\")\n"),
     ("yaz_kullanici_tanimi", "işlev yaz(x)\n    yazdır(\"<\" + metin(x) + \">\")\nyaz(5)\n5 -> yaz\n"),
     ("yaz_degisken", "yaz = 30\nyazdır(yaz + 1)\n"),
+    # Karma değerli kaplarda kalıp, işlev, küme ve kesir
+    ("tur_degisimi", "değişken x = 5\nx = küme([1])\nyazdır(x)\n"),
+    ("karisik_liste", "değişken l = [1, küme([1])]\nyazdır(l)\n"),
+    ("karisik_ic_ice_liste", "değişken m = [[1], [küme([1])]]\nyazdır(m)\n"),
+    ("sozluk_karisik_deger", "değişken s = {\"a\": 1, \"b\": küme([1])}\nyazdır(s)\n"),
+    ("farkli_param_sayisi_islev", "değişken f = x => x + 1\nf = (a, b) => a + b\nyazdır(f(1))\n"),
+    ("belki_uyumsuz_tur", "değişken x = boş\nx = 5\nx = küme([1])\nyazdır(x)\n"),
+    ("karma_ve_degeri", "değişken x = 5\nyazdır(x ve küme([1]))\n"),
+    ("kendini_iceren_islev",
+     "f = x => x(x)\nyazdır(f(y => 5))\nfakt = (öz, n) => n < 2 ise 1 yoksa n * öz(öz, n - 1)\nyazdır(fakt(fakt, 5))\n"
+     "Y = g => (x => x(x))(x => g(y => x(x)(y)))\nyazdır(Y(öz => n => n < 2 ise 1 yoksa n * öz(n - 1))(6))\n"),
+    ("kendini_iceren_liste", "değişken l = []\nekle(l, l)\nyazdır(l)\n"),
+    ("karsilikli_dongusel_liste", "değişken a = []\ndeğişken b = []\nekle(a, b)\nekle(b, a)\nyazdır(a)\n"),
+    ("sozluk_kendini_iceren", "değişken s = {}\ns[\"a\"] = s\nyazdır(s)\n"),
+    ("bos_kendini_iceren_liste", "değişken l = [boş]\nekle(l, l)\nyazdır(l)\n"),
+    ("karisik_kesir_ve_json_hata",
+     's = {"oran": kesir(1, 3), "k": {1, 2}, "n": 0}\n'
+     'kalıp N:\n    x = 1\n'
+     'x = kesir(1, 2); y = x; x = 0.5\n'
+     'yazdır(s["oran"] + 1, 2 + s["oran"], -s["oran"], pay(s["oran"]), payda(s["oran"]), y, x, x + 1)\n'
+     'yazdır(toplam([s["oran"], 1]), ortalama([s["oran"], 1]))\n'
+     'l = [N(), {1}, x => x, s["oran"]]\n'
+     'her o içinde l:\n    dene\n        yazdır(json_metin(o))\n    yakala h\n        yazdır(h)\n'),
 ]
 
 # Girdi okuyan programlar: (ad, kod, stdin). Yorumlayıcı ile derlenmiş ikili aynı girdiyle çalışır.
@@ -833,17 +856,11 @@ RED_PROGRAMLAR = [
     ("a34_dosya_oku_sayi_yol", 'yazdır(dosya_oku(123))\n'),
     # Varsayılanlı metodu/işlevi değer olarak kullanma: işlev değeri sabit sayıda argümanla çağrılır (Aşama 3.2b kapsam dışı)
     ("bagli_metot_varsayilanli", 'kalıp K:\n    a = 1\n    işlev topla(bu, c = 10):\n        döndür bu.a + c\nk = K()\ndeğişken f = k.topla\nyazdır(f())\n'),
-    ("tur_degisimi", "değişken x = 5\nx = küme([1])\nyazdır(x)\n"),
     # Bildirimden önceki yazma küresele gider; küresel başka türde olduğundan derlenemez (sessizce yerele yazılmaz)
     ("golge_yazma_tur_farki", "b = 1\nişlev f():\n    b = \"x\"\n    değişken b = \"y\"\n    yazdır(b)\nf()\nyazdır(b)\n"),
-    ("karisik_liste", "değişken l = [1, küme([1])]\nyazdır(l)\n"),
-    ("karisik_ic_ice_liste", "değişken m = [[1], [küme([1])]]\nyazdır(m)\n"),
-    ("kendini_iceren_liste", "değişken l = []\nekle(l, l)\nyazdır(l)\n"),
-    ("karsilikli_dongusel_liste", "değişken a = []\ndeğişken b = []\nekle(a, b)\nekle(b, a)\nyazdır(a)\n"),
     ("toplam_ic_ice_liste", "yazdır(toplam([[1, 2], [3]]))\n"),
-    ("sozluk_karisik_deger", "değişken s = {\"a\": 1, \"b\": küme([1])}\nyazdır(s)\n"),
     ("sozluk_karisik_anahtar", "değişken s = {1: \"a\", \"b\": \"c\"}\nyazdır(s)\n"),
-    ("sozluk_kendini_iceren", "değişken s = {}\ns[\"a\"] = s\nyazdır(s)\n"),
+    ("sozluk_tam_kendini_iceren", "değişken s = {1: 2}\ns[3] = s\nyazdır(s)\n"),
     ("sozluk_noktayla_atama", "değişken s = {\"a\": 1}\ns.a = 5\nyazdır(s)\n"),
     ("kalip_ic_ice", "işlev f():\n    kalıp K:\n        x = 1\n    döndür 1\nyazdır(f())\n"),
     ("kalip_dinamik_dis_alan", "kalıp N:\n    x = 1\ndeğişken n = N()\nn.yeni = 2\n"),
@@ -851,16 +868,11 @@ RED_PROGRAMLAR = [
     ("kalip_kucuktur", "kalıp N:\n    x = 1\nyazdır(N() < N())\n"),
     ("bos_olabilen_diziden_dizi", "x = boş\neğer 1 > 0 ise\n    x = [1]\nyazdır(dizi(x))\n"),
     ("s4_ufcs_bildirim_oncesi_golge", "işlev iki(x):\n    döndür x * 2\nişlev dene_f():\n    a = (5).iki()\n    değişken iki = x => x + 100\n    döndür a + (5).iki()\nyazdır(dene_f())\n"),
-    ("kendini_iceren_islev", "değişken f = x => x(x)\nyazdır(f(f))\n"),
-    ("farkli_param_sayisi_islev", "değişken f = x => x + 1\nf = (a, b) => a + b\nyazdır(f(1))\n"),
     ("islev_kucuktur", "değişken f = x => x\ndeğişken g = x => x\nyazdır(f < g)\n"),
     ("sayiyi_cagir", "değişken x = 5\nyazdır(x(3))\n"),
     # İşlev indekslenemez: 'f[i](5)' eskiden sessizce f(5) gibi çalışıyordu
     ("islev_indeksleme", "işlev f(x):\n    döndür x * 3\ni = 0\nyazdır(f[i](5))\n"),
     ("suzul_metin", "süzül(\"ab\", h => h == \"a\")\n"),
-    ("belki_uyumsuz_tur", "değişken x = boş\nx = 5\nx = küme([1])\nyazdır(x)\n"),
-    ("bos_kendini_iceren_liste", "değişken l = [boş]\nekle(l, l)\nyazdır(l)\n"),
-    ("karma_ve_degeri", "değişken x = 5\nyazdır(x ve küme([1]))\n"),
     # Aşama 4.1 açık retler
     ("a41_bekle_metin", 'bekle("1")\n'),
     ("a41_grupla_liste_anahtar", "yazdır(grupla([1, 2], x => [x]))\n"),
@@ -890,6 +902,7 @@ TUZAK_PROGRAMLAR = [
     ("s9_sifir_negatif_us", "yazdır(0 ** -1)\n", "Sıfırın negatif kuvveti"),
     ("s10_cok_derin_yazdirma", "kalıp Dugum:\n    sonraki = boş\nd = Dugum()\n300000 kez tekrarla:\n    d = Dugum(d)\nyazdır(d)\n", "çok derin"),
     ("s14_tanimsiz_ufcs_alici_sirasi", "(1 / 0).olmayan()\n", "Sıfıra bölme"),
+    ("karisik_kalip_dinamik_alan", "kalıp K:\n    x = 1\nl = [K(), 2]\nl[0].yeni = 5\n", "yeni alan eklenemez"),
 ]
 
 
@@ -2472,8 +2485,8 @@ KESIR_ONDALIK_KOD = ('yazdır(kesir(1, 3) == 0.3333333333333333333333333333, kes
                      'kesir(1, 3) < 0.3333333333333333333333333334, 0.3333333333333333333333333333 < kesir(1, 3))\n')
 KESIR_RET_PROGRAMLARI = [
     ("yazdır(kesir(1, 2) ** kesir(1, 2))\n", "kesir üs derlemede desteklenmiyor"),
-    ("x = kesir(1, 2)\nx = 0.5\nyazdır(x)\n", "önce kesir"),
-    ("yazdır([kesir(1, 2), 0.5])\n", "karışık liste türleri: kesir ve gerçek"),
+    ("x = kesir(1, 2)\nx = {1: 2}\nyazdır(x)\n", "önce kesir"),
+    ("yazdır([kesir(1, 2), {1: 2}])\n", "karışık liste türleri: kesir ve sözlük[tam, tam]"),
 ]
 KESIR_TUZAK_PROGRAMLARI = [
     # Tam sayı tutan kesir değişkeni tam sayıya bölünürse yorumlayıcıda ondalık sayı çıkar
@@ -2680,9 +2693,7 @@ CSV_DERLEME_KOD = (
     'yazdır(csv_çöz("sep=;\r\nx;y\r\n1,5;0532\r\n"), csv_çöz("\ufeffa\tb\n-0\t+3\n"), csv_çöz("a|b\n1|2\n", "|"))\n'
 )
 CSV_RET_PROGRAMLARI = [
-    ('s = csv_çöz("a,b\\n1,x\\n")\nyazdır(kesir(s[0]["a"]))\n', "'kesir' derlemede çalışma anı değeriyle desteklenmiyor"),
-    ('s = csv_çöz("a,b\\n1,x\\n")\nyazdır(s[0]["a"] + kesir(1, 2))\n', "çalışma anı değeri ile kesir arasında '+' derlemede desteklenmiyor"),
-    ('s = csv_çöz("a,b\\n1,x\\n")\nyazdır(s[0]["a"] == küme([1]))\n', "çalışma anı değeri ile küme[tam] derlemede karşılaştırılamaz"),
+    ('s = csv_çöz("a,b\\n1,x\\n")\nyazdır([s[0]["a"], {1: 2}])\n', "karışık liste türleri: çalışma anı değeri ve sözlük[tam, tam]"),
 ]
 
 
@@ -2755,8 +2766,7 @@ DEGER_ARGUMAN_KOD = 'değerler_l = json_çöz("[null, 3, 1.5, \\"yok3\\", \\"3\\
     '    yaz(büyük_harf(iz(v[1], "altı")))\nyakala h\n    yaz(h)\n'
 JSON_RET_PROGRAMLARI = [
     ('v = json_çöz("[1]")\nyaz(dosya_bayt_yaz("/yok/a", v))\n', "'dosya_bayt_yaz' bayt listesi ister, çalışma anı değeri verildi", "[sayı(x) her x için liste]"),
-    ('v = json_çöz("[1]")\nyaz(v[0] + kesir(1, 2))\n', "çalışma anı değeri ile kesir arasında '+' derlemede desteklenmiyor", "Değeri önce sayı(...)"),
-    ('yaz([json_çöz("1"), kesir(1, 2)])\n', "karışık liste türleri: çalışma anı değeri ve kesir", "petek program.bal"),
+    ('yaz([json_çöz("1"), {1: 2}])\n', "karışık liste türleri: çalışma anı değeri ve sözlük[tam, tam]", "petek program.bal"),
 ]
 
 
@@ -3191,17 +3201,28 @@ class TestTurDegisirDerleme(unittest.TestCase):
                     self.assertEqual(c, y)
 
     def test_acik_ret(self):
-        """Kesir, küme, işlev ve kalıp nesnesi çalışma anı değeri olamaz."""
+        """Metin dışı anahtarlı sözlük ile çalışma anı değeri birleşemez; kesir, küme, işlev ve kalıp nesnesi ise derlenip
+        yorumlayıcıyla aynı çıktıyı verir."""
         with tempfile.TemporaryDirectory(prefix="petek_tur_degisir_ret_") as td:
-            for ad, deger, tur in (("kume", "küme([1])", "küme[tam]"), ("islev", "n => n", "1 parametreli işlev"),
-                                   ("kalip", "K()", "K"), ("kesir", "[kesir(1, 2)]", "liste[kesir]")):
-                with self.subTest(ad):
+            for ad, deger, tur in (("sozluk", "{1: 2}", "sözlük[tam, tam]"),):
+                with self.subTest(ret=ad):
                     yol = os.path.join(td, ad + ".bal")
                     with open(yol, "w", encoding="utf-8") as f:
-                        f.write(f'kalıp K\n    a = 1\nx = "a"\nx = {deger}\nyaz(x)\n')
+                        f.write(f'x = "a"\nx = {deger}\nyaz(x)\n')
                     d_rc, d_cikti = _derle(yol, os.path.join(td, ad))
                     self.assertNotEqual(d_rc, 0)
-                    self.assertIn(f"'x' önce metin (Satır 3), sonra {tur} oluyor (Satır 4)", d_cikti)
+                    self.assertIn(f"'x' önce metin (Satır 1), sonra {tur} oluyor (Satır 2)", d_cikti)
+            degerler = [("kume", "küme([1])"), ("islev", "n => n"), ("kalip", "K()"), ("kesir", "[kesir(1, 2)]")]
+            (_ad, _b, y, sonuclar), = _vakalari_isle(td, [(
+                "deger_olan",
+                "kalıp K\n    a = 1\n" + "".join(f'işlev f_{a}()\n    x = "a"\n    x = {d}\n    döndür x\nyaz(f_{a}())\n' for a, d in degerler),
+                None,
+            )])
+            self.assertEqual(y[0], 0, y[1])
+            for kip, (d_rc, d_cikti), c in sonuclar:
+                with self.subTest(kip=kip):
+                    self.assertEqual(d_rc, 0, d_cikti)
+                    self.assertEqual(c, y)
 
 
 class TestBlokIslevDerleme(unittest.TestCase):
@@ -3243,9 +3264,7 @@ class TestBlokIslevDerleme(unittest.TestCase):
             for ad, kod, ileti in (
                 ("yakala", "dene\n    yaz(1 / 0)\nyakala h\n    işlev f()\n        döndür h\n    yaz(f())\n",
                  "'yakala h' bloğunda tanımlanan bir iç işlev ya da kısa işlev hata değişkenini kullanıyor"),
-                ("parametre", "eğer 1 < 2 ise\n    işlev f(x)\n        döndür x\ndeğilse\n    işlev f(x, y)\n        döndür x + y\nyaz(f(1))\n",
-                 "'f' önce işlev(tam) => tam (Satır 2), sonra 2 parametreli işlev oluyor (Satır 5)"),
-                ("sayi", "işlev f(x)\n    döndür x\nf = 5\nyaz(f)\n", "'f' önce 1 parametreli işlev (Satır 1), sonra tam oluyor (Satır 3)"),
+                ("sozluk", "işlev f(x)\n    döndür x\nf = {1: 2}\nyaz(f)\n", "'f' önce 1 parametreli işlev (Satır 1), sonra sözlük[tam, tam] oluyor (Satır 3)"),
                 ("kalip", "kalıp f\n    a = 1\neğer doğru ise\n    işlev f(x)\n        döndür x\n", "'f' hem kalıp hem işlev olarak tanımlanıyor"),
             ):
                 with self.subTest(ad):
@@ -3757,7 +3776,7 @@ class TestKiyasBulgulariDerleme(unittest.TestCase):
             # Açık ret kalanlar: sonucu değere bağlı işlem (2.0 * "ab" ve kesir(4, 2) * "ab" yorumlayıcıda çalışır) ve
             # türleri başka bir satırdaki çatışma yüzünden güvenilmez işlem (burada l[0] çalışma anında 5'tir)
             capisma = ("l = []\nişlev f()\n    ekle(l, 5)\n1 .. 2 arası her i için\n    eğer i == 2 ise\n"
-                       "        yazdır(l[0] % 2)\n        ekle(l, küme([1]))\n    eğer i == 1 ise\n        f()\n")
+                       "        yazdır(l[0] % 2)\n        ekle(l, {1: 2})\n    eğer i == 1 ise\n        f()\n")
             for i, kod in enumerate(('x = 2.0\nyazdır(x * "ab")\n', 'k = kesir(4, 2)\nyazdır(k * "ab")\n', capisma)):
                 with self.subTest(kod=kod):
                     yol, ikili = self._yaz(td, f"deger{i}", kod)
@@ -3970,6 +3989,7 @@ class TestKiyasBulgulariDerleme(unittest.TestCase):
             ("o = ortalama([1, 3])\nyazdır(kesir(1, 2) * o)\n", "1"),
             ("yazdır(kesir(1, 2) ** (6 / 3))\n", "1/4"),
             ("yazdır((6 / 3) ** kesir(4, 2))\n", "4"),
+            ("n = uzunluk([])\nyazdır(yuvarla(25.5, n) + kesir(1, 3))\n", "79/3"),
             ('dene\n    yazdır((6 / 3) + kesir(1, 3))\nyakala e\n    yazdır("yakalandı")\n', "7/3"),
         )
         ayni = ("yazdır(2.5 + kesir(1, 3), 2.0 + kesir(1, 3), (1.5 + 0.5) * kesir(1, 3), kesir(1, 3) - (1 / 3))\n"
@@ -4096,11 +4116,15 @@ class TestKiyasBulgulariDerleme(unittest.TestCase):
                 self.assertEqual(d_rc, 0, d_cikti)
                 rc, cikti = _calistir(ti)
                 self.assertNotEqual(rc, 0, cikti)
-            # Farklı tür kolları derlemede açıkça reddedilir
+            # Farklı tür kolları çalışma anı değerine yükselip derlenir; metin dışı anahtarlı sözlük kolu reddedilir
             ky, ki = self._yaz(td, "ok_karma", 'yazdır((10 // 0) olmazsa "hata")\n')
             d_rc, d_cikti = _derle(ky, ki)
-            self.assertNotEqual(d_rc, 0)
-            self.assertIn("henüz derlenemiyor", d_cikti)
+            self.assertEqual(d_rc, 0, d_cikti)
+            self.assertEqual(_calistir(ki), (0, "hata"))
+            ry, ri = self._yaz(td, "ok_ret", 'yazdır((10 // 0) olmazsa {1: 2})\n')
+            r_rc, r_cikti = _derle(ry, ri)
+            self.assertNotEqual(r_rc, 0)
+            self.assertIn("henüz derlenemiyor", r_cikti)
 
     @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
     def test_cagri_sonu_ekleri_derleme(self):
@@ -4384,8 +4408,10 @@ DONGU_AYIRMA_VAKALARI = [
      '        yazdır(x)\nf()\n', "ayni"),
     ("yerlesik_ad", 'işlev f()\n    her uzunluk içinde ["a"]\n        yazdır(uzunluk)\n    her uzunluk içinde [1]\n'
      '        yazdır(uzunluk)\nf()\n', "ayni"),
-    # Küme başka türle birleşip çalışma anı değeri olamaz: ayrılamayan ad açık ret
+    # Küme artık tam ile birleşip çalışma anı değeri olur; metin dışı anahtarlı sözlükle birleşemez
     ("donguden_sonra_kullanim_kume", 'işlev f()\n    her x içinde [küme([1])]\n        yazdır(x)\n    her x içinde [1]\n'
+     '        yazdır(x)\n    yazdır(x)\nf()\n', "ayni"),
+    ("donguden_sonra_kullanim_sozluk_anahtar", 'işlev f()\n    her x içinde [{1: 2}]\n        yazdır(x)\n    her x içinde [1]\n'
      '        yazdır(x)\n    yazdır(x)\nf()\n', "ret"),
 ]
 
@@ -4577,6 +4603,10 @@ BELKI_UFCS_VAKALARI = [
      'ayni'),
     ('dal_turleri_uyusmaz',
      'kalıp K:\n    a = 1\n    işlev ölç()\n        döndür "metin"\nişlev ölç(x)\n    döndür 5\nişlev al(n)\n'
+     '    eğer n > 0 ise\n        döndür K()\n    döndür boş\nyazdır(al(1).ölç())\nyazdır(al(0).ölç() + 1)\n',
+     'ayni'),
+    ('dal_turleri_birlesmez',
+     'kalıp K:\n    a = 1\n    işlev ölç()\n        döndür {1: "bir"}\nişlev ölç(x)\n    döndür 5\nişlev al(n)\n'
      '    eğer n > 0 ise\n        döndür K()\n    döndür boş\nyazdır(al(1).ölç())\nyazdır(al(0).ölç())\n',
      'ret:iki dalın türü uyuşmalı'),
     ('kuresel_degisken_ve_yerlesik',
@@ -4612,7 +4642,7 @@ class TestBosOlabilenAlicidaUfcsDerleme(unittest.TestCase):
     """Boş olabilen kalıp alıcısında aynı adlı kullanıcı işlevi ya da yerleşikle çakışan metot çağrısı: derleyici alıcıyı
     bir kez hesaplar; boşsa UFCS dalını (yerleşiğin boşla her değerde verdiği hata yorumlayıcının iletisiyle çalışma anı
     tuzağıdır), değilse metodu çalıştırır. Sonuç aynı adlı değişkenin atanmışlığına bağlıysa (yerel/küresel değişken,
-    işlev tutan değişken, kalıp), dalların türü uyuşmuyorsa ya da boş dalı derlenemiyorsa açıkça reddedilir."""
+    işlev tutan değişken, kalıp), dalların türü birleşmiyorsa ya da boş dalı derlenemiyorsa açıkça reddedilir."""
 
     def _dogrula(self, sonuclar):
         for ad, beklenen, (r_rc, r_cikti), kipler in sonuclar:
@@ -5627,32 +5657,32 @@ class TestYuklenenDosyaninHatasiDerleme(unittest.TestCase):
         "takma adla": ('kullan "kovan" m olarak\n\n\n\nyaz(m.k(1))\n', {"kovan.bal": KESIN}, "kovan.bal", 3, CARPMA),
         "alt klasörde": ('kullan "alt/kovan"\nyaz(k(1))\n', {"alt/kovan.bal": KESIN}, "alt/kovan.bal", 3, CARPMA),
         "iç içe": ('kullan "kovan"\nyaz(1)\n', {"kovan.bal": '# a\nkullan "ic"\n', "ic.bal": "\n\n\nx = [0] * 3\n"}, "ic.bal", 4, CARPMA),
-        "üst düzeyde": ('kullan "kovan"\nyaz(1)\n', {"kovan.bal": '\n\ns = {"a": 1, "b": küme([1])}\n'}, "kovan.bal", 3,
-                        "karışık sözlük değer türleri: tam ve küme[tam]"),
+        "üst düzeyde": ('kullan "kovan"\nyaz(1)\n', {"kovan.bal": '\n\ns = {1: "a", "b": 2}\n'}, "kovan.bal", 3,
+                        "karışık sözlük anahtar türleri: tam ve metin"),
         "çok satırlı biçimli metinde": ('kullan "kovan"\nyaz(k(1))\n', {
             "kovan.bal": 'işlev k(a)\n    döndür """x\n  {a}\n  {[0] * 3} y"""\n'}, "kovan.bal", 4, CARPMA),
         "döngüsel yükleme": ('kullan "kovan"\n', {"kovan.bal": '\nkullan "ic"\n', "ic.bal": '\n\n\nkullan "kovan"\n'}, "ic.bal", 4, None),
         # Birleşik programdaki iç adlar ('__pmod_1__x') iletide görünmez
         "bildirilen tür": ('kullan "kovan"\n', {"kovan.bal": '\ndeğişken x: tam32 = "a"\n'}, "kovan.bal", 2,
                            "'x' değişkenini 'tam32' olarak bildirdin, fakat 'metin' türünde değer atıyorsun."),
-        "tür değişimi": ('kullan "kovan"\nyaz(k())\n', {"kovan.bal": 'işlev k()\n    x = 1\n    yaz(x)\n    x = küme(["a"])\n    döndür x\n'},
-                         "kovan.bal", 4, "'x' önce tam (Satır 2), sonra küme[metin] oluyor"),
+        "tür değişimi": ('kullan "kovan"\nyaz(k())\n', {"kovan.bal": 'işlev k()\n    x = 1\n    yaz(x)\n    x = {1: "a"}\n    döndür x\n'},
+                         "kovan.bal", 4, "'x' önce tam (Satır 2), sonra sözlük[tam, metin] oluyor"),
         # Hata ana programda: yalnız satır yazılır
         "ana programda": ('kullan "kovan"\n\nyaz([0] * k(1))\n', {"kovan.bal": "işlev k(a) = a\n"}, None, 3, CARPMA),
-        "ana programın kısa işlevinde": ('kullan "kovan"\n\nyaz(k([1], x => [x, küme([x])]))\n', {
-            "kovan.bal": "işlev k(l, f)\n    döndür l.eşle(f)\n"}, None, 3, "karışık liste türleri: tam ve küme[tam]"),
+        "ana programın kısa işlevinde": ('kullan "kovan"\n\nyaz(k([1], x => {1: x, "b": 2}))\n', {
+            "kovan.bal": "işlev k(l, f)\n    döndür l.eşle(f)\n"}, None, 3, "karışık sözlük anahtar türleri: tam ve metin"),
         "modülün değişkenini çağırma": ('kullan "kovan" k olarak\nyaz(k.sayaç(1))\n', {"kovan.bal": "sayaç = 5\n"}, None, 2,
                                         "'sayaç' bir işlev değildir (sayı türünde)."),
         # Çevrilemeyen satırdan önce bulunamayan kovan varsa o söylenir: ondan gelen adlar bilinmiyor
         "bulunamayan kovan": ('yaz(1)\nkullan "yok_kovan" y olarak\nyaz(y.toplam([1, 2]), [1, "a"])\n', {}, None, 2,
                               "'yok_kovan' kovanı (modülü) bulunamadı."),
         "yüklenen dosyanın bulunamayan kovanı": ('kullan "kovan" k olarak\nyaz(k.f(1))\n', {
-            "kovan.bal": 'a = 1\nkullan "yok_kovan"\nm = [1, küme([1])]\nişlev f(x)\n    döndür x\n'}, "kovan.bal", 2,
+            "kovan.bal": 'a = 1\nkullan "yok_kovan"\nm = {1: "a", "b": 2}\nişlev f(x)\n    döndür x\n'}, "kovan.bal", 2,
             "'yok_kovan' kovanı (modülü) bulunamadı."),
-        "bulunamayan kovanı olan kovan": ('yaz(1)\nkullan "kovan"\nyaz([1, küme([1])])\n', {"kovan.bal": 'kullan "yok_kovan" y olarak\n'}, None, 2,
+        "bulunamayan kovanı olan kovan": ('yaz(1)\nkullan "kovan"\nyaz({1: "a", "b": 2})\n', {"kovan.bal": 'kullan "yok_kovan" y olarak\n'}, None, 2,
                                           "'kovan' kovanı yüklenemiyor (kovan.bal - Satır 1): 'yok_kovan' kovanı (modülü) bulunamadı."),
-        "iki dosyada tür değişimi": ('kullan "kovan"\nb = Kutu()\n\nb.x = küme(["a"])\n', {"kovan.bal": "\nkalıp Kutu:\n    x = 0\n"}, None, 4,
-                                     "'x' önce tam (<K>/kovan.bal - Satır 3), sonra küme[metin] oluyor"),
+        "iki dosyada tür değişimi": ('kullan "kovan"\nb = Kutu()\n\nb.x = {1: "a"}\n', {"kovan.bal": "\nkalıp Kutu:\n    x = 0\n"}, None, 4,
+                                     "'x' önce tam (<K>/kovan.bal - Satır 3), sonra sözlük[tam, metin] oluyor"),
         # Sözcük, kip ve sözdizimi hataları (kaynak satırıyla)
         "geçersiz kip": ('kullan "kovan"\n', {"kovan.bal": "# kip: uçan\nx = 1\n"}, "kovan.bal", 1, None),
         "sözdizimi": ('kullan "kovan"\n', {"kovan.bal": "\nx = = 1\n"}, "kovan.bal", 2, None),
@@ -6293,13 +6323,13 @@ yaz(m.yalnız_a())
             ("sonraki kovanın değişkenine atama", 'kullan "a"\nkullan "d"\nselam += 1\n', cakisma, 1),
             ("kendi değişkeni takma adla", 'kullan "a" m olarak\nkullan "b" m olarak\nm = 5\n',
              "'m' adı hem modül hem değişken, işlev veya kalıp olarak kullanılamaz", 1),
-            ("farklı türden değişken, arada satır", 'kullan "d"\nyaz(selam)\nkullan "e"\n', "'selam' önce tam (Satır 1), sonra küme[metin] oluyor", 3),
+            ("farklı türden değişken, arada satır", 'kullan "d"\nyaz(selam)\nkullan "e"\n', "'selam' önce tam (Satır 1), sonra sözlük[tam, metin] oluyor", 3),
         ]
         ret = TestYuklenenDosyaninKoduDerleme._ret
         with tempfile.TemporaryDirectory(prefix="petek_ayni_ad_ret_") as td:
             ana, kovan = os.path.join(td, "ana.bal"), os.path.join(td, "kovan.bal")
             for ad, kod in (("a", 'işlev selam(x) = "a{x}"\n'), ("b", 'işlev selam(x) = "b{x}"\n'), ("d", "selam = 1\n"),
-                            ("e", 'selam = küme(["e"])\n'), ("k", "eğer rastgele(1, 2) == 1 ise\n    selam = 2\n")):
+                            ("e", 'selam = {1: "e"}\n'), ("k", "eğer rastgele(1, 2) == 1 ise\n    selam = 2\n")):
                 with open(os.path.join(td, ad + ".bal"), "w", encoding="utf-8") as f:
                     f.write(kod)
             for ad, kod, ileti, satir in vakalar:
@@ -6327,10 +6357,11 @@ yaz(m.yalnız_a())
                 with open(os.path.join(td, ad), "w", encoding="utf-8") as f:
                     f.write(kod)
             ana = os.path.join(td, "ana.bal")
-            for kod in ("l = [nokta0(1), nokta1(2)]\nyaz(l[0].x, l[1].x)\n", "a = nokta0(1)\na = nokta1(2)\nyaz(a.x)\n"):
+            for kod in ("l = [nokta0(1), nokta1(2)]\nyaz(l[0].x, l[1].x)\n", "a = nokta0(1)\na = nokta1(2)\nyaz(a.x)\n",
+                        "l = [nokta0(1), 5]\nyaz(l[1])\n"):
                 with self.subTest("ortak_tur", kod=kod):
                     self.assertIsNone(ret(ana, self.IKI + kod))
-            h = ret(ana, self.IKI + "l = [nokta0(1), 5]\nyaz(l[1])\n")
+            h = ret(ana, self.IKI + "l = [nokta0(1), {1: 2}]\nyaz(l[1])\n")
             self.assertIn("Nokta", h[0])
             self.assertNotIn("her 'kullan' kovanı yeniden yükler", h[3])
             self.assertIn("petek program.bal", h[3])
@@ -7498,6 +7529,80 @@ class TestSiralamaVeMantikDerleme(unittest.TestCase):
                     with self.subTest(ad, kip=kip):
                         self.assertEqual(d_rc, 0, d_cikti)
                         self.assertEqual(c, y)
+
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_rastgele_karisik_deger_ve_kaliplar(self):
+        """En az 300 rastgele karma kalıp, işlev, küme, kesir ve karışık kap senaryosu (15 toplu program)
+        yorumlayıcıyla birebir aynı sonucu verir."""
+        toplam_senaryo = 0
+        with tempfile.TemporaryDirectory(prefix="petek_rastgele_karisik_") as td:
+            partiler = []
+            for i in range(15):
+                partiler.append((f"k{i}", _karisik_deger_rastgele_toplu_program(20261231 + i, 22), None))
+                toplam_senaryo += 22
+            self.assertGreaterEqual(toplam_senaryo, 300)
+            for ad, _b, y, sonuclar in _vakalari_isle(td, partiler):
+                self.assertEqual(y[0], 0, y[1])
+                for kip, (d_rc, d_cikti), c in sonuclar:
+                    with self.subTest(ad, kip=kip):
+                        self.assertEqual(d_rc, 0, d_cikti)
+                        self.assertEqual(c, y)
+
+
+def _karisik_deger_rastgele_toplu_program(tohum, adet=22):
+    """2–4 kalıplı, ortak/ayrık alan ve metotlu, işlev ve küme değerli, kesir ve karma listeli/sözlüklü rastgele program üretir."""
+    import random
+    r = random.Random(tohum)
+    kalip_say = r.randint(2, 4)
+    adlar = [f"Tur{tohum}_{i}" for i in range(kalip_say)]
+    satirlar = []
+    for i, kad in enumerate(adlar):
+        satirlar.append(f"kalıp {kad}:")
+        satirlar.append(f"    ortak = {i + 1}")
+        if i % 2 == 0 or r.random() < 0.5:
+            satirlar.append(f"    ozel = {(i + 1) * 10}")
+        if i == 0:
+            satirlar.append("    işlev olcum(bu, k = 1):")
+            satirlar.append("        döndür bu.ortak * 10 + k")
+        elif i == 1:
+            satirlar.append("    işlev olcum(bu, k = 2, ek = 5):")
+            satirlar.append("        döndür bu.ortak * 100 + k + ek")
+        elif i % 2 == 0:
+            satirlar.append("    işlev olcum(bu, k = 3):")
+            satirlar.append("        döndür bu.ortak + k")
+        satirlar.append(f"    işlev sadece_{i}(bu, v = 2):")
+        satirlar.append("        döndür bu.ortak + v")
+    satirlar.append("işlev dis_art(x, n = 1):\n    döndür x + n")
+    satirlar.append(f"karma_liste = [{', '.join(a + '()' for a in adlar)}, {{1, 2}}, dis_art, (x, n = 3) => x * n, kesir(1, 2), \"metin\"]")
+    satirlar.append(f'karma_sozluk = {{"k": {adlar[0]}(), "f": dis_art, "s": {{"a", "b"}}, "o": kesir(2, 3)}}')
+    for k in range(adet):
+        satirlar.append("dene")
+        sec = r.random()
+        if sec < 0.30:
+            idx = r.randrange(len(adlar))
+            op = r.choice(["olcum()", "olcum(k: 4)", "ortak", "ozel", f"sadece_{idx}()", f"sadece_{idx}(v: 7)"])
+            satirlar.append(f'    nesneler = [{", ".join(a + "(" + str(j + k % 3) + ")" for j, a in enumerate(adlar))}]')
+            satirlar.append(f'    hedef = nesneler[{r.randrange(len(adlar))}]')
+            if r.random() < 0.35:
+                satirlar.append(f'    hedef.ortak += {r.randint(1, 5)}')
+            satirlar.append(f'    yaz("K{k}", hedef.{op}, nesneler[0].ortak)')
+        elif sec < 0.55:
+            idx = r.randrange(5 + len(adlar))
+            el = f"karma_liste[{idx}]"
+            eylem = r.choice([f"{el}(4)", f"{el}(n: 5, x: 2)" if idx == len(adlar) + 1 else f"{el}(4)", f"{el}.ortak", f"{el}.olcum()", f"metin({el})", f"tür({el})"])
+            satirlar.append(f'    yaz("K{k}", {eylem})')
+        elif sec < 0.80:
+            kf = r.choice([
+                f'kopya_s = kopya(karma_sozluk["s"]); kopya_s.ekle("y"); yaz("K{k}", birleşim(kopya_s, {{"a", "z"}}) == {{"a", "b", "y", "z"}}, "b" içinde kopya_s, uzunluk(kopya_s))',
+                f'yeni_k = {{1, 2}}; k2 = karma_liste[{len(adlar)}]; yaz("K{k}", kesişim(yeni_k, k2), fark(k2, {{1}}), alt_küme_mi({{1}}, k2), sırala(k2), toplam(k2))',
+                f'oran = karma_sozluk["o"]; yaz("K{k}", oran + 1, 2 * oran, pay(oran), payda(oran), oran == kesir(2, 3), oran < 1)',
+            ])
+            satirlar.append("    " + kf)
+        else:
+            satirlar.append('    k2 = kopya(karma_sozluk)')
+            satirlar.append(f'    yaz("K{k}", k2["f"](10), k2["k"].ortak, k2["f"](n: 2, x: 3))')
+        satirlar.extend(("yakala h", f'    yaz("H{k}", h)'))
+    return "\n".join(satirlar) + "\n"
 
 
 if __name__ == "__main__":

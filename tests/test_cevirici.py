@@ -4733,7 +4733,7 @@ LISTE_SIRALAMA_VAKALARI = [
     ("liste sıra: kendini içeren liste",
      "x = [1]\nx.ekle(x)\nyaz(x < [2], x < x, x <= x, x > [0, 5])\nyaz(uzunluk(sırala([[2], x])[0]), uzunluk(sırala([x, [2]], ters: doğru)[0]))\n"
      'yaz(uzunluk(en_büyük([x, [2]])), uzunluk(en_küçük([x, [2]])))\ny = []\ny.ekle(y)\nyaz(y < [y, 3], sırala([[y, "ç"], [y, "d"], [y, "c"]])[0][1])\n',
-     "doğru yanlış doğru doğru\n2 1\n1 2\ndoğru c\n", None, None, None, None),
+     "doğru yanlış doğru doğru\n2 1\n1 2\ndoğru c\n", None, None, None, True),
 ]
 
 # Kurucuda anahtar ve öğeler sırayla yerleştirilir: anahtar olamayan değerden sonrakiler hesaplanmaz
@@ -4751,6 +4751,20 @@ KURUCU_SIRASI_VAKALARI = [
     ("kurucuda sıra: hatanın yeri",
      'işlev f(x)\n    yaz("f", x)\n    döndür x\nyaz({f(1): 1, [2]: 2, f(3): 3})\n', "f 1\n",
      "Sözlük anahtarı olarak dizi türü kullanılamaz.", "Sözlük anahtarları metin veya sayı gibi değişmez değerler olmalıdır.", 4, False),
+]
+
+KUVVET_VAKALARI = [
+    ("kuvvet: sıfırıncı kuvvet hep 1",
+     'işlev s(x)\n    döndür x\nv = [0.0, "a", 0]\nyaz(0 ** 0, s(0.0) ** 0, 0 ** s(0.0), v[0] ** v[2], kesir(0, 1) ** 0, s(2.5) ** 0, s(-2.0) ** 0)\n'
+     "katsayılar = [3, 2, 1]\nx = s(1.5) - 1.5\nyaz(toplam([katsayılar[i] * x ** i her i için 0 .. 2]))\n",
+     "1 1 1 1 1 1 1\n3\n", None, None, None, True),
+    ("kuvvet: negatif ve kesirli üs",
+     "işlev s(x)\n    döndür x\nyaz(s(4) ** -0.5, s(4.0) ** 0.5, s(0.0) ** 0.5, s(2) ** -2)\nher f içinde [() => s(0.0) ** -1, () => s(-2.0) ** 0.5]\n"
+     "    dene\n        f()\n    yakala h\n        yaz(h)\n",
+     "0.5 2 0 0.25\nSıfırın negatif kuvveti alınamaz.\nKarmaşık sayı sonuçları desteklenmiyor.\n", None, None, None, True),
+    ("yuvarlama: basamak değişkenken de tam sayı",
+     'işlev s(x)\n    döndür x\nv = [2.5, "a"]\nyaz(yuvarla(2.5, s(-7)) ** 0, yuvarla(-2.5, s(-1)), yuvarla(v[0], s(0)) ** 2, yuvarla(1234.5, s(-2)))\n',
+     "1 0 9 1200\n", None, None, None, True),
 ]
 
 MANTIK_HESAP_VAKALARI = [
@@ -4794,7 +4808,7 @@ MANTIK_HESAP_VAKALARI = [
 ]
 
 # Birbirini gösteren nesneler (graf, üst bağlantılı ağaç, çift bağlı liste) ve kendini içeren liste: karşılaştırma, arama ve
-# yazdırma biter. Derleyici kendini içeren liste ve sözlüğü reddeder (None).
+# yazdırma biter.
 _GRAF = ('kalıp Şehir\n    komşular = []\n    ad = ""\n    işlev bağla(öteki)\n        bu.komşular.ekle(öteki)\n        öteki.komşular.ekle(bu)\n'
          'a = Şehir(ad: "Ankara")\nk = Şehir(ad: "Konya")\ni = Şehir(ad: "İzmir")\na.bağla(k)\nk.bağla(i)\ni.bağla(a)\n')
 _AGAC = ('kalıp Klasör\n    ad = ""\n    üst = boş\n    içi = []\n    işlev koy(ad)\n        yeni_ = Klasör(ad, bu)\n        bu.içi.ekle(yeni_)\n        döndür yeni_\n'
@@ -4843,18 +4857,229 @@ DONGULU_YAPI_VAKALARI = [
      'l = [1]\nl.ekle(l)\nm = [1, [1]]\nm[1].ekle(m)\nyaz(l, m)\nyaz(l == m, l == kopya(l), l içinde [m], l == [1, [1, 2]], [l].bul(m))\n'
      's = {"ad": "Ayşe", "dost": []}\nt = {"ad": "Can", "dost": [s]}\ns["dost"].ekle(t)\nyaz(s)\nyaz([s["dost"]], t içinde s["dost"], s == t)\nd = {}\nd["x"] = d\nyaz(d)\n',
      '[1, [...]] [1, [1, [...]]]\ndoğru doğru doğru yanlış 0\n{"ad": "Ayşe", "dost": [{"ad": "Can", "dost": [{"ad": "Ayşe", ...}]}]}\n'
-     '[[{"ad": "Can", "dost": [{"ad": "Ayşe", "dost": [...]}]}]] doğru yanlış\n{"x": {...}}\n', None, None, None, None),
+     '[[{"ad": "Can", "dost": [{"ad": "Ayşe", "dost": [...]}]}]] doğru yanlış\n{"x": {...}}\n', None, None, None, True),
     ("döngü: kendini içeren listelerin sırası",
      "a = []\na.ekle(a)\na.ekle(1)\nb = []\nb.ekle(b)\nb.ekle(2)\nc = []\nc.ekle(c)\n"
      "yaz(a < b, b < a, a <= a, c < a, a < c, a < kopya(a))\nyaz(sırala([b, a, c]) == [c, a, b], en_büyük([a, b, c]) == b)\n",
-     "doğru yanlış doğru doğru yanlış yanlış\ndoğru doğru\n", None, None, None, None),
+     "doğru yanlış doğru doğru yanlış yanlış\ndoğru doğru\n", None, None, None, True),
+]
+
+KARISIK_DEGER_VAKALARI = [
+    ("karışık değer: farklı kalıplardan liste ve metot",
+     'kalıp Daire:\n    r = 1\n    işlev alan(bu):\n        döndür 3 * bu.r * bu.r\nkalıp Kare:\n    k = 1\n    işlev alan(bu):\n        döndür bu.k * bu.k\n'
+     'şekiller = [Daire(3), Kare(4), Daire(2)]\n'
+     'yaz([ş.alan() her ş için şekiller], toplam([ş.alan() her ş için şekiller]))\n',
+     "[27, 16, 12] 55\n", None, None, None, True),
+    ("karışık değer: kabul alan okuma yazma ve bileşik atama",
+     'kalıp A:\n    puan = 10\nkalıp B:\n    puan = 20\n    ek = 5\n'
+     'l = [A(), B()]\nl[0].puan += 3\nl[1].puan *= 2\nyaz(l[0].puan, l[1].puan, l[1].ek, metin(l), tür(l[0]))\n',
+     "13 40 5 [A(puan=13), B(puan=40, ek=5)] hücre<A>\n", None, None, None, True),
+    ("karışık değer: takma ad aynı nesneyi değiştirir",
+     'kalıp Kutu:\n    d = 1\nk = Kutu(7)\nl = [k, "y"]\nl[0].d = 99\nyaz(k.d, l[0] == k, l[0] == Kutu(99))\n',
+     "99 doğru doğru\n", None, None, None, True),
+    ("karışık değer: özyinelemeli ağaç toplama ve yazım",
+     'kalıp Yaprak:\n    değer = 0\n    işlev topla(bu):\n        döndür bu.değer\n'
+     'kalıp Dal:\n    sol = boş\n    sağ = boş\n    işlev topla(bu):\n        döndür bu.sol.topla() + bu.sağ.topla()\n'
+     'a = Dal(Dal(Yaprak(3), Yaprak(4)), Yaprak(5))\nyaz(a.topla())\n',
+     "12\n", None, None, None, True),
+    ("karışık değer: adlı ve varsayılan argüman kalıp metodunda",
+     'kalıp A:\n    v = 10\n    işlev hesap(bu, x, çarpan = 2):\n        döndür bu.v + x * çarpan\n'
+     'kalıp B:\n    v = 100\n    işlev hesap(bu, çarpan = 3, x = 1):\n        döndür bu.v + x * çarpan\n'
+     'her ö içinde [A(), B()]:\n    yaz(ö.hesap(4), ö.hesap(x: 5, çarpan: 4))\n',
+     "18 30\n104 120\n", None, None, None, True),
+    ("karışık değer: işlev tutan sözlük ve liste çağrısı",
+     'işlev art(x, adım = 1):\n    döndür x + adım\n'
+     'işlemler = {"art": art, "kat": (x, k = 2) => x * k, "yaz": büyük_harf}\n'
+     'yaz(işlemler["art"](5), işlemler["art"](5, adım: 10), işlemler["kat"](3), işlemler["kat"](k: 4, x: 3), işlemler["yaz"]("arı"))\n',
+     "6 15 6 12 ARI\n", None, None, None, True),
+    ("karışık değer: bağlı metot ve kapanış işlev dizisinde",
+     'kalıp Sayaç:\n    n = 0\n    işlev ekle_(bu, k):\n        bu.n += k\n        döndür bu.n\n'
+     's = Sayaç(10)\n'
+     'işlev çarpanlı(c):\n    döndür (x, ek = 0) => x * c + ek\n'
+     'l = [s.ekle_, çarpanlı(3), "son"]\nyaz(l[0](5), l[1](4), l[1](4, ek: 2), s.n, l[2])\n',
+     "15 12 14 15 son\n", None, None, None, True),
+    ("karışık değer: kalıpta işlev tutan alan çağrısı",
+     'kalıp İşlem:\n    işlev kur(bu, f):\n        bu.f = f\n'
+     'l = [İşlem(x => x + 1), İşlem(x => x * 10)]\n'
+     'yaz(l[0].f(5), l[1].f(5))\n',
+     "6 50\n", None, None, None, True),
+    ("karışık değer: kalıp olmayan değerde UFCS",
+     'işlev katla(x):\n    döndür [x, x]\n'
+     'kalıp K:\n    v = 1\n'
+     'l = [K(), [10, 20], "bal", {1, 2}]\n'
+     'yaz(l[1].uzunluk(), l[2].büyük_harf(), l[3].uzunluk(), l[0].katla())\n',
+     "2 BAL 2 [K(v=1), K(v=1)]\n", None, None, None, True),
+    ("karışık değer: küme taşıma ve işlemleri",
+     's = {"etiket": {"b", "a"}, "say": 1}\n'
+     's["etiket"].ekle("c")\n'
+     'yaz("a" içinde s["etiket"], s["etiket"].sil("b"), uzunluk(s["etiket"]), küme_mi(s["etiket"]), sırala(s["etiket"]))\n'
+     'yaz(dizi(küme({"x", "a"})) -> sırala, birleşim(s["etiket"], {"d"}) == {"a", "c", "d"}, alt_küme_mi({"a"}, s["etiket"]))\n',
+     'doğru b 2 doğru ["a", "c"]\n["a", "x"] doğru doğru\n', None, None, None, True),
+    ("karışık değer: sayı kümeleri birleşim kesişim fark toplam",
+     's = {"k": {3, 1, 2}, "n": 0}\n'
+     'yaz(toplam(s["k"]), en_büyük(s["k"]), sırala(s["k"]))\n'
+     'yaz(kesişim(s["k"], {2, 4}), fark({1, 2, 5}, s["k"]), alt_küme_mi(s["k"], {1, 2, 3, 4}))\n',
+     "6 3 [1, 2, 3]\n{2} {5} doğru\n", None, None, None, True),
+    ("karışık değer: ortak alan ve zincir okuma",
+     'kalıp İç:\n    liste = [10, 20]\nkalıp Dış:\n    ad = "a"\n    iç = İç()\n'
+     'l = [Dış(), "y"]\nl[0].iç.liste[1] += 5\nyaz(l[0].ad, l[0].iç.liste)\n',
+     "a [10, 25]\n", None, None, None, True),
+    ("karışık değer: kendini içeren liste ve sözlük",
+     'l = [0]\n1 .. 3 arası her i için:\n    l = [i, l]\n'
+     'yaz(uzunluk(l), l[0], l[1][0], l[1][1][0], l[1][1][1])\n'
+     's = {"a": 1}\ns = {"k": s}\nyaz(s["k"]["a"])\n',
+     "2 3 2 1 [0]\n1\n", None, None, None, True),
+    ("karışık değer: paylaşılan nesnede derin kopya ve eşitlik",
+     'kalıp K:\n    d = [1]\nk1 = K()\nk1.d = [10, 20]\nl = [k1, {1, 2}]\nk2 = kopya(l)\nk2[0].d.ekle(30)\nk2[1].ekle(3)\n'
+     'yaz(l[0].d, k2[0].d, l[1] == {1, 2}, k2[1] == {1, 2, 3})\n',
+     "[10, 20] [10, 20, 30] doğru doğru\n", None, None, None, True),
+    ("karışık değer: olmazsa farklı türlü dallar ve sayı doğruluk",
+     'a = sayı("abc") olmazsa "geçersiz"\n'
+     'b = sayı("5") olmazsa h => "hata:" + h\n'
+     'c = 1 / 0 olmazsa h => h\n'
+     'yaz(a, b, c, sayı(doğru), sayı(yanlış), sayı(doğru) + 2)\n',
+     "geçersiz 5 Sıfıra bölme hatası: Bir sayı 0'a bölünemez. 1 0 3\n", None, None, None, True),
+    ("karışık değer: karışık ekleme ve çoklu çözme",
+     'l = [1] + ["a"]\nl += [küme([2])]\nekli_l = ekli(l, doğru)\n'
+     'v = l[:2]\na, b = v\n'
+     'm = [1, "çğ"][1]\nx, y = m\n'
+     'yaz(l, ekli_l, a, b, x, y)\n',
+     '[1, "a", {2}] [1, "a", {2}, doğru] 1 a ç ğ\n', None, None, None, True),
+    ("karışık değer: eksik nitelik erişimi ve öneri dene içinde",
+     'kalıp Kişi:\n    ad = "Can"\n    yaş = 12\n    işlev selam(bu):\n        döndür "mrb"\n'
+     'kalıp B:\n    yş = 1\n    işlev olmayan(bu):\n        döndür 0\n'
+     'l = [Kişi(), "x", B()]\n'
+     'dene\n    yaz(l[0].yş)\nyakala h\n    yaz(h)\n'
+     'dene\n    yaz(l[1].ad)\nyakala h\n    yaz(h)\n'
+     'dene\n    yaz(l[0].olmayan())\nyakala h\n    yaz(h)\n',
+     "'Kişi' nesnesinde 'yş' adında bir özellik veya metot bulunamadı.\n'metin' nesnesinde nitelik erişimi yapılamaz.\n"
+     "'Kişi' nesnesinde 'olmayan' adında bir özellik veya metot bulunamadı.\n",
+     None, None, None, True),
+    ("karışık değer: döngü içinde kalıp alanı güncelleme",
+     'kalıp K:\n    x = 1\nkalıp M:\n    x = 10\n    işlev artir(bu, k = 1):\n        bu.x += k\n        döndür bu.x\n'
+     'l = [K(), M()]\nher o içinde l:\n    o.x += 2\nyaz(l[0].x, l[1].artir())\n',
+     "3 13\n", None, None, None, True),
+    ("karışık değer: işlev olmayanı çağırma ve parametre hatası dene içinde",
+     'l = [5, x => x + 1, "m"]\n'
+     'dene\n    yaz(l[0](2))\nyakala h\n    yaz(h)\n'
+     'dene\n    yaz(l[2](2))\nyakala h\n    yaz(h)\n'
+     'dene\n    yaz(l[1](1, 2))\nyakala h\n    yaz(h)\n'
+     'dene\n    yaz(l[1](y: 1))\nyakala h\n    yaz(h)\n',
+     "Çağrılan değer bir işlev değildir (sayı türünde).\nÇağrılan değer bir işlev değildir (metin türünde).\n"
+     "'isimsiz' işlevi 1 parametre bekliyor, ancak 2 verildi.\n"
+     "'isimsiz' işlevinin 'y' adlı bir parametresi yok.\n",
+     None, None, None, True),
+    ("karışık değer: işlev olmayan çağrıda argüman hesaplanmaz",
+     'l = [5, x => x + 1]\n'
+     'dene\n    yaz(l[0](yaz("ARG")))\nyakala h\n    yaz(h)\n',
+     "Çağrılan değer bir işlev değildir (sayı türünde).\n", None, None, None, True),
+    ("karışık değer: metotta adı yanlış argüman ve eksik alan dene içinde",
+     'kalıp A:\n    işlev f(bu, p):\n        döndür p\n'
+     'kalıp B:\n    işlev kur(bu, tam_mi):\n        eğer tam_mi ise\n            bu.ek = 1\n'
+     'l = [A(), B(yanlış)]\n'
+     'dene\n    yaz(l[0].f(q: 2))\nyakala h\n    yaz(h)\n'
+     'dene\n    yaz(l[1].ek)\nyakala h\n    yaz(h)\n',
+     "'f' işlevinin 'q' adlı bir parametresi yok.\n'B' nesnesinde 'ek' adında bir özellik veya metot bulunamadı.\n", None, None, None, True),
+    ("karışık değer: küme hash hatası ve döngüsel ekleme dene içinde",
+     's = {"k": {1}, "bo": boş, "x": 1}\n'
+     'l = [[1], 2]\n'
+     'dene\n    s["k"].ekle(l[0])\nyakala h\n    yaz(h)\n'
+     'dene\n    s["k"].sil(99)\nyakala h\n    yaz(h)\n'
+     'dene\n    birleşim(s["bo"], {1})\nyakala h\n    yaz(h)\n',
+     "Kümeye dizi türünde eleman eklenemez.\nKümede '99' elemanı bulunamadı.\n'birleşim' işlevi iki küme ister, boş verildi.\n",
+     None, None, None, True),
+    ("karışık değer: farklı türdeki kalıp ve küme sıralama hatası dene",
+     'kalıp N:\n    x = 1\n'
+     'l = [N(), {1}]\n'
+     'dene\n    yaz(sırala(l))\nyakala h\n    yaz(h)\n',
+     "Farklı türdeki değerler birlikte sıralanamaz (örneğin sayı ile metin).\n",
+     None, None, None, True),
+    ("karışık değer: çoklu atama yanlış uzunluk ve tür dene",
+     'v = [[1, 2, 3], 5][0]\n'
+     'dene\n    a, b = v\nyakala h\n    yaz(h)\n'
+     'v = [[1, 2], 5][1]\n'
+     'dene\n    a, b = v\nyakala h\n    yaz(h)\n',
+     "Çözülecek listede 3 öğe var, ancak 2 hedef verildi.\nsayı türü çoklu atamada çözülemez.\n",
+     None, None, None, True),
+    ("karışık değer: alıcı ve argüman değerlendirme sırası",
+     'iz = []\n'
+     'kalıp K:\n    n = 10\n    işlev ekle_(bu, x, y):\n        iz.ekle("m")\n        döndür bu.n + x + y\n'
+     'işlev al_k():\n    iz.ekle("k")\n    döndür [K(), 1][0]\n'
+     'işlev arg(a):\n    iz.ekle(a)\n    döndür 1\n'
+     'yaz(al_k().ekle_(arg("a1"), arg("a2")), iz)\n',
+     '12 ["k", "a1", "a2", "m"]\n', None, None, None, True),
+    ("karışık değer: döngüsel kalıp içeren listede kopya ve alan erişimi",
+     'kalıp D:\n    ad = ""\n    sonraki = boş\na = D("a"); b = D("b")\na.sonraki = b; b.sonraki = a\nl = [a, 1]\nk = kopya(l)\nk[0].ad = "yeni"\nyaz(a.ad, a.sonraki.ad, k[0].ad, k[0].sonraki.sonraki == k[0], k[0] == a)\n',
+     "a b yeni doğru yanlış\n", None, None, None, True),
+    ("karışık değer: öğeleri farklı türden küme",
+     'x = {1, "a", kesir(1, 2)}\nx.ekle(boş)\nx.ekle(1.0)\nyaz(x, "a" içinde x, 0.5 içinde x, "b" içinde x, uzunluk(x))\n'
+     'yaz(birleşim({1}, {"a"}), kesişim({1, "a"}, {"a"}), fark({1, "a"}, {"a"}), alt_küme_mi({"a"}, {1, "a"}))\n'
+     'yaz({1, "a"} == {"a", 1}, {1, "a"} == {1}, say(x, "a"), x.çıkar("a"), x.içerir_mi("a"))\n',
+     '{1, "a", 1/2, boş} doğru doğru yanlış 4\n{1, "a"} {"a"} {1} doğru\ndoğru yanlış 1 a yanlış\n', None, None, None, True),
+    ("karışık değer: kümede sayı ile mantık aynı öğedir",
+     'x = {1, "a"}\nx.ekle(doğru)\nx.ekle(yanlış)\nyaz(x, 0 içinde x, doğru içinde x)\n',
+     '{1, "a", yanlış} doğru doğru\n', None, None, None, True),
+    ("karışık değer: iki küme isteyen işlevde ilk yanlış işlenen",
+     'l = [5, "a", {1}]\ndene\n    yaz(kesişim(l[0], l[1]))\nyakala h\n    yaz(h)\ndene\n    yaz(alt_küme_mi(l[2], l[1]))\nyakala h\n    yaz(h)\ndene\n'
+     "    yaz(fark(l[1], l[2]))\nyakala h\n    yaz(h)\nyaz(birleşim(l[2], l[2]))\n",
+     "'kesişim' işlevi iki küme ister, sayı verildi.\n'alt_küme_mi' işlevi iki küme ister, metin verildi.\n'fark' işlevi iki küme ister, metin verildi.\n{1}\n", None, None, None, True),
+    ("karışık değer: sözlükteki işlev eşle, süz, sırala ve grupla'da",
+     'işler = {"uz": uzunluk, "ters": x => -x, "tek": x => x % 2 == 1, "kat": (x, n = 3) => x * n, "ad": "deneme"}\nadlar = ["elma", "üzüm", "çilek", "ay"]\n'
+     "sayılar = [5, 2, 8, 1]\n"
+     'yaz(eşle(sayılar, işler["kat"]), süz(sayılar, işler["tek"]), sırala(adlar, işler["uz"]), sırala(sayılar, işler["ters"], doğru))\n'
+     'yaz(grupla(adlar, işler["uz"]), hepsi_mi(sayılar, işler["tek"]), herhangi_mi(sayılar, işler["tek"]), say(sayılar, işler["tek"]))\n'
+     'yaz(en_büyük(adlar, işler["uz"]), en_küçük(sayılar, işler["ters"]))\nsayılar.sıralan(işler["ters"])\nsayılar.süzül(işler["tek"])\nyaz(sayılar)\n'
+     'her ad içinde ["ad", "yok"]\n    dene\n        yaz(eşle(sayılar, işler.al(ad)))\n    yakala h\n        yaz(h)\n',
+     '[15, 6, 24, 3] [5, 1] ["ay", "elma", "üzüm", "çilek"] [1, 2, 5, 8]\n{4: ["elma", "üzüm"], 5: ["çilek"], 2: ["ay"]} yanlış doğru 2\nçilek 8\n[5, 1]\n'
+     "'eşle' işlevinin ikinci argümanı bir işlev olmalıdır, metin verildi.\n'eşle' işlevinin ikinci argümanı bir işlev olmalıdır, boş verildi.\n", None, None, None, True),
+    ("karışık değer: sırala'nın ikinci argümanı işlev, mantık ya da boş",
+     "l = [3, 1, 2]\nher s içinde [boş, doğru, yanlış, x => -x, 5]\n    dene\n        yaz(sırala(l, s), sırala(l, s, boş), kopya(l).sıralan(s))\n"
+     "        yaz(sırala(l, s, doğru))\n    yakala h\n        yaz(h)\n",
+     "[1, 2, 3] [1, 2, 3] [1, 2, 3]\n[3, 2, 1]\n[3, 2, 1] [3, 2, 1] [3, 2, 1]\n'sırala' işlevinin ikinci argümanı bir işlev olmalıdır, mantık verildi.\n"
+     "[1, 2, 3] [1, 2, 3] [1, 2, 3]\n'sırala' işlevinin ikinci argümanı bir işlev olmalıdır, mantık verildi.\n[3, 2, 1] [3, 2, 1] [3, 2, 1]\n[1, 2, 3]\n"
+     "'sırala' işlevinin ikinci argümanı bir işlev olmalıdır, sayı verildi.\n", None, None, None, True),
+    ("karışık değer: imzası ayrı işlevler ve işlev döndüren işlev",
+     'işler = [x => x * 2, m => m + "!", (a, b) => [a, b], () => "yok", x => (y => x + y)]\n'
+     'yaz(işler[0](4), işler[1]("bal"), işler[2](1, "a"), işler[3](), işler[4](3)(5))\nf = x => x + 1\nf = (a, b = 10) => a + b\nyaz(f(1), f(1, 2))\n',
+     '8 bal! [1, "a"] yok 8\n11 3\n', None, None, None, True),
+    ("karışık değer: sayı isteyen yerleşikte kesir",
+     "her v içinde [kesir(-7, 2), kesir(6, 2), 2.5, -4]\n"
+     '    yaz(yuvarla(v), yuvarla(v, 1), mutlak(v), taban(v), tavan(v), pozitif_mi(v), pay(v), biçimle(v, 1), ek(v, "e"))\n'
+     'her v içinde [kesir(1, 4), kesir(6, 2), 9, "3/4", "x", boş]\n    dene\n        yaz(kesir(v), karekök(v))\n    yakala h\n        yaz(h)\n    dene\n'
+     "        yaz(bit_ve(v, 1), çift_mi(v), en_büyük(v, 2))\n    yakala h\n        yaz(h)\n",
+     "-4 -3.5 7/2 -4 -3 yanlış -7 -3.5 -7/2'ye\n3 3 3 3 3 doğru 3 3.0 3'e\n3 2.5 2.5 2 3 doğru 5 2.5 2.5'e\n-4 -4 4 -4 -4 yanlış -4 -4.0 -4'e\n1/4 0.5\n"
+     "'bit_ve' yalnızca tam sayılarla çalışır, 'kesir' veya kesirli değer verildi.\n3 1.73205080756888\n1 yanlış 3\n9 3\n1 yanlış 9\n"
+     "Karekök için bir sayı gereklidir.\n'bit_ve' yalnızca tam sayılarla çalışır, 'metin' veya kesirli değer verildi.\n'x' bir kesre dönüştürülemedi.\n"
+     "'bit_ve' yalnızca tam sayılarla çalışır, 'metin' veya kesirli değer verildi.\n'kesir' işlevi sayı ya da \"3/4\" biçiminde metin bekler, boş verildi.\n"
+     "'bit_ve' yalnızca tam sayılarla çalışır, 'boş' veya kesirli değer verildi.\n", None, None, None, True),
+    ("karışık değer: aday kalıplardan birinde hatalı yöntem ve atama",
+     'kalıp A\n    değer = 1\n    işlev f(x)\n        döndür x + 1\nkalıp B\n    değer = "x"\n    işlev f(x)\n        döndür x + "b"\nl = [A(), B()]\nher ö içinde l\n'
+     '    dene\n        yaz(ö.f(3))\n    yakala h\n        yaz(h)\n    dene\n        ö.değer += 1\n    yakala h\n        yaz(h)\n    dene\n        ö.değer += "y"\n'
+     "    yakala h\n        yaz(h)\nyaz(l)\n",
+     '4\nMetin ile sayı doğrudan toplanamaz.\nMetin ile sayı doğrudan toplanamaz.\nMetin ile sayı doğrudan toplanamaz.\n[A(değer=2), B(değer="xy")]\n', None, None, None, True),
+    ("karışık değer: yerleşikte eksik ve fazla argüman dene içinde",
+     'her v içinde [1, "a", [1, 2]]\n    dene\n        yaz(aralık(v))\n    yakala h\n        yaz(h)\n    dene\n        yaz(uzunluk(v, 5))\n    yakala h\n'
+     '        yaz(h)\nyaz("sürüyor")\n',
+     "'bitiş' parametresine değer verilmedi.\n'uzunluk' işlevi 1 parametre bekliyor, ancak 2 verildi.\n'bitiş' parametresine değer verilmedi.\n"
+     "'uzunluk' işlevi 1 parametre bekliyor, ancak 2 verildi.\n'bitiş' parametresine değer verilmedi.\n"
+     "'uzunluk' işlevi 1 parametre bekliyor, ancak 2 verildi.\nsürüyor\n", None, None, None, True),
+    ("karışık değer: kendini içeren liste, sözlük ve nesne",
+     'l = [1]\nl.ekle(l)\ns = {"a": l}\ns["s"] = s\nyaz(uzunluk(l), l[1][1][0], s["s"]["s"]["a"][0], l == l, l içinde l)\nkalıp D\n    ad = ""\n    komşular = []\n'
+     'a = D("a"); b = D("b")\na.komşular.ekle(b); b.komşular.ekle(a)\nk = kopya(a)\nk.komşular[0].ad = "yeni"\n'
+     "yaz(a.komşular[0].ad, k.komşular[0].ad, k.komşular[0].komşular[0] == k)\ndene\n    yaz(json_metin(l))\nyakala h\n    yaz(h)\nyaz(l)\n",
+     "2 1 1 doğru doğru\nb yeni doğru\nJSON metnine dönüştürme hatası: yapı kendini içeriyor (döngüsel başvuru).\n[1, [...]]\n", None, None, None, True),
+    ("karışık değer: yakalanmayan eksik nitelik önerisi",
+     'kalıp Uç:\n    en = 3\n    boy = 4\nl = [Uç(), "a"]\nyaz(l[0].enn)\n', "",
+     "'Uç' nesnesinde 'enn' adında bir özellik veya metot bulunamadı.",
+     "Bunu mu demek istedin: 'en'? Mevcut özellikler: [\"en\", \"boy\"]", 5, True),
 ]
 
 DORT_MOTOR_VAKALARI = (DEGILSE_VAKALARI + GIRINTI_VAKALARI + BASIBOS_DAL_VAKALARI + SOZLESME_VAKALARI
                        + YAZIM_VAKALARI + ISLEM_IPUCU_VAKALARI + UYELIK_LISTESI_VAKALARI + ZINCIR_VAKALARI + BOS_KAP_VAKALARI + CAGRI_VAKALARI
                        + YUMUSAK_AD_VAKALARI + IKILI_KURUCU_VAKALARI + JSON_VAKALARI + ISLEV_DEGERI_VAKALARI + IC_ISLEV_VAKALARI
                        + BLOK_ISLEV_VAKALARI + DONUSUM_VAKALARI + TUR_DEGISIR_VAKALARI + TUR_KORUMA_VAKALARI
-                       + LISTE_SIRALAMA_VAKALARI + KURUCU_SIRASI_VAKALARI + MANTIK_HESAP_VAKALARI + DONGULU_YAPI_VAKALARI)
+                       + LISTE_SIRALAMA_VAKALARI + KURUCU_SIRASI_VAKALARI + KUVVET_VAKALARI + MANTIK_HESAP_VAKALARI + DONGULU_YAPI_VAKALARI
+                       + KARISIK_DEGER_VAKALARI)
 
 
 class TestDortMotorVakalari(unittest.TestCase):
