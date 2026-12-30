@@ -1261,6 +1261,7 @@ class _KapsamAnalizcisi:
         self.golge_ret = None       # (satır, sütun, ileti[, ipucu]): --hızlı'da desteklenmeyen kullanım
         # 'yakala h' ve 'süresince k' değişkenleri bloğa yereldir (bkz. _YakalaGezici): blokta ayrı bir Python adına eşlenir
         self.yakala_adlari = {}     # id(DeneDugumu | SuresinceDugumu) -> değişkenin Python adı (_pyk1_h)
+        self.kisa_sarma = {}        # id(KisaIslevDugumu) -> döngüdeki bloktan değeriyle yakaladığı değişkenlerin Python adları
         self.yakala_yazmalar = {}   # id(AtamaDugumu) -> o Python adı (blokta blok değişkenine atama)
         self._yakala_aktif = frozenset()  # analiz sırasında: içinde bulunulan bu blokların değişkenleri
 
@@ -2026,9 +2027,10 @@ class _YakalaGezici:
     """'yakala h' bloğunun hata değişkeni ve 'süresince k' bloğunun değişkeni bloğa yereldir (yorumlayici.YakalaOrtami):
     dıştaki aynı adlı değişkene dokunmaz, bloktan sonra görünmez ve bloğun her çalışmasında yeniden bağlanır. Çeviride
     yalnız kendi bloğunda ayrı bir Python adına (_pyk1_h) eşlenir: okumalar golge_okumalar / ortaklik_kok_okumalar'a
-    (koşulsuz), atamalar yakala_yazmalar'a yazılır. Açıkça reddedilenler: bloktaki iç işlev, kısa işlev, kalıp ya da
-    varsayılan değer bu değişkene erişirse (yorumlayıcıda her çalışmanın kendi değerini yakalar, Python'da bütün
-    çalışmalar tek değişkeni paylaşırdı) ve blokta onunla aynı adla yeni bildirim yapılırsa.
+    (koşulsuz), atamalar yakala_yazmalar'a yazılır. Yorumlayıcıda bloğun her çalışmasının kendi değişkeni vardır, Python'da
+    bütün çalışmalar tek değişkeni paylaşır: kısa işlev değişkeni döngüde olmayan blokta doğrudan, döngüdeki blokta (blokta
+    ona atama yoksa) oluştuğu andaki değeriyle yakalar (kisa_sarma). Açıkça reddedilenler: döngüdeki blokta atanan değişkeni
+    kullanan kısa işlev; değişkene erişen iç işlev ya da kalıp; blokta onunla aynı adla yeni bildirim.
     esle: bu işlev düzeyindeki etkin adlar (ad -> Python adı); dis: dış düzeydekiler (erişim reddedilir)."""
 
     _ERISIM_IPUCU = ("Yorumlayıcıda bu işlev bloğun o çalışmasındaki {deger} saklar; programı yorumlayıcıyla "
@@ -2039,11 +2041,28 @@ class _YakalaGezici:
         self.analizci = analizci
         self.sayac = 0
         self.suresinceler = set()  # 'süresince' değişkeni olan adlar (iletiler için; ötekiler 'yakala')
+        self.dongu = 0             # bu işlev düzeyinde kaç döngünün içinde
+        self.dongudekiler = {}     # döngüdeki bloğun değişkeni (Python adı) -> blokta ona atama var mı
+        self.okunanlar = set()
+
+    @classmethod
+    def _ataniyor_mu(cls, x, ad):
+        if isinstance(x, dict):
+            x = list(x.values())
+        if isinstance(x, (list, tuple)):
+            return any(cls._ataniyor_mu(y, ad) for y in x)
+        if not isinstance(x, Dugum):
+            return False
+        hedefler = x.hedefler if isinstance(x, CokluAtamaDugumu) else [x.hedef] if isinstance(x, AtamaDugumu) else ()
+        return (any(isinstance(h, DegiskenDugumu) and h.ad == ad for h in hedefler)
+                or any(cls._ataniyor_mu(getattr(x, alan, None), ad) for alan in _c._dugum_alanlari(type(x))))
 
     def _yerel_blok(self, d, ad, deyimler, esle, dis):
         self.sayac += 1
         yk = f"_pyk{self.sayac}_{guvenli_ad(ad)}"
         self.analizci.yakala_adlari[id(d)] = yk
+        if self.dongu:
+            self.dongudekiler[yk] = self._ataniyor_mu(deyimler, ad)
         (self.suresinceler.add if isinstance(d, SuresinceDugumu) else self.suresinceler.discard)(ad)
         self.blok(deyimler, {**esle, ad: yk}, frozenset(dis) - {ad})
 
@@ -2059,6 +2078,7 @@ class _YakalaGezici:
     def _oku(self, d, ad, esle, dis, kayit, anahtar):
         if ad in esle:
             kayit[anahtar] = esle[ad]
+            self.okunanlar.add(esle[ad])
         elif ad in dis:
             blok, degisken, deger = (("süresince", "blok", "değeri") if ad in self.suresinceler else ("yakala", "hata", "iletiyi"))
             self._ret(d, f"'{blok} {ad}' bloğunda tanımlanan bir iç işlev ya da kısa işlev {degisken} değişkenini kullanıyor",
@@ -2077,7 +2097,26 @@ class _YakalaGezici:
         for v in (d.varsayilanlar or {}).values():
             if isinstance(v, Dugum):
                 self.ifade(v, {}, self._disarida(esle, dis))
+        eski, self.dongu = self.dongu, 0
         self.blok(d.govde, {}, self._disarida(esle, dis, d.parametreler))
+        self.dongu = eski
+
+    def _dongu_govdesi(self, d, esle, dis):
+        self.dongu += 1
+        self.blok(d.govde, esle, dis)
+        self.dongu -= 1
+
+    def _kisa_islev(self, e, esle, dis):
+        ic_esle = {k: v for k, v in esle.items() if not self.dongudekiler.get(v)}
+        ic_dis = self._disarida([k for k in esle if k not in ic_esle], dis)
+        eski, self.okunanlar = self.okunanlar, set()
+        for v in (getattr(e, "varsayilanlar", None) or {}).values():
+            self.ifade(v, ic_esle, ic_dis)
+        self.ifade(e.govde, {k: v for k, v in ic_esle.items() if k not in e.parametreler}, ic_dis - set(e.parametreler))
+        degeriyle = sorted(self.okunanlar & set(self.dongudekiler))
+        if degeriyle:
+            self.analizci.kisa_sarma[id(e)] = degeriyle
+        self.okunanlar |= eski
 
     def deyim(self, d, esle, dis):
         if isinstance(d, CokluAtamaDugumu):
@@ -2110,7 +2149,7 @@ class _YakalaGezici:
                 self.ifade(x, esle, dis)
             for ad in (getattr(d, "degisken_adi", None), getattr(d, "degisken_adi2", None)):
                 self._bildirim(d, ad, esle, dis, "döngü değişkeni")
-            self.blok(d.govde, esle, dis)
+            self._dongu_govdesi(d, esle, dis)
             return
         if isinstance(d, EgerDugumu):
             self.ifade(d.kosul, esle, dis)
@@ -2123,7 +2162,7 @@ class _YakalaGezici:
         if isinstance(d, (IkenDugumu, OlanaKadarDugumu, KezTekrarlaDugumu, SurekliTekrarlaDugumu)):
             self.ifade(getattr(d, "kosul", None), esle, dis)
             self.ifade(getattr(d, "adet", None), esle, dis)
-            self.blok(d.govde, esle, dis)
+            self._dongu_govdesi(d, esle, dis)
             return
         if isinstance(d, SecimDugumu):
             self.ifade(d.hedef, esle, dis)
@@ -2179,9 +2218,7 @@ class _YakalaGezici:
             self._oku(e, e.ad, esle, dis, self.analizci.golge_okumalar, id(e))
             return
         if isinstance(e, KisaIslevDugumu):
-            for v in (getattr(e, "varsayilanlar", None) or {}).values():
-                self.ifade(v, {}, self._disarida(esle, dis))
-            self.ifade(e.govde, {}, self._disarida(esle, dis, e.parametreler))
+            self._kisa_islev(e, esle, dis)
             return
         if isinstance(e, (ListeUreticiDugumu, SozlukUreticiDugumu)):
             self.ifade(e.koleksiyon, esle, dis)
@@ -3390,6 +3427,13 @@ class PythonCevirici:
             return f"(''.join([{', '.join(parcalar)}]))"
 
         elif isinstance(d, KisaIslevDugumu):
+            sarma = self.kapsam_analizcisi.kisa_sarma.pop(id(d), None) if self.kapsam_analizcisi else None
+            if sarma:
+                adlar = ", ".join(sarma)
+                try:
+                    return f"(lambda {adlar}: {self._ifade_uret(d)})({adlar})"
+                finally:
+                    self.kapsam_analizcisi.kisa_sarma[id(d)] = sarma
             # n => n * 2 veya (a, b = n) => a + b
             self._islev_icinde_derinlik += 1
             try:

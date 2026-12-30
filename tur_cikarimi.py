@@ -119,14 +119,25 @@ class TuzakDugumu(Dugum):
         self.ipucu = ipucu
         self.tur_adi = tur_adi
 
-
-class OrtaklikGeciciDugumu(Dugum):
-    """Ortaklık çağrısı (<ad>_daş) sentetik iç çağrılarında önceden hesaplanan argüman yer tutucusu."""
-    def __init__(self, satir=0, sutun=0):
-        super().__init__(satir, sutun)
-
     def __repr__(self):
         return f"Tuzak({self.mesaj!r})"
+
+
+class OrtaklikGeciciDugumu(Dugum):
+    """Önceden hesaplanan alıcı ya da argümanın sentetik iç çağrılardaki yer tutucusu (x.<ad>_daş(y), çalışma anı
+    değerinde x.f() …). kaynak: yerini tuttuğu ifade; değişkense adı iletiler için saklanır."""
+    def __init__(self, satir=0, sutun=0, kaynak=None):
+        super().__init__(satir, sutun)
+        self.alici_adi = kaynak.ad if isinstance(kaynak, DegiskenDugumu) else getattr(kaynak, "alici_adi", None)
+
+
+class SuresinceBlokDugumu(DeneDugumu):
+    """İndirgenmiş 'kaynak süresince ad' bloğu (suresince_bloklarini_indir): kaynağın değeri bir iç değişkendedir ($rN). Ad,
+    'yakala h' değişkeni gibi bloğuna yereldir; geçişler onu gövdesi 'yakala'da olan bir 'dene' gibi görür. Blok hep çalışır
+    ve nasıl biterse bitsin kaynağın 'bırakılınca' metodu çağrılır."""
+    def __init__(self, kaynak, ad, govde, satir=0, sutun=0):
+        super().__init__([], ad, govde, satir, sutun)
+        self.kaynak = kaynak
 
 
 class ModulBlokDugumu(Dugum):
@@ -1228,12 +1239,15 @@ SAF_YERLESIKLER = {
 }
 
 # Dış dünyaya dokunmayan yerleşikler: derleyicinin reddettiği çağrı, türlerin temsilcileriyle yorumlayıcının kendi işlevinde
-# denenebilir (_kesin_yerlesik_hatasi). Argümanını değiştirenler de olur: deneme kopyayladır.
+# denenebilir (_kesin_yerlesik_hatasi). Argümanını değiştirenler de olur: deneme kopyayladır. İşlev çağıranlarda (eşle, süz …)
+# türü doğru toplulukların temsilcileri arasında boş olan da vardır: ona işlev çağrılmaz, çağrı çalışmış sayılır.
 DENENEBILIR_YERLESIKLER = SAF_YERLESIKLER | {
     "buyuk_harf", "kucuk_harf", "kirp", "temizle", "temizlen", "bol", "birlestir", "degistir", "bul", "konum", "say",
     "icerir_mi", "baslar_mi", "biter_mi", "bicimle", "ters", "terslen", "sirala", "siralan", "tekil", "tekilles",
     "ek", "ekle", "ekli", "sil", "cikar", "carpim", "ortalama", "yuvarla", "taban", "tavan", "asal_mi", "pozitif_mi",
     "negatif_mi", "json_coz", "json_metin", "csv_coz", "sayi_okunusu", "yazidan_sayi",
+    "esle", "suz", "suzul", "grupla", "hepsi_mi", "herhangi_mi", "rastgele",
+    "tur", "tam_mi", "sayi_mi", "metin_mi", "mantik_mi", "dizi_mi", "sozluk_mu",
 }
 
 # Gölgeleme olmadığında yerleşik sabit olarak çözülen adlar (yerlesik.py satır 1558 ile birebir)
@@ -1576,6 +1590,7 @@ _SONRASI_EK_DUGUM_ALANLARI = {
         "belki_ufcs", "kalip_ufcs", "ortaklik_cagrilar", "ufcs_islev_hedef", "yerlesik_argumanlari",
         "deger_kalip_dallari", "deger_ufcs_dali",
     ),
+    SuresinceBlokDugumu: ("birakma_dallari",),
 }
 
 # _SONRASI_EK_DUGUM_ALANLARI gezginlerinin (_kullanici_cagrisi_var_mi ve _dene_icinde_atananlar) bilerek atladığı,
@@ -1590,11 +1605,33 @@ _SONRASI_EK_ATLA = frozenset((
     "deger_arg_geciciler", "deger_atama_dallari",
     "_akis_sentetik", "_zincir_sentetik", "_belki_ufcs_sentetik",
     "_kalip_ufcs_sentetik", "_ortaklik_sentetik", "_deger_okuma_sentetik",
-    "_deger_cagri_sentetik", "_yakala_atamasi", "_zincir_tutulan", "kesir_varyantlari", "_kesir_varyant_dugumleri",
+    "_deger_cagri_sentetik", "_yakala_atamasi", "_birakma_sentetik", "_zincir_tutulan", "kesir_varyantlari", "_kesir_varyant_dugumleri",
     "kesin_tuzak", "hedef_tuzak",  # işlenenleri düğümün kendi çocuklarıdır
     # Üst düzeyde zaten gezilen işlev tanımlarına göndermeler (ic_islev.py; varsayılanlı işlevin değer sarmalı)
     "tanim", "ust_islev", "ic_gerek", "islev_degeri",
 ))
+
+
+BIRAKMA_ADLARI = ("bırakılınca", "birakilinca")
+
+
+def suresince_bloklarini_indir(x, gorunen_adlar, sayac):
+    """Deyim listelerindeki 'kaynak süresince ad' bloklarını (yerinde) '$rN = kaynak' ataması ve SuresinceBlokDugumu yapar."""
+    if isinstance(x, (list, tuple, dict)):
+        for y in list(x.values() if isinstance(x, dict) else x):
+            suresince_bloklarini_indir(y, gorunen_adlar, sayac)
+        if isinstance(x, list):
+            for i in reversed([i for i, y in enumerate(x) if isinstance(y, SuresinceDugumu)]):
+                d = x[i]
+                sayac[0] += 1
+                ad = f"$r{sayac[0]}"
+                gorunen_adlar[ad] = d.ad
+                yer = {"satir": d.satir, "sutun": d.sutun}
+                x[i:i + 1] = [AtamaDugumu(DegiskenDugumu(ad, **yer), d.kaynak, "=", **yer),
+                              SuresinceBlokDugumu(DegiskenDugumu(ad, **yer), d.ad, d.govde, **yer)]
+    elif isinstance(x, Dugum):
+        for alan in _dugum_alanlari(type(x)):
+            suresince_bloklarini_indir(getattr(x, alan, None), gorunen_adlar, sayac)
 
 
 def desteklenmeyen_yapilari_denetle(ast):
@@ -1653,8 +1690,6 @@ def desteklenmeyen_yapilari_denetle(ast):
             raise TurCikarimHatasi("koşul, döngü veya işlev içinde 'kullan' derlemede desteklenmiyor", satir=d.satir, sutun=d.sutun)
         if isinstance(d, AriGorevDugumu):
             raise TurCikarimHatasi("arı/kuyruk eşzamanlılığı derlemede desteklenmiyor", satir=d.satir, sutun=d.sutun)
-        if isinstance(d, SuresinceDugumu):
-            raise TurCikarimHatasi("süresince derlemede desteklenmiyor", satir=d.satir, sutun=d.sutun)
         if isinstance(d, IslevCagrisiDugumu) and isinstance(d.hedef, DegiskenDugumu):
             ad = d.hedef.ad
             if ad == "kullan" and ad not in golgelenen:
@@ -1876,11 +1911,15 @@ def yakala_atamasi(d):
     """dene/yakala: yorumlayıcı hatanın iletisini (calisma.hata_metni) yakala değişkenine Ortam.ata ile, yani düz
     atama kuralıyla bağlar (işlevde aynı adlı küresel varsa ona yazar). Tür çıkarımı, kesin atama analizi ve kod
     üretimi bunu düğüme bağlı tek bir yapay atama olarak görür; değer düğümü yakala_iletisi ile işaretlidir (kod
-    üretiminde o dene'nin çerçevesindeki ileti). '_' önekli öznitelik: genel yürüyücüler onu ayrıca gezmez."""
+    üretiminde o dene'nin çerçevesindeki ileti). 'süresince k' bloğunda değer kaynaktır. '_' önekli öznitelik: genel
+    yürüyücüler onu ayrıca gezmez."""
     a = getattr(d, "_yakala_atamasi", None)
     if a is None:
-        deger = MetinDugumu("", satir=d.satir, sutun=d.sutun)
-        deger.yakala_iletisi = True
+        if isinstance(d, SuresinceBlokDugumu):
+            deger = d.kaynak
+        else:
+            deger = MetinDugumu("", satir=d.satir, sutun=d.sutun)
+            deger.yakala_iletisi = True
         a = AtamaDugumu(DegiskenDugumu(d.hata_degiskeni, satir=d.satir, sutun=d.sutun), deger, "=", satir=d.satir, sutun=d.sutun)
         d._yakala_atamasi = a
     return a
@@ -1893,28 +1932,39 @@ def yakala_degiskenlerini_yerellestir(kok, gorunen_adlar, sayac=None):
     kod üretimi onu ayrı bir değişken görür. Her dosyada 'kullan' genişletmesinden önce çalışır (sayac: dosyaların
     ortak sayacı): hata değişkeni dosyanın kendi adlarından sayılmaz, 'm.öğe' ile dışarıdan da görünmez.
     gorunen_adlar (degisken_gorunen_adlari) iletilerde asıl adı verir; '$' önekli ad öneri listelerine girmez (blok
-    içinde _da_yakala_adlari ile eklenir). Açık ret (TurCikarimHatasi):
-    bloktaki kısa işlev, iç işlev ya da kalıp hata değişkenine erişirse (yorumlayıcıda bloğun her çalışmasının
-    kendi değerini yakalar) ve blokta hata değişkeniyle aynı adla yeni bildirim yapılırsa.
+    içinde _da_yakala_adlari ile eklenir). Yorumlayıcıda bloğun her çalışmasının kendi değişkeni vardır, kısa işlev onu
+    yakalar: döngüde olmayan blokta değişken tektir; işlevin içindeki döngüde değişken her girişte yeni kutuya alınır
+    (taze_kutu notu). Açık ret (TurCikarimHatasi): dosya düzeyindeki döngüde bloktaki kısa işlev, her yerde iç işlev ya
+    da kalıp hata değişkenine erişirse ve blokta hata değişkeniyle aynı adla yeni bildirim yapılırsa.
     esle: bu düzeydeki etkin hata adları (ad -> iç ad); dis: dış düzeydekiler (erişim reddedilir)."""
     from petek.calisma import _dugum_alanlari, ortaklik_koku
     sayac = [0] if sayac is None else sayac
 
+    suresinceler = set()  # 'süresince' bloğunun değişkeni olan adlar (iletiler için; ötekiler 'yakala')
+    yer = [False, 0]      # işlevin içinde mi, o düzeyde kaç döngünün içinde
+    dongudekiler = set()  # dosya düzeyindeki döngüde bağlanan iç adlar: kısa işlev yakalayamaz
+
     def gorunen(ad):
         return gorunen_adlar.get(ad, ad)
 
+    def blok(ad):
+        """İletiler için: (bloğun başlığı, değişkenin türü, sakladığı şey)."""
+        return (f"'süresince {gorunen(ad)}'", "blok", "değeri") if ad in suresinceler else (f"'yakala {gorunen(ad)}'", "hata", "iletiyi")
+
     def ret_erisim(d, ad):
+        baslik, degisken, saklanan = blok(ad)
+        ipucu = (f"Yorumlayıcıda bu işlev bloğun o çalışmasındaki {saklanan} saklar; " + (
+            "döngüyü bir işlevin içine yazarsan derlenir." if dongudekiler else "yorumlayıcıda çalıştırabilirsin: petek program.bal"))
         raise TurCikarimHatasi(
-            f"'yakala {gorunen(ad)}' bloğunda tanımlanan bir iç işlev ya da kısa işlev hata değişkenini kullanıyor "
-            f"(derlemede desteklenmiyor)",
-            satir=getattr(d, "satir", 0), sutun=getattr(d, "sutun", 0),
-            ipucu="Yorumlayıcıda bu işlev bloğun o çalışmasındaki iletiyi saklar; yorumlayıcıda çalıştırabilirsin: petek program.bal",
+            f"{baslik} bloğunda tanımlanan bir iç işlev ya da kısa işlev {degisken} değişkenini kullanıyor "
+            f"(derlemede desteklenmiyor)", satir=getattr(d, "satir", 0), sutun=getattr(d, "sutun", 0), ipucu=ipucu,
         )
 
     def bildirim(d, ad, esle, dis, tur):
         if ad and (ad in esle or ad in dis):
+            baslik, degisken, _saklanan = blok(ad)
             raise TurCikarimHatasi(
-                f"'yakala {gorunen(ad)}' bloğunda hata değişkeniyle aynı adlı yeni bir {tur} bildiriliyor (derlemede desteklenmiyor)",
+                f"{baslik} bloğunda {degisken} değişkeniyle aynı adlı yeni bir {tur} bildiriliyor (derlemede desteklenmiyor)",
                 satir=getattr(d, "satir", 0), sutun=getattr(d, "sutun", 0),
                 ipucu="Bu bildirime başka bir ad ver.",
             )
@@ -1922,10 +1972,11 @@ def yakala_degiskenlerini_yerellestir(kok, gorunen_adlar, sayac=None):
     def ad_kullanimi(d, ad, esle, dis):
         """Yeniden yazılamayan ad kullanımı (UFCS metot adı, '_daş' kökü): yalnız hata değişkeniyse reddedilir."""
         if ad in esle or ad in dis:
+            baslik, degisken, _saklanan = blok(ad)
             raise TurCikarimHatasi(
-                f"'yakala {gorunen(ad)}' bloğunda '{gorunen(ad)}' adı işlev olarak kullanılıyor (derlemede desteklenmiyor)",
+                f"{baslik} bloğunda '{gorunen(ad)}' adı işlev olarak kullanılıyor (derlemede desteklenmiyor)",
                 satir=getattr(d, "satir", 0), sutun=getattr(d, "sutun", 0),
-                ipucu="Hata değişkenine başka bir ad ver.",
+                ipucu=f"{'Blok' if degisken == 'blok' else 'Hata'} değişkenine başka bir ad ver.",
             )
 
     def disari(esle, dis, bagli=()):
@@ -1936,6 +1987,17 @@ def yakala_degiskenlerini_yerellestir(kok, gorunen_adlar, sayac=None):
         return {k: v for k, v in esle.items() if k not in adlar}, frozenset(dis) - set(adlar)
 
     def gez(x, esle, dis):
+        if isinstance(x, (IslevTanimDugumu, KalipTanimDugumu, IkenDugumu, OlanaKadarDugumu, KezTekrarlaDugumu, SurekliTekrarlaDugumu, IcinDugumu, HerDugumu)):
+            eski = list(yer)
+            yer[:] = [True, 0] if isinstance(x, (IslevTanimDugumu, KalipTanimDugumu)) else [yer[0], yer[1] + 1]
+            try:
+                gez_ic(x, esle, dis)
+            finally:
+                yer[:] = eski
+        else:
+            gez_ic(x, esle, dis)
+
+    def gez_ic(x, esle, dis):
         if isinstance(x, (list, tuple)):
             for y in x:
                 gez(y, esle, dis)
@@ -1956,10 +2018,15 @@ def yakala_degiskenlerini_yerellestir(kok, gorunen_adlar, sayac=None):
             gez(x.dene_govde, esle, dis)
             ad = x.hata_degiskeni
             if ad:
+                (suresinceler.add if isinstance(x, SuresinceBlokDugumu) else suresinceler.discard)(ad)
                 sayac[0] += 1
                 ic_ad = f"$y{sayac[0]}_{ad}"
                 gorunen_adlar[ic_ad] = gorunen(ad)
                 x.hata_degiskeni = ic_ad
+                if yer[1]:
+                    x.taze_kutu = True
+                    if not yer[0]:
+                        dongudekiler.add(ic_ad)
                 if getattr(x, "_yakala_atamasi", None) is not None:
                     x._yakala_atamasi.hedef.ad = ic_ad
                 gez(x.yakala_govde, {**esle, ad: ic_ad}, frozenset(dis) - {ad})
@@ -1978,8 +2045,6 @@ def yakala_degiskenlerini_yerellestir(kok, gorunen_adlar, sayac=None):
         if isinstance(x, (IcinDugumu, HerDugumu)):
             for ad in (getattr(x, "degisken_adi", None), getattr(x, "degisken_adi2", None)):
                 bildirim(x, ad, esle, dis, "döngü değişkeni")
-        elif isinstance(x, SuresinceDugumu):
-            bildirim(x, x.ad, esle, dis, "süresince değişkeni")
         elif isinstance(x, KullanDugumu):
             ad = x.takma_ad
             if not ad and isinstance(x.hedef, MetinDugumu):
@@ -2000,8 +2065,10 @@ def yakala_degiskenlerini_yerellestir(kok, gorunen_adlar, sayac=None):
                 gez(m.govde, {}, disari(esle, dis, m.parametreler))
             return
         elif isinstance(x, KisaIslevDugumu):
-            gez(getattr(x, "varsayilanlar", None), {}, disari(esle, dis))
-            gez(x.govde, {}, disari(esle, dis, x.parametreler))
+            i_esle = {k: v for k, v in esle.items() if v not in dongudekiler}
+            i_dis = disari([k for k in esle if k not in i_esle], dis)
+            gez(getattr(x, "varsayilanlar", None), i_esle, i_dis)
+            gez(x.govde, *daralt(i_esle, i_dis, *x.parametreler))
             return
         elif isinstance(x, (ListeUreticiDugumu, SozlukUreticiDugumu)):
             gez(x.koleksiyon, esle, dis)
@@ -2116,6 +2183,8 @@ def islev_yerellerini_ayir(kok, gorunen_adlar, atanan_adlar):
                 yerel_degerler.add(n.ad if isinstance(n, DegiskenDugumu) else n.nitelik)
             elif isinstance(n, (ZincirCagriDugumu, AriGorevDugumu)):
                 adlar.add("işlev değeri")
+            elif isinstance(n, SuresinceBlokDugumu):
+                adlar.update(BIRAKMA_ADLARI)
             return False
 
         gez(x, ziyaret)
@@ -2174,7 +2243,7 @@ def islev_yerellerini_ayir(kok, gorunen_adlar, atanan_adlar):
                 elif isinstance(x, OlmazsaDugumu):
                     if x.hata_adi == ad:
                         engel.append(x)
-                elif isinstance(x, (IslevTanimDugumu, KalipTanimDugumu, SuresinceDugumu, KullanDugumu)):
+                elif isinstance(x, (IslevTanimDugumu, KalipTanimDugumu, KullanDugumu)):
                     engel.append(x)
 
             gez(fn.govde, ziyaret)
@@ -2367,9 +2436,7 @@ def dongu_degiskenlerini_ayir(kok, gorunen_adlar, kullan_adlari=None):
             ic_adlar.setdefault(birim.mod_id, set()).update(adlar)
             birim.yasak.update(adlar)
             return
-        if isinstance(x, SuresinceDugumu):
-            yasakla(birim, x.ad)
-        elif isinstance(x, DeneDugumu):
+        if isinstance(x, DeneDugumu):
             yasakla(birim, x.hata_degiskeni)
         elif isinstance(x, IslevCagrisiDugumu) and isinstance(x.hedef, NitelikErisimDugumu):
             yasakla(birim, x.hedef.nitelik)
@@ -2524,8 +2591,8 @@ def _kesin_cikar_mi(deyimler, notlar=None, atlama=False, statik=True):
             if not _kendi_kir_var_mi(d.govde, sonuc_al):
                 return True
         elif isinstance(d, DeneDugumu):
-            # Hata dene gövdesinin her noktasında yakala'ya geçirebilir: ikisi de kesin dönmeli
-            if cikar(d.dene_govde) and cikar(d.yakala_govde):
+            # Hata dene gövdesinin her noktasında yakala'ya geçirebilir: ikisi de kesin dönmeli. 'süresince' bloğu hep çalışır
+            if cikar(d.yakala_govde) and (isinstance(d, SuresinceBlokDugumu) or cikar(d.dene_govde)):
                 return True
     return False
 
@@ -2665,6 +2732,7 @@ class TurCikarici:
         self.dongu_ic_adlari = set()        # ayrılan işlev ve döngü değişkenleri ($iN_x, $dN_x): önerilerde görünen adla yer alır
         self.ic_islev_sayaci = [0]          # iç işlevlerin üst düzey adları ($icN_ad), dosyalar arasında benzersiz
         self.yakala_sayaci = [0]            # 'yakala h' değişkenlerinin iç adları ($yN_h) dosyalar arasında da benzersiz
+        self.suresince_sayaci = [0]         # 'süresince' bloklarının kaynakları ($rN)
         self.modul_kullan_adlari = {}       # mod_id -> 'kullan' ile o modüle (ana programa) gelen modül ve öğe adları
         self.modul_hazir_bayraklari = {}    # bag_id -> "__pmod_b_N__hazir" (koşullu/geç bağlananlar)
         self.modul_ad_kosullari = {}        # mod_id -> {'kullan'dan gelen ad: çalışmış olması gereken bag_id'ler}
@@ -2726,7 +2794,7 @@ class TurCikarici:
         self.uyarisiz_dal = False  # çözümlenen dal alıcının o anki değerine bağlı: hatası satır için uyarı değildir
         self.bekleyen_kesin = None  # kesin turda bildirilmeyi bekleyen program hatası (_kesin_hatayi_beklet)
         self.acilan_belkiler = {}  # _acilan_tur'un boş olabilen türleri ve işlev türü: C tanımları üretilsin
-        self._saf_yerlesik_cagrilari = {}  # kesin turda id(çağrı) -> (ad, argüman türleri) (_kesin_yerlesik_hatasi)
+        self._yerlesik_cagrilari = {}  # kesin turda id(çağrı) -> (ad, argüman türleri, denenebilir mi) (_kesin_yerlesik_hatasi)
         self.bilinmeyen_tam = False
         # Türü hiç belli olmayan değer yalnız hiç doldurulmayan kaptan gelir ve hesaplanırken tuzak atar. Olağan yol onu
         # tam sayar; bu yüzden derleme başarısız olursa (bilinmeyen_sayildi) ikinci deneme bilinmeyen_bekler ile yapılır:
@@ -3808,9 +3876,8 @@ class TurCikarici:
                 dallar.append(blok(d.varsayilan, A) if d.varsayilan else A)
                 return kesisim(dallar)
             if isinstance(d, DeneDugumu):
-                ds = blok(d.dene_govde, A)
                 ys = blok(d.yakala_govde, A | {d.hata_degiskeni})
-                return kesisim([ds, ys])
+                return ys if isinstance(d, SuresinceBlokDugumu) else kesisim([blok(d.dene_govde, A), ys])
             return A
 
         sonuc = blok(deyimler, frozenset())
@@ -4511,6 +4578,8 @@ class TurCikarici:
                 continue
 
             if isinstance(d, DeneDugumu):
+                if isinstance(d, SuresinceBlokDugumu):
+                    d.kaynak = self._ifade_yeniden_yaz(d.kaynak, baglam, ty, by)
                 bd1 = dict(baglam)
                 bd1["guvenli_mod"] = set(baglam["guvenli_mod"])
                 if baglam["ic_islev"]:
@@ -4535,7 +4604,7 @@ class TurCikarici:
                         for ad in bd["fn_yerel_mod"] - baglam["fn_yerel_mod"]:
                             baglam["fn_kosullu_mod"].add(ad)
                         baglam["fn_kosullu_mod"] |= bd["fn_kosullu_mod"]
-                ty = ty_d & ty_y
+                ty = ty_y if isinstance(d, SuresinceBlokDugumu) else ty_d & ty_y
                 by = by_d | by_y
                 sonuc.append(d)
                 continue
@@ -5109,6 +5178,7 @@ class TurCikarici:
             DEGISIM.tc = eski_tc
 
     def _ic_islevleri_cikar(self, ast):
+        suresince_bloklarini_indir(ast, self.degisken_gorunen_adlari, self.suresince_sayaci)
         blok_islevlerini_cikar(ast, self.degisken_gorunen_adlari, self._atanan_adlari_topla, self.ic_islev_sayaci)
         self.dongu_ic_adlari |= ic_islevleri_cikar(ast, self.degisken_gorunen_adlari, self._atanan_adlari_topla, self.ic_islev_sayaci)
 
@@ -5412,6 +5482,33 @@ class TurCikarici:
                     return
             if not self.kosullu and self._cikabilir_mi(d):
                 self.kosullu = True  # sonraki deyimlere hiç sıra gelmeyebilir
+
+    def _birakma_analiz_et(self, d):
+        """'süresince' bloğu bitince kaynağın 'bırakılınca' metodu argümansız çağrılır; bu metodu olmayan değere bir şey
+        yapılmaz. "birakma_dallari": [(kalıp, alıcının yer tutucusu, çağrı)], kaynağın olabileceği kalıplar için."""
+        ic = belkisiz(self._ifade_analiz_et(d.kaynak))
+        kaliplar = [self.kalip_bilgileri[ic.ad]] if isinstance(ic, KalipTur) else self._deger_adaylari() if isinstance(ic, DegerTur) else ()
+        onbellek = getattr(d, "_birakma_sentetik", None)
+        if onbellek is None:
+            onbellek = d._birakma_sentetik = {}
+        dallar = []
+        for kb in kaliplar:
+            ad = next((a for a in BIRAKMA_ADLARI if a in kb.metotlar), None)
+            if ad is None:
+                continue
+            if kb.ad not in onbellek:
+                yer = {"satir": d.satir, "sutun": d.sutun}
+                alici = OrtaklikGeciciDugumu(**yer)
+                onbellek[kb.ad] = alici, IslevCagrisiDugumu(NitelikErisimDugumu(alici, ad, **yer), [], **yer)
+            alici, cagri = onbellek[kb.ad]
+            for alan in ("ortaklik_gecici_tur", "cikarilan_tur"):
+                self._not(alici, alan, ic if isinstance(ic, KalipTur) else KalipTur(kb.ad, kb))
+            if isinstance(ic, KalipTur):
+                self._ifade_analiz_et(cagri)
+            else:
+                self._kosullu_analiz(cagri)
+            dallar.append((kb, alici, cagri))
+        self._not(d, "birakma_dallari", dallar)
 
     def _cikabilir_mi(self, d):
         """Deyim içinde gövdeyi ya da programı bitirebilecek bir şey (döndür, kır, devam, çıkış, hata_fırlat) var mı?"""
@@ -5907,6 +6004,12 @@ class TurCikarici:
                 return self._statik_notla(durum, self._statik_esitlik(d.hedef, durum) if isinstance(durum, (MetinDugumu, BosDugumu)) else None)
 
             self._dallari_analiz_et(d, durum_sonucu, lambda g: self._govde_analiz_et(g, dondur_turleri))
+            return
+
+        if isinstance(d, SuresinceBlokDugumu):
+            self._deyim_analiz_et(yakala_atamasi(d), dondur_turleri)
+            self._birakma_analiz_et(d)
+            self._govde_analiz_et(d.yakala_govde, dondur_turleri, kosullu=False)
             return
 
         if isinstance(d, DeneDugumu):
@@ -6506,7 +6609,7 @@ class TurCikarici:
             return self._iki_terimli_islem_turu(sol_tur, e.islec, sag_tur, e)
 
         if isinstance(e, IslevCagrisiDugumu):
-            self._saf_yerlesik_cagrilari.pop(id(e), None)
+            self._yerlesik_cagrilari.pop(id(e), None)
             try:
                 return self._islev_cagrisi_analiz_et(e)
             except TurCikarimHatasi as h:
@@ -6832,21 +6935,22 @@ class TurCikarici:
             [sol, sag])
 
     def _kesin_yerlesik_hatasi(self, dugum):
-        """Derleyicinin reddettiği saf yerleşik çağrısı (ör. 'al(liste, 0)', 'uzunluk(1, 2)') yorumlayıcıda da her değerde
+        """Derleyicinin reddettiği yerleşik çağrısı (ör. 'al(liste, 0)', 'uzunluk(1, 2)') yorumlayıcıda da her değerde
         aynı iletiyle hata veriyorsa yorumlayıcının iletisi ve ipucuyla kesin hata ve boş argümanların dalları
-        (_kesin_hata_dallari); değere bağlıysa ya da çalışıyorsa None."""
+        (_kesin_hata_dallari); değere bağlıysa ya da çalışıyorsa None. Dış dünyaya dokunan yerleşik çalıştırılmaz, yalnız
+        argüman sayısı denenir ('bekle()', 'dosya_oku("a", 5)')."""
         yok = None, ()
-        kayit = self._saf_yerlesik_cagrilari.pop(id(dugum), None)
+        kayit = self._yerlesik_cagrilari.pop(id(dugum), None)
         if kayit is None:
             return yok
-        hedef_adi, arg_turleri = kayit
+        hedef_adi, arg_turleri, denenebilir = kayit
         self._yerlesik_bilgisi(hedef_adi)  # yerleşik ortamını hazırlar
         f = self._YERLESIK_ORTAMI.get(hedef_adi)
         alici = getattr(dugum.hedef.hedef, "ad", None) if isinstance(dugum.hedef, NitelikErisimDugumu) else None
         siniflar = []
 
         def dene(ornekler):
-            sonuc = yerlesik_hatasi(f, hedef_adi, ornekler, alici)
+            sonuc = yerlesik_hatasi(f, hedef_adi, ornekler, alici, calistir=denenebilir)
             siniflar.append(sonuc and sonuc[2])
             return sonuc
 
@@ -7414,7 +7518,7 @@ class TurCikarici:
             # belki_ufcs_dali: boş olabilen alıcıdaki çakışan çağrının boş dalı (yalnız UFCS; bkz. _belki_ufcs_analiz_et)
             if isinstance(alici_ic, DegerTur) and not getattr(dugum, "belki_ufcs_dali", False):
                 adaylar = self._deger_adaylari()
-                if adaylar:
+                if adaylar and (zincir_nitelik or not self._yalniz_ufcs_mi(dugum.hedef.nitelik, adaylar)):
                     return self._deger_nitelik_cagrisi_analiz_et(dugum, adaylar)
             if isinstance(alici_ic, KalipTur) and not getattr(dugum, "belki_ufcs_dali", False):
                 kb = self.kalip_bilgileri[alici_ic.ad]
@@ -7476,6 +7580,8 @@ class TurCikarici:
                 if kok_alan is not None and kok_alan in kb.alan_turleri and not self._dogrudan_cagrilabilir_mi(m_ad, ufcs=True):
                     return self._ortaklik_alan_analiz_et(dugum, kb, kok_alan, alici_turu)
                 ufcs_kalip = kb
+                if m_ad not in kb.eksik_adlari:
+                    kb.eksik_adlari.append(m_ad)
             elif zincir_nitelik and not self._bilinmiyor_mu(alici_ic):
                 # Kalıp örneği olmayan alıcıda x.ad değer olarak okunamaz: alıcı hesaplanır, x.ad'ın konumunda nitelik
                 # hatası (sözlükte nokta erişiminin kendi iletisi); kod üretimi _alici_nitelik_tuzagi
@@ -7610,9 +7716,8 @@ class TurCikarici:
         else:
             self._not(dugum, "yerlesik_argumanlari", None)
 
-        if norm_ad in DENENEBILIR_YERLESIKLER:
-            # Derleyici reddederse yorumlayıcının kendisiyle denenir (_kesin_yerlesik_hatasi)
-            self._saf_yerlesik_cagrilari[id(dugum)] = (hedef_adi, list(arg_turleri))
+        # Derleyici reddederse yorumlayıcının kendisiyle denenir (_kesin_yerlesik_hatasi)
+        self._yerlesik_cagrilari[id(dugum)] = (hedef_adi, list(arg_turleri), norm_ad in DENENEBILIR_YERLESIKLER)
 
         for t, a in zip(arg_turleri, arg_dugumleri):
             self._deger_tasiyabilir_mi(t, a)
@@ -8814,7 +8919,7 @@ class TurCikarici:
         if norm_ad in yerlesik_adlari():
             raise TurCikarimHatasi(f"'{hedef_adi}' işlevi derlemede henüz desteklenmiyor", satir=dugum.satir)
         # Hiçbir yerde tanımlı olmayan işlev: yorumlayıcıdaki gibi çağrıldığı anda çalışma hatası
-        if ufcs_kalip is not None:
+        if ufcs_kalip is not None and hedef_adi != "eklen":
             # Kalıp örneğinde o adda alan, metot ya da UFCS işlevi yok: yorumlayıcının nitelik hatası (öneriyle)
             self._nitelik_yok_notla(dugum.hedef, ufcs_kalip)
             self._not(dugum, "cagri_turu", "nitelik_yok")
@@ -8851,12 +8956,13 @@ class TurCikarici:
         norm_ad = yerlesik_norm(ad)
         return norm_ad in yerlesik_adlari() or norm_ad in DESTEKLENMEYEN_YERLESIKLER
 
-    def _belki_ufcs_hedefi(self, ad):
+    def _belki_ufcs_hedefi(self, ad, islev=IslevTur):
         """Boş olabilen kalıp alıcısında 'o.ad(...)': alıcı boşsa yorumlayıcı niteliği bulamaz, ortamda aynı adla
         çağrılabilir değer arar (yerel, küresel, kullanıcı işlevi, kalıp, yerleşik); bulursa UFCS ile çağırır, bulamazsa
         "'boş' nesnesinde nitelik erişimi yapılamaz" der. None: çağrılabilir ad yok (C'de nitelik tuzağı); "islev" /
         "yerlesik": boş dalı o kullanıcı işlevine / yerleşiğe UFCS olarak derlenir; "desteksiz": sonuç değişkenin o an
-        atanmış olmasına ya da tuttuğu değere bağlı (aynı adlı değişken işlevle birlikte, işlev tutan değişken, kalıp)."""
+        atanmış olmasına ya da tuttuğu değere bağlı (aynı adlı değişken işlevle birlikte, işlev tutan değişken, kalıp).
+        islev: işlev tutabilen türler."""
         hedef_adi = ad
         ufcs_map = self.modul_ufcs_haritasi.get(self.aktif_modul_id)
         if ufcs_map and hedef_adi in ufcs_map:
@@ -8875,7 +8981,7 @@ class TurCikarici:
         yerlesik_var = norm_ad in yerlesik_adlari() or norm_ad in DESTEKLENMEYEN_YERLESIKLER
         if degiskenler:
             # Atanmış değişken adı gölgeler (işlev tutmuyorsa nitelik hatası); atanmamışsa arama aynı adlı işleve sürer
-            if islev_var or yerlesik_var or any(isinstance(belkisiz(t), IslevTur) for t in degiskenler):
+            if islev_var or yerlesik_var or any(isinstance(belkisiz(t), islev) for t in degiskenler):
                 return "desteksiz"
             return None
         if islev_var:
@@ -8972,6 +9078,18 @@ class TurCikarici:
 
     def _deger_adaylari(self):
         return [kb for kb in self.kalip_bilgileri.values() if kb.degerde]
+
+    def _yalniz_ufcs_mi(self, m_ad, adaylar):
+        """Çalışma anı değerinde x.m_ad(...): değer hangi kalıptan olursa olsun ad onun üyesi değil, ama bir işleve, kalıba,
+        yerleşiğe ya da değişkene bağlı (ya da ortaklık adı): çağrı öteki alıcılardaki gibi çözülür."""
+        dogrudan = m_ad == "eklen" or self._dogrudan_cagrilabilir_mi(m_ad)
+        kok = None if dogrudan else ortaklik_koku(m_ad)
+        if any(m_ad in kb.alan_turleri or m_ad in kb.metotlar or kok in kb.alan_turleri for kb in adaylar):
+            return False
+        for kb in adaylar:
+            if m_ad not in kb.eksik_adlari:
+                kb.eksik_adlari.append(m_ad)  # ad o an işlev tutmuyorsa nitelik hatası (öneriyle)
+        return dogrudan or kok is not None and self._kok_cagrilabilir_mi(kok)
 
     def _deger_nitelik_okuma_analiz_et(self, e, adaylar):
         """Çalışma anı değeri alıcısında o.alan / o.metot okuma: aday kalıpların her birinde statik yol çözülür,
@@ -9070,7 +9188,12 @@ class TurCikarici:
             self._not(g, "ortaklik_gecici_tur", t)
             self._not(g, "cikarilan_tur", t)
 
-        ufcs_hedef = None if zincir_nitelik else self._belki_ufcs_hedefi(m_ad)
+        ufcs_hedef = kok = None
+        if not zincir_nitelik:
+            ufcs_hedef = self._belki_ufcs_hedefi(m_ad, (IslevTur, DegerTur))
+            if ufcs_hedef is None:
+                kok = ortaklik_koku(m_ad)  # x.alan_daş(y): alanı olan kalıpta alan, öteki değerlerde işlev ortaklığı
+                ufcs_hedef = kok and self._belki_ufcs_hedefi(kok, (IslevTur, DegerTur))
         ufcs_aktif = ufcs_hedef in ("islev", "yerlesik")
 
         def cagri_kur(hedef_ifade, ufcs_dali=False):
@@ -9093,7 +9216,7 @@ class TurCikarici:
         dolu_kesin = None
         try:
             for kb in adaylar:
-                if m_ad in kb.alan_turleri or m_ad in kb.metotlar:
+                if m_ad in kb.alan_turleri or m_ad in kb.metotlar or kok in kb.alan_turleri:
                     kayit = kalip_onbellek.get(kb.ad)
                     if kayit is None:
                         gecici_kb = OrtaklikGeciciDugumu(satir=n.hedef.satir, sutun=n.hedef.sutun)
@@ -9114,7 +9237,7 @@ class TurCikarici:
                     if self.bekleyen_kesin is not None and dolu_kesin is None:
                         dolu_kesin = self.bekleyen_kesin
                     self.bekleyen_kesin = None
-                elif ufcs_aktif:
+                elif ufcs_hedef is not None:
                     kalip_dallari.append((kb, "ufcs", None, None))
                 else:
                     if m_ad not in kb.eksik_adlari:
@@ -9126,7 +9249,7 @@ class TurCikarici:
         ufcs_bilgi = None
         if ufcs_aktif:
             if ufcs_onbellek[0] is None:
-                gecici_ufcs = OrtaklikGeciciDugumu(satir=n.hedef.satir, sutun=n.hedef.sutun)
+                gecici_ufcs = OrtaklikGeciciDugumu(satir=n.hedef.satir, sutun=n.hedef.sutun, kaynak=n.hedef)
                 ufcs_onbellek[0] = (gecici_ufcs, cagri_kur(gecici_ufcs, True))
             gecici_ufcs, cagri_ufcs = ufcs_onbellek[0]
             self._not(gecici_ufcs, "ortaklik_gecici_tur", DegerTur())
@@ -9147,6 +9270,9 @@ class TurCikarici:
                 ufcs_tuzak = (ufcs_kesin.mesaj, ufcs_kesin.ipucu)
                 ufcs_t = None
             ufcs_bilgi = (gecici_ufcs, cagri_ufcs, ufcs_t, ufcs_tuzak)
+        elif ufcs_hedef is not None:  # sonuç, aynı adlı değişkenin o anki değerine ya da kalıba bağlı
+            ufcs_bilgi = (None, None, None, (f"Derlenmiş programda bu değerde '.{m_ad}()' çağrılamaz: '{kok or m_ad}' aynı zamanda "
+                                             "bir değişkenin ya da kalıbın adı.", "Değişkene ya da kalıba başka bir ad ver."))
 
         sonuc = BosTur()
         for _kb, _kip, _dal, bt in kalip_dallari:
@@ -9160,10 +9286,11 @@ class TurCikarici:
         self._not(dugum, "deger_ufcs_dali", ufcs_bilgi)
         return sonuc
 
-    def _kok_cagrilabilir_mi(self, kok):
+    def _kok_cagrilabilir_mi(self, kok, islev=(IslevTur, BosTur, DegerTur)):
+        """Ortaklık adının kökü (f_daş'ta f) işlev olabilir mi? islev: işlev tutabilen değişken türleri."""
         yt = self._yerel_tur_bul(kok)
         if yt is not None:
-            return isinstance(belkisiz(yt), (IslevTur, BosTur))
+            return isinstance(belkisiz(yt), islev)
         kok_hedef = kok
         ufcs_map = self.modul_ufcs_haritasi.get(self.aktif_modul_id)
         if ufcs_map and kok_hedef in ufcs_map:
@@ -9172,7 +9299,7 @@ class TurCikarici:
             if kok_hedef in self.islev_tanimlari or kok_hedef in self.kalip_bilgileri:
                 return True
             if kok_hedef in self.global_turler:
-                return isinstance(belkisiz(self.global_turler[kok_hedef]), (IslevTur, BosTur))
+                return isinstance(belkisiz(self.global_turler[kok_hedef]), islev)
         norm_kok = yerlesik_norm(kok)
         return norm_kok in yerlesik_adlari() or norm_kok in DESTEKLENMEYEN_YERLESIKLER
 
@@ -9187,7 +9314,7 @@ class TurCikarici:
             else:
                 konumsal.append(a)
                 konumsal_turler.append(self._ifade_analiz_et(a))
-        if isinstance(alici_turu, BelkiTur) and self._kok_cagrilabilir_mi(kok):
+        if isinstance(alici_turu, BelkiTur) and self._kok_cagrilabilir_mi(kok, (IslevTur, BosTur)):
             raise TurCikarimHatasi(
                 f"boş olabilen '{kb.ad}' üzerinde küresel/yerleşik adla çakışan '.{dugum.hedef.nitelik}()' çağrısı derlemede desteklenmiyor",
                 satir=dugum.satir,
@@ -9205,10 +9332,11 @@ class TurCikarici:
             self._not(dugum, "ortaklik_alici_belki", isinstance(alici_turu, BelkiTur))
             return MantikTur()
         v0_tur = kb.alan_turleri[kok]
-        for b_dugum, bt in zip(konumsal, konumsal_turler):
+        for bt in konumsal_turler:
             bt_ic = belkisiz(bt)
-            if isinstance(bt_ic, KalipTur):
-                kb_i = self.kalip_bilgileri[bt_ic.ad]
+            adaylar = ([self.kalip_bilgileri[bt_ic.ad]] if isinstance(bt_ic, KalipTur)
+                       else self._deger_adaylari() if isinstance(bt_ic, DegerTur) else ())
+            for kb_i in adaylar:
                 if kok in kb_i.alan_turleri:
                     self._esitlik_uyumu(v0_tur, kb_i.alan_turleri[kok], dugum, ayrik_serbest=True)
                 elif kok not in kb_i.metotlar and kok not in kb_i.eksik_adlari:
@@ -9652,6 +9780,9 @@ class TurCikarici:
             return self._kesisim(dallar)
         if isinstance(d, DeneDugumu):
             # Hata dene gövdesinin her noktasında olabilir: yakala, dene'den önceki kesin atanmışlarla başlar
+            suresince = isinstance(d, SuresinceBlokDugumu)
+            for _kb, _alici, cagri in (getattr(d, "birakma_dallari", None) or ()) if suresince else ():
+                self._da_ifade(cagri, A)
             dene_sonu = self._da_blok(d.dene_govde, A)
             yakala_basi = self._da_deyim(yakala_atamasi(d), A)
             # Bloğa yerel hata değişkeni ($yN_h) tanımsız ad önerisinde yalnız bu blokta aday (görünen adıyla)
@@ -9660,7 +9791,7 @@ class TurCikarici:
                 yakala_sonu = self._da_blok(d.yakala_govde, yakala_basi)
             finally:
                 self._da_yakala_adlari.pop()
-            return self._kesisim([dene_sonu, yakala_sonu])
+            return yakala_sonu if suresince else self._kesisim([dene_sonu, yakala_sonu])
         if isinstance(d, DondurDugumu):
             self._da_ifade(d.deger, A)
             return None
@@ -9748,7 +9879,7 @@ class TurCikarici:
                                                               yukleme=getattr(e.hedef, "ufcs_yukleme", None))
             if cagrilan not in ic and self._yerlesik_islev_adi(cagrilan):
                 e.ortme_denetimi = self._da_ortme(cagrilan, A, ufcs)
-            if ct == "tanimsiz":
+            if ct == "tanimsiz" or ct == "ortaklik_islev" and not ufcs:
                 ad = getattr(e.hedef, "ad", None) or getattr(e.hedef, "nitelik", "?")
                 ad_g = self.degisken_gorunen_adlari.get(ad, ad)
                 e.tanimsiz_mesaj, e.tanimsiz_ipucu = tanimsiz_ileti(
@@ -9780,7 +9911,7 @@ class TurCikarici:
             for a in e.argumanlar:
                 self._da_ifade(a.deger if isinstance(a, AdliArgumanDugumu) else a, A, ic)
             return
-        if isinstance(e, NitelikErisimDugumu) and getattr(e, "nitelik_turu", None) == "nitelik_tuzak":
+        if isinstance(e, NitelikErisimDugumu) and getattr(e, "nitelik_turu", None) in ("nitelik_tuzak", "deger_kalip_okuma"):
             e.nokta_adaylari = self._nokta_adaylari(e.nitelik, A, ic, cagri_mi=False)
         for alan in ("sol", "sag", "ifade", "hedef", "indeks", "eleman", "koleksiyon", "kosul", "varsayilan", "deger",
                      "baslangic", "bitis", "adim"):

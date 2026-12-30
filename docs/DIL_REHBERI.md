@@ -1333,6 +1333,34 @@ yaz(pay_et(12, 0))
                    ^
 ```
 
+**İşi bitince kapanan nesne (`süresince`).** Açılan bir bağlantı, süreç ya da geçici dosya hata olsa da kapatılmalıdır. `nesne süresince ad` bloğu bitince nesnenin `bırakılınca()` metodu kendiliğinden çağrılır; blok hatayla, `döndür`, `kır` ya da `devam` ile bitse de. `ad` yalnız blokta görünür.
+
+```petek
+kalıp Kapı
+    ad = ""
+
+    işlev bırakılınca()
+        yaz(bu.ad, "kapandı")
+
+işlev geç(kişi)
+    Kapı("Bahçe kapısı") süresince kapı
+        eğer kişi == "yabancı" ise
+            döndür "giremez"
+        yaz(kişi, kapı.ad + "ndan geçti")
+    döndür "tamam"
+
+yaz(geç("Ece"))
+yaz(geç("yabancı"))
+```
+
+```çıktı
+Ece Bahçe kapısından geçti
+Bahçe kapısı kapandı
+tamam
+Bahçe kapısı kapandı
+giremez
+```
+
 ## 17. Modüller
 
 Başka bir `.bal` dosyasındaki işlevleri, kalıpları ve değişkenleri kullanmak için `kullan` yazılır. Dosya sırasıyla `kullan` satırının bulunduğu dosyanın klasöründe, çalışma klasöründe ve `PETEK_YOL` ortam değişkeninde verilen klasörlerde aranır (her yerde önce verilen ad, sonra `.bal` eklenmiş hâli, sonra `<ad>/<ad>.bal` paket dosyası). `<takma_ad> olarak` ile modül bir ada bağlanır; böylece adları programınkilerle karışmaz (eski `kullan "araclar.bal" olarak a` sırası da eş yazım olarak çalışır).

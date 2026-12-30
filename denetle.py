@@ -142,12 +142,13 @@ TAMSAYI_TURLERI = SISTEM_TAMSAYI_TURLERI
 _DENENEN_YERLESIKLER = frozenset(map(ascii_katla, (
     "al", "alt_küme_mi", "anahtarlar", "aralık", "arkkosinüs", "arksinüs", "arktanjant", "asal_mı", "bayt_sayısı", "baytlar", "bayttan_metin", "başlar_mı", "birleşim", "birleştir", "bul",
     "bit_değil", "bit_ve", "bit_veya", "bit_özel_veya", "biter_mi", "biçimle", "böl", "büyük_harf", "çarpım", "çift_mi", "çıkar",
-    "değerler", "değiştir", "ekle", "ekli", "en_büyük", "en_küçük", "fark", "hepsi_mi", "herhangi_mi", "içerir_mi", "json_metin",
+    "değerler", "değiştir", "ekle", "ekli", "en_büyük", "en_küçük", "eşle", "fark", "grupla", "hepsi_mi", "herhangi_mi", "içerir_mi",
+    "json_metin",
     "karakter_sayısı", "karakterler",
     "karekök", "kes_böl", "kes_kalan", "kesir", "kesişim", "kosinüs", "küçük_harf", "küme", "kırp", "ln", "logaritma", "mutlak", "negatif_mi",
     "ortalama", "pay", "payda", "pozitif_mi", "say", "sayı", "sayı_okunuşu", "sayı_yaz", "sağa_kaydır", "sil", "sinüs", "sola_kaydır",
     "sırala", "sıralan", "taban", "tanjant", "tavan", "tek_mi", "tekil", "tekilleş", "temizlen", "ters", "terslen", "toplam",
-    "uzunluk", "yakın_mı", "yazıdan_sayı", "yuvarla", "üstel",
+    "süz", "süzül", "uzunluk", "yakın_mı", "yazıdan_sayı", "yuvarla", "üstel",
 )))
 _SAYISAL_TURLER = ("sayı", "kesir", "mantık")
 # Liste veren yerleşiklerin öğe türü ('her i içinde 1 .. 10' de aralık(1, 10) çağrısıdır)
@@ -2912,15 +2913,18 @@ class Denetleyici:
         """Kalıp örneği olduğu bilinmeyen alıcıda 'x.ad(…)': 'ad' görünen bir işlev değilse ve alıcının üyesi olamıyorsa hatadır."""
         ad, alici = d.hedef.nitelik, d.hedef.hedef
         tur = self._alici_turu(alici, kapsam)
-        if tur is None and (self._nitelik_adlari is None or ad in self._nitelik_adlari[1]):
+        # x.alan_daş(y) iki nesnenin 'alan' değerini karşılaştırır: üye olan, adın köküdür
+        uye_olabilir = self._nitelik_adlari is None or not self._nitelik_adlari[1].isdisjoint((ad, ortaklik_koku(ad)))
+        if tur is None and uye_olabilir:
             return
         sembol = kapsam.bul(ad)
         if sembol is not None:
             if self._cagrilamayani_bildir(ad, sembol, d.hedef, kapsam):
                 return
             yerlesik_mi = sembol.tur == "yerleşik"
-            if tur is not None and (isinstance(sembol, IslevSembolu) or sembol.cagrilabilir is not None or (yerlesik_mi and ad in YERLESIK_PARAMETRELERI)) \
-                    and not self._argumanlari_denetle(d, ad if yerlesik_mi else (sembol if isinstance(sembol, IslevSembolu) else sembol.cagrilabilir), alici=1):
+            tanim_mi = isinstance(sembol, (IslevSembolu, KalipSembolu))
+            if tur is not None and (tanim_mi or sembol.cagrilabilir is not None or (yerlesik_mi and ad in YERLESIK_PARAMETRELERI)) \
+                    and not self._argumanlari_denetle(d, ad if yerlesik_mi else (sembol if tanim_mi else sembol.cagrilabilir), alici=1):
                 return
             if yerlesik_mi:
                 self._yerlesigi_denetle(ad, d, [alici, *d.argumanlar], kapsam)
@@ -2933,7 +2937,7 @@ class Denetleyici:
             return
         if tur == "sözlük":
             mesaj = f'Sözlükte nokta erişimi desteklenmiyor; {getattr(alici, "ad", None) or "sözlük"}["{ad}"](...) yaz.'
-        elif tur == "boş" or self._nitelik_adlari is None or ad in self._nitelik_adlari[1]:
+        elif tur == "boş" or uye_olabilir:
             mesaj = f"'{tur}' nesnesinde nitelik erişimi yapılamaz."
         else:
             mesaj = f"'{ad}' adında bir işlev ya da metot tanımlanmamış."

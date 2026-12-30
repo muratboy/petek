@@ -4783,7 +4783,7 @@ class TestNitelikOnerisiDerleme(unittest.TestCase):
 class TestYakalaYerelDerleme(unittest.TestCase):
     """'yakala h' hata değişkeni bloğa yereldir: derleyici onu bloğunda ayrı bir iç ada ($yN_h) çevirir. Derlenmiş
     program yorumlayıcıyla aynı çıktıyı verir (dış değişken korunur, sabit gölgelenir, işlevde küresele yazılmaz);
-    bloktaki kısa işlev hata değişkenine erişirse ya da blokta aynı adla bildirim varsa açık ret. Tanımsız ad
+    dosya düzeyindeki döngüde kısa işlev hata değişkenine erişirse ya da blokta aynı adla bildirim varsa açık ret. Tanımsız ad
     önerisinde hata değişkeni yalnız kendi bloğunda aday (eskiden ana programda her yerde aday sayılıyordu)."""
 
     @unittest.skipUnless(C_DERLEYICI, "C derleyicisi bulunamadı")
@@ -4804,7 +4804,7 @@ class TestYakalaYerelDerleme(unittest.TestCase):
                 sonuclar = list(havuz.map(isle, vakalar))
         for ad, ret, (r_rc, r_cikti), (d_rc, d_cikti), c in sonuclar:
             with self.subTest(ad):
-                if ret:
+                if ret in (True, "derleme"):
                     self.assertNotEqual(d_rc, 0)
                     self.assertIn("henüz derlenemiyor", d_cikti)
                     continue
@@ -4836,6 +4836,68 @@ def _vakalari_isle(td, vakalar, kipler=((), ("--hızlı-gerçek",))):
     assert len(set(adlar)) == len(adlar), "aynı adlı iki vaka aynı dosyaya yazılır"
     with ThreadPoolExecutor(max_workers=8) as havuz:
         return list(havuz.map(isle, vakalar))
+
+
+class TestSuresinceDerleme(unittest.TestCase):
+    """'kaynak süresince k' bloğu (2026-12-30): 'bırakılınca' olağan bitişte, hatada ve bloktan her çıkışta (döndür, kır, devam,
+    çıkış) çağrılır (ortak vakalar: SURESINCE_VAKALARI)."""
+
+    KUTU = 'kalıp Kutu\n    ad = ""\n    işlev bırakılınca()\n        yaz("kapandı", bu.ad)\n'
+
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_ortak_vakalar(self):
+        from petek.tests.test_cevirici import SURESINCE_VAKALARI
+        islevde = ('işlev f(l)\n    işler = []\n    her a içinde ["p", "q"]\n        Kutu(a) süresince k\n            yaz(l.eşle(x => k.ad + x))\n'
+                   '            işler.ekle(() => k.ad)\n            işler.ekle((y = k.ad) => y + "!")\n            k = Kutu(k.ad + "2")\n'
+                   '            işler.ekle(() => k.ad)\n    döndür [i() her i için işler]\nyaz(f(["1", "2"]))\n')
+        vakalar = [(v[0], v[1], None) for v in SURESINCE_VAKALARI] + [("islevde_dongudeki_blok", self.KUTU + islevde, None)]
+        with tempfile.TemporaryDirectory(prefix="petek_suresince_") as td:
+            for ad, _b, y, sonuclar in _vakalari_isle(td, vakalar):
+                for kip, (d_rc, d_cikti), c in sonuclar:
+                    with self.subTest(ad, kip=kip):
+                        if ad == "donguden_kisa_islev_yakalar":  # dosya düzeyindeki döngü (test_acik_ret)
+                            self.assertIn("döngüyü bir işlevin içine yazarsan derlenir.", d_cikti)
+                            continue
+                        if d_rc:  # yalnız yorumlayıcının da durduğu satır bildirilebilir
+                            self.assertIn("Bu programda hata var", d_cikti)
+                            self.assertNotEqual(y[0], 0)
+                            continue
+                        self.assertEqual((c[0] != 0, c[1]), (y[0] != 0, y[1]))
+
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_cikis_ve_kovan(self):
+        with tempfile.TemporaryDirectory(prefix="petek_suresince_kovan_") as td:
+            with open(os.path.join(td, "m.bal"), "w", encoding="utf-8") as f:
+                f.write(self.KUTU + 'Kutu("yükleme") süresince k\n    yük = k.ad\nişlev işle(x)\n    Kutu("kovan") süresince k\n        eğer x == 0 ise çıkış(3)\n'
+                        "        döndür 6 / x\n")
+            kod = ('kullan "m" olarak m\nm.Kutu("ana") süresince k\n    yaz(m.yük, k.ad, m.işle(2))\n    dene\n        yaz(m.işle("a"))\n    yakala h\n        yaz(h)\n'
+                   '    yaz(m.işle(0))\nyaz("gelmez")\n')
+            (_ad, _b, y, sonuclar), = _vakalari_isle(td, [("ana", kod, None)])
+            self.assertEqual(y, (3, "kapandı yükleme\nkapandı kovan\nyükleme ana 3\nkapandı kovan\n"
+                                 "'/' işlemi yalnızca sayılar arasında yapılabilir ('sayı' ve 'metin' verildi).\nkapandı kovan\nkapandı ana"))
+            for kip, (d_rc, d_cikti), c in sonuclar:
+                with self.subTest(kip=kip):
+                    self.assertEqual(d_rc, 0, d_cikti)
+                    self.assertEqual(c, y)
+
+    def test_acik_ret(self):
+        """Blok değişkenini iç işlev, dosya düzeyindeki döngüde kısa işlev kullanıyor: sessiz fark yerine açık ret."""
+        ileti = "'süresince k' bloğunda tanımlanan bir iç işlev ya da kısa işlev blok değişkenini kullanıyor"
+        with tempfile.TemporaryDirectory(prefix="petek_suresince_ret_") as td:
+            for ad, kod, ipucu in (
+                ("ic_islev", 'işlev f()\n    Kutu("a") süresince k\n        işlev iç()\n            döndür k.ad\n        döndür iç()\nyaz(f())\n',
+                 "yorumlayıcıda çalıştırabilirsin: petek program.bal"),
+                ("dongude", 'işler = []\nher a içinde ["p", "q"]\n    Kutu(a) süresince k\n        işler.ekle(() => k.ad)\nyaz(işler[0]())\n',
+                 "döngüyü bir işlevin içine yazarsan derlenir."),
+            ):
+                with self.subTest(ad):
+                    yol = os.path.join(td, ad + ".bal")
+                    with open(yol, "w", encoding="utf-8") as f:
+                        f.write(self.KUTU + kod)
+                    d_rc, d_cikti = _derle(yol, os.path.join(td, ad))
+                    self.assertNotEqual(d_rc, 0)
+                    self.assertIn(ileti, d_cikti)
+                    self.assertIn(ipucu, d_cikti)
 
 
 # (ad, kod, beklenen): "ayni" derlenir ve iki sayı kipinde yorumlayıcıyla aynı çıktıyı verir; "ret" eskisi gibi
@@ -5122,10 +5184,14 @@ BELKI_UFCS_VAKALARI = [
      'işlev arg(v)\n    yazdır("arg " + metin(v))\n    döndür v\ndeğişken y = al(1)\ny.ekle(arg(3))\n'
      'yazdır(y.uzunluk())\nyazdır(al(0).ekle(arg(9)))\n',
      'ayni'),
-    ('bos_dali_derlenemez',
+    ('islev_isteyen_yerlesik_bos_dalinda',
      'kalıp Yığın:\n    öğeler = []\n    işlev süz(x)\n        döndür x\nişlev al(n)\n    eğer n > 0 ise\n        döndür Yığın()\n'
      '    döndür boş\nyazdır(al(1).süz(3))\nyazdır(al(0).süz(4))\n',
-     'ret:süz(boş, …) çağrılır ve bu dal derlenemiyor'),
+     'ayni'),
+    ('bos_dali_derlenemez',
+     'kalıp Kalem:\n    uç = 1\n    işlev renk()\n        döndür "mavi"\nişlev al(n)\n    eğer n > 0 ise\n        döndür Kalem()\n'
+     '    döndür boş\nyazdır(al(1).renk())\nyazdır(al(0).renk())\n',
+     'ret:renk(boş) çağrılır ve bu dal derlenemiyor'),
 ]
 
 class TestBosOlabilenAlicidaUfcsDerleme(unittest.TestCase):

@@ -6091,6 +6091,7 @@ from petek.tur_cikarimi import (
     yerlesik_norm,
     ModulBlokDugumu,
     ModulYukleDugumu,
+    SuresinceBlokDugumu,
     belkisiz,
     ortulen_yerlesik_iletisi,
     yan_etkili_mi,
@@ -6317,8 +6318,44 @@ static const char *p_dene_ileti = "";
 #define P_CAGRI_YERI (-1)
 static int p_cagri_satir = 0, p_cagri_sutun = 0;
 
+#ifdef P_SURESINCE
+/* 'kaynak süresince ad': blok nasıl biterse bitsin kaynağın 'bırakılınca' metodu çağrılır. Bloğun çerçevesinde dosya_adi
+   NULL'dır: hata (dene'nin yakalamadıkları da) ve çıkış() orada durur, metot çalışır, p_hata_yeniden sürdürür. */
+typedef struct {
+    const char *tur_adi, *mesaj, *ipucu;
+    int satir, sutun;
+    p_kaynak_baglam yer;
+    void (*cikis)(int64_t);  /* hata değil, çıkış(kod) */
+    int64_t kod;
+} p_hata_kaydi;
+static p_hata_kaydi p_hata;
+
+/* Sıradaki çerçeve (yakalanmayanda dene çerçeveleri geçilir) bir 'süresince' bloğuysa oraya atlar; değilse döner. */
+static void p_suresinceye_atla(p_hata_kaydi h, bool yakalanir) {
+    p_dene_cerceve *c = p_dene_ust;
+    while (c != NULL && c->dosya_adi != NULL && !yakalanir) c = c->onceki;
+    if (c == NULL || c->dosya_adi != NULL) return;
+    const char **metinler[] = { &h.mesaj, &h.ipucu };  /* yığın tamponunda olabilirler */
+    for (int i = 0; i < 2; i++) {
+        if (*metinler[i] == NULL) continue;
+        size_t n = strlen(*metinler[i]);
+        char *kopya = (char*)p_egitim_arena_alloc_atomik(n + 1);
+        memcpy(kopya, *metinler[i], n + 1);
+        *metinler[i] = kopya;
+    }
+    p_hata = h;
+    p_dene_ust = c->onceki;
+    longjmp(c->nokta, 1);
+}
+#endif
+
 static P_NORETURN void p_egitim_tuzak(const char *tur_adi, const char *mesaj, int satir, int sutun, const char *ipucu) {
     if (satir == P_CAGRI_YERI) { satir = p_cagri_satir; sutun = p_cagri_sutun; }
+#ifdef P_SURESINCE
+    p_suresinceye_atla((p_hata_kaydi){ tur_adi, mesaj, ipucu, satir, sutun,
+                                       { p_egitim_dosya_adi, p_egitim_kaynak_satirlari, p_egitim_kaynak_satir_sayisi }, NULL, 0 },
+                       strcmp(tur_adi, "Taşma Hatası") != 0 && strstr(mesaj, "erlenmiş program") == NULL);
+#endif
     if (p_dene_ust != NULL && strcmp(tur_adi, "Taşma Hatası") != 0 && strstr(mesaj, "erlenmiş program") == NULL) {
         p_dene_cerceve *c = p_dene_ust;
         size_t n = strlen(mesaj);
@@ -6366,6 +6403,14 @@ static P_NORETURN void p_egitim_tuzak(const char *tur_adi, const char *mesaj, in
     fflush(stderr);
     exit(1);
 }
+
+#ifdef P_SURESINCE
+static P_NORETURN void p_hata_yeniden(const p_hata_kaydi *h) {
+    if (h->cikis) h->cikis(h->kod);
+    p_kaynak_geri_yukle(h->yer);
+    p_egitim_tuzak(h->tur_adi, h->mesaj, h->satir, h->sutun, h->ipucu);
+}
+#endif
 
 /* Çoklu atamada çözme (a, b = liste): uzunluk hedef sayısını tutmazsa yorumlayıcının iletisiyle tuzak. */
 static inline void p_egitim_coz_denetle(int64_t uzunluk, int64_t hedef, int metin_mi, int satir, int sutun) {
@@ -10602,6 +10647,12 @@ static const char* p_egitim_ortam_al_ham(const char *ad) {
 }
 
 static P_NORETURN void p_egitim_cikis(int64_t kod) {
+#ifdef P_SURESINCE
+    p_hata_kaydi h = { 0 };
+    h.cikis = p_egitim_cikis;  /* açık 'süresince' blokları bittikçe yeniden çağrılır */
+    h.kod = kod;
+    p_suresinceye_atla(h, false);
+#endif
     fflush(stdout);
     fflush(stderr);
     p_egitim_arena_free_all();
@@ -13949,9 +14000,10 @@ class CEgitimUretici:
         self.ek_yardimcilar = {}  # ad -> C kodu (yalnız kullanılan Aşama 3.1b+ yardımcıları)
         self.kopya_prototipleri = []  # öz-yinelemeli/karşılıklı kalıp kopyalama ön bildirimleri
         self._yok_turleri = {}  # öğe türü bilinmeyen kap türünün yazılışı -> sıra (_yok_eki)
-        # Aşama 3.3: dene/yakala — açık dene çerçeveleri [(C adı, açıldığı döngü derinliği)], döngü derinliği, yakala iletisi
+        # Aşama 3.3: dene/yakala — açık çerçeveler [(C adı, açıldığı döngü derinliği, 'süresince' bloğu | None)], döngü derinliği, yakala iletisi
         self.dene_yigini = []
         self.dongu_derinligi = 0
+        self.suresince_var = False
         self.aktif_yakala_iletisi = None
         # Aşama 3.2b: varsayılan parametre ifadeleri tanım ortamında (küresel) hesaplanan C işlevleri
         self.varsayilan_thunklari = {}   # id(düğüm) -> C işlev adı
@@ -13998,7 +14050,8 @@ class CEgitimUretici:
         if isinstance(tur, DegerTur): return "((p_deger){0})"
         if isinstance(tur, MantikTur): return "false"
         if isinstance(tur, MetinTur): return '""'
-        if isinstance(tur, (ListeTur, KumeTur, SozlukTur, KayitSozlukTur, IslevTur, KalipTur)): return "NULL"
+        # Türlü yazılır: duran bir ifadenin değeri olunca ardından '->alan' okunabilir (Kalıp(1, 2).alan)
+        if isinstance(tur, (ListeTur, KumeTur, SozlukTur, KayitSozlukTur, IslevTur, KalipTur)): return f"(({tur.c_tur()})NULL)"
         if isinstance(tur, BosDegerTur): return "((uint8_t)0)"
         if isinstance(tur, BelkiTur): return f"((p_belki_{tur.ic_tur.etiket()}){{ .var_mi = false }})"
         return "0"
@@ -14184,6 +14237,12 @@ static p_deger p_islev_degere_{tag}(p_{tag} *f) {{
                 f'"{c_egitim_metin_kacir(BOS_IPUCU)}");')
 
     @staticmethod
+    def _hata_deyimi(mesaj, ipucu, satir, sutun):
+        """Yorumlayıcının iletisi ve ipucuyla durduran C deyimi (ipucu: None ya da metin)."""
+        ip = f'"{c_egitim_metin_kacir(ipucu)}"' if ipucu else "NULL"
+        return f'p_egitim_tuzak("Çalışma Zamanı Hatası", "{c_egitim_metin_kacir(mesaj)}", {satir}, {sutun}, {ip});'
+
+    @staticmethod
     def _ulasilmaz_tuzagi(satir, sutun):
         """Türü hiç belli olmayan değer hesaplanırken tuzak atar, sonrası çalışmaz. Çalışırsa sessizce yanlış değer
         üretmek yerine programı durduran ('dene' ile yakalanmayan) C deyimi."""
@@ -14300,6 +14359,11 @@ static p_deger p_islev_degere_{tag}(p_{tag} *f) {{
             return e.hedef.satir, e.hedef.sutun
         return e.satir, e.sutun
 
+    def _islev_degil_tuzagi(self, e, ad, duz_ad=None):
+        """Çağrılan değer (ad) işlev değil: değerin tür adından tuzak deyimini üreten işlev. duz_ad: düz değişkense adı."""
+        yer = self._islev_degil_konumu(e)
+        return lambda t_ad: self._hata_deyimi(islev_degil_iletisi(ad, t_ad), islev_degil_ipucu(duz_ad, t_ad, not e.argumanlar), *yer)
+
     def _belki_islev_degeri_cagri(self, e, hedef_d, hedef_turu, args, ufcs_sira):
         """Boş olabilen işlev değerinin çağrısı (f(x), x.f(), a()ince(f)). Yorumlayıcı hedefi okuyunca çağrılabilir mi
         diye bakar, argümanları ancak ondan sonra değerlendirir: boş denetimi argümanlardan önce yapılır (argümanların
@@ -14364,26 +14428,14 @@ static p_deger p_islev_degere_{tag}(p_{tag} *f) {{
         vfn = self._yeni_gecici("df")
         parcalar.append(f"p_deger {vfn} = ({self._ifade_uret(hedef_d, DegerTur())});")
 
-        if isinstance(hedef_d, DegiskenDugumu):
-            g_ad = getattr(hedef_d, "cagri_gorunen_ad", None) or self.tc.degisken_gorunen_adlari.get(hedef_d.ad, hedef_d.ad)
-            bos_cagri = not e.argumanlar
-
-            def make_tuzak(t_ad):
-                msg = c_egitim_metin_kacir(islev_degil_iletisi(g_ad, t_ad))
-                ip = islev_degil_ipucu(g_ad, t_ad, bos_cagri=bos_cagri)
-                ip_k = f'"{c_egitim_metin_kacir(ip)}"' if ip else "NULL"
-                return f'p_egitim_tuzak("Çalışma Zamanı Hatası", "{msg}", {S}, {C}, {ip_k});'
+        if ufcs_sira and e.hedef.nitelik != "eklen":  # f işlev tutmuyorsa yorumlayıcı x'in nitelik hatasını verir
+            tuzak = self._alici_nitelik_tuzagi(e.hedef, va, DegerTur())
         else:
-            g_ad = hedef_d.nitelik if isinstance(hedef_d, NitelikErisimDugumu) else "işlev"
-            bos_cagri = not e.argumanlar
-
-            def make_tuzak(t_ad):
-                msg = c_egitim_metin_kacir(islev_degil_iletisi(g_ad, t_ad))
-                ip = islev_degil_ipucu(tur=t_ad, bos_cagri=bos_cagri)
-                ip_k = f'"{c_egitim_metin_kacir(ip)}"' if ip else "NULL"
-                return f'p_egitim_tuzak("Çalışma Zamanı Hatası", "{msg}", {S}, {C}, {ip_k});'
-
-        tuzak = self._tur_adli_tuzak(DegerTur(), vfn, make_tuzak)
+            duz_ad = None
+            if isinstance(hedef_d, DegiskenDugumu):
+                duz_ad = getattr(hedef_d, "cagri_gorunen_ad", None) or self.tc.degisken_gorunen_adlari.get(hedef_d.ad, hedef_d.ad)
+            g_ad = duz_ad or (hedef_d.nitelik if isinstance(hedef_d, NitelikErisimDugumu) else "işlev")
+            tuzak = self._tur_adli_tuzak(DegerTur(), vfn, self._islev_degil_tuzagi(e, g_ad, duz_ad))
         if not self.deger_islev:
             parcalar.append(f"{tuzak} p_deger_bos();")
             return f"({{ {' '.join(parcalar)} }})"
@@ -14403,12 +14455,17 @@ static p_deger p_islev_degere_{tag}(p_{tag} *f) {{
         parcalar.append(f"p_deger_fn({vfn})->cagir(p_deger_fn({vfn})->nesne, {len(arg_kodlar) - len(adlilar)}, {len(arg_kodlar)}, {vadl}, {varg}, {S}, {C});")
         return f"({{ {' '.join(parcalar)} }})"
 
-    def _alici_nitelik_tuzagi(self, n, va, at, deger_konumu=False):
+    def _alici_adi(self, alici_d):
+        """Sözlük alıcısının iletideki adı: değişkense adı, değilse 'sözlük' (yorumlayıcıdaki gibi)."""
+        ad = alici_d.ad if isinstance(alici_d, DegiskenDugumu) else getattr(alici_d, "alici_adi", None)
+        return self.tc.degisken_gorunen_adlari.get(ad, ad) or "sözlük"
+
+    def _alici_nitelik_tuzagi(self, n, va, at, deger_konumu=False, nesne_degil=False):
         """x.ad(...) çağrısında (n: x.ad) ad ne x'in niteliği ne de çağrılabilir bir değer (tanımsız ya da boş işlev
         değeri): yorumlayıcı argümanlara geçmeden alıcının nitelik hatasını x.ad'ın konumunda verir (calisma.nitelik_al;
         sözlükte nokta çağrısının kendi iletisi). va: alıcının değerini tutan geçici, at: türü. deger_konumu: x.ad değer
-        olarak okunuyor (yaz(x.ad), a()ince(x.ad)): sözlükte nokta erişiminin iletisi. Döndürülen C deyimi tuzak atar;
-        iletisi derleme anında kurulamayan alıcıda None."""
+        olarak okunuyor (yaz(x.ad), a()ince(x.ad)): sözlükte nokta erişiminin iletisi. nesne_degil: çalışma anı değerinin
+        nesne olmadığı biliniyor. Döndürülen C deyimi tuzak atar; iletisi derleme anında kurulamayan alıcıda None."""
         ad, alici_d = n.nitelik, n.hedef
         S, C = n.satir, n.sutun
 
@@ -14417,9 +14474,8 @@ static p_deger p_islev_degere_{tag}(p_{tag} *f) {{
             islevler, kaliplar, degisken_mi = adaylar() if adaylar is not None else (set(), (), True)
             return nokta_ipucu(ad, islevler, kaliplar, not deger_konumu, sozluk_mu, degisken_mi)
 
-        def tuzak(mesaj, ipucu=None):
-            ip = f'"{c_egitim_metin_kacir(ipucu)}"' if ipucu else "NULL"
-            return f'p_egitim_tuzak("Çalışma Zamanı Hatası", "{c_egitim_metin_kacir(mesaj)}", {S}, {C}, {ip});'
+        def tuzak(mesaj, ipucu):
+            return self._hata_deyimi(mesaj, ipucu, S, C)
 
         def erisilemez(t_ad):
             return tuzak(f"'{t_ad}' nesnesinde nitelik erişimi yapılamaz.", BOS_IPUCU if t_ad == "boş" else ipucu())
@@ -14432,12 +14488,11 @@ static p_deger p_islev_degere_{tag}(p_{tag} *f) {{
                 return f"(void)({self._nitelik_yok_kodu(kb, t, kod, ad, S, C, MantikTur())});"
             if isinstance(t, DegerTur):
                 soz = SozlukTur(MetinTur(), DegerTur())
-                return (f"if (({kod}).tur == P_D_SOZLUK) {{ {dolu(soz, f'p_deger_s({kod})')} }} "
+                nesne = "" if nesne_degil else self._deger_kalip_secimi(kod, lambda kb, kt, k: dolu(kt, k))
+                return (f"{nesne}if (({kod}).tur == P_D_SOZLUK) {{ {dolu(soz, f'p_deger_s({kod})')} }} "
                         f"else {{ {self._tur_adli_tuzak(t, kod, erisilemez)} }}")
             if isinstance(t, (SozlukTur, KayitSozlukTur)):
-                alici_adi = (self.tc.degisken_gorunen_adlari.get(alici_d.ad, alici_d.ad)
-                             if isinstance(alici_d, DegiskenDugumu) else "sözlük")
-                mesaj = f'Sözlükte nokta erişimi desteklenmiyor; {alici_adi}["{ad}"]{"" if deger_konumu else "(...)"} yaz.'
+                mesaj = f'Sözlükte nokta erişimi desteklenmiyor; {self._alici_adi(alici_d)}["{ad}"]{"" if deger_konumu else "(...)"} yaz.'
                 genel, onerili = NOKTA_ERISIMI_IPUCU if deger_konumu else SOZLUK_NOKTA_CAGRISI_IPUCU, ipucu(sozluk_mu=True)
                 if onerili == genel:
                     return tuzak(mesaj, genel)
@@ -14450,6 +14505,14 @@ static p_deger p_islev_degere_{tag}(p_{tag} *f) {{
             return None if ic is None else f"if (!{va}.var_mi) {{ {erisilemez('boş')} }} else {{ {ic} }}"
         tuzak_kodu = dolu(at, va)
         return tuzak_kodu if tuzak_kodu is None or va in tuzak_kodu else f"(void){va}; {tuzak_kodu}"
+
+    def _deger_kalip_secimi(self, kod, uret):
+        """Çalışma anı değeri 'kod' bir nesneyse kalıbının deyimini çalıştıran C kodu (uret: kalıp, türü, C değeri -> deyim)."""
+        durumlar = []
+        for kb in self.deger_kaliplar:
+            kt = KalipTur(kb.ad, kb)
+            durumlar.append(f"case {self.deger_kalip_no[kb.ad]}u: {{ {uret(kb, kt, f'(({kt.c_tur()})({kod}).k)')} break; }}")
+        return f"if (({kod}).tur == P_D_KALIP) switch (({kod}).kalip) {{ {' '.join(durumlar)} default: break; }} " if durumlar else ""
 
     def _sozlukte_var_mi(self, t, kod, anahtar):
         """C değeri 'kod' olan sözlükte (türü t) sabit metin anahtar var mı? (C ifadesi)"""
@@ -14514,6 +14577,27 @@ static p_deger p_islev_degere_{tag}(p_{tag} *f) {{
                     f'"{c_egitim_metin_kacir(mesaj)}", {satir or 0}, {sutun or 0}, {ip}); ')
         return kod
 
+    def _ortaklik_koku_denetimi(self, e, va):
+        """x.f_daş(y) ve f_daş(x, y), f bir değişken: f o an işlev tutmuyorsa ortaklık çağrısı yoktur; yorumlayıcı argümanlara
+        geçmeden x'in (va) nitelik hatasını, düz çağrıda 'f_daş'ın tanımsız ad hatasını verir. C deyimi; gerekmezse boş metin."""
+        cagri = e.ortaklik_cagrilar[0]
+        if getattr(cagri, "cagri_turu", None) != "islev_degeri" or not isinstance(cagri.hedef, DegiskenDugumu):
+            return ""
+        f, tur = cagri.hedef, self._tur(cagri.hedef)
+        kosullar = [k for k in [self._degersiz_kosulu(f)] if k is not None]
+        if isinstance(tur, (BelkiTur, DegerTur)):
+            eski = f.okuma_denetimi, getattr(f, "golge_kuresel_denetimi", False)
+            f.okuma_denetimi, f.golge_kuresel_denetimi = "golge" if eski[0] == "golge" else None, False
+            try:
+                kosullar.append(f"!({self._ifade_uret(f)}).var_mi" if isinstance(tur, BelkiTur) else f"({self._ifade_uret(f)}).tur != P_D_ISLEV")
+            finally:
+                f.okuma_denetimi, f.golge_kuresel_denetimi = eski
+        if not kosullar:
+            return ""
+        tuzak = (self._tanimsiz_tuzak(e, e.hedef.satir, e.hedef.sutun) + ";" if va is None
+                 else self._alici_nitelik_tuzagi(e.hedef, va, self._tur(e.hedef.hedef)))
+        return f"if ({' || '.join(kosullar)}) {{ {tuzak} }}"
+
     def _yuklenmemis_islev_cagrisi(self, e, yukleme):
         """x.f(...) / x.f_daş(...): f henüz yüklenmemiş olabilecek bir dosyadan geliyor. Yorumlayıcı alıcıyı hesaplar; f
         yoksa argümanlara geçmeden x.f'nin konumunda alıcının nitelik hatasını verir."""
@@ -14543,7 +14627,7 @@ static p_deger p_islev_degere_{tag}(p_{tag} *f) {{
         n, alici_d = e.hedef, e.hedef.hedef
         at = self._tur(alici_d)
         on = f"{at.c_tur()} {va} = ({self._ifade_uret(alici_d)});"
-        gecici = OrtaklikGeciciDugumu(satir=alici_d.satir, sutun=alici_d.sutun)
+        gecici = OrtaklikGeciciDugumu(satir=alici_d.satir, sutun=alici_d.sutun, kaynak=alici_d)
         gecici.cikarilan_tur = gecici.ortaklik_gecici_tur = at
         self._ortaklik_gecici_adlari[id(gecici)] = va
         n.hedef = gecici
@@ -14994,7 +15078,7 @@ static p_deger p_islev_degere_{tag}(p_{tag} *f) {{
         "_akis_sentetik", "_zincir_sentetik", "_belki_ufcs_sentetik",
         "_kalip_ufcs_sentetik", "_ortaklik_sentetik", "_deger_okuma_sentetik",
         "_deger_cagri_sentetik", "deger_arg_geciciler", "deger_atama_dallari",
-        "_yakala_atamasi", "_zincir_tutulan", "_kesir_varyant_dugumleri",
+        "_yakala_atamasi", "_birakma_sentetik", "_zincir_tutulan", "_kesir_varyant_dugumleri",
         "kesin_tuzak", "hedef_tuzak",  # işlenenleri düğümün kendi çocuklarıdır
         # Üst düzeyde zaten gezilen işlev tanımlarına göndermeler (ic_islev.py; varsayılanlı işlevin değer sarmalı)
         "tanim", "ust_islev", "ic_gerek", "islev_degeri",
@@ -15008,6 +15092,7 @@ static p_deger p_islev_degere_{tag}(p_{tag} *f) {{
             "ortaklik_aday_yer", "ortaklik_adli_yer", "ortaklik_cagrilar", "yerlesik_argumanlari",
             "deger_kalip_dallari", "deger_ufcs_dali", "kesir_varyantlari",
         ),
+        SuresinceBlokDugumu: ("birakma_dallari",),
     }
     _AST_GEZ_ALAN_ONBELLEK = {}
 
@@ -16682,7 +16767,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             deger_kodu = c_deger_calisma_ani(self.deger_etiketleri, [kb.gorunen_ad for kb in self.deger_kaliplar]) + "\n"
         else:
             deger_kodu = ""
-        return _sifir_bayragini_kur(c_egitim_baslik(ondalik=self.mpdec_gerekir) + "\n" + kesir_kodu + deger_kodu + govde)
+        bayrak = "#define P_SURESINCE 1\n" if self.suresince_var else ""
+        return _sifir_bayragini_kur(bayrak + c_egitim_baslik(ondalik=self.mpdec_gerekir) + "\n" + kesir_kodu + deger_kodu + govde)
 
     def _modul_yukle_govdesi_uret(self, mb):
         """Bir kovanın üst düzey başlatma işlevini üretir: ilk ulaşan 'kullan'da bir kez koşar;
@@ -16719,19 +16805,28 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             "    int _p_da = (p_dene_ust != NULL);",
             "    if (_p_da) {",
             "        _p_mc.onceki = p_dene_ust;",
+            "#ifdef P_SURESINCE",
+            "        _p_mc.dosya_adi = NULL;",
+            "#else",
             "        _p_mc.dosya_adi = p_egitim_dosya_adi;",
+            "#endif",
             "        _p_mc.kaynak_satirlari = p_egitim_kaynak_satirlari;",
             "        _p_mc.kaynak_satir_sayisi = p_egitim_kaynak_satir_sayisi;",
             "        p_dene_ust = &_p_mc;",
             "        if (setjmp(_p_mc.nokta) != 0) {",
             f"            p_mod_durum_{mb.mod_id} = 0;",
             *sifirla,
+            "#ifdef P_SURESINCE",
+            "            const p_hata_kaydi _p_h = p_hata;",
+            "            p_hata_yeniden(&_p_h);",
+            "#else",
             "            p_dene_cerceve *_p_ust = p_dene_ust;",
             "            p_egitim_dosya_adi = _p_ust->dosya_adi;",
             "            p_egitim_kaynak_satirlari = _p_ust->kaynak_satirlari;",
             "            p_egitim_kaynak_satir_sayisi = _p_ust->kaynak_satir_sayisi;",
             "            p_dene_ust = _p_ust->onceki;",
             "            longjmp(_p_ust->nokta, 1);",
+            "#endif",
             "        }",
             "    }",
         ])
@@ -17112,6 +17207,84 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             adlar.update(TurCikarici._atanan_adlari_topla(govde))
         return adlar
 
+    def _birakma_kodu(self, d):
+        """'süresince' bloğu bitince kaynağın 'bırakılınca' metodunu çağıran C deyimi; çağrılacak metot yoksa boş metin."""
+        dallar = getattr(d, "birakma_dallari", None)
+        if not dallar:
+            return ""
+        t, kod = self._tur(d.kaynak), self._ifade_uret(d.kaynak)
+        belki = isinstance(t, BelkiTur)
+        eski = dict(self._ortaklik_gecici_adlari)
+        try:
+            if isinstance(belkisiz(t), KalipTur):
+                (_kb, alici, cagri), = dallar
+                self._ortaklik_gecici_adlari[id(alici)] = f"({kod}).deger" if belki else kod
+                k = f"(void)({self._ifade_uret(cagri)});"
+                return f"if (({kod}).var_mi) {{ {k} }}" if belki else k
+            durumlar = []
+            for kb, alici, cagri in dallar:
+                self._ortaklik_gecici_adlari[id(alici)] = f"((p_{KalipTur(kb.ad, kb).etiket()}*)({kod}).k)"
+                durumlar.append(f"case {self.deger_kalip_no[kb.ad]}u: (void)({self._ifade_uret(cagri)}); break;")
+            return f"if (({kod}).tur == P_D_KALIP) switch (({kod}).kalip) {{ {' '.join(durumlar)} default: break; }}"
+        finally:
+            self._ortaklik_gecici_adlari = eski
+
+    def _taze_kutu(self, d, bosluk):
+        """Döngüdeki 'yakala h' / 'süresince k' bloğunun değişkenini bir kısa işlev yakalıyorsa değişken bloğa her girişte yeni
+        kutuya alınır: yorumlayıcıda bloğun her çalışmasının kendi değişkeni vardır, önceki işlevler eski değeri görür."""
+        ad, ornek = d.hata_degiskeni, self.aktif_islev
+        if not getattr(d, "taze_kutu", False) or ornek is None or ad not in ornek.kutulu_yereller:
+            return []
+        c_ad, c_tur = self._c_ad(ad), ornek.yerel_turler[ad].c_tur()
+        satirlar = [f"{bosluk}{c_ad} = ({c_tur}*)p_egitim_arena_alloc(sizeof({c_tur}));"]
+        if ad in self.tc.yerel_bayrak.get(ornek.ad, ()):
+            satirlar.append(f"{bosluk}{c_ad}__a = (bool*)p_egitim_arena_alloc_atomik(sizeof(bool));")
+        return satirlar
+
+    def _suresince_uret(self, d):
+        """'kaynak süresince ad' bloğu. Kaynağın 'bırakılınca' metodu yoksa düz blok; varsa kendi çerçevesinde çalışır: metot
+        olağan bitişte, hatada (hata sonra sürer) ve gövdeden çıkışta (_cerceve_cikisi, p_egitim_cikis) çağrılır."""
+        b = self._bosluk()
+        satirlar = [f"{b}{{", *self._taze_kutu(d, b + "    ")]
+        self._govde_uret([yakala_atamasi(d)], satirlar)
+        birakma = self._birakma_kodu(d)
+        if not birakma:
+            self._govde_uret(d.yakala_govde, satirlar)
+            return "\n".join([*satirlar, f"{b}}}"])
+        self.suresince_var = True
+        vc, vh, vk = self._yeni_gecici("sc"), self._yeni_gecici("sh"), self._yeni_gecici("sk")
+        satirlar += [f"{b}    p_dene_cerceve {vc};", f"{b}    {vc}.onceki = p_dene_ust;", f"{b}    {vc}.dosya_adi = NULL;"]
+        if self.cok_dosyali:
+            satirlar.append(f"{b}    const p_kaynak_baglam {vk} = {{ p_egitim_dosya_adi, p_egitim_kaynak_satirlari, p_egitim_kaynak_satir_sayisi }};")
+        satirlar += [f"{b}    p_dene_ust = &{vc};", f"{b}    if (setjmp({vc}.nokta) == 0) {{"]
+        self.dene_yigini.append((vc, self.dongu_derinligi, d))
+        self.girinti += 1
+        try:
+            self._govde_uret(d.yakala_govde, satirlar)
+        finally:
+            self.dene_yigini.pop()
+            self.girinti -= 1
+        satirlar += [
+            f"{b}        p_dene_ust = {vc}.onceki;",
+            f"{b}        {birakma}",
+            f"{b}    }} else {{",
+            f"{b}        const p_hata_kaydi {vh} = p_hata;",
+        ]
+        if self.cok_dosyali:
+            satirlar.append(f"{b}        p_kaynak_geri_yukle({vk});")
+        satirlar += [f"{b}        {birakma}", f"{b}        p_hata_yeniden(&{vh});", f"{b}    }}", f"{b}}}"]
+        return "\n".join(satirlar)
+
+    def _cerceve_cikisi(self, cerceveler):
+        """Açık çerçevelerden (dıştan içe) döndür, kır ya da devam ile çıkış: 'süresince' blokları içten dışa bırakılır."""
+        kod = ""
+        for vc, _taban, blok in reversed(cerceveler):
+            if blok is not None:
+                kod += f"p_dene_ust = {vc}.onceki; {self._birakma_kodu(blok)} "
+        if cerceveler and cerceveler[0][2] is None:
+            kod += f"p_dene_ust = {cerceveler[0][0]}.onceki; "
+        return kod
+
     def _deyim_uret(self, d):
         """Deyim üretimi; döngülerde derinlik izlenir: dene içinden kır/devam yalnız o döngüde açılan dene çerçevelerini
         kapatır, döndür işlevde açık bütün çerçeveleri."""
@@ -17156,6 +17329,9 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             )
             return f"{b}{{ {hz}{tuzak} }}" if hz else f"{b}{tuzak}"
 
+        if isinstance(d, SuresinceBlokDugumu):
+            return self._suresince_uret(d)
+
         if isinstance(d, DeneDugumu):
             # Yorumlayıcı: denetim akışı ve zaman aşımı dışındaki her hata yakalanır; yakala değişkenine hatanın iletisi
             # Ortam.ata (düz atama) ile bağlanır; yakala gövdesi aynı kapsamda çalışır
@@ -17170,7 +17346,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 f"{b}    p_dene_ust = &{vc};",
                 f"{b}    if (setjmp({vc}.nokta) == 0) {{",
             ]
-            self.dene_yigini.append((vc, self.dongu_derinligi))
+            self.dene_yigini.append((vc, self.dongu_derinligi, None))
             self.girinti += 1
             try:
                 self._govde_uret(d.dene_govde, satirlar)
@@ -17178,7 +17354,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 self.dene_yigini.pop()
                 self.girinti -= 1
             satirlar.append(f"{b}        p_dene_ust = {vc}.onceki;")
-            satirlar.append(f"{b}    }} else {{")
+            satirlar += [f"{b}    }} else {{", *self._taze_kutu(d, b + "        ")]
             eski_ileti = self.aktif_yakala_iletisi
             self.aktif_yakala_iletisi = "p_dene_ileti"
             self.girinti += 2
@@ -17439,7 +17615,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             ornek = self.aktif_islev
             # dene içinden dönüş: önce değer (hatası hâlâ yakalanır), sonra işlevde açık bütün dene çerçeveleri kapanır
             kyn_cik = "p_kaynak_geri_yukle(_p_eski_kyn); " if self.cok_dosyali else ""
-            cik = (f"p_dene_ust = {self.dene_yigini[0][0]}.onceki; " if self.dene_yigini else "") + kyn_cik
+            cik = self._cerceve_cikisi(self.dene_yigini) + kyn_cik
             if ornek.kurucu_mu:
                 if d.deger is not None:
                     return f"{b}{{ (void)({self._ifade_uret(d.deger)}); {cik}return ((uint8_t)0); }}"
@@ -17455,10 +17631,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
         if isinstance(d, (KirDugumu, DevamDugumu)):
             # dene içinden kır/devam: yalnız bu döngünün içinde açılan dene çerçeveleri kapanır
             anahtar = "break" if isinstance(d, KirDugumu) else "continue"
-            ic = [vc for vc, taban in self.dene_yigini if taban >= self.dongu_derinligi]
-            if ic:
-                return f"{b}{{ p_dene_ust = {ic[0]}.onceki; {anahtar}; }}"
-            return f"{b}{anahtar};"
+            cik = self._cerceve_cikisi([c for c in self.dene_yigini if c[1] >= self.dongu_derinligi])
+            return f"{b}{{ {cik}{anahtar}; }}" if cik else f"{b}{anahtar};"
 
         if isinstance(d, IfadeDeyimiDugumu):
             if self._duz_yazdir_mi(d.ifade):
@@ -17503,8 +17677,10 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             return f"{b}{{ (void)({self._ifade_uret(d.hedef.hedef)});{deger} {tuzak} }}"
         kb = self.tc.kalip_bilgileri[hedef_ic.ad]
         alan = d.hedef.nitelik
-        if alan not in kb.alan_turleri:  # olmayan alanda bileşik atama: okunduğu anda nitelik hatası
-            return f"{b}{{ (void)({self._ifade_uret(d.hedef)}); }}"
+        if alan not in kb.alan_turleri:  # olmayan alanda bileşik atama: okunduğu anda, işlecin yerinde nitelik hatası
+            nesne = self._belki_ac(self._ifade_uret(d.hedef.hedef), hedef_tur, "'boş' nesnesinde nitelik erişimi yapılamaz.",
+                                   BOS_IPUCU, d.satir, d.sutun)
+            return f"{b}{{ (void)({self._nitelik_yok_kodu(kb, hedef_ic, nesne, alan, d.satir, d.sutun, BosDegerTur())}); }}"
         c_alan = c_ad_parcasi(alan)
         alan_tur = kb.alan_turleri[alan]
         ops = alan in kb.olmayabilen_alanlar
@@ -17536,8 +17712,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
         sag_tur = self._tur(d.deger)
         sonuc_tur = getattr(d, "bilesik_tur", alan_tur)
         islem = self._bilesik_islem_kodu(d, ve, alan_tur, vv, sag_tur, sonuc_tur)
-        if isinstance(hedef_tur, BelkiTur):
-            h_kod = self._belki_ac(h_kod, hedef_tur, "'boş' nesnesinde nitelik erişimi yapılamaz.", BOS_IPUCU, d.satir, d.sutun)
+        h_kod = self._belki_ac(h_kod, hedef_tur, "'boş' nesnesinde nitelik erişimi yapılamaz.", BOS_IPUCU, d.satir, d.sutun)
         satirlar = [
             f"{b}{{",
             f"{b}    {hedef_ic.c_tur()} {vo} = {h_kod};",
@@ -17553,25 +17728,15 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
         ]
         return "\n".join(satirlar)
 
-    def _deger_nitelik_atama_tuzak_kodu(self, d, vo):
-        n = d.hedef
-        alan = n.nitelik
-        S, C = d.satir, d.sutun
-        if d.islec != "=":
-            return self._alici_nitelik_tuzagi(n, vo, DegerTur(), deger_konumu=True)
-        alici_d = n.hedef
-        alici_adi = (self.tc.degisken_gorunen_adlari.get(alici_d.ad, alici_d.ad)
-                     if isinstance(alici_d, DegiskenDugumu) else "sözlük")
-        soz_msg = c_egitim_metin_kacir(f'Sözlükte nokta erişimi desteklenmiyor; {alici_adi}["{alan}"] yaz.')
-        soz_ip = c_egitim_metin_kacir(NOKTA_ERISIMI_IPUCU)
-
-        def atama_hata(t_ad):
-            msg = c_egitim_metin_kacir(f"'{t_ad}' nesnesine nitelik ataması yapılamaz.")
-            ip = f'"{c_egitim_metin_kacir(BOS_IPUCU)}"' if t_ad == "boş" else "NULL"
-            return f'p_egitim_tuzak("Çalışma Zamanı Hatası", "{msg}", {S}, {C}, {ip});'
-
-        return (f'if ({vo}.tur == P_D_SOZLUK) {{ p_egitim_tuzak("Çalışma Zamanı Hatası", "{soz_msg}", {S}, {C}, "{soz_ip}"); }} '
-                f'else {{ {self._tur_adli_tuzak(DegerTur(), vo, atama_hata)} }}')
+    def _deger_nitelik_atama_tuzaklari(self, d, vo):
+        """Nesne olmayan çalışma anı değerinde x.alan = v ve x.alan op= v: (sözlük alıcının, öteki alıcıların) C deyimi.
+        Yorumlayıcı sözlükte ve bileşik atamada v'yi hesaplamadan durur."""
+        islem = "nesnesine nitelik ataması" if d.islec == "=" else "nesnesinde nitelik erişimi"
+        sozlukte = self._hata_deyimi(f'Sözlükte nokta erişimi desteklenmiyor; {self._alici_adi(d.hedef.hedef)}["{d.hedef.nitelik}"] yaz.',
+                                     NOKTA_ERISIMI_IPUCU, d.satir, d.sutun)
+        oteki = self._tur_adli_tuzak(DegerTur(), vo, lambda t_ad: self._hata_deyimi(
+            f"'{t_ad}' {islem} yapılamaz.", BOS_IPUCU if t_ad == "boş" else None, d.satir, d.sutun))
+        return f"if ({vo}.tur == P_D_SOZLUK) {{ {sozlukte} }}", oteki
 
     def _deger_nitelik_atama_uret(self, d):
         b = self._bosluk()
@@ -17580,13 +17745,14 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
         dallar = d.deger_atama_dallari
         sag_tur = self._tur(d.deger)
         vo = self._yeni_gecici("kd")
-        satirlar = [f"{b}{{", f"{b}    p_deger {vo} = ({self._ifade_uret(d.hedef.hedef)});"]
+        sozluk_tuzagi, tuzak = self._deger_nitelik_atama_tuzaklari(d, vo)
+        satirlar = [f"{b}{{", f"{b}    p_deger {vo} = ({self._ifade_uret(d.hedef.hedef)});", f"{b}    {sozluk_tuzagi}"]
         if d.islec == "=":
             vv = self._yeni_gecici("v")
             satirlar.append(f"{b}    {sag_tur.c_tur()} {vv} = ({self._ifade_uret(d.deger)}); (void){vv};")
             if not dallar:  # programda değere konan kalıp yok: her değerde durur
-                return "\n".join([*satirlar, f"{b}    {self._deger_nitelik_atama_tuzak_kodu(d, vo)}", f"{b}}}"])
-            satirlar.append(f"{b}    if ({vo}.tur != P_D_KALIP) {{ {self._deger_nitelik_atama_tuzak_kodu(d, vo)} }}")
+                return "\n".join([*satirlar, f"{b}    {tuzak}", f"{b}}}"])
+            satirlar.append(f"{b}    if ({vo}.tur != P_D_KALIP) {{ {tuzak} }}")
             satirlar.append(f"{b}    switch ({vo}.kalip) {{")
             for kb, var_mi, _yeni, _kb_tuzak in dallar:
                 kno = self.deger_kalip_no[kb.ad]
@@ -17604,9 +17770,9 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             satirlar += [f"{b}        default: break;", f"{b}    }}", f"{b}}}"]
             return "\n".join(satirlar)
         if not dallar:
-            return "\n".join([*satirlar, f"{b}    {self._deger_nitelik_atama_tuzak_kodu(d, vo)}", f"{b}}}"])
+            return "\n".join([*satirlar, f"{b}    {tuzak}", f"{b}}}"])
         # Bileşik atama: önce alıcıda niteliğin varlığı doğrulanır, sonra sağ taraf hesaplanır
-        satirlar.append(f"{b}    if ({vo}.tur != P_D_KALIP) {{ {self._deger_nitelik_atama_tuzak_kodu(d, vo)} }}")
+        satirlar.append(f"{b}    if ({vo}.tur != P_D_KALIP) {{ {tuzak} }}")
         satirlar.append(f"{b}    switch ({vo}.kalip) {{")
         for kb, var_mi, _yeni, _kb_tuzak in dallar:
             kno = self.deger_kalip_no[kb.ad]
@@ -17674,82 +17840,80 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                     parcalar.append(f"case {kno}u: {{ (void)({yok}); break; }}")
         finally:
             self._ortaklik_gecici_adlari = eski_harita
-        tuzak = self._alici_nitelik_tuzagi(e, vo, DegerTur(), deger_konumu=True)
+        tuzak = self._alici_nitelik_tuzagi(e, vo, DegerTur(), deger_konumu=True, nesne_degil=True)
         parcalar += [f"default: break; }} }} else {{ {tuzak} }}", f"{vr};"]
         return f"({{ {' '.join(parcalar)} }})"
 
+    def _alan_cagrisi_denetimi(self, dal):
+        """Çalışma anı değerindeki nesnenin alanı çağrılıyor (dal: o kalıbın çağrısı): alan işlev tutmuyorsa ya da henüz
+        oluşmadıysa yorumlayıcı argümanlara geçmeden durur. C deyimi; denetim gerekmiyorsa boş metin."""
+        kb, ad = self.tc.kalip_bilgileri[self._tur(dal.hedef.hedef).ad], dal.hedef.nitelik
+        if ad not in kb.alan_turleri:
+            return ""
+        if getattr(dal, "kesin_tuzak", None) is not None:
+            return f"(void)({self._ifade_uret(dal)});"
+        tur, tuzak = kb.alan_turleri[ad], self._islev_degil_tuzagi(dal, ad)
+        if isinstance(tur, BelkiTur):
+            return f"if (!({self._ifade_uret(dal.hedef)}).var_mi) {{ {tuzak('boş')} }}"
+        if isinstance(tur, DegerTur):
+            va = self._yeni_gecici("da")
+            return f"p_deger {va} = ({self._ifade_uret(dal.hedef)}); if ({va}.tur != P_D_ISLEV) {{ {self._tur_adli_tuzak(tur, va, tuzak)} }}"
+        return f"(void)({self._ifade_uret(dal.hedef)});" if ad in kb.olmayabilen_alanlar else ""
+
     def _deger_nitelik_cagri_uret(self, e):
+        """Çalışma anı değerinde x.m(...): alıcı, sonra argümanlardan önce duran hatalar, argümanlar, en son değerin kalıbına
+        göre seçilen çağrı; ötekilerde (deger_ufcs_dali varsa) UFCS."""
         arg_dugumleri, arg_turleri, arg_geciciler = e.deger_arg_geciciler
-        kalip_dallari = e.deger_kalip_dallari
-        ufcs_bilgi = e.deger_ufcs_dali
-        sonuc_tur = self._tur(e)
+        n, ufcs_bilgi, sonuc_tur = e.hedef, e.deger_ufcs_dali, self._tur(e)
         vo, vr = self._yeni_gecici("dc"), self._yeni_gecici("dr")
-        eski_harita = dict(self._ortaklik_gecici_adlari)
         parcalar = [
-            f"p_deger {vo} = ({self._ifade_uret(e.hedef.hedef)});",
+            f"p_deger {vo} = ({self._ifade_uret(n.hedef)});",
             f"{sonuc_tur.c_tur()} {vr} = {self._ilk_deger(sonuc_tur)};",
         ]
         if ufcs_bilgi is None:
-            tuzak = self._alici_nitelik_tuzagi(e.hedef, vo, DegerTur())
-            parcalar.append(f"if ({vo}.tur != P_D_KALIP) {{ {tuzak} }}")
-        on_tuzak = []
-        for kb, kip, dal, _bt in kalip_dallari:
-            kno = self.deger_kalip_no[kb.ad]
-            kt = KalipTur(kb.ad, kb)
-            k_tag = kt.etiket()
-            if kip == "yok":
-                yok = self._nitelik_yok_kodu(kb, kt, f"(p_{k_tag}*){vo}.k", e.hedef.nitelik, e.hedef.satir, e.hedef.sutun, BosDegerTur())
-                on_tuzak.append(f"case {kno}u: (void)({yok}); break;")
-            elif kip == "tuzak_once":
-                mesaj, ipucu, _ = dal
-                ip_k = f'"{c_egitim_metin_kacir(ipucu)}"' if ipucu else "NULL"
-                on_tuzak.append(
-                    f'case {kno}u: p_egitim_tuzak("Çalışma Zamanı Hatası", "{c_egitim_metin_kacir(mesaj)}", '
-                    f'{e.satir}, {e.sutun}, {ip_k}); break;'
-                )
-        if on_tuzak:
-            parcalar.append(f"if ({vo}.tur == P_D_KALIP) switch ({vo}.kalip) {{ {' '.join(on_tuzak)} default: break; }}")
+            parcalar.append(f"if ({vo}.tur != P_D_KALIP) {{ {self._alici_nitelik_tuzagi(n, vo, DegerTur(), nesne_degil=True)} }}")
+
+        def kaliba_gore(durumlar):
+            govde = " ".join(f"case {kno}u: {{ {kod} break; }}" for kno, kod in durumlar)
+            return f"if ({vo}.tur == P_D_KALIP) switch ({vo}.kalip) {{ {govde} default: break; }}" if durumlar else ""
+
+        eski_harita = dict(self._ortaklik_gecici_adlari)
         try:
+            duranlar, cagrilar = [], []
+            for kb, kip, dal, _bt in e.deger_kalip_dallari:
+                kno, kt = self.deger_kalip_no[kb.ad], KalipTur(kb.ad, kb)
+                nesne = f"(({kt.c_tur()}){vo}.k)"
+                if kip == "yok":
+                    duranlar.append((kno, f"(void)({self._nitelik_yok_kodu(kb, kt, nesne, n.nitelik, n.satir, n.sutun, BosDegerTur())});"))
+                elif kip == "tuzak_once":
+                    duranlar.append((kno, self._hata_deyimi(dal[0], dal[1], e.satir, e.sutun)))
+                elif kip == "cagri":
+                    self._ortaklik_gecici_adlari[id(dal.hedef.hedef)] = nesne
+                    cagrilar.append((kno, dal))
+                    denetim = self._alan_cagrisi_denetimi(dal)
+                    if denetim:
+                        duranlar.append((kno, denetim))
+            parcalar.append(kaliba_gore(duranlar))
             for a_dug, a_tur, g in zip(arg_dugumleri, arg_turleri, arg_geciciler):
                 vg = self._yeni_gecici("da")
                 parcalar.append(f"{a_tur.c_tur()} {vg} = ({self._ifade_uret(a_dug)}); (void){vg};")
                 self._ortaklik_gecici_adlari[id(g)] = vg
-            if ufcs_bilgi is None:
-                parcalar.append(f"switch ({vo}.kalip) {{")
-                for kb, kip, dal, _bt in kalip_dallari:
-                    if kip != "cagri":
-                        continue
-                    kno = self.deger_kalip_no[kb.ad]
-                    k_tag = KalipTur(kb.ad, kb).etiket()
-                    self._ortaklik_gecici_adlari[id(dal.hedef.hedef)] = f"((p_{k_tag}*){vo}.k)"
-                    parcalar.append(f"case {kno}u: {vr} = ({self._ifade_uret(dal, sonuc_tur)}); break;")
-                parcalar.append("default: break; }")
-            else:
-                vyap = self._yeni_gecici("dy")
+            vyap = self._yeni_gecici("dy") if ufcs_bilgi is not None else ""
+            yapildi = f" {vyap} = true;" if vyap else ""
+            if vyap:
                 parcalar.append(f"bool {vyap} = false;")
-                cagri_satirlari = []
-                for kb, kip, dal, _bt in kalip_dallari:
-                    if kip != "cagri":
-                        continue
-                    kno = self.deger_kalip_no[kb.ad]
-                    k_tag = KalipTur(kb.ad, kb).etiket()
-                    self._ortaklik_gecici_adlari[id(dal.hedef.hedef)] = f"((p_{k_tag}*){vo}.k)"
-                    cagri_satirlari.append(f"case {kno}u: {vr} = ({self._ifade_uret(dal, sonuc_tur)}); {vyap} = true; break;")
-                if cagri_satirlari:
-                    parcalar.append(f"if ({vo}.tur == P_D_KALIP) switch ({vo}.kalip) {{ {' '.join(cagri_satirlari)} default: break; }}")
+            parcalar.append(kaliba_gore([(kno, f"{vr} = ({self._ifade_uret(dal, sonuc_tur)});{yapildi}") for kno, dal in cagrilar]))
+            if ufcs_bilgi is not None:
                 gecici_ufcs, cagri_ufcs, _ut, ufcs_tuzak = ufcs_bilgi
-                self._ortaklik_gecici_adlari[id(gecici_ufcs)] = vo
                 if ufcs_tuzak is not None:
-                    mesaj, ipucu = ufcs_tuzak
-                    ip_k = f'"{c_egitim_metin_kacir(ipucu)}"' if ipucu else "NULL"
-                    ufcs_k = f'p_egitim_tuzak("Çalışma Zamanı Hatası", "{c_egitim_metin_kacir(mesaj)}", {e.satir}, {e.sutun}, {ip_k});'
+                    ufcs_k = self._hata_deyimi(*ufcs_tuzak, e.satir, e.sutun)
                 else:
+                    self._ortaklik_gecici_adlari[id(gecici_ufcs)] = vo
                     ufcs_k = f"{vr} = ({self._ifade_uret(cagri_ufcs, sonuc_tur)});"
                 parcalar.append(f"if (!{vyap}) {{ {ufcs_k} }}")
         finally:
             self._ortaklik_gecici_adlari = eski_harita
-        parcalar.append(f"{vr};")
-        return f"({{ {' '.join(parcalar)} }})"
+        return f"({{ {' '.join(p for p in parcalar if p)} {vr}; }})"
 
     def _indeks_atama_uret(self, d):
         b = self._bosluk()
@@ -18942,14 +19106,14 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 return f'({{ p_egitim_tuzak("Çalışma Zamanı Hatası", "{m_k}", {S}, {C}, "{ip_k}"); {self._ilk_deger(sonuc_tur)}; }})'
             vc = self._yeni_gecici("oc")
             vr = self._yeni_gecici("or")
-            self.dene_yigini.append((vc, self.dongu_derinligi))
+            self.dene_yigini.append((vc, self.dongu_derinligi, None))
             try:
                 sol_k = self._ifade_uret(e.sol, sonuc_tur)
             finally:
                 self.dene_yigini.pop()
             if e.kip == "dondur":
                 kyn_cik = "p_kaynak_geri_yukle(_p_eski_kyn); " if self.cok_dosyali else ""
-                cik = (f"p_dene_ust = {self.dene_yigini[0][0]}.onceki; " if self.dene_yigini else "") + kyn_cik
+                cik = self._cerceve_cikisi(self.dene_yigini) + kyn_cik
                 if self.aktif_kisa is not None:
                     ret_val = self._ilk_deger(self.aktif_kisa.imza.donus_turu)
                 elif self.aktif_islev is not None and self.aktif_islev.kurucu_mu:
@@ -22690,33 +22854,36 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             parcalar.append(f"{v0_t.c_tur()} {vv0} = {vk0}->a_{c_alan}; (void){vv0};")
             vs = self._yeni_gecici("os")
             parcalar.append(f"bool {vs} = true;")
+            sozluk_tuzagi = self._hata_deyimi(f'Sözlükte nokta erişimi desteklenmiyor; sözlük["{kok}"] yaz.', NOKTA_ERISIMI_IPUCU, S, C)
+
+            def nesneyle(kb_i, kt_i, kod_i):
+                """Karşılaştırılan değer nesneyse: alanı okunup ilkiyle karşılaştırılır."""
+                if kok in kb_i.metotlar and kok not in kb_i.alan_turleri:
+                    return f"(void)({kod_i}); {vs} = false;"
+                if kok not in kb_i.alan_turleri:
+                    return f"(void)({self._nitelik_yok_kodu(kb_i, kt_i, kod_i, kok, S, C, MantikTur())});"
+                vki, vvi, vi_t = self._yeni_gecici("ok"), self._yeni_gecici("ov"), kb_i.alan_turleri[kok]
+                denetim = (f'if (!{vki}->var_{c_alan}) p_{kt_i.etiket()}_eksik_alan({vki}, "{c_egitim_metin_kacir(kok)}", {S}, {C}); '
+                           if kok in kb_i.olmayabilen_alanlar else "")
+                return (f"{kt_i.c_tur()} {vki} = {kod_i}; {denetim}{vi_t.c_tur()} {vvi} = {vki}->a_{c_alan}; "
+                        f"{vs} = ({self._ikili_kod('==', vv0, v0_t, vvi, vi_t, S, C)});")
+
+            def erisilemez(t_ad):
+                return self._hata_deyimi(f"'{t_ad}' nesnesinde nitelik erişimi yapılamaz.", BOS_IPUCU if t_ad == "boş" else None, S, C)
+
             for vb, bt in b_bilgiler:
                 bt_ic = belkisiz(bt)
                 adim = []
                 if isinstance(bt_ic, KalipTur):
-                    kb_i = self.tc.kalip_bilgileri[bt_ic.ad]
                     bk_kod = self._belki_ac(vb, bt, "'boş' nesnesinde nitelik erişimi yapılamaz.", BOS_IPUCU, S, C) if isinstance(bt, BelkiTur) else vb
-                    if kok in kb_i.alan_turleri:
-                        vki = self._yeni_gecici("ok")
-                        adim.append(f"{bt_ic.c_tur()} {vki} = {bk_kod};")
-                        if kok in kb_i.olmayabilen_alanlar:
-                            a_kac = c_egitim_metin_kacir(kok)
-                            adim.append(f'if (!{vki}->var_{c_alan}) p_{bt_ic.etiket()}_eksik_alan({vki}, "{a_kac}", {S}, {C});')
-                        vi_t = kb_i.alan_turleri[kok]
-                        vvi = self._yeni_gecici("ov")
-                        adim.append(f"{vi_t.c_tur()} {vvi} = {vki}->a_{c_alan};")
-                        esit_k = self._ikili_kod("==", vv0, v0_t, vvi, vi_t, S, C)
-                        adim.append(f"{vs} = ({esit_k});")
-                    elif kok in kb_i.metotlar:
-                        adim.append(f"(void)({bk_kod}); {vs} = false;")
-                    else:
-                        adim.append(f"(void)({self._nitelik_yok_kodu(kb_i, bt_ic, bk_kod, kok, S, C, MantikTur())});")
+                    adim.append(nesneyle(self.tc.kalip_bilgileri[bt_ic.ad], bt_ic, bk_kod))
+                elif isinstance(bt_ic, DegerTur):
+                    adim.append(f"{self._deger_kalip_secimi(vb, nesneyle)}else " if self.deger_kaliplar else "")
+                    adim.append(f"if ({vb}.tur == P_D_SOZLUK) {{ {sozluk_tuzagi} }} else {{ {self._tur_adli_tuzak(bt_ic, vb, erisilemez)} }}")
                 elif isinstance(bt_ic, SozlukTur):
                     if isinstance(bt, BelkiTur):
                         adim.append(f"(void)({self._belki_ac(vb, bt, chr(39) + 'boş' + chr(39) + ' nesnesinde nitelik erişimi yapılamaz.', BOS_IPUCU, S, C)});")
-                    m_k = c_egitim_metin_kacir(f'Sözlükte nokta erişimi desteklenmiyor; sözlük["{kok}"] yaz.')
-                    ip_k = c_egitim_metin_kacir(NOKTA_ERISIMI_IPUCU)
-                    adim.append(f'p_egitim_tuzak("Çalışma Zamanı Hatası", "{m_k}", {S}, {C}, "{ip_k}");')
+                    adim.append(sozluk_tuzagi)
                 elif isinstance(bt_ic, BosDegerTur):
                     adim.append(self._bos_tuzagi("'boş' nesnesinde nitelik erişimi yapılamaz.", S, C))
                 else:
@@ -22739,12 +22906,14 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             yer_esleme = {}
             aday_idx = 0
             adli_idx = 0
+            va0 = None
             if ufcs:
                 at0 = self._tur(e.hedef.hedef)
                 va0 = self._yeni_gecici("oa")
                 parcalar.append(f"{at0.c_tur()} {va0} = ({self._ifade_uret(e.hedef.hedef)}); (void){va0};")
                 yer_esleme[id(aday_yer[0])] = va0
                 aday_idx = 1
+            parcalar.append(self._ortaklik_koku_denetimi(e, va0))
             for a in e.argumanlar:
                 if isinstance(a, AdliArgumanDugumu):
                     if adli_yer[adli_idx] is not None:

@@ -1579,17 +1579,14 @@ process.stdout.write(JSON.stringify(girdiler.map(([desenler, kod]) => desenler.f
 
     def test_54_yerlesik_adli_degisken_ve_kume_kurucu(self):
         """2026-12-24: adı yerleşik bir işlevinki olan değişkenler, işlevlerin metni ve küme kurucu ipuçları tarayıcıda da
-        yorumlayıcıdaki gibi; 'süresince' bloğu tarayıcıda desteklenmez, sessizce değil açıkça reddedilir."""
+        yorumlayıcıdaki gibi; 2026-12-30: 'süresince' bloğu da."""
         from petek.tests.test_cevirici import (
             ISLEV_KAPSAMI_VAKALARI, ISLEV_METNI_VAKALARI, KUME_KURUCU_VAKALARI, SURESINCE_VAKALARI, YERLESIK_AD_VAKALARI
         )
-        for vakalar in (YERLESIK_AD_VAKALARI, ISLEV_KAPSAMI_VAKALARI, ISLEV_METNI_VAKALARI, KUME_KURUCU_VAKALARI):
+        for vakalar in (YERLESIK_AD_VAKALARI, ISLEV_KAPSAMI_VAKALARI, ISLEV_METNI_VAKALARI, KUME_KURUCU_VAKALARI, SURESINCE_VAKALARI):
             vakalar = [(v[0], v[1]) for v in vakalar]
             self._denklik_dogrula(vakalar, red_yasak=True)
             self._ast_dogrula(vakalar)
-        for r in _node_toplu_calistir(self.motor_js, [v[1] for v in SURESINCE_VAKALARI]):
-            self.assertFalse(r["destek"])
-            self.assertIn("'süresince' bloğu", r["neden"])
 
     def test_55_nokta_ipuclari_alan_baslangici_ve_kopya(self):
         """2026-12-24: noktayla yazılan yanlış adın ipucu, alanın başlangıç değerinde önceki alan, 'yeni' ve kalıp dışında 'bu';

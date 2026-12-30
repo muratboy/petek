@@ -1247,6 +1247,7 @@ const D = {
   Kullan: (hedef, takma_ad, satir, sutun) => ({ tur: "KullanDugumu", hedef, takma_ad, satir, sutun }),
   Dene: (dene_govde, hata_degiskeni, yakala_govde, satir, sutun, hata_satir = null, hata_sutun = null) =>
     ({ tur: "DeneDugumu", dene_govde, hata_degiskeni, yakala_govde, satir, sutun, hata_satir, hata_sutun }),
+  Suresince: (kaynak, ad, govde, satir, sutun) => ({ tur: "SuresinceDugumu", kaynak, ad, govde, satir, sutun }),
   Nitelik: (hedef, nitelik, satir, sutun) => ({ tur: "NitelikErisimDugumu", hedef, nitelik, satir, sutun }),
   KalipTanim: (ad, alanlar, metotlar, satir, sutun, eklenen_alanlar) =>
     ({ tur: "KalipTanimDugumu", ad, alanlar, metotlar, eklenen_alanlar, sikisik: false, acik: false, tur_parametreleri: [], satir, sutun }),
@@ -2521,7 +2522,7 @@ class SozdizimCozumleyici {
     if (this.es("ISE")) return this.egerDevamAyristir(sol, sol.satir, sol.sutun);
     const m = this.mevcut();
     if (m.tur === "TANIMLAYICI" && asciiKatla(turkceKucuk(strDeger(m.deger))) === "suresince" && this.onceki().satir === m.satir) {
-      ret("'süresince' bloğu (sistem kipi)");
+      return this.suresinceDeyimi(sol);
     }
     if (this.es(...ATAMA_ISLECLERI)) {
       const islecB = this.ilerle();
@@ -2703,6 +2704,15 @@ class SozdizimCozumleyici {
     const yakalaGovde = this.blok([]);
     this.yeniSatirlariAtla();
     return D.Dene(deneGovde, hataDegiskeni, yakalaGovde, bD.satir, bD.sutun, hataSatir, hataSutun);
+  }
+  suresinceDeyimi(kaynak) {   // ayristirici._suresince_deyimi: '<kaynak> süresince <ad>' bloğu
+    const bS = this.ilerle();
+    const bA = this.adTuket("'süresince' ardından kaynak için bir değişken adı bekleniyordu.", "Örnek: Bölge() süresince b:");
+    if (this.es("IKI_NOKTA")) this.ilerle();
+    this.yeniSatirlariAtla();
+    const govde = this.blok([]);
+    this.yeniSatirlariAtla();
+    return D.Suresince(kaynak, bA.deger, govde, bS.satir, bS.sutun);
   }
   kullanDeyimi() {
     const bK = this.ilerle();
@@ -4086,7 +4096,7 @@ class Ortam {
   }
 }
 
-// 'yakala h' bloğunun kapsamı (yorumlayici.YakalaOrtami ile birebir): yalnız hata değişkenini tutar (bloğa yerel;
+// 'yakala h' ve 'süresince k' bloklarının kapsamı (yorumlayici.YakalaOrtami ile birebir): yalnız o değişkeni tutar (bloğa yerel;
 // dıştaki aynı adlı değişkene dokunmaz). Başka adların tanımı ve ataması bir üst kapsamın kuralıyla yapılır.
 class YakalaOrtami extends Ortam {
   constructor(ebeveyn, ad, deger) { super(ebeveyn, false); this.gecirgen = true; this.d.set(ad, deger); }
@@ -5843,6 +5853,26 @@ class Yorumlayici {
       if (e instanceof RangeError) ret("Yığın sınırı aşıldı");
       throw e;
     }
+    return null;
+  }
+  z_SuresinceDugumu(d) {   // blok nasıl biterse bitsin (hata, döndür, kır, devam) nesnenin varsa bırakılınca() metodu çağrılır
+    const kaynak = this.yorumla(d.kaynak);
+    const birak = () => {
+      const metotlar = kaynak instanceof OrnekNesnesi ? kaynak.kalip.metotlar : new Map();
+      const ad = ["bırakılınca", "birakilinca"].find((a) => metotlar.has(a));
+      if (ad) this.bagliMetotCagir(new BagliMetot(kaynak, metotlar.get(ad)), [], [], d.satir, d.sutun);
+    };
+    const eski = this.ortam;
+    this.ortam = new YakalaOrtami(eski, d.ad, kaynak);
+    try { this.blokCalistir(d.govde); }
+    catch (e) {
+      this.ortam = eski;
+      if (e instanceof RangeError) ret("Yığın sınırı aşıldı");
+      if (!(e instanceof Desteklenmiyor)) birak();
+      throw e;
+    }
+    this.ortam = eski;
+    birak();
     return null;
   }
   z_OlmazsaDugumu(d) {

@@ -186,7 +186,7 @@ def _kullanimlari_coz(duzey, x, golge, varsayilan=False):
                     d.dugumler.setdefault(ad, []).append((dugum, alan))
                 return
             if ad in d.tanim_golgesi:
-                raise _Ret(f"'yakala' değişkeni '{ad}' iç işlevde kullanılıyor")
+                raise _Ret(f"'yakala' ya da 'süresince' bloğunun değişkeni '{ad}' iç işlevde kullanılıyor")
             d = d.ust
 
     if isinstance(x, DegiskenDugumu):

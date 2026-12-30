@@ -110,10 +110,10 @@ def kesin_hata(islev, *deger_listeleri):
 _BILINMIYOR = object()
 
 
-def _yerlesik_dene(f, hedef_adi, argumanlar, alici_ifadesi=None):
+def _yerlesik_dene(f, hedef_adi, argumanlar, alici_ifadesi=None, calistir=True):
     """Yerleşiği yorumlayıcının çağırdığı yoldan çalıştırır (yorumlayici._hedefi_cagir: _petek_bilgi bağlaması,
     TypeError çevirisi). Petek hatasında (ileti, ipucu, hata sınıfının adı), başarıda None, başka istisnada
-    _BILINMIYOR."""
+    _BILINMIYOR. calistir=False: argümanları yalnız bağlar."""
     bilgi = getattr(f, "_petek_bilgi", None)
     if bilgi is None and hedef_adi in YERLESIK_PARAMETRELERI:
         bilgi = (hedef_adi, YERLESIK_PARAMETRELERI[hedef_adi])
@@ -127,6 +127,8 @@ def _yerlesik_dene(f, hedef_adi, argumanlar, alici_ifadesi=None):
             baglanan = parametreleri_bagla(islev_adi=gercek_ad, parametreler=parametreler,
                                            varsayilan_hesaplayicilar=thunklar, argumanlar=argumanlar, is_kalip=False)
             argumanlar = [baglanan[p] for p in parametreler]
+        if not calistir:
+            return None
         try:
             f(*argumanlar)
         except TypeError as te:
@@ -139,14 +141,15 @@ def _yerlesik_dene(f, hedef_adi, argumanlar, alici_ifadesi=None):
     return None
 
 
-def yerlesik_hatasi(f, ad, deger_listeleri, alici_ifadesi=None):
+def yerlesik_hatasi(f, ad, deger_listeleri, alici_ifadesi=None, calistir=True):
     """Yerleşik f, argüman değerlerinin bütün birleşimlerinde aynı iletiyle hata veriyorsa (ileti, ipucu, hata sınıfının adı
-    ya da None); biri bile çalışıyorsa, belirsizse ya da birleşim 256'yı aşıyorsa None."""
+    ya da None); biri bile çalışıyorsa, belirsizse ya da birleşim 256'yı aşıyorsa None. calistir=False: f çalıştırılmaz,
+    yalnız argümanları bağlanır (dosya yazan, bekleyen, ekrana yazan yerleşikler)."""
     iletiler, ipuclari, siniflar = set(), set(), set()
     for sira, degerler in enumerate(product(*deger_listeleri)):
         if sira >= 256:
             return None
-        sonuc = _yerlesik_dene(f, ad, [copy.deepcopy(d) for d in degerler], alici_ifadesi)  # yerleşik argümanını değiştirebilir
+        sonuc = _yerlesik_dene(f, ad, [copy.deepcopy(d) for d in degerler], alici_ifadesi, calistir)  # yerleşik argümanını değiştirebilir
         if sonuc is None or sonuc is _BILINMIYOR:
             return None
         iletiler.add(sonuc[0])
