@@ -4551,6 +4551,29 @@ BLOK_ISLEV_VAKALARI = [
      '        döndür artır(5)\n    yaz(sayaç(1))\nyaz(sayaç(10))\n', "8\n17\n", None, None, None, True),
     ("işlev yeniden tanımlanır", 'işlev f(x)\n    döndür x\nişlev g(x)\n    döndür f(x) + 100\nyaz(f(1), g(1))\nişlev f(x)\n    döndür x + 1\nyaz(f(1), g(1))\n',
      "1 101\n2 102\n", None, None, None, True),
+    ("işlevin adına başka işlevin içinden atama", 'işlev kare(x)\n    döndür x * x\nişlev değiştir()\n    kare = x => x * 10\n    yaz("değişti")\nyaz(kare(3))\n'
+     'değiştir()\nyaz(kare(3))\n', "9\ndeğişti\n30\n", None, None, None, True),
+    ("işlev kendi adına değer verir", 'işlev f(n)\n    f = n + 1\n    döndür f\nyaz(f(1))\nyaz(f(2))\n', "2\n", "'f' bir işlev değildir (sayı türünde).",
+     "Çarpma için araya '*' yaz: 2 * (x + 1)", 5, True),
+    ("metot dıştaki işlevin adına değer verir", 'kalıp Oyuncu\n    can = 3\n    işlev vur(n)\n        kalan = bu.can - n\n        bu.can = kalan\n        döndür kalan\n'
+     'işlev kalan(o)\n    döndür o.can\no = Oyuncu()\nyaz(kalan(o), o.vur(1), tür(kalan))\ndene\n    yaz(kalan(o))\nyakala h\n    yaz(h)\n',
+     "3 2 sayı\n'kalan' bir işlev değildir (sayı türünde).\n", None, None, None, True),
+    ("işlevin adını taşıyan yerel değişkenler", 'işlev kare(x)\n    döndür x * x\nişlev f(l)\n    değişken kare = 7\n    kare += 1\n    döndür kare\nişlev g(kare)\n'
+     '    kare = kare + 1\n    döndür kare\nişlev k(l)\n    dene\n        yaz(1 / 0)\n    yakala kare\n        kare = "x"\n        yaz(kare)\n    döndür [kare + 1 her kare için l]\n'
+     'yaz(f([1]), g(1), k([4]), kare(3))\n', "x\n8 2 [5] 9\n", None, None, None, True),
+    ("işlevin adını döngü değişkeni yapan işlev", 'işlev kare(x)\n    döndür x * x\nişlev k(l)\n    her kare içinde l\n        yaz(kare)\nk([4, 5])\nyaz(kare)\n'
+     'işlev iki(x)\n    döndür [x, x]\nişlev m()\n    her iki, ek içinde {"a": 1}\n        yaz(iki, ek)\nyaz(iki(1), iki("b"))\nm()\nyaz(iki)\n',
+     '4\n5\n5\n[1, 1] ["b", "b"]\na 1\na\n', None, None, None, True),
+    ("değer almamış değişkenin nokta ile çağrılması", 'işlev f(x, n)\n    eğer n > 0 ise\n        g = (y, z = 1) => [y, z]\n    h1 = () => x.g(2)\n    dene\n        yaz(h1())\n'
+     '    yakala h\n        yaz(h)\n    dene\n        yaz(x.g(1 / 0))\n    yakala h\n        yaz(h)\n    dene\n        yaz(g(x))\n    yakala h\n        yaz(h)\n'
+     'f([1], 0)\nf({"a": 1}, 0)\nf("m", 1)\n',
+     "'dizi' nesnesinde nitelik erişimi yapılamaz.\n'dizi' nesnesinde nitelik erişimi yapılamaz.\n'g' adında bir değişken veya işlev tanımlanmamış.\n"
+     'Sözlükte nokta erişimi desteklenmiyor; x["g"](...) yaz.\nSözlükte nokta erişimi desteklenmiyor; x["g"](...) yaz.\n'
+     "'g' adında bir değişken veya işlev tanımlanmamış.\n[\"m\", 2]\nSıfıra bölme hatası: Bir sayı 0'a bölünemez.\n[\"m\", 1]\n", None, None, None, True),
+    ("hiç değer alamayan değişkenin çağrılması", 'işlev f(x)\n    dene\n        ilk = x[0]\n    yakala h\n        yaz(h)\n    dene\n        metin = x[0]\n    yakala h\n        yaz(h)\n'
+     '    dene\n        yaz(ilk(x))\n    yakala h\n        yaz(h)\n    dene\n        x.ilk("b")\n    yakala h\n        yaz(h)\n    k = y => metin(y)\n    yaz(k(x), metin(5) + "!")\nf({1, 2})\n',
+     "küme türünde indeks erişimi yapılamaz.\nküme türünde indeks erişimi yapılamaz.\n'ilk' adında bir değişken veya işlev tanımlanmamış.\n"
+     "'küme' nesnesinde nitelik erişimi yapılamaz.\n{1, 2} 5!\n", None, None, None, True),
     ("blokta işlev: hata kendi satırında", 'eğer doğru ise\n    işlev böl_(a, b)\n        döndür a / b\nyaz(böl_(6, 3))\nyaz(böl_(1, 0))\n', "2\n",
      "Sıfıra bölme hatası: Bir sayı 0'a bölünemez.", None, 3, True),
     ("tanımsız işleve adlı argüman", 'dene\n    yaz(olmayan(x: yaz("hesaplanmaz")))\nyakala h\n    yaz(h)\n',

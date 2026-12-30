@@ -1596,7 +1596,7 @@ class TestDenetleKesinHatalar(unittest.TestCase):
             "yerleşik değer: hata çağrının yerinde", "yerleşik değer: eşlemede hata", "anahtarlı en büyük: boş dizi",
             "anahtarlı en büyük: farklı ölçütler",
             "kısa işlevde varsayılan: hata varsayılanın yerinde", "iç işlev: hata içteki satırda",
-            "blokta işlev: çalışmayan dal", "blokta işlev: hata kendi satırında", "tür koruması: çalışmayan dalda atanan ad",
+            "blokta işlev: çalışmayan dal", "blokta işlev: hata kendi satırında", "işlev kendi adına değer verir", "tür koruması: çalışmayan dalda atanan ad",
             "içerir_mi: kümede dizi aranamaz", "boş olabilen öğeler: boşta duran işlevler"}
         # 'dene' içinde bilerek denenirken de bildirilir (hata sayısı)
         yakalanan = {"sabit_yakalanir": 1, "tanımsız işleve adlı argüman": 1, "koşullu hata: dene ile yakalanır": 1,

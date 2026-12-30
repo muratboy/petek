@@ -393,11 +393,44 @@ def _serbest_mi(x, ad):
             or any(_serbest_mi(y, ad) for y in _cocuklar(x)))
 
 
+def _disi_degistirenler(x, yerel, sonuc):
+    """İşlev ve metot gövdelerinde 'değişken' yazılmadan değer verilen adlar (döngü değişkenleri dahil), o noktada kesin yerel
+    olanlar (parametre, bildirilmiş değişken, 'yakala' değişkeni) dışında: dosya düzeyinde o adda bir işlev varsa yorumlayıcı
+    dosya düzeyindeki değişkeni değiştirir. yerel: kesin yerel adlar, işlevlerin dışında None."""
+    if isinstance(x, dict):
+        x = list(x.values())
+    if isinstance(x, (list, tuple)):
+        yerel = None if yerel is None else set(yerel)  # bloktaki bildirim yalnız bloğun kalanında kesindir
+        for y in x:
+            _disi_degistirenler(y, yerel, sonuc)
+        return
+    if not isinstance(x, Dugum) or isinstance(x, (KisaIslevDugumu, OrneklerDugumu)):
+        return
+    if isinstance(x, IslevTanimDugumu):
+        _disi_degistirenler(x.govde, (yerel or set()) | set(x.parametreler or ()), sonuc)
+        return
+    if yerel is not None:
+        if isinstance(x, DegiskenTanimDugumu):
+            yerel.add(x.ad)
+        elif isinstance(x, (AtamaDugumu, CokluAtamaDugumu)):
+            hedefler = x.hedefler if isinstance(x, CokluAtamaDugumu) else [x.hedef]
+            adlar = {h.ad for h in hedefler if isinstance(h, DegiskenDugumu)}
+            (yerel if getattr(x, "degisken_tanimi", False) else sonuc).update(adlar - yerel)
+        elif isinstance(x, (HerDugumu, IcinDugumu)):
+            sonuc.update({x.degisken_adi, getattr(x, "degisken_adi2", None)} - yerel - {None})
+    if isinstance(x, DeneDugumu):
+        _disi_degistirenler(x.dene_govde, yerel, sonuc)
+        _disi_degistirenler(x.yakala_govde, None if yerel is None else yerel | {x.hata_degiskeni}, sonuc)
+        return
+    for y in _cocuklar(x):
+        _disi_degistirenler(y, yerel, sonuc)
+
+
 def blok_islevlerini_cikar(kok, gorunen_adlar, atanan_adlar, sayac):
-    """Dosya düzeyindeki bir blokta (koşul, döngü, 'dene') tanımlanan, birden çok kez tanımlanan ya da adına başka değer de
-    verilen işlevleri (yerinde) benzersiz adlı ($bN_ad) üst düzey işlev yapar; tanımın yerinde 'ad = $bN_ad' ataması
-    kalır. Yorumlayıcıda da tanım, çalıştığında o adın değişkenine yeni bir işlev değeri koyar: hangi tanımın geçerli
-    olduğu ve adın o anda tanımlı olup olmadığı değişken kurallarıyla bulunur.
+    """Dosya düzeyindeki bir blokta (koşul, döngü, 'dene') tanımlanan, birden çok kez tanımlanan ya da adına (dosya düzeyinde
+    ya da bir işlevin içinden) başka değer de verilen işlevleri (yerinde) benzersiz adlı ($bN_ad) üst düzey işlev yapar;
+    tanımın yerinde 'ad = $bN_ad' ataması kalır. Yorumlayıcıda da tanım, çalıştığında o adın değişkenine yeni bir işlev
+    değeri koyar: hangi tanımın geçerli olduğu ve adın o anda tanımlı olup olmadığı değişken kurallarıyla bulunur.
 
     Adın tek tanımı varsa tanımdan sonra kesin çalışan yerler (aynı bloğun kalanı, işlevin kendi gövdesi) işlevi doğrudan
     adıyla çağırır: bu çağrılarda işlev, öteki üst düzey işlevler gibi her türle ayrı ayrı kullanılabilir."""
@@ -408,6 +441,7 @@ def blok_islevlerini_cikar(kok, gorunen_adlar, atanan_adlar, sayac):
     for liste, i, _ust, _golge in yerler:
         sayilar[liste[i].ad] = sayilar.get(liste[i].ad, 0) + 1
     atanan = atanan_adlar(kok.deyimler)
+    _disi_degistirenler(kok.deyimler, None, atanan)
     adlar = {liste[i].ad for liste, i, ust, _golge in yerler if ust is not liste[i] or sayilar[liste[i].ad] > 1 or liste[i].ad in atanan}
     adlar -= {d.ad for d in kok.deyimler if isinstance(d, KalipTanimDugumu)}  # 'hem kalıp hem işlev' iletisi kalsın
     if not adlar:

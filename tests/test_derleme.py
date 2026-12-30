@@ -793,6 +793,424 @@ AYNI_PROGRAMLAR = [
     ("kalip_kapanis_bagli_metot_ve_alan_islev", "kalıp Sayac:\n    n = 0\n    işlev artir(bu, k):\n        bu.n += k\n        döndür bu.n\n    işlev ekle_im(k):\n        bu.n += k\n        döndür bu.n\n    işlev kapanis_yap(bu, carpan):\n        değişken ek = 1\n        döndür x => bu.n + x * carpan + ek\nkalıp Islemci:\n    işlev kur(bu, f):\n        bu.fn = f\ndeğişken s = Sayac(5)\ndeğişken f = s.artir\ndeğişken kp = s.kapanis_yap(2)\ns.n = 10\ndeğişken fs = [s.artir]\ndeğişken i = Islemci(x => x * 3)\nyazdır(f, metin(f), f == f, s.artir == s.artir, f(3), fs[0](2), kp(4))\nyazdır(eşle([1, 2, 3], s.ekle_im), s.n, i.fn(7))\n"),
     ("kalip_sozluk_esitlik_zincir_ve_belki", "kalıp Ic:\n    v = 1\n    l = [10, 20]\n    s = {\"k\": 5}\nkalıp Dis:\n    ic = Ic()\n    işlev ver_ic(bu):\n        döndür bu.ic\nkalıp A:\n    x = 1\nkalıp B:\n    x = 1\ndeğişken d = Dis()\nd.ic.v += 9\nd.ic.l[0] += 5\nd.ic.s[\"k\"] *= 4\nd.ver_ic().v += 100\ndeğişken a1 = A(1)\ndeğişken a2 = A(2)\ndeğişken b1 = B(1)\ndeğişken sz = {\"bir\": a1, \"iki\": a2}\ndeğişken o = boş\neğer yanlış ise\n    o = A(9)\nyazdır(d, sz[\"bir\"], \"bir\" içinde sz, a1 == A(1), a1 == a2, a1 == b1, a1 == boş, (o boşsa a1).x, eşle([a1, a2], k => k.x * 10))\na1 değerine göre\n    durum a2 ise yazdır(\"iki\")\n    durum A(1) ise yazdır(\"bir\")\n    değilse yazdır(\"yok\")\n"),
     ("kalip_hata_kur_eksik_alan", "kalıp K:\n    a = 1\n    işlev kur(bu, bayrak):\n        eğer bayrak ise\n            bu.ek = 42\n    işlev f(bu):\n        döndür bu.a\ndeğişken k1 = K(doğru)\ndeğişken k2 = K(yanlış)\nyazdır(k1, k1.ek, k2)\nyazdır(k2.ek)\n"),
+    ("alan_olusma_sirasi",
+     "kalıp K\n"
+     "    işlev kur(a)\n"
+     "        eğer a ise\n"
+     "            bu.x = 1\n"
+     "            bu.y = 2\n"
+     "        değilse\n"
+     "            bu.y = 3\n"
+     "            bu.x = 4\n"
+     "yazdır(K(doğru), K(yanlış), [K(yanlış)], K(doğru) == K(yanlış))\n"
+     "kalıp Kişi\n"
+     "    ülke = \"TR\"\n"
+     "    işlev kur(ad)\n"
+     "        bu.ad = ad\n"
+     "        eğer ad == \"Ali\"\n"
+     "            bu.yaş = 5\n"
+     "        değilse\n"
+     "            bu.şehir = \"İzmir\"\n"
+     "            bu.yaş = 7\n"
+     "    işlev evlen(eş)\n"
+     "        bu.eş = eş\n"
+     "        eş.eş = bu\n"
+     "    işlev taşın(şehir)\n"
+     "        bu.şehir = şehir\n"
+     "a = Kişi(\"Ali\")\n"
+     "b = Kişi(\"Ayşe\")\n"
+     "a.taşın(\"Van\")\n"
+     "yazdır(a, a == b, \"{b}\")\n"
+     "a.evlen(b)\n"
+     "yazdır(a, b)\n"
+     "c = kopya(a)\n"
+     "c.kopya_mı = doğru\n"
+     "a.puan = 3\n"
+     "c.puan = 3\n"
+     "yazdır(c, a, a == c)\n"
+     "dene\n"
+     "    yazdır(b.puan)\n"
+     "yakala h\n"
+     "    yazdır(h)\n"
+     "dene\n"
+     "    b.puan += 1\n"
+     "yakala h\n"
+     "    yazdır(h)\n"
+     "a.puan += 1\n"
+     "yazdır(a.puan, a.şehir)\n"
+     "yazdır(b.şehrim)\n"),
+    ("alan_kurucuda_kesin_mi",
+     "hepsi = []\n"
+     "işlev dışarıdan(o)\n"
+     "    o.a = \"dış\"\n"
+     "    o.z = 0\n"
+     "kalıp Dönen\n"
+     "    işlev kur(n)\n"
+     "        bu.a = n\n"
+     "        eğer n > 1 ise döndür\n"
+     "        bu.b = n\n"
+     "    işlev tamamla()\n"
+     "        bu.c = 1\n"
+     "        bu.b = 2\n"
+     "kalıp Veren\n"
+     "    işlev kur(n)\n"
+     "        dışarıdan(bu)\n"
+     "        bu.b = n\n"
+     "        bu.a = n\n"
+     "kalıp Çağıran\n"
+     "    işlev kur()\n"
+     "        bu.a = 1\n"
+     "        bu.b = bu.hesapla()\n"
+     "        bu.c = 2\n"
+     "    işlev hesapla()\n"
+     "        bu.c = 5\n"
+     "        döndür bu.a + 1\n"
+     "kalıp Dallı\n"
+     "    işlev kur(n)\n"
+     "        eğer n == 0\n"
+     "            bu.a = \"sıfır\"\n"
+     "            bu.b = []\n"
+     "        değilse eğer n == 1\n"
+     "            bu.a = \"bir\"\n"
+     "            bu.b = [1]\n"
+     "        değilse\n"
+     "            bu.a = \"çok\"\n"
+     "            bu.b = [n]\n"
+     "        bu.c = bu.a + \"!\"\n"
+     "        yazdır(\"ara: {bu}\")\n"
+     "        bu.d = bu.b\n"
+     "kalıp Erken\n"
+     "    işlev kur(n)\n"
+     "        hepsi.ekle(bu)\n"
+     "        bu.a = 10 // n\n"
+     "        bu.b = n\n"
+     "kalıp Açık\n"
+     "    işlev kur(bu, kendisi)\n"
+     "        kendisi.ek = 1\n"
+     "        bu.a = kendisi\n"
+     "kalıp Okuyan\n"
+     "    işlev kur()\n"
+     "        dene\n"
+     "            yazdır(bu.a)\n"
+     "        yakala h\n"
+     "            yazdır(h)\n"
+     "        bu.a = 1\n"
+     "d = Dönen(5)\n"
+     "yazdır(d, Dönen(1))\n"
+     "d.tamamla()\n"
+     "yazdır(d, Veren(3), Çağıran(), Dallı(0), Dallı(1), Dallı(2), Okuyan())\n"
+     "dene\n"
+     "    Erken(0)\n"
+     "yakala h\n"
+     "    yazdır(h, hepsi)\n"
+     "hepsi[0].b = 1\n"
+     "hepsi[0].a = 2\n"
+     "yazdır(hepsi, Erken(2), hepsi[0] == hepsi[1])\n"
+     "yazdır(Açık(Dönen(0)))\n"),
+    ("alan_deger_alicisina_ekleme",
+     "kalıp Daire\n"
+     "    işlev kur(r)\n"
+     "        bu.r = r\n"
+     "kalıp Kare\n"
+     "    işlev kur(a)\n"
+     "        bu.a = a\n"
+     "        bu.renk = \"kırmızı\"\n"
+     "işlev boya(o, renk)\n"
+     "    o.renk = renk\n"
+     "    o.kat = 1\n"
+     "    o.kat += 1\n"
+     "    döndür o.kat\n"
+     "l = [Daire(2), Kare(3), Daire(4)]\n"
+     "her i, ş içinde l\n"
+     "    ş.no = i\n"
+     "    eğer i == 1 ise ş.renk = \"mavi\"\n"
+     "yazdır(l)\n"
+     "her ş içinde l\n"
+     "    dene\n"
+     "        yazdır(ş.renk)\n"
+     "    yakala h\n"
+     "        yazdır(h)\n"
+     "l[0].renk = 5\n"
+     "l[0].renk += 1\n"
+     "yazdır(l[0].renk, l)\n"
+     "d = Daire(1)\n"
+     "yazdır(boya(d, \"sarı\"), boya(l[2], \"ak\"), d, l)\n"
+     "d.kat2 = x => x * 2\n"
+     "d.boşluk = boş\n"
+     "yazdır(d.kat2(4), d.boşluk)\n"
+     "d.boşluk = [1]\n"
+     "yazdır(d.boşluk)\n"
+     "yazdır(l[1].rnk)\n"),
+    ("bos_alicida_metot_cagrisi",
+     "işlev iz(x)\n"
+     "    yazdır(\"iz\", x)\n"
+     "    döndür x\n"
+     "kalıp K\n"
+     "    yaş = 5\n"
+     "    işlev ver(k)\n"
+     "        döndür k\n"
+     "    işlev iki(a, b = iz(9))\n"
+     "        döndür a + b\n"
+     "    işlev üç(bu, a, b = 1)\n"
+     "        döndür a * b\n"
+     "işlev bul(n)\n"
+     "    eğer n == 0 ise döndür K()\n"
+     "her n içinde [0, 1]\n"
+     "    x = bul(n)\n"
+     "    dene\n"
+     "        yazdır(x.iki(iz(5)))\n"
+     "    yakala h\n"
+     "        yazdır(h)\n"
+     "    dene\n"
+     "        yazdır(x.iki(b: iz(1), a: iz(2)), x.üç(iz(4)))\n"
+     "    yakala h\n"
+     "        yazdır(h)\n"
+     "    dene\n"
+     "        yazdır(x.ver(iz(2), m: 5))\n"
+     "    yakala h\n"
+     "        yazdır(h)\n"
+     "    dene\n"
+     "        yazdır(x.üç(b: iz(3)))\n"
+     "    yakala h\n"
+     "        yazdır(h)\n"
+     "    dene\n"
+     "        yazdır(x.yaş(iz(1)))\n"
+     "    yakala h\n"
+     "        yazdır(h)\n"
+     "yazdır(bul(1).üç())\n"),
+    ("ayni_islev_baska_turlerle",
+     "kalıp K\n"
+     "    işlev uzunluk()\n"
+     "        döndür 7\n"
+     "kalıp D\n"
+     "    ilk = 7\n"
+     "işlev bul(n)\n"
+     "    eğer n ise döndür K()\n"
+     "işlev iz(x)\n"
+     "    yaz(\"iz\", x)\n"
+     "    döndür x\n"
+     "işlev f(x)\n"
+     "    uzunluk = 3\n"
+     "    dene\n"
+     "        döndür x.uzunluk()\n"
+     "    yakala h\n"
+     "        döndür h\n"
+     "işlev g(x)\n"
+     "    eğer tür(x) == \"metin\" ise uzunluk = 3\n"
+     "    dene\n"
+     "        döndür x.uzunluk()\n"
+     "    yakala h\n"
+     "        döndür h\n"
+     "işlev k(x)\n"
+     "    dene\n"
+     "        ilk = [x, 1]\n"
+     "        yaz(x.ilk(iz(1)))\n"
+     "    yakala h\n"
+     "        yaz(h)\n"
+     "    uzunluk = 5\n"
+     "    dene\n"
+     "        yaz((-x).uzunluk())\n"
+     "    yakala h\n"
+     "        yaz(h)\n"
+     "    dene\n"
+     "        yaz(say(x))\n"
+     "    yakala h\n"
+     "        yaz(h)\n"
+     "yaz(f(\"abc\"), f(K()), f([1]))\n"
+     "yaz(g(K()), g(\"abc\"), g(bul(1)), g(bul(0)), g([1]))\n"
+     "k(boş)\n"
+     "k(3)\n"
+     "k(\"ab\")\n"
+     "k(K())\n"
+     "k(D())\n"
+     "k({\"a\": 1})\n"
+     "k(q => q)\n"
+     "k(kesir(1, 2))\n"
+     "k(kesir(4, 2))\n"),
+    ("kesin_hata_bos_olabilen_islenen",
+     "kalıp K\n"
+     "    değer = 1\n"
+     "işlev bk(n)\n"
+     "    eğer n > 0 ise döndür K()\n"
+     "işlev bt(n)\n"
+     "    döndür (n > 0 ise 3 yoksa boş)\n"
+     "işlev iz(x)\n"
+     "    yaz(\"iz\", x)\n"
+     "    döndür x\n"
+     "işlev dene_(f)\n"
+     "    dene\n"
+     "        yaz(f())\n"
+     "    yakala h\n"
+     "        yaz(h)\n"
+     "her n içinde [0, 1]\n"
+     "    k = bk(n)\n"
+     "    t = bt(n)\n"
+     "    dene_(() => t.uzunluk())\n"
+     "    dene_(() => k.ekle(iz(1)))\n"
+     "    dene_(() => ekle([1], t, iz(5)))\n"
+     "    dene_(() => k(iz(2)))\n"
+     "    dene_(() => t(iz(2)))\n"
+     "    dene_(() => t[iz(0)])\n"
+     "    dene_(() => t[iz(0):1])\n"
+     "    dene_(() => iz(1) içinde k)\n"
+     "    dene_(() => -k)\n"
+     "    dene_(() => iz(2) * k)\n"
+     "    dene_(() => k * k)\n"
+     "    dene_(() => k < t)\n"
+     "    dene_(() => k + \"a\")\n"
+     "    dene_(() => k == t)\n"
+     "    dene_(() => [e * 2 her e için t])\n"
+     "    dene_(() => [1, 2][k])\n"
+     "    dene_(() => büyük_harf(t))\n"
+     "    dene\n"
+     "        t[iz(0)] = 5\n"
+     "    yakala h\n"
+     "        yaz(h)\n"
+     "    dene\n"
+     "        t += k\n"
+     "    yakala h\n"
+     "        yaz(h)\n"
+     "yaz(bk(0) == bt(0), bk(1) == bt(1))\n"
+     "yaz(bk(1) + 1)\n"),
+    ("duran_islenen",
+     "kalıp K\n"
+     "    a = 1\n"
+     "işlev iz(x)\n"
+     "    yaz(\"iz\", x)\n"
+     "    döndür x\n"
+     "işlev f(x)\n"
+     "    dene\n"
+     "        yaz(iz(1) + -x)\n"
+     "    yakala h\n"
+     "        yaz(h)\n"
+     "    dene\n"
+     "        yaz((-x)[iz(\"a\")], (-x).çıkar([1]))\n"
+     "    yakala h\n"
+     "        yaz(h)\n"
+     "    dene\n"
+     "        yaz(iz(3) içinde -x)\n"
+     "    yakala h\n"
+     "        yaz(h)\n"
+     "    dene\n"
+     "        yaz(uzunluk(-x, 1, 2))\n"
+     "    yakala h\n"
+     "        yaz(h)\n"
+     "    dene\n"
+     "        a = -x\n"
+     "        a.b = 5\n"
+     "        a[0] = 3\n"
+     "        her q içinde a\n"
+     "            yaz(q + \"a\" + 1)\n"
+     "    yakala h\n"
+     "        yaz(h)\n"
+     "    dene\n"
+     "        a, b = iz(x)\n"
+     "        yaz(a, b)\n"
+     "    yakala h\n"
+     "        yaz(h)\n"
+     "f([1, 2])\n"
+     "f(\"ab\")\n"
+     "f(boş)\n"
+     "f(3)\n"
+     "f({\"a\": 1})\n"
+     "f({1, 2})\n"
+     "f(K())\n"
+     "f(q => q)\n"
+     "işlev g(x)\n"
+     "    dene\n"
+     "        yaz(x[0].ekle())\n"
+     "    yakala h\n"
+     "        yaz(h)\n"
+     "    dene\n"
+     "        yaz(uzunluk(iz(2), x[iz(0)], iz(3)))\n"
+     "    yakala h\n"
+     "        yaz(h)\n"
+     "    dene\n"
+     "        yaz(iz(1) + x[5] * iz(\"a\"))\n"
+     "    yakala h\n"
+     "        yaz(h)\n"
+     "g({})\n"
+     "g([])\n"
+     "işlev dur()\n"
+     "    döndür [1][5]\n"
+     "dene\n"
+     "    yaz(uzunluk(dur(), 1, 2))\n"
+     "yakala h\n"
+     "    yaz(h)\n"),
+    ("metin_carpi_gercek_ve_kesir_us",
+     "işlev g(m, s)\n"
+     "    dene\n"
+     "        yaz(\"[{m * s}]\", s * m)\n"
+     "        m *= s\n"
+     "        yaz(m)\n"
+     "    yakala h\n"
+     "        yaz(h)\n"
+     "işlev u(t, s)\n"
+     "    dene\n"
+     "        yaz(t ** s, t ** s + 1, tür(t ** s))\n"
+     "    yakala h\n"
+     "        yaz(h)\n"
+     "g(\"ab\", 2.0)\n"
+     "g(\"ab\", 2.5)\n"
+     "g(\"ab\", -1.0)\n"
+     "g(\"ab\", kesir(4, 2))\n"
+     "g(\"ab\", kesir(1, 2))\n"
+     "u(4, kesir(1, 2))\n"
+     "u(4, kesir(2, 1))\n"
+     "u(kesir(4, 9), kesir(1, 2))\n"
+     "u(kesir(4, 9), kesir(2, 1))\n"
+     "u(-4, kesir(1, 2))\n"
+     "u(0, kesir(-1, 1))\n"
+     "u(0, kesir(-1, 2))\n"
+     "u(doğru, kesir(1, 2))\n"
+     "u(2.5, kesir(1, 2))\n"
+     "v = json_çöz(\"[4, 2.5]\")\n"
+     "u(v[0], kesir(1, 2))\n"
+     "u(v[1], kesir(2, 1))\n"
+     "x = 2.0\n"
+     "yaz(x * \"ab\", 2 ** kesir(1, 2), kesir(1, 2) ** kesir(1, 2), \"b\" * 3.0)\n"),
+    ("sozlukte_baska_tur_anahtar",
+     "kalıp K\n"
+     "    a = 1\n"
+     "işlev bs(n)\n"
+     "    eğer n > 0 ise döndür {\"b\": 2}\n"
+     "işlev bl(n)\n"
+     "    döndür (n > 0 ise [7, 8] yoksa boş)\n"
+     "işlev dene_(g)\n"
+     "    dene\n"
+     "        yaz(g())\n"
+     "    yakala h\n"
+     "        yaz(h)\n"
+     "işlev f(x)\n"
+     "    dene\n"
+     "        x.değer = 5\n"
+     "        yaz(x)\n"
+     "    yakala h\n"
+     "        yaz(h)\n"
+     "    dene\n"
+     "        x.değer += 5\n"
+     "        yaz(x)\n"
+     "    yakala h\n"
+     "        yaz(h)\n"
+     "s = {\"a\": 1, \"c\": 3}\n"
+     "dene_(() => s[0])\n"
+     "dene_(() => s[1.5])\n"
+     "dene_(() => s[doğru])\n"
+     "dene_(() => s[kesir(1, 2)])\n"
+     "dene_(() => {1: 5}[\"a\"])\n"
+     "dene_(() => {1: 5}[1.0])\n"
+     "dene_(() => bs(1)[7])\n"
+     "dene_(() => bs(0)[7])\n"
+     "dene_(() => s[\"a\"])\n"
+     "l = bl(1)\n"
+     "yaz([l, \"a\"], toplam(l), l.toplam(), en_büyük(l), sırala(l), ortalama(l))\n"
+     "dene_(() => toplam(bl(0)))\n"
+     "her e içinde json_çöz(\"[4, null, \\\"a\\\", [1], \\{\\\"değer\\\": 1\\}]\")\n"
+     "    f(e)\n"
+     "    dene_(() => aralık(e))\n"
+     "    dene_(() => uzunluk(e, 5))\n"
+     "f(K())\n"
+     "yaz(s[0] + 1)\n"),
     ("kalip_hata_belki_bos_oku", "kalıp K:\n    x = 1\ndeğişken k = K(5)\nk = boş\nyazdır(k.x)\n"),
     ("kalip_hata_belki_bos_atama", "kalıp K:\n    x = 1\ndeğişken k = K(5)\nk = boş\nk.x = 2\n"),
     ("kalip_hata_belki_bos_metot", "kalıp K:\n    x = 1\n    işlev f(bu):\n        döndür bu.x\ndeğişken k = K(5)\nk = boş\nyazdır(k.f())\n"),
@@ -923,7 +1341,7 @@ RED_PROGRAMLAR = [
     ("sozluk_tam_kendini_iceren", "değişken s = {1: 2}\ns[3] = s\nyazdır(s)\n"),
     ("sozluk_noktayla_atama", "değişken s = {\"a\": 1}\ns.a = 5\nyazdır(s)\n"),
     ("kalip_ic_ice", "işlev f():\n    kalıp K:\n        x = 1\n    döndür 1\nyazdır(f())\n"),
-    ("kalip_dinamik_dis_alan", "kalıp N:\n    x = 1\ndeğişken n = N()\nn.yeni = 2\n"),
+    ("kalip_metotla_ayni_adli_alan", "kalıp N:\n    x = 1\n    işlev f()\n        döndür 1\ndeğişken n = N()\nn.f = 2\n"),
     ("kalip_deger_olarak", "kalıp N:\n    x = 1\nyazdır(N)\n"),
     ("kalip_kucuktur", "kalıp N:\n    x = 1\nyazdır(N() < N())\n"),
     ("bos_olabilen_diziden_dizi", "x = boş\neğer 1 > 0 ise\n    x = [1]\nyazdır(dizi(x))\n"),
@@ -962,7 +1380,7 @@ TUZAK_PROGRAMLAR = [
     ("s9_sifir_negatif_us", "yazdır(0 ** -1)\n", "Sıfırın negatif kuvveti"),
     ("s10_cok_derin_yazdirma", "kalıp Dugum:\n    sonraki = boş\nd = Dugum()\n300000 kez tekrarla:\n    d = Dugum(d)\nyazdır(d)\n", "çok derin"),
     ("s14_tanimsiz_ufcs_alici_sirasi", "(1 / 0).olmayan()\n", "Sıfıra bölme"),
-    ("karisik_kalip_dinamik_alan", "kalıp K:\n    x = 1\nl = [K(), 2]\nl[0].yeni = 5\n", "yeni alan eklenemez"),
+    ("karisik_metotla_ayni_adli_alan", "kalıp K:\n    x = 1\n    işlev f()\n        döndür 1\nl = [K(), 2]\nl[0].f = 5\n", "yeni alan eklenemez"),
 ]
 
 
@@ -2544,7 +2962,6 @@ KESIR_DERLEME_KOD = (
 KESIR_ONDALIK_KOD = ('yazdır(kesir(1, 3) == 0.3333333333333333333333333333, kesir(1, 3) > 0.3333333333333333333333333333, '
                      'kesir(1, 3) < 0.3333333333333333333333333334, 0.3333333333333333333333333333 < kesir(1, 3))\n')
 KESIR_RET_PROGRAMLARI = [
-    ("yazdır(kesir(1, 2) ** kesir(1, 2))\n", "kesir üs derlemede desteklenmiyor"),
     ("x = kesir(1, 2)\nx = {1: 2}\nyazdır(x)\n", "önce kesir"),
     ("yazdır([kesir(1, 2), {1: 2}])\n", "karışık liste türleri: kesir ve sözlük[tam, tam]"),
 ]
@@ -3319,6 +3736,20 @@ class TestBlokIslevDerleme(unittest.TestCase):
                     self.assertEqual(d_rc, 0, d_cikti)
                     self.assertEqual(c, y)
 
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_yuklenen_dosyada_islevden_atama(self):
+        with tempfile.TemporaryDirectory(prefix="petek_blok_islev_atama_") as td:
+            with open(os.path.join(td, "m.bal"), "w", encoding="utf-8") as f:
+                f.write("işlev küp(x)\n    döndür x * x * x\nişlev boz()\n    küp = 3\nişlev kullanan(x)\n    döndür küp(x)\n")
+            kod = ('kullan "m" a olarak\nkullan "m"\nyaz(a.küp(2), küp(2), a.kullanan(3))\na.boz()\nyaz(a.küp, küp(2))\ndene\n    yaz(a.kullanan(3))\n'
+                   "yakala h\n    yaz(h)\n")
+            (_ad, _b, y, sonuclar), = _vakalari_isle(td, [("ana", kod, None)])
+            self.assertEqual(y, (0, "8 8 27\n3 8\n'küp' bir işlev değildir (sayı türünde)."))
+            for kip, (d_rc, d_cikti), c in sonuclar:
+                with self.subTest(kip=kip):
+                    self.assertEqual(d_rc, 0, d_cikti)
+                    self.assertEqual(c, y)
+
     def test_acik_ret(self):
         with tempfile.TemporaryDirectory(prefix="petek_blok_islev_ret_") as td:
             for ad, kod, ileti in (
@@ -3833,11 +4264,10 @@ class TestKiyasBulgulariDerleme(unittest.TestCase):
                     self.assertIn(f"Bu programda hata var (Satır {satir}): {ileti}", d_cikti)
                     self.assertIn(ipucu, d_cikti)
                     self.assertNotIn("henüz derlenemiyor", d_cikti)
-            # Açık ret kalanlar: sonucu değere bağlı işlem (2.0 * "ab" ve kesir(4, 2) * "ab" yorumlayıcıda çalışır) ve
-            # türleri başka bir satırdaki çatışma yüzünden güvenilmez işlem (burada l[0] çalışma anında 5'tir)
+            # Açık ret kalan: türleri başka bir satırdaki çatışma yüzünden güvenilmez işlem (burada l[0] çalışma anında 5'tir)
             capisma = ("l = []\nişlev f()\n    ekle(l, 5)\n1 .. 2 arası her i için\n    eğer i == 2 ise\n"
                        "        yazdır(l[0] % 2)\n        ekle(l, {1: 2})\n    eğer i == 1 ise\n        f()\n")
-            for i, kod in enumerate(('x = 2.0\nyazdır(x * "ab")\n', 'k = kesir(4, 2)\nyazdır(k * "ab")\n', capisma)):
+            for i, kod in enumerate((capisma,)):
                 with self.subTest(kod=kod):
                     yol, ikili = self._yaz(td, f"deger{i}", kod)
                     self.assertEqual(_yorumla(yol)[0], 0)
@@ -5734,7 +6164,7 @@ class TestYuklenenDosyaninHatasiDerleme(unittest.TestCase):
         "modülün değişkenini çağırma": ('kullan "kovan" k olarak\nyaz(k.sayaç(1))\n', {"kovan.bal": "sayaç = 5\n"}, None, 2,
                                         "'sayaç' bir işlev değildir (sayı türünde)."),
         # Çevrilemeyen satırdan önce bulunamayan kovan varsa o söylenir: ondan gelen adlar bilinmiyor
-        "bulunamayan kovan": ('yaz(1)\nkullan "yok_kovan" y olarak\nyaz(y.toplam([1, 2]), [1, "a"])\n', {}, None, 2,
+        "bulunamayan kovan": ('yaz(1)\nkullan "yok_kovan" y olarak\nyaz(y.toplam([1, 2]), {1: "a", "b": 2})\n', {}, None, 2,
                               "'yok_kovan' kovanı (modülü) bulunamadı."),
         "yüklenen dosyanın bulunamayan kovanı": ('kullan "kovan" k olarak\nyaz(k.f(1))\n', {
             "kovan.bal": 'a = 1\nkullan "yok_kovan"\nm = {1: "a", "b": 2}\nişlev f(x)\n    döndür x\n'}, "kovan.bal", 2,
@@ -6815,6 +7245,35 @@ class TestDortMotorVakalariDerleme(unittest.TestCase):
             d_rc, d_cikti = _derle(yol, ikili, "--sözleşmesiz")
             self.assertEqual(d_rc, 0, d_cikti)
             self.assertEqual(_calistir(ikili), (0, "8\n-2\n0"))
+
+
+class TestKesinAlanlar(unittest.TestCase):
+    """2026-12-30: her nesnede bulunan alanın varlığı tutulmaz ve okunurken sınanmaz; ötekilerin oluşma sırası tutulur."""
+
+    def _bayraklar(self, kurucu, ek=""):
+        from petek.c_arka_uc import c_uret_egitim_ayrintili
+        govde = "".join(f"        {s}\n" for s in kurucu.split("\n"))
+        c = c_uret_egitim_ayrintili(f"kalıp N\n    işlev kur(p = 1)\n{govde}    işlev m()\n        döndür bu.x\n"
+                                    f"n = N()\n{ek}yaz(n.x, n)\n")[0]
+        return sorted(set(re.findall(r"^    (?:bool|int32_t) var_(\w+);", c, re.M)))
+
+    def test_kurucuda_kesin_olusan_alan_bayraksiz(self):
+        for kurucu in ("bu.x = p\nbu.y = bu.x + 1\nbu.f = q => bu.y + q", "eğer p > 0 ise yaz(p)\nbu.x, bu.y = 1, 2",
+                       "eğer p == 1\n    bu.x = 1\ndeğilse\n    bu.x = 2\nbu.y = 3", "bu.x = 1\nyaz(bu)\nbu.x = 2"):
+            with self.subTest(kurucu):
+                self.assertEqual(self._bayraklar(kurucu), [])
+
+    def test_olmayabilen_alan_bayrakli(self):
+        for kurucu, ek, beklenen in (
+                ("bu.x = 1\neğer p == 1 ise bu.y = 2", "", ["y"]),
+                ("yaz(bu)\nbu.x = 1", "", ["x"]),
+                ("bu.y = bu.m()\nbu.x = 1", "", ["x", "y"]),
+                ("eğer p == 0 ise döndür\nbu.x = 1", "", ["x"]),
+                ("l = [bu]\nbu.x = 1", "", ["x"]),
+                ('t = "{bu}"\nbu.x = 1', "", ["x"]),
+                ("bu.x = 1", "n.y = 2\n", ["y"])):
+            with self.subTest(kurucu):
+                self.assertEqual(self._bayraklar(kurucu, ek), beklenen)
 
 
 class TestAstEkAlanKoruma(unittest.TestCase):
