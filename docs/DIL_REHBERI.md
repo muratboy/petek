@@ -1117,6 +1117,26 @@ yaz(Nokta(1, 2) == Nokta(1, 2), Nokta(1, 2) == Nokta(1, 3))
 doğru yanlış
 ```
 
+- **Birbirini gösteren nesneler:** Bir nesne başka bir nesnenin alanında durabilir; ikisi birbirini de gösterebilir: komşu şehirler, üstünü bilen bir ağaç düğümü, çift bağlı liste. `==`, `içinde` ve `kopya` böyle nesnelerde de çalışır. `yaz`, yazmakta olduğu nesneyle yeniden karşılaşınca onu ilk alanıyla kısaltır.
+
+```petek
+kalıp Şehir:
+    ad = ""
+    komşular = []
+
+ankara = Şehir("Ankara")
+konya = Şehir("Konya")
+ankara.komşular.ekle(konya)
+konya.komşular.ekle(ankara)
+yaz(ankara konya.komşular içinde)
+yaz(ankara)
+```
+
+```çıktı
+doğru
+Şehir(ad="Ankara", komşular=[Şehir(ad="Konya", komşular=[Şehir(ad="Ankara", ...)])])
+```
+
 ```petek
 kalıp Sayaç:
     değer = 0

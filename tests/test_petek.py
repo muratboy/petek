@@ -8796,11 +8796,11 @@ class TestTurkceCalismaHatalari(unittest.TestCase):
 
     def test_tasma_ve_derin_yapilar_turkce(self):
         self._iki_motorda("yazdır(10.0 ** 999999999)", "Sayı sınırı aşıldı (sonuç sonsuz veya tanımsız).")
-        # Çok derin iç içe yapı karşılaştırması: konumlu Türkçe hata (eskiden 'Kritik Sistem Hatası')
-        kod = "a = []\nb = []\n1 .. 100000 arası her i için:\n    a = [a]\n    b = [b]\nyazdır(a == b)"
-        h = self._hata(kod)
-        self.assertEqual(h[:2], ("CalismaZamaniHatasi", "İç içe çağrı ya da yapı derinliği sınırı aşıldı."))
-        self.assertEqual(h[3], 6)
+        # Çok derin iç içe yapıların karşılaştırması, sırası ve kopyası özyinelemesizdir (eskiden derinlik hatası)
+        kod = ("a = [1]\nb = [2]\n1 .. 100000 arası her i için:\n    a = [a]\n    b = [b]\n"
+               "doğrula(a != b ve a < b ve değil (b < a) ve a == kopya(a) ve b içinde [a, kopya(b)])")
+        for hizli in (False, True):
+            self.assertIsNone(self._hata(kod, hizli=hizli))
         # Ayrıştırıcının derinlik sınırı: SozdizimHatasi. Ayrıştırıcı özyineleme sınırını kendisi yükseltir (ilk
         # ayrıştırma da aynı derinliğe iner; eskiden CLI'de ~65 parantezde tükeniyordu)
         derin = "yazdır(" + "(" * 3000 + "1" + ")" * 3000 + ")"

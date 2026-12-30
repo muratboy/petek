@@ -45,7 +45,7 @@ Web oyun alanında ve defterde klavyeden okunamaz; `oku` ve `sayı_oku` orada a�
 | `metin(değer)` | Değeri ekranda göründüğü biçimiyle metne çevirir. |
 | `mantık(değer)` | Değerin doğruluk karşılığını verir (`0`, `""`, `[]`, `boş` ... yanlış). |
 | `tür(değer)` | Tür adı: `"sayı"`, `"metin"`, `"mantık"`, `"boş"`, `"dizi"`, `"sözlük"`, `"küme"`, `"kesir"`, `"işlev"`, `"hücre<Ad>"`. |
-| `kopya(değer)` | İç içe listeler ve sözlükler dahil bağımsız (derin) bir kopya. |
+| `kopya(değer)` | İç içe listeler, sözlükler ve nesneler dahil bağımsız (derin) bir kopya. Birbirini gösteren nesneler kopyada da birbirini gösterir. |
 | `sayı_okunuşu(sayı)` | Sayının Türkçe okunuşunu metin olarak verir (ekrana yazmaz): `1453` → `"bin dört yüz elli üç"`. Eş anlamlısı: `sayı_yaz`. |
 | `yazıdan_sayı(metin)` | Türkçe okunuştan sayıya: `"eksi bin iki yüz beş"` → `-1205`. |
 | `sayı_mı`, `tam_mı`, `metin_mi`, `mantık_mı`, `dizi_mi`, `sözlük_mü`, `küme_mi`, `kesir_mi`, `boş_mu` | Değer o türden mi? (`doğru` / `yanlış`) |
@@ -147,7 +147,7 @@ dörtte üç 3/4'ü
 | `temizlen(koleksiyon)` | Listeyi ya da sözlüğü yerinde boşaltır. |
 | `toplam(dizi, başlangıç=0)`, `çarpım(dizi, başlangıç=1)`, `ortalama(dizi)` | Toplam, çarpım, ortalama. |
 | `en_büyük(...)`, `en_küçük(...)` | İki değer (`en_büyük(3, 5)`), bir liste ya da `anahtar:` ile liste alır. |
-| `say(dizi, ölçüt=boş)` | Eleman sayısı; ölçüt bir değerse kaç kez geçtiği, işlevse kaç elemanın sağladığı. |
+| `say(dizi)`, `say(dizi, ölçüt)` | Eleman sayısı; ölçüt bir değerse kaç kez geçtiği (`say(yanıtlar, boş)` boş bırakılanları sayar), işlevse kaç elemanın sağladığı. |
 | `grupla(dizi, anahtar)` | Elemanları `anahtar(eleman)` değerine göre bir sözlükte toplar. |
 | `hepsi_mi(dizi, ölçüt=boş)`, `herhangi_mi(dizi, ölçüt=boş)` | Hepsi mi / en az biri mi ölçütü sağlıyor? |
 | `içerir_mi(koleksiyon, değer)` | Değer koleksiyonda var mı? (`değer l içinde` ile aynı) |

@@ -2589,6 +2589,7 @@ class TurCikarici:
         self.kesin_tuzak_var = False
         self._cikis_onbellegi = {}
         self.tuzak_uyarilari = {}  # kesin turda düğüm -> [ileti, bu düğümü tuzaksız çözümleyen örnek var mı]
+        self.uyarisiz_dal = False  # çözümlenen dal alıcının o anki değerine bağlı: hatası satır için uyarı değildir
         self.bekleyen_kesin = None  # kesin turda bildirilmeyi bekleyen program hatası (_kesin_hatayi_beklet)
         self.acilan_belkiler = {}  # _acilan_tur'un boş olabilen türleri: C tanımları üretilsin
         self._saf_yerlesik_cagrilari = {}  # kesin turda id(çağrı) -> (ad, argüman türleri) (_kesin_yerlesik_hatasi)
@@ -5257,7 +5258,7 @@ class TurCikarici:
             if ct == "yerlesik_tam_mi":
                 return True if isinstance(tur, TamTur) else False if adlar.isdisjoint(("sayı", "kesir")) else None
             if ct == "yerlesik_bos_mu":
-                return True if adlar == {"boş"} else False if adlar.isdisjoint(("boş", "metin", "dizi", "sözlük")) else None
+                return True if adlar == {"boş"} else False if adlar.isdisjoint(("boş", "metin", "dizi", "sözlük", "küme")) else None
             return self._kume_sinamasi(adlar, _TUR_SINAMALARI[ct])
         return None
 
@@ -6474,7 +6475,7 @@ class TurCikarici:
         'petek derle' kullanıcıyı uyarır. İşlemin (iki terimli ya da 'x op= y') işlenenleri koddaki yerindedir."""
         self.kesin_tuzak_var = True
         self._not(dugum, alan, (hata.mesaj, hata.ipucu, hata.satir, hata.sutun, tuple(islenenler)))
-        if self.kesin:
+        if self.kesin and not self.uyarisiz_dal:
             self.tuzak_uyarilari[dugum] = (hata.mesaj, hata.ipucu, hata.satir)
         return tur if tur is not None else BosTur()
 
@@ -6698,10 +6699,13 @@ class TurCikarici:
         else:
             bt_ic = TamTur()
         if isinstance(t_ic, ListeTur):
-            et = t_ic.eleman_turu
-            if not (self._bilinmiyor_mu(et) or isinstance(et, KESIRLI_SAYI_TURLERI)):
+            et = belkisiz(t_ic.eleman_turu)  # boş öğede program çalışırken durur
+            hep_bos = self._bilinmiyor_mu(et) or isinstance(et, BosDegerTur)
+            if not (hep_bos or isinstance(et, KESIRLI_SAYI_TURLERI)):
                 raise TurCikarimHatasi(f"'{hedef_adi}' işlevi yalnızca sayılarla çalışır, {et} verildi", satir=dugum.satir)
-            if self._bilinmiyor_mu(et):
+            if hep_bos:
+                if len(arg_turleri) == 1 and isinstance(et, BosDegerTur):
+                    return TamTur()
                 if len(arg_turleri) == 1:
                     return BosTur() if not self.bilinmeyen_tam else TamTur()
                 return bt_ic if not self._bilinmiyor_mu(bt_ic) else (BosTur() if not self.bilinmeyen_tam else TamTur())
@@ -7287,8 +7291,7 @@ class TurCikarici:
 
         kume_listesi = (norm_ad in KUME_LISTE_YERLESIKLERI and arg_turleri and isinstance(arg_turleri[0], KumeTur)
                         and not (norm_ad in ("en_buyuk", "en_kucuk") and len(arg_turleri) != 1
-                                 and not (isinstance(arg_turleri[1], IslevTur) or isinstance(belkisiz(arg_turleri[1]), BosDegerTur)))
-                        and not (norm_ad == "say" and (len(arg_turleri) == 1 or isinstance(belkisiz(arg_turleri[1]), BosDegerTur))))
+                                 and not (isinstance(arg_turleri[1], IslevTur) or isinstance(belkisiz(arg_turleri[1]), BosDegerTur))))
         self._not(dugum, "kume_listesi", kume_listesi)
         if kume_listesi:
             arg_turleri = [ListeTur(arg_turleri[0].hucre)] + list(arg_turleri[1:])
@@ -7466,7 +7469,7 @@ class TurCikarici:
                 raise TurCikarimHatasi(f"'{hedef_adi}' anahtarı tek parametreli bir işlev olmalı, {fn_t.param_sayisi} parametreli verildi", satir=dugum.satir)
             fn_t.hucre.kok().param_hucreleri[0].genislet(elem, dugum)
             olcut = fn_t.donus_turu
-            if not (self._bilinmiyor_mu(olcut) or isinstance(olcut, (*KESIRLI_SAYI_TURLERI, MetinTur, MantikTur, ListeTur, DegerTur))):
+            if not (self._bilinmiyor_mu(olcut) or isinstance(belkisiz(olcut), (*KESIRLI_SAYI_TURLERI, MetinTur, MantikTur, ListeTur, DegerTur))):
                 raise TurCikarimHatasi(f"'{hedef_adi}' derlemede yalnızca sayı, metin, mantık ya da dizi değerlerine göre seçebilir, {olcut} verildi", satir=dugum.satir)
             self._not(dugum, "cagri_turu", f"yerlesik_{norm_ad}_anahtar")
             if self._bilinmiyor_mu(elem):
@@ -7482,7 +7485,7 @@ class TurCikarici:
                     et = t_ic.eleman_turu
                     if self._bilinmiyor_mu(et):
                         return BosTur() if not self.bilinmeyen_tam else TamTur()
-                    if isinstance(et, (*KESIRLI_SAYI_TURLERI, MetinTur, MantikTur, ListeTur, DegerTur)):
+                    if isinstance(belkisiz(et), (*KESIRLI_SAYI_TURLERI, MetinTur, MantikTur, ListeTur, DegerTur, BosDegerTur)):
                         return et
                     raise TurCikarimHatasi(f"'{hedef_adi}' derlemede bu öğe türüyle desteklenmiyor: {et}", satir=dugum.satir)
                 if isinstance(t_ic, MetinTur):
@@ -7495,8 +7498,10 @@ class TurCikarici:
                     f"'{hedef_adi}' tek bir liste ya da iki sayı alır; {len(arg_turleri)} argüman verildi", satir=dugum.satir)
             if all(isinstance(t, DegerTur) for t in arg_turleri):
                 return DegerTur()
-            if all(isinstance(t, MetinTur) for t in arg_turleri):
+            if isinstance(belkisiz(arg_turleri[0]), MetinTur) and isinstance(arg_turleri[1], MetinTur):
                 return MetinTur()
+            if any(isinstance(t, BelkiTur) for t in arg_turleri) and all(isinstance(belkisiz(t), SAYI_TURLERI) for t in arg_turleri):
+                arg_turleri = [belkisiz(t) for t in arg_turleri]  # boş olan program çalışırken durdurur
             sonuc = None
             for t in arg_turleri:
                 if self._bilinmiyor_mu(t):
@@ -7811,7 +7816,7 @@ class TurCikarici:
                 else:
                     raise TurCikarimHatasi(f"'{hedef_adi}' ikinci argümanı derlemede işlev ya da mantık değeri olmalı, {t2} verildi", satir=dugum.satir)
             sirali_tur = anahtar_fn.donus_turu if anahtar_fn is not None else elem
-            if not (self._bilinmiyor_mu(sirali_tur) or isinstance(sirali_tur, (TamTur, GercekTur, KesirTur, MetinTur, MantikTur, ListeTur, DegerTur))):
+            if not (self._bilinmiyor_mu(sirali_tur) or isinstance(belkisiz(sirali_tur), (TamTur, GercekTur, KesirTur, MetinTur, MantikTur, ListeTur, DegerTur, BosDegerTur))):
                 raise TurCikarimHatasi(f"'{hedef_adi}' derlemede yalnızca sayı, metin, mantık ya da dizi değerlerine göre sıralayabilir, {sirali_tur} verildi", satir=dugum.satir)
             self._not(dugum, "cagri_turu", "yerlesik_sirala")
             return self._yeni_liste(dugum, elem if not isinstance(kol_ic, SozlukTur) else None)
@@ -7920,8 +7925,8 @@ class TurCikarici:
             t_ic = belkisiz(t)
             self._not(dugum, "cagri_turu", "yerlesik_ortalama")
             if isinstance(t_ic, ListeTur):
-                et = t_ic.eleman_turu
-                if self._bilinmiyor_mu(et):
+                et = belkisiz(t_ic.eleman_turu)  # boş öğede program çalışırken durur
+                if self._bilinmiyor_mu(et) or isinstance(et, BosDegerTur):
                     return GercekTur()
                 if isinstance(et, KesirTur):
                     return et  # kesir listesinin ortalaması da kesirdir (toplam / uzunluk)
@@ -8011,6 +8016,10 @@ class TurCikarici:
                 anahtar_t = hedef_ic.anahtar_turu
                 if not self._bilinmiyor_mu(anahtar_t) and not self._kesin_ayrik_mi(aranan_t, anahtar_t):
                     self._esitlik_uyumu(aranan_t, anahtar_t, dugum)
+            elif isinstance(hedef_ic, KumeTur):
+                self._kume_elemani_denetle(aranan_t, dugum)
+                if not self._kesin_ayrik_mi(aranan_t, hedef_ic.eleman_turu):
+                    hedef_ic.hucre.genislet(aranan_t, dugum)
             self._not(dugum, "cagri_turu", "yerlesik_icerir_mi")
             return MantikTur()
 
@@ -8109,7 +8118,7 @@ class TurCikarici:
                         satir=dugum.satir,
                     )
             sirali_tur = anahtar_fn.donus_turu if anahtar_fn is not None else elem
-            if not (self._bilinmiyor_mu(sirali_tur) or isinstance(sirali_tur, (TamTur, GercekTur, KesirTur, MetinTur, MantikTur, ListeTur, DegerTur))):
+            if not (self._bilinmiyor_mu(sirali_tur) or isinstance(belkisiz(sirali_tur), (TamTur, GercekTur, KesirTur, MetinTur, MantikTur, ListeTur, DegerTur, BosDegerTur))):
                 raise TurCikarimHatasi(
                     f"'{hedef_adi}' derlemede yalnızca sayı, metin, mantık ya da dizi değerlerine göre sıralayabilir, {sirali_tur} verildi",
                     satir=dugum.satir,
@@ -8361,9 +8370,7 @@ class TurCikarici:
             arg_sayisi(1, 2)
             kol_t = arg_turleri[0]
             kol_ic = belkisiz(kol_t)
-            if len(arg_turleri) == 1 or isinstance(arg_turleri[1], BosDegerTur):
-                if isinstance(kol_t, KumeTur):
-                    raise TurCikarimHatasi("'say' işlevi dizi, metin veya sözlük bekliyor, küme verildi", satir=dugum.satir)
+            if len(arg_turleri) == 1:
                 self._not(dugum, "cagri_turu", "yerlesik_say")
                 return TamTur()
             olcut_t = arg_turleri[1]
@@ -8558,8 +8565,8 @@ class TurCikarici:
         finally:
             dolu_kesin = self.bekleyen_kesin
             self.bekleyen_kesin = kayitli if kayitli is not None else dolu_kesin
-        kayitli = self.bekleyen_kesin
-        self.bekleyen_kesin = None
+        kayitli, kayitli_uyari = self.bekleyen_kesin, self.uyarisiz_dal
+        self.bekleyen_kesin, self.uyarisiz_dal = None, True
         try:
             bos_t = self._ifade_analiz_et(bos_c)
             bos_kesin = self.bekleyen_kesin
@@ -8568,7 +8575,7 @@ class TurCikarici:
                 raise bos_ret from None
             bos_t = bos_kesin = None  # ilk turlarda dalın hatası beklenir; karar kesin turda verilir
         finally:
-            self.bekleyen_kesin = kayitli
+            self.bekleyen_kesin, self.uyarisiz_dal = kayitli, kayitli_uyari
         tuzak = None
         if bos_kesin is not None and dolu_kesin is None:
             if (hedef == "yerlesik" and getattr(bos_kesin, "calisma_sinifi", None) == "CalismaZamaniHatasi"

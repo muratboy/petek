@@ -685,6 +685,51 @@ function sayiKarsilastir(a, b) {
   return ondalikKarsilastir(od(a), od(b));
 }
 
+// Birbirini gösteren yapılar (graf, üst bağlantılı ağaç, kendini içeren dizi; calisma.py'deki aynı bölüm): hızlı özyinelemeli
+// yol çok derine inince COK_DERIN atıp bırakır; en dıştaki çağrı işi yapisalEsit'le, yazdırmada DonguluYazici'yla baştan yapar.
+const COK_DERIN = { ad: "çok derin yapı" };
+function yapiMi(v) { return Array.isArray(v) || v instanceof Sozluk || v instanceof OrnekNesnesi; }
+function ilkKezMi(gorulen, a, b) {
+  let s = gorulen.get(a);
+  if (s === undefined) gorulen.set(a, s = new Set());
+  if (s.has(b)) return false;
+  s.add(b);
+  return true;
+}
+function yapiCiftleri(a, b) {   // aynı biçimdeki iki yapının karşılıklı öğeleri; biçimleri farklıysa null
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length ? a.map((x, i) => [x, b[i]]) : null;
+  const ciftler = [];
+  if (a instanceof OrnekNesnesi) {
+    if (!(b instanceof OrnekNesnesi) || a.kalip !== b.kalip || a.nitelikler.size !== b.nitelikler.size) return null;
+    for (const [k, v] of a.nitelikler) {
+      if (!b.nitelikler.has(k)) return null;
+      ciftler.push([v, b.nitelikler.get(k)]);
+    }
+    return ciftler;
+  }
+  if (!(b instanceof Sozluk) || a.boyut !== b.boyut) return null;
+  for (const [kod, [, v]] of a.m) {
+    const g = b.m.get(kod);
+    if (g === undefined) return null;
+    ciftler.push([v, g[1]]);
+  }
+  return ciftler;
+}
+function yapisalEsit(sol, sag) {   // calisma.yapisal_esit: her çift bir kez karşılaştırılır
+  const bekleyen = [[sol, sag]], gorulen = new Map();
+  while (bekleyen.length) {
+    const [a, b] = bekleyen.pop();
+    if (a === b || !ilkKezMi(gorulen, a, b)) continue;
+    const ciftler = yapiCiftleri(a, b);
+    if (ciftler === null) return false;
+    for (const [x, y] of ciftler) {
+      if (yapiMi(x)) bekleyen.push([x, y]);
+      else if (!pyEsit(x, y)) return false;
+    }
+  }
+  return true;
+}
+
 let esitDerinlik = 0;
 function pyEsit(a, b) {
   if (a === b) return true;
@@ -699,8 +744,9 @@ function pyEsit(a, b) {
     for (const k of a.m.keys()) if (!b.m.has(k)) return false;
     return true;
   }
-  if (Array.isArray(a) || a instanceof Sozluk || a instanceof OrnekNesnesi) {
-    if (++esitDerinlik > 200) { esitDerinlik = 0; ret("Çok derin iç içe yapı karşılaştırması"); }
+  if (yapiMi(a)) {
+    if (esitDerinlik >= 200) throw COK_DERIN;
+    esitDerinlik++;
     try {
       if (Array.isArray(a)) {
         if (!Array.isArray(b) || a.length !== b.length) return false;
@@ -722,7 +768,10 @@ function pyEsit(a, b) {
         if (g === undefined || !(v === g[1] || pyEsit(v, g[1]))) return false;
       }
       return true;
+    } catch (e) {
+      if (e !== COK_DERIN || esitDerinlik > 1) throw e;
     } finally { esitDerinlik--; }
+    return yapisalEsit(a, b);
   }
   return false;
 }
@@ -771,21 +820,33 @@ function metinKarsilastir(a, b) {
   if (x.length !== y.length) return x.length < y.length ? -1 : 1;
   return kodNoktasiKarsilastir(a, b);
 }
-function diziElemanKarsilastir(a, b) {
-  if (typeof a === "string" && typeof b === "string") return metinKarsilastir(a, b);
-  if (a === b || pyEsit(a, b)) return 0;
-  if ((sayiMi(a) || a instanceof Kesir) && (sayiMi(b) || b instanceof Kesir)) return sayiKarsilastir(a, b);
-  if (Array.isArray(a) && Array.isArray(b)) return diziKarsilastir(a, b);
-  return null;
-}
-function diziKarsilastir(a, b) {
-  const n = Math.min(a.length, b.length);
-  for (let i = 0; i < n; i++) {
-    const c = diziElemanKarsilastir(a[i], b[i]);
-    if (c === null) return null;
-    if (c !== 0) return c;
+// İki dizinin baştan ilk farklı öğe çifti (iç içe dizilerde en içteki), fark yoksa uzunlukları: calisma._ilk_fark. gorulen
+// verilince her çift bir kez incelenir (kendini içeren diziler); verilmeyince çok derinde null döner.
+function ilkFark(sol, sag, gorulen) {
+  const yol = [[sol, sag, 0]];
+  if (gorulen !== null) ilkKezMi(gorulen, sol, sag);
+  while (yol.length) {
+    const ust = yol[yol.length - 1], [a, b] = ust, n = Math.min(a.length, b.length);
+    let ic = null;
+    while (ic === null && ust[2] < n) {
+      const x = a[ust[2]], y = b[ust[2]++];
+      if (x === y) continue;
+      if (Array.isArray(x) && Array.isArray(y)) {
+        if (gorulen === null || ilkKezMi(gorulen, x, y)) ic = [x, y, 0];
+      } else if (!pyEsit(x, y)) return [x, y];
+    }
+    if (ic !== null) {
+      if (gorulen === null && yol.length > 200) return null;
+      yol.push(ic);
+    } else if (a.length !== b.length) return [BigInt(a.length), BigInt(b.length)];
+    else yol.pop();
   }
-  return a.length < b.length ? -1 : (a.length > b.length ? 1 : 0);
+  return [0n, 0n];
+}
+function diziKarsilastir(a, b) {   // -1, 0, 1; sıralanamayan öğelerde null
+  const [x, y] = ilkFark(a, b, null) || ilkFark(a, b, new Map());
+  if (typeof x === "string" && typeof y === "string") return metinKarsilastir(x, y);
+  return (sayiMi(x) || x instanceof Kesir) && (sayiMi(y) || y instanceof Kesir) ? sayiKarsilastir(x, y) : null;
 }
 
 function tamsayiyaDonustur(v) {   // calisma.tamsayiya_donustur
@@ -4062,12 +4123,17 @@ function metne(v) {
   if (typeof v === "string") return v;
   if (typeof v === "bigint" || v instanceof Ondalik) return sayiMetni(v);
   if (v instanceof Kesir) return v.q === 1n ? v.p.toString() : `${v.p}/${v.q}`;
-  if (Array.isArray(v) || v instanceof Sozluk) {
-    if (++metneDerinlik > 100) { metneDerinlik = 0; ret("Çok derin ya da kendini içeren yapı yazdırma"); }
+  if (yapiMi(v)) {
+    if (metneDerinlik >= 100) throw COK_DERIN;
+    metneDerinlik++;
     try {
       if (Array.isArray(v)) return "[" + v.map(temsil).join(", ") + "]";
-      return "{" + Array.from(v.m.values(), ([k, x]) => `${temsil(k)}: ${temsil(x)}`).join(", ") + "}";
+      if (v instanceof Sozluk) return "{" + Array.from(v.m.values(), ([k, x]) => `${temsil(k)}: ${temsil(x)}`).join(", ") + "}";
+      return `${v.kalip.ad}(${Array.from(v.nitelikler, ([k, x]) => `${k}=${temsil(x)}`).join(", ")})`;
+    } catch (e) {
+      if (e !== COK_DERIN || metneDerinlik > 1) throw e;
     } finally { metneDerinlik--; }
+    return new DonguluYazici().yaz(v);
   }
   if (v instanceof Kume) return v.boyut ? "{" + v.ogeler().map(temsil).join(", ") + "}" : "küme()";
   if (v instanceof YerlesikIslev) return "<yerleşik işlev>";
@@ -4076,12 +4142,44 @@ function metne(v) {
   if (v instanceof BagliMetot) return `<bağlı metot ${v.islev.ad}>`;
   if (v instanceof AriGorevi) return `<Arı ${v.ad} [tamamlandı]>`;
   if (v instanceof PetekKuyrugu) return `<Petek kuyruğu göz_sayısı=${v.q.length}>`;
-  if (v instanceof OrnekNesnesi) {
-    if (++metneDerinlik > 100) { metneDerinlik = 0; ret("Çok derin ya da kendini içeren yapı yazdırma"); }
-    try { return `${v.kalip.ad}(${Array.from(v.nitelikler, ([k, x]) => `${k}=${temsil(x)}`).join(", ")})`; }
-    finally { metneDerinlik--; }
-  }
   ret("Bu değerin metne dönüşümü desteklenmiyor");
+}
+class DonguluYazici {   // calisma._DonguluYazici: birbirini gösteren yapılar; kısaltma kuralları orada
+  constructor() { this.yol = new Map(); this.nesne = 0; this.kisalan = new Set(); this.nesneKisa = 0; this.kapKisa = 0; this.derinlik = 0; }
+  yaz(v) {
+    if (!yapiMi(v)) return temsil(v);
+    const kap = !(v instanceof OrnekNesnesi), onceki = this.yol.get(v);
+    if (this.kisalan.has(v) || onceki !== undefined && (!kap || onceki === this.nesne)) {
+      if (kap) this.kapKisa++;
+      this.nesneKisa++;
+      return this.kisa(v);
+    }
+    if (++this.derinlik > 1000) ret("Çok derin iç içe yapı yazdırma");
+    const n = kap ? this.kapKisa : this.nesneKisa;
+    this.yol.set(v, this.nesne);
+    let sonuc;
+    if (Array.isArray(v)) sonuc = "[" + v.map(x => this.yaz(x)).join(", ") + "]";
+    else if (kap) sonuc = "{" + Array.from(v.m.values(), ([k, x]) => `${temsil(k)}: ${this.yaz(x)}`).join(", ") + "}";
+    else {
+      this.nesne++;
+      sonuc = `${v.kalip.ad}(${Array.from(v.nitelikler, ([k, x]) => `${k}=${this.yaz(x)}`).join(", ")})`;
+      this.nesne--;
+    }
+    if (onceki === undefined) this.yol.delete(v); else this.yol.set(v, onceki);
+    if (n !== (kap ? this.kapKisa : this.nesneKisa)) this.kisalan.add(v);
+    this.derinlik--;
+    return sonuc;
+  }
+  kisa(v) {
+    if (Array.isArray(v)) return "[...]";
+    const sozlukMu = v instanceof Sozluk;
+    for (const [k, x] of sozlukMu ? v.m.values() : v.nitelikler) {
+      if (typeof x === "string" || typeof x === "bigint" || x instanceof Ondalik || x instanceof Kesir) {
+        return sozlukMu ? `{${temsil(k)}: ${temsil(x)}, ...}` : `${v.kalip.ad}(${k}=${temsil(x)}, ...)`;
+      }
+    }
+    return sozlukMu ? "{...}" : `${v.kalip.ad}(...)`;
+  }
 }
 function temsil(v) {
   if (typeof v === "string") {
@@ -6028,6 +6126,7 @@ function varsayilanDegeri(v) {
   if (v === null || typeof v === "boolean" || typeof v === "string") return v;
   if (v.tam !== undefined) return BigInt(v.tam);
   if (v.ondalik !== undefined) return ondalikMetinden(v.ondalik);
+  if (v.verilmedi) return undefined;
   ret("Bilinmeyen varsayılan değer");
 }
 function ikiKume(a, b, islevAdi) {   // yerlesik._iki_kume
@@ -6219,7 +6318,7 @@ function sayiYazisi(deger) {
     }
   }
   if (typeof deger === "boolean" || !(typeof deger === "bigint" || deger instanceof Ondalik)) {
-    throw sayiBeklenir(`'sayı_yaz' işlevi bir sayı bekliyor, ${turAdi(deger)} verildi.`, deger);
+    throw sayiBeklenir(`'sayı_okunuşu' işlevi bir sayı bekliyor, ${turAdi(deger)} verildi.`, deger);
   }
   const tam = tamsayiyaDonustur(deger);
   if (tam !== null) {
@@ -6951,6 +7050,7 @@ const UYGULAMALAR = {
       throw czh(`'sıralan' işlevi yalnızca dizi üzerinde çalışır, ${turAdi(dizi)} verildi.`,
         { ipucu: "Metin gibi değişmez türler için 'sırala()' kullanabilirsin." });
     }
+    if (anahtar !== null && !(typeof anahtar === "boolean" && ters === null)) islevMiKontrol(anahtar, "sıralan", 'sıralan(öğrenciler, ö => ö["not"])');
     const sirali = UYGULAMALAR.yerlesik_sirala(y, [dizi, anahtar, ters]);
     dizi.length = sirali.length;
     for (let i = 0; i < sirali.length; i++) dizi[i] = sirali[i];
@@ -6961,6 +7061,7 @@ const UYGULAMALAR = {
       throw czh(`'süzül' işlevi yalnızca dizi üzerinde çalışır, ${turAdi(dizi)} verildi.`,
         { ipucu: "Metin gibi değişmez türler için 'süz()' kullanabilirsin." });
     }
+    islevMiKontrol(islev, "süzül", "süzül(notlar, n => n >= 50)");
     const suzulen = UYGULAMALAR.yerlesik_suz(y, [dizi, islev]);
     dizi.length = suzulen.length;
     for (let i = 0; i < suzulen.length; i++) dizi[i] = suzulen[i];
@@ -7001,11 +7102,11 @@ const UYGULAMALAR = {
     return dizi;
   },
   yerlesik_say: (y, [dizi, olcut]) => {   // yerlesik.yerlesik_say
-    if (olcut === null) {
+    if (olcut === undefined) {   // verilmedi; 'boş' sayılacak bir değerdir
       if (Array.isArray(dizi)) return BigInt(dizi.length);
       if (typeof dizi === "string") return BigInt(metinUzunlugu(dizi));
-      if (dizi instanceof Sozluk) return BigInt(dizi.boyut);
-      throw czh(`'say' işlevi dizi, metin veya sözlük bekliyor, ${turAdi(dizi)} verildi.`);
+      if (dizi instanceof Sozluk || dizi instanceof Kume) return BigInt(dizi.boyut);
+      throw czh(`'say' işlevi dizi, metin, sözlük veya küme bekliyor, ${turAdi(dizi)} verildi.`);
     }
     const ogeler = diziOgeleri(dizi, "say");
     if (cagrilabilirMi(olcut)) {
@@ -7106,7 +7207,7 @@ const UYGULAMALAR = {
     if (!Array.isArray(dz)) throw czh(`'ortalama' işlevi bir dizi bekliyor, ${turAdi(dz)} verildi.`);
     if (!dz.length) throw czh("Boş dizinin ortalaması hesaplanamaz.");
     let s = 0n;
-    for (const e of dz) s = islem(s, "+", sayiNormalize(e, "toplam"));
+    for (const e of dz) s = islem(s, "+", sayiNormalize(e, "ortalama"));
     return islem(s, "/", BigInt(dz.length));
   },
   yerlesik_en_buyuk: (y, [dz, an]) => enUcBul(y, dz, an, "en_büyük", true),
@@ -7270,7 +7371,7 @@ const UYGULAMALAR = {
   yerlesik_pozitif_mi: (y, [s]) => { sayiArgumanDenetle(s, "pozitif_mi"); return sayiKarsilastir(s, 0n) > 0; },
   yerlesik_negatif_mi: (y, [s]) => { sayiArgumanDenetle(s, "negatif_mi"); return sayiKarsilastir(s, 0n) < 0; },
   yerlesik_tam_mi: (y, [v]) => tamsayiyaDonustur(v) !== null,
-  yerlesik_bos_mu: (y, [v]) => v === null || ((typeof v === "string" || Array.isArray(v)) && v.length === 0) || (v instanceof Sozluk && v.boyut === 0),
+  yerlesik_bos_mu: (y, [v]) => v === null || ((typeof v === "string" || Array.isArray(v)) && v.length === 0) || ((v instanceof Sozluk || v instanceof Kume) && v.boyut === 0),
   yerlesik_sayi_mi: (y, [v]) => typeof v === "bigint" || v instanceof Ondalik || v instanceof Kesir,
   yerlesik_kesir_mi: (y, [v]) => v instanceof Kesir,
   yerlesik_kesir: (y, [pay, payda]) => {   // yerlesik.yerlesik_kesir
@@ -7368,6 +7469,7 @@ const UYGULAMALAR = {
     }
     if (Array.isArray(h)) return listedeVarMi(h, a);
     if (h instanceof Sozluk) return sozlukteVarMi(h, a);
+    if (h instanceof Kume) return h.varMi(a);
     return false;
   },
   sinirli_bekle: (y, [s]) => { if (!sayiMi(s)) throw sayiBeklenir("Bekleme süresi bir sayı olmalıdır.", s); return null; },

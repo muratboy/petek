@@ -36,7 +36,8 @@ from petek.calisma import (
     AriGorevi, PetekKuyrugu, GUVENLI_MODDA_KAPALI, dogru_mu, islem,
     sayiyi_yaziya_cevir, yazidan_sayiya_cevir,
     egitim_bit_ve, egitim_bit_veya, egitim_bit_ozel_veya, egitim_bit_degil,
-    egitim_sola_kaydir, egitim_saga_kaydir, SistemSonuc, icinde, Kume, gez, _kesir_ondalik, ekrana_yaz, hataya_yaz
+    egitim_sola_kaydir, egitim_saga_kaydir, SistemSonuc, icinde, Kume, gez, _kesir_ondalik, ekrana_yaz, hataya_yaz,
+    esit_mi, dizide_bul, yapi_mi, TEMEL_TURLER
 )
 from fractions import Fraction
 from petek.hata import (
@@ -47,6 +48,8 @@ from petek.belirtec import turkce_kucuk, ascii_katla
 from petek import cizim
 
 _VARSAYILAN_YOK = object()
+# İsteğe bağlı parametrenin 'verilmedi' işareti: 'boş'un da anlamlı bir argüman olduğu yerleşiklerde varsayılan değer
+_VERILMEDI = object()
 
 # Yerleşik işlevlerin parametre adları ve varsayılan değerleri tablosu
 # (param_adi, varsayilan_deger). Eğer varsayılan değer yoksa _VARSAYILAN_YOK kullanılır.
@@ -98,7 +101,7 @@ _TEMEL_YERLESIK_PARAMETRELERI = {
     "en_büyük": [("dizi", _VARSAYILAN_YOK), ("anahtar", None)],
     "en_küçük": [("dizi", _VARSAYILAN_YOK), ("anahtar", None)],
     "tekil": [("dizi", _VARSAYILAN_YOK)],
-    "say": [("dizi", _VARSAYILAN_YOK), ("ölçüt", None)],
+    "say": [("dizi", _VARSAYILAN_YOK), ("ölçüt", _VERILMEDI)],
     "grupla": [("dizi", _VARSAYILAN_YOK), ("anahtar", _VARSAYILAN_YOK)],
     "hepsi_mi": [("dizi", _VARSAYILAN_YOK), ("ölçüt", None)],
     "herhangi_mi": [("dizi", _VARSAYILAN_YOK), ("ölçüt", None)],
@@ -409,50 +412,51 @@ def yerlesik_kucuk_harf(metin):
 # Dahili Fonksiyon Uygulamaları
 # -------------------------------------------------------------
 
-def _kopya_ic(deger, memo):
-    """Döngüsel kalıp/liste/sözlük grafiklerini memo tablosuyla sonsuz döngüsüz derin kopyalar."""
-    if deger is None or isinstance(deger, (int, float, Decimal, str, bool)):
-        return deger
+def _kopya_kabi(deger, memo, bekleyen):
+    """Değerin kopyası. Dizi, sözlük ve nesnede yeni, boş kap: içi doldurulmak üzere bekleyene eklenir."""
     kimlik = id(deger)
     if kimlik in memo:
         return memo[kimlik]
-    if isinstance(deger, SistemSonuc):
-        yeni = SistemSonuc(deger.basarili, None, None)
-        memo[kimlik] = yeni
-        yeni.deger = _kopya_ic(deger.deger, memo)
-        yeni.hata = _kopya_ic(deger.hata, memo)
-        return yeni
-    if hasattr(deger, "kalip") and hasattr(deger, "nitelikler"):
-        yeni = deger.__class__(deger.kalip)
-        memo[kimlik] = yeni
-        for k, v in deger.nitelikler.items():
-            yeni.nitelikler[k] = _kopya_ic(v, memo)
-        return yeni
     if isinstance(deger, list):
         yeni = []
-        memo[kimlik] = yeni
-        for item in deger:
-            yeni.append(_kopya_ic(item, memo))
-        return yeni
-    if isinstance(deger, dict):
+    elif isinstance(deger, dict):
         yeni = {}
-        memo[kimlik] = yeni
-        for k, v in deger.items():
-            yeni[k] = _kopya_ic(v, memo)
-        return yeni
-    if isinstance(deger, Kume):  # elemanlar değişmezdir
-        yeni = Kume(deger.ogeler)
-        memo[kimlik] = yeni
-        return yeni
-    if callable(deger):
+    elif deger is None or isinstance(deger, (int, float, Decimal, str)):
         return deger
-    import copy
-    return copy.deepcopy(deger, memo)
+    elif isinstance(deger, SistemSonuc):
+        yeni = SistemSonuc(deger.basarili, None, None)
+    elif hasattr(deger, "kalip") and hasattr(deger, "nitelikler"):
+        yeni = deger.__class__(deger.kalip)
+    elif isinstance(deger, Kume):  # elemanlar değişmezdir
+        yeni = memo[kimlik] = Kume(deger.ogeler)
+        return yeni
+    elif callable(deger):
+        return deger
+    else:
+        import copy
+        return copy.deepcopy(deger, memo)
+    memo[kimlik] = yeni
+    bekleyen.append((deger, yeni))
+    return yeni
 
 
 def yerlesik_kopya(deger):
-    """Her türde derin kopya üretir; skalerlerde değerin kendisidir."""
-    return _kopya_ic(deger, {})
+    """Her türde derin kopya üretir; skalerlerde değerin kendisidir. Aynı nesne bir kez kopyalanır: ortak ve birbirini
+    gösteren yapılar korunur. Özyineleme yoktur; çok derin yapı ve uzun zincir de kopyalanır."""
+    if type(deger) in TEMEL_TURLER:
+        return deger
+    memo, bekleyen = {}, []
+    sonuc = _kopya_kabi(deger, memo, bekleyen)
+    while bekleyen:
+        eski, yeni = bekleyen.pop()
+        if isinstance(eski, SistemSonuc):
+            yeni.deger, yeni.hata = _kopya_kabi(eski.deger, memo, bekleyen), _kopya_kabi(eski.hata, memo, bekleyen)
+        elif isinstance(eski, list):
+            yeni.extend([x if type(x) in TEMEL_TURLER else _kopya_kabi(x, memo, bekleyen) for x in eski])
+        else:
+            hedef, ogeler = (yeni, eski) if isinstance(eski, dict) else (yeni.nitelikler, eski.nitelikler)
+            hedef.update({k: x if type(x) in TEMEL_TURLER else _kopya_kabi(x, memo, bekleyen) for k, x in ogeler.items()})
+    return sonuc
 
 
 def yerlesik_yazdir(*argumanlar):
@@ -1922,14 +1926,11 @@ def yerlesik_bul(hedef, aranan, baslangic=0):
     if isinstance(hedef, str):
         sira = hedef.find(aranan, baslangic)
         return None if sira < 0 else sira
-    try:
-        return hedef.index(aranan, min(baslangic, len(hedef)))
-    except ValueError:
-        return None
+    return dizide_bul(hedef, aranan, min(baslangic, len(hedef)))
 
 
 def yerlesik_icerir_mi(hedef, aranan):
-    """Metin veya dizinin aranan parçayı içerip içermediğini kontrol eder."""
+    """Metin, dizi, küme ya da sözlüğün aranan parçayı içerip içermediğini kontrol eder."""
     if isinstance(hedef, str):
         if not isinstance(aranan, str):
             raise CalismaZamaniHatasi(
@@ -1937,14 +1938,8 @@ def yerlesik_icerir_mi(hedef, aranan):
                 ipucu="Sayıyı aramak için önce metne çevir: içerir_mi(m, metin(5))"
             )
         return aranan in hedef
-    if isinstance(hedef, (list, dict)):
-        try:
-            return aranan in hedef
-        except TypeError:
-            raise CalismaZamaniHatasi(
-                f"Sözlük anahtarı olarak {turkce_tur_adi(aranan)} türü kullanılamaz.",
-                ipucu="Sözlük anahtarları metin veya sayı gibi değişmez değerler olmalıdır."
-            ) from None
+    if isinstance(hedef, (list, dict, Kume)):
+        return icinde(aranan, hedef)
     return False
 
 
@@ -2383,6 +2378,8 @@ def yerlesik_siralan(dizi, anahtar=None, ters=None):
             f"'sıralan' işlevi yalnızca dizi üzerinde çalışır, {turkce_tur_adi(dizi)} verildi.",
             ipucu="Metin gibi değişmez türler için 'sırala()' kullanabilirsin."
         )
+    if anahtar is not None and not (isinstance(anahtar, bool) and ters is None):
+        _islev_mi_kontrol(anahtar, "sıralan", 'sıralan(öğrenciler, ö => ö["not"])')
     sirali = yerlesik_sirala(dizi, anahtar=anahtar, ters=ters)
     dizi[:] = sirali
     return dizi
@@ -2395,6 +2392,7 @@ def yerlesik_suzul(dizi, islev):
             f"'süzül' işlevi yalnızca dizi üzerinde çalışır, {turkce_tur_adi(dizi)} verildi.",
             ipucu="Metin gibi değişmez türler için 'süz()' kullanabilirsin."
         )
+    _islev_mi_kontrol(islev, "süzül", "süzül(notlar, n => n >= 50)")
     dizi[:] = yerlesik_suz(dizi, islev)
     return dizi
 
@@ -2461,10 +2459,10 @@ def yerlesik_tam_mi(deger):
 
 
 def yerlesik_bos_mu(deger):
-    """Değer None (boş), '', [] veya {} ise True, aksi halde False döndürür."""
+    """Değer None (boş), '', [], {} ya da boş küme ise True, aksi halde False döndürür."""
     if deger is None:
         return True
-    if isinstance(deger, (str, list, dict)) and len(deger) == 0:
+    if isinstance(deger, (str, list, dict, Kume)) and len(deger) == 0:
         return True
     return False
 
@@ -2540,17 +2538,20 @@ def _sayi_normalize(deger, islev_adi):
     return deger
 
 
+def _topla(ogeler, baslangic, islev_adi):
+    sonuc = _sayi_normalize(baslangic, islev_adi)
+    for el in ogeler:
+        sonuc = islem(sonuc, "+", _sayi_normalize(el, islev_adi))
+    return sonuc
+
+
 def yerlesik_toplam(dizi, baslangic=0):
     """Dizideki (ya da kümedeki) sayıların toplamını döndürür."""
     if isinstance(dizi, Kume):
         dizi = list(dizi)
     if not isinstance(dizi, list):
         raise CalismaZamaniHatasi(f"'toplam' işlevi bir dizi bekliyor, {turkce_tur_adi(dizi)} verildi.")
-    sonuc = _sayi_normalize(baslangic, "toplam")
-    for el in dizi:
-        norm_el = _sayi_normalize(el, "toplam")
-        sonuc = islem(sonuc, "+", norm_el)
-    return sonuc
+    return _topla(dizi, baslangic, "toplam")
 
 
 def yerlesik_carpim(dizi, baslangic=1):
@@ -2574,8 +2575,7 @@ def yerlesik_ortalama(dizi):
         raise CalismaZamaniHatasi(f"'ortalama' işlevi bir dizi bekliyor, {turkce_tur_adi(dizi)} verildi.")
     if not dizi:
         raise CalismaZamaniHatasi("Boş dizinin ortalaması hesaplanamaz.")
-    top = yerlesik_toplam(dizi, 0)
-    return islem(top, "/", len(dizi))
+    return islem(_topla(dizi, 0, "ortalama"), "/", len(dizi))
 
 
 def _en_uc_bul(dizi, anahtar, islev_adi, en_buyuk_mu):
@@ -2725,7 +2725,7 @@ def yerlesik_tekil(dizi):
                 gorulen_hashli.add(anahtar)
                 sonuc.append(oge)
         except TypeError:
-            if not any(type(x) is type(oge) and x == oge for x in gorulen_hashsiz):
+            if dizide_bul(gorulen_hashsiz, oge) is None:
                 gorulen_hashsiz.append(oge)
                 sonuc.append(oge)
     return sonuc
@@ -2741,17 +2741,19 @@ def yerlesik_tekilles(dizi):
     return dizi
 
 
-def yerlesik_say(dizi, olcut=None):
-    """Ölçüt None ise uzunluğu; işlev ise ölçütü sağlayanların sayısını; değer ise eşit eleman sayısını döndürür."""
-    if olcut is None:
-        if isinstance(dizi, (list, str, dict)):
+def yerlesik_say(dizi, olcut=_VERILMEDI):
+    """Ölçüt verilmemişse uzunluğu; işlevse ölçütü sağlayanların sayısını; değerse ('boş' da) eşit eleman sayısını döndürür."""
+    if olcut is _VERILMEDI:
+        if isinstance(dizi, (list, str, dict, Kume)):
             return len(dizi)
-        raise CalismaZamaniHatasi(f"'say' işlevi dizi, metin veya sözlük bekliyor, {turkce_tur_adi(dizi)} verildi.")
+        raise CalismaZamaniHatasi(f"'say' işlevi dizi, metin, sözlük veya küme bekliyor, {turkce_tur_adi(dizi)} verildi.")
     ogeler = _dizi_ogeleri(dizi, "say")
     if callable(olcut):
         return sum(1 for x in ogeler if dogru_mu(olcut(x)))
     if isinstance(dizi, str) and isinstance(olcut, str):
         return dizi.count(olcut)
+    if yapi_mi(olcut):
+        return sum(1 for x in ogeler if esit_mi(x, olcut))
     return sum(1 for x in ogeler if (isinstance(x, bool) == isinstance(olcut, bool)) and x == olcut)
 
 

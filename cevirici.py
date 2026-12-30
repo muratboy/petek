@@ -116,7 +116,7 @@ class _p_BagliMetot:
         return f"<bağlı metot {guvensiz_ad_orijinal(self.islev.__name__.removeprefix('_metot_'))}>"
 
 
-class _p_OrnekNesnesi:
+class _p_OrnekNesnesi(_c.OrnekTabani):
     """Kalıptan üretilen hücre örneği."""
     def __init__(self, kalip):
         self.kalip = kalip
@@ -135,21 +135,10 @@ class _p_OrnekNesnesi:
         self.nitelikler[ad] = deger
         return deger
 
-    def __eq__(self, other):
-        if self is other:
-            return True
-        if type(other) is not _p_OrnekNesnesi:
-            return False
-        return self.kalip is other.kalip and self.nitelikler == other.nitelikler
-
     def __hash__(self):
         # Değişebilir: küme elemanı ya da sözlük anahtarı olamaz. Yerel sözlük sabiti/kurucusu bu hatayı
         # doğrudan verir; ileti yorumlayıcıdaki gibi kalıbın adını taşısın (hücre<Ad>).
         raise TypeError(f"unhashable type: '{turkce_tur_adi(self)}'")
-
-    def __repr__(self):
-        alanlar = [f"{k}={_c.deger_temsil(v)}" for k, v in self.nitelikler.items()]
-        return f"{self.kalip.ad}({', '.join(alanlar)})"
 
 
 class _p_KalipNesnesi:
@@ -2310,7 +2299,8 @@ class PythonCevirici:
                 bit = self._ifade_uret(tek.bitis)
                 parcalar.append(f"_c.secim_aralik_eslesir_mi({hedef_var}, {bas}, {bit})")
             else:
-                parcalar.append(f"({hedef_var} == {self._ifade_uret(tek)})")
+                sabit = isinstance(tek, self._SATIRSIZ_IFADELER)
+                parcalar.append(f"({hedef_var} == {self._ifade_uret(tek)})" if sabit else f"_c.esit_mi({hedef_var}, {self._ifade_uret(tek)})")
         return parcalar[0] if len(parcalar) == 1 else "(" + " or ".join(parcalar) + ")"
 
     def _girinti_str(self):
@@ -3745,10 +3735,6 @@ def petek_hatasi_yap(e, ana):
 
     if isinstance(e, ZeroDivisionError):
         return CalismaZamaniHatasi("Sıfıra bölme hatası: Bir sayı 0'a bölünemez.", **konum)
-
-    if isinstance(e, RecursionError):
-        mesaj, ipucu = _c.ozyineleme_iletisi("işlev")
-        return CalismaZamaniHatasi(mesaj, ipucu=ipucu, **konum)
 
     # Değiştirilemeyen anahtar hatası buraya yalnız yerel sözlük sabiti/kurucusundan gelir (öbür yollar _c'de)
     anahtar_hatasi = isinstance(e, TypeError) and str(e).startswith("unhashable type")

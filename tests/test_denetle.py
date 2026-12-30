@@ -1532,6 +1532,7 @@ KESIN_ISLEM_VAKALARI = [
     'kalıp K\n    a = 1\nk = K()\nyaz(k + 1)\n', 'kalıp K\n    a = 1\nk = K()\nyaz(k[0])\n', 'kalıp K\n    a = 1\nher x içinde K()\n    yaz(x)\n',
     'yaz(uzunluk(5))\n', 'yaz(karekök("a"))\n', 'yaz(birleştir(5, ","))\n', 'yaz(toplam(["a"]))\n', 'yaz(büyük_harf(5))\n', 'yaz(sırala(5))\n',
     'yaz(5.uzunluk())\n', 'x = 5\nyaz(x.uzunluk())\n', 'yaz(mutlak("a"))\n', 'yaz(metin(5) + 1)\n', 'yaz(5 içinde 5)\n', 'yaz(-"a")\n', 'yaz(1 .. "a")\n',
+    'yaz(say(5))\n', 'yaz(say({"a": 1}, 1))\n', 'yaz(hepsi_mi({"a": 1}))\n', 'yaz(json_metin({1, 2}))\n', 'yaz(biçimle("a", 2))\n',
 ]
 # Argüman sayısı ve adları: yerleşik, işlev, kurucu, kurucusuz kalıp, metot ve noktalı çağrı
 ARGUMAN_VAKALARI = [
@@ -1552,6 +1553,8 @@ KESIN_OLMAYAN_VAKALAR = [
     'yaz(2 * "ab", "ab" * 2, [1] + [2], kesir(1, 2) + 1, 1.5 + 2)\n', 's = {"a": [1]}\ns["a"] += [2]\nyaz(s)\n',
     'yaz(doğru + 1)\n', 'yaz("a" == 1, boş == 0, [1] == "a", 1 != "a")\n', 'yaz({1, 2} == {2, 1}, 1 içinde {1, 2}, "a" içinde "abc")\n',
     'kalıp K\n    a = boş\nk = K()\nk.a = 5\nyaz(k.a + 1)\n', 'her x içinde [1, 2]\n    y = x * 2\nyaz(y + 1)\n', 'işlev f()\n    döndür 1\ng = f\nyaz(g() + 1)\n',
+    'k = küme([5, boş])\nk.çıkar(boş)\nyaz(k)\n', 's = {boş: 1}\nyaz(s[boş])\ns.sil(boş)\n',
+    'l = [1, 2]\nyaz(say(l, x => x > 1), l.say(boş), hepsi_mi("ab", h => h == "a"), json_metin(l, 2), biçimle("a", genişlik: 5))\n',
 ]
 
 
@@ -1593,7 +1596,8 @@ class TestDenetleKesinHatalar(unittest.TestCase):
             "yerleşik değer: hata çağrının yerinde", "yerleşik değer: eşlemede hata", "anahtarlı en büyük: boş dizi",
             "anahtarlı en büyük: farklı ölçütler",
             "kısa işlevde varsayılan: hata varsayılanın yerinde", "iç işlev: hata içteki satırda",
-            "blokta işlev: çalışmayan dal", "blokta işlev: hata kendi satırında", "tür koruması: çalışmayan dalda atanan ad"}
+            "blokta işlev: çalışmayan dal", "blokta işlev: hata kendi satırında", "tür koruması: çalışmayan dalda atanan ad",
+            "içerir_mi: kümede dizi aranamaz", "boş olabilen öğeler: boşta duran işlevler"}
         # 'dene' içinde bilerek denenirken de bildirilir
         yakalanan = ("sabit_yakalanir", "tanımsız işleve adlı argüman", "koşullu hata: dene ile yakalanır", "koşullu hata: anahtar, eleman ve atama")
         # Tanımsız adın, sabite atamanın ve boş nesnenin denetimdeki iletisi eskiden beri farklıdır; satır aynıdır

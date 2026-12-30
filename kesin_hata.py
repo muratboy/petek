@@ -39,7 +39,8 @@ def sabit_degeri(d):
 def temsilciler(tur):
     """Türün temsilci değerleri, her çağrıda taze; temsil edilemeyen türde None. tur: değerin çalışma anındaki tür adı
     (calisma.turkce_tur_adi) ya da sayıyı ayıran 'tam' / 'gerçek'. Tek öğeli liste yoktur: liste çarpımı ipucu değere göre
-    değişmesin (değer bilinmiyorsa genel örnek gösterilir)."""
+    değişmesin (değer bilinmiyorsa genel örnek gösterilir). Sözlük ve kümede 'boş' da vardır: tek değerli 'boş' türünün
+    temsilcisi hiçbirinde bulunmasaydı k.çıkar(boş) her zaman hatalı görünürdü."""
     tamlar, gercekler = [0, 3, -2], [Decimal("1.5"), Decimal("2.0"), Decimal("-0.5"), Decimal("0.0")]
     if tur == "tam":
         return tamlar
@@ -58,9 +59,9 @@ def temsilciler(tur):
     if tur == "dizi":
         return [[], [1, 2], ["a", "b"]]
     if tur == "sözlük":
-        return [{}, {"a": 1}]
+        return [{}, {"a": 1, None: 1}]
     if tur == "küme":
-        return [Kume(), Kume([1])]
+        return [Kume(), Kume([1, None])]
     if tur == "işlev":
         return [islem]
     return None

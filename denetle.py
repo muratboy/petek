@@ -141,10 +141,11 @@ TAMSAYI_TURLERI = SISTEM_TAMSAYI_TURLERI
 # değerlerle çalıştırılıp her zaman hata verip vermedikleri görülür (Denetleyici._yerlesigi_denetle)
 _DENENEN_YERLESIKLER = frozenset(map(ascii_katla, (
     "al", "alt_küme_mi", "anahtarlar", "aralık", "arkkosinüs", "arksinüs", "arktanjant", "asal_mı", "bayt_sayısı", "baytlar", "bayttan_metin", "başlar_mı", "birleşim", "birleştir", "bul",
-    "bit_değil", "bit_ve", "bit_veya", "bit_özel_veya", "biter_mi", "böl", "büyük_harf", "çarpım", "çift_mi", "çıkar",
-    "değerler", "değiştir", "ekle", "ekli", "en_büyük", "en_küçük", "fark", "içerir_mi", "karakter_sayısı", "karakterler",
+    "bit_değil", "bit_ve", "bit_veya", "bit_özel_veya", "biter_mi", "biçimle", "böl", "büyük_harf", "çarpım", "çift_mi", "çıkar",
+    "değerler", "değiştir", "ekle", "ekli", "en_büyük", "en_küçük", "fark", "hepsi_mi", "herhangi_mi", "içerir_mi", "json_metin",
+    "karakter_sayısı", "karakterler",
     "karekök", "kes_böl", "kes_kalan", "kesir", "kesişim", "kosinüs", "küçük_harf", "küme", "kırp", "ln", "logaritma", "mutlak", "negatif_mi",
-    "ortalama", "pay", "payda", "pozitif_mi", "sayı", "sayı_okunuşu", "sayı_yaz", "sağa_kaydır", "sil", "sinüs", "sola_kaydır",
+    "ortalama", "pay", "payda", "pozitif_mi", "say", "sayı", "sayı_okunuşu", "sayı_yaz", "sağa_kaydır", "sil", "sinüs", "sola_kaydır",
     "sırala", "sıralan", "taban", "tanjant", "tavan", "tek_mi", "tekil", "tekilleş", "temizlen", "ters", "terslen", "toplam",
     "uzunluk", "yakın_mı", "yazıdan_sayı", "yuvarla", "üstel",
 )))

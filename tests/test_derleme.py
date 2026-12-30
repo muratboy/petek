@@ -344,7 +344,7 @@ AYNI_PROGRAMLAR = [
         'yazdır(kopya(değer: [7, 8]))\n'
     )),
     ('a41_say_ve_grupla', (
-        'yazdır(say([1, 2, 3]), say("çiçek"), say({"a": 1, "b": 2}), say([1, 2], boş), say({"a": 1}, boş))\n'
+        'yazdır(say([1, 2, 3]), say("çiçek"), say({"a": 1, "b": 2}), say([1, 2], boş), say({1, 2}))\n'
         'yazdır(say([1, 2, 3, 4, 5], x => x % 2 == 0), say("çiçek", h => h == "ç"), [10, 20, 30].say(x => x > 15))\n'
         'yazdır(say("ababa", "aba"), say("çiçek", "ç"), say("çiçek", ""), say("", ""), say("abc", 1))\n'
         'yazdır(say([1, 2, 1, 3, 1], 1), say([1, 2.0, 1], 1.0), say([1, 2], "a"), say([], 1))\n'
@@ -860,7 +860,6 @@ RED_PROGRAMLAR = [
     ("suzul_metin", "süzül(\"ab\", h => h == \"a\")\n"),
     ("belki_uyumsuz_tur", "değişken x = boş\nx = 5\nx = küme([1])\nyazdır(x)\n"),
     ("bos_kendini_iceren_liste", "değişken l = [boş]\nekle(l, l)\nyazdır(l)\n"),
-    ("toplam_belki_listesi", "yazdır(toplam([1, boş]))\n"),
     ("karma_ve_degeri", "değişken x = 5\nyazdır(x ve küme([1]))\n"),
     # Aşama 4.1 açık retler
     ("a41_bekle_metin", 'bekle("1")\n'),
@@ -889,7 +888,7 @@ TUZAK_PROGRAMLAR = [
     ("s5_metin_tekrar_tasma", 'yazdır("ab" * 4611686018427387904)\n', "derlenmiş programın sınırını aştı"),
     ("s6_sozluk_dongude_degisim", 's = {"a": 1, "b": 2}\nher k, v içinde s:\n    s["c"] = 3\n', "sözlük boyutu değiştirilemez"),
     ("s9_sifir_negatif_us", "yazdır(0 ** -1)\n", "Sıfırın negatif kuvveti"),
-    ("s10_dongusel_kalip_yazdir", "kalıp Dugum:\n    sonraki = boş\nd = Dugum()\nd.sonraki = d\nyazdır(d)\n", "döngüsel"),
+    ("s10_cok_derin_yazdirma", "kalıp Dugum:\n    sonraki = boş\nd = Dugum()\n300000 kez tekrarla:\n    d = Dugum(d)\nyazdır(d)\n", "çok derin"),
     ("s14_tanimsiz_ufcs_alici_sirasi", "(1 / 0).olmayan()\n", "Sıfıra bölme"),
 ]
 
@@ -4670,7 +4669,7 @@ class TestBosOlabilenAlicidaUfcsDerleme(unittest.TestCase):
                  "ayni"),
             ]))
         self.assertEqual(yorum["ciplak_modul_islevi"][1].splitlines(), ["metot selamı", "modül selamı"])
-        self.assertIn("'say' işlevi dizi, metin veya sözlük bekliyor, boş verildi.", yorum["takma_adli_modul"][1])
+        self.assertIn("'say' işlevi dizi, metin, sözlük veya küme bekliyor, boş verildi.", yorum["takma_adli_modul"][1])
 
 
 class TestEkTurkceKurallariDerleme(unittest.TestCase):
@@ -7249,7 +7248,10 @@ class TestTurKorumasiDerleme(unittest.TestCase):
                 ("dene", 'dene\n    yaz(5[0])\nyakala h\n    yaz(h)\n', [2]),
                 ("işlev", 'işlev f(x)\n    döndür x - 1\neğer 1 > 2 ise f("a")\n', [2]),
                 ("iki örnek", 'işlev f(x)\n    döndür x - 1\ndene\n    yaz(f("a"))\nyakala h\n    yaz(f(3))\n', []),
-                ("çıkıştan sonra", 'yaz("a")\nçıkış()\nyaz(-"a")\n', [3])):
+                ("çıkıştan sonra", 'yaz("a")\nçıkış()\nyaz(-"a")\n', [3]),
+                # metodun adı bir yerleşikle aynı ve alıcı boş da olabiliyor: hata yalnız boşken çıkar, satır çalışan satırdır
+                ("alıcı boş olabilir", 'kalıp D\n    n = 0\n    sol = boş\n    işlev ekle(x)\n        eğer bu.sol == boş ise bu.sol = D(x)\n'
+                                       '        değilse bu.sol.ekle(x)\nk = D(5)\nk.ekle(3)\nk.ekle(1)\nyaz(k)\n', [])):
             with self.subTest(ad):
                 _kod, uyarilar = self._uret(kod)
                 self.assertEqual([int(re.search(r"Satır (\d+)", u).group(1)) for u in uyarilar], satirlar, uyarilar)
@@ -7365,7 +7367,7 @@ class TestSiralamaVeMantikDerleme(unittest.TestCase):
         from petek.tur_cikarimi import TurCikarimHatasi
         from petek.c_arka_uc import c_uret_egitim
         for red_kod in (
-            "yaz(say({1, 2}))\n", "yaz(say({1, 2}, boş))\n", "yaz(toplam([doğru]))\n",
+            "yaz(toplam([doğru]))\n",
             'kalıp K\n    a = 1\nyaz(ek(3, K()))\n',
         ):
             with self.subTest(red=red_kod.strip()):

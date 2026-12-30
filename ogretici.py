@@ -1981,9 +1981,11 @@ __PETEK_MOTOR_JS__
 
 def _motor_varsayilani(deger):
     from decimal import Decimal
-    from petek.yerlesik import _VARSAYILAN_YOK
+    from petek.yerlesik import _VARSAYILAN_YOK, _VERILMEDI
     if deger is _VARSAYILAN_YOK:
         return {"yok": True}
+    if deger is _VERILMEDI:
+        return {"verilmedi": True}
     if deger is None or isinstance(deger, (bool, str)):
         return deger
     if isinstance(deger, int):

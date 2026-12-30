@@ -98,7 +98,7 @@ from petek.ayristirici import (
     coklu_atama_acilimi,
 )
 from petek.calisma import _dugum_alanlari, ortaklik_koku
-from petek.yerlesik import varsayilan_ortami_olustur, YERLESIK_PARAMETRELERI, _VARSAYILAN_YOK
+from petek.yerlesik import varsayilan_ortami_olustur, YERLESIK_PARAMETRELERI, _VARSAYILAN_YOK, _VERILMEDI
 from petek.hata import PetekHatasi, istisna_turkce, ilk_harf_kucuk
 from petek import cizim
 from petek.denetle import denetle_kaynak, govde_deyimleri, Denetleyici, IslevSembolu, KalipSembolu
@@ -1413,6 +1413,8 @@ class PetekDilSunucusu:
         for p_ad, p_varsayilan in p_bilgi:
             if p_varsayilan is _VARSAYILAN_YOK:
                 parcalar.append(p_ad)
+            elif p_varsayilan is _VERILMEDI:
+                parcalar.append(f"[{p_ad}]")
             elif p_varsayilan is None:
                 parcalar.append(f"{p_ad}=boş")
             elif isinstance(p_varsayilan, bool):

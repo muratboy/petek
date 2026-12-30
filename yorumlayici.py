@@ -48,7 +48,7 @@ from petek.calisma import (
     sistem_doygun_carp, sistem_kes_bol, sistem_kes_kalan, sistem_mutlak, sistem_karekok, sistem_yakin_mi,
     sistem_bit_ve, sistem_bit_veya, sistem_bit_ozel_veya, sistem_bit_degil, sistem_sola_kaydir,
     sistem_saga_kaydir, deger_metinlestir_sistem, gercek32_yuvarla, SISTEM_GERCEK_TURLERI,
-    karakter as SistemKarakter, genis_veri_yigininda
+    karakter as SistemKarakter, genis_veri_yigininda, OrnekTabani, esit_mi
 )
 from petek.yerlesik import (
     varsayilan_ortami_olustur, turkce_tur_adi, deger_metinlestir, deger_temsil, YERLESIK_PARAMETRELERI,
@@ -434,7 +434,7 @@ class KalipNesnesi:
         return f"<kalıp {self.ad}>"
 
 
-class OrnekNesnesi:
+class OrnekNesnesi(OrnekTabani):
     """Bir kalıptan üretilen hücre örneği nesnesi."""
     def __init__(self, kalip):
         self.kalip = kalip
@@ -456,19 +456,7 @@ class OrnekNesnesi:
         self.nitelikler[ad] = deger
         return deger
 
-    def __eq__(self, other):
-        if self is other:
-            return True
-        if type(other) is not OrnekNesnesi:
-            return False
-        return self.kalip is other.kalip and self.nitelikler == other.nitelikler
-
     __hash__ = None
-
-    def __repr__(self):
-        alanlar = [f"{k}={deger_temsil(v)}" for k, v in self.nitelikler.items()]
-        kal_ad = getattr(self.kalip, "gorunen_ad", None) or self.kalip.ad
-        return f"{kal_ad}({', '.join(alanlar)})"
 
     def __deepcopy__(self, memo):
         yeni = type(self)(self.kalip)
@@ -1010,7 +998,7 @@ class Yorumlayici:
                 except CalismaZamaniHatasi as e:
                     raise self._konum_ekle(e, tek)
             else:
-                if hedef_deger == self.yorumla(tek):
+                if esit_mi(hedef_deger, self.yorumla(tek)):
                     return True
         return False
 

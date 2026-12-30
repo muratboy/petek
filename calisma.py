@@ -21,6 +21,8 @@ if "petek" not in sys.modules:
             sys.modules["petek"] = _mod
             _spec.loader.exec_module(_mod)
 
+import itertools
+import operator
 import time
 import threading
 import weakref
@@ -657,11 +659,124 @@ def sira_anahtari(deger):
     return deger
 
 
-def sira_cifti(sol, sag):
-    """sol ile sag'ın sırasını belirleyen çift: dizilerde baştan ilk farklı öğe çifti (ikisi de dizi ise onların içindeki),
-    fark yoksa uzunluklar; iki metin Türkçe sıra anahtarına çevrilir. Öğeler gerektikçe okunur: uzun dizi bütünüyle
-    çevrilmez, kendini içeren dizi de karşılaştırılır."""
+# ---------------------------------------------------------------------------
+# Birbirini gösteren yapılar (graf, üst bağlantılı ağaç, çift bağlı liste)
+# ---------------------------------------------------------------------------
+
+# Dizi, sözlük ve nesne, içindekilere bakılarak karşılaştırılır ve yazdırılır. Yapılar birbirini gösteriyorsa bu özyineleme
+# bitmez. Böyle bir yapıya ilk kez rastlanınca (özyineleme sınırı dolunca) _dongulu_yapi açılır ve yapılar bundan sonra
+# yapisal_esit ile _DonguluYazici'dan geçer. Sonuçlar aynıdır; anahtar yalnız hız içindir (döngüsüz yapıda Python'un kendi
+# karşılaştırması daha hızlıdır).
+_dongulu_yapi = False
+_YAPI_TURLERI = {list, dict}  # OrnekTabani kendi alt sınıflarını ekler
+TEMEL_TURLER = frozenset({str, int, Decimal, bool, type(None)})
+
+
+def _dongulu_yapiyi_ac():
+    global _dongulu_yapi
+    _dongulu_yapi = True
+
+
+class OrnekTabani:
+    """Kalıp örneklerinin (yorumlayıcıda OrnekNesnesi, --hızlı'da _p_OrnekNesnesi) ortak yanı: alan alan eşitlik, yazdırma."""
+
+    def __init_subclass__(cls):
+        if cls.__eq__ is OrnekTabani.__eq__:  # sistem kipindeki örneğin eşitliği kimliktir
+            _YAPI_TURLERI.add(cls)
+
+    def __eq__(self, other):
+        if self is other:
+            return True
+        if type(other) is not type(self) or self.kalip is not other.kalip:
+            return False
+        return yapisal_esit(self, other) if _dongulu_yapi else self.nitelikler == other.nitelikler
+
+    def __repr__(self):
+        return metne(self)
+
+    def kalip_adi(self):
+        return getattr(self.kalip, "gorunen_ad", None) or self.kalip.ad
+
+
+def yapi_mi(deger):
+    """Dizi, sözlük ya da kalıp örneği mi? (Yalnız bunlar içindekilere bakılarak karşılaştırılır, döngü oluşturabilir.)"""
+    return type(deger) in _YAPI_TURLERI
+
+
+def esit_mi(sol, sag):
+    """Dilin '==' işleci."""
+    if not _dongulu_yapi or type(sol) not in _YAPI_TURLERI:
+        try:
+            return sol == sag
+        except RecursionError:
+            _dongulu_yapiyi_ac()
+    return yapisal_esit(sol, sag)
+
+
+def yapisal_esit(sol, sag):
+    """İki yapı eşit mi? Her çift bir kez karşılaştırılır: yeniden karşılaşılan çift, bir fark bulunmadıkça eşittir. Özyineleme
+    yoktur; birbirini gösteren ve çok derin yapılar da karşılaştırılır."""
+    bekleyen, gorulen = [(sol, sag)], set()
+    while bekleyen:
+        a, b = bekleyen.pop()
+        cift = (id(a), id(b))
+        if a is b or cift in gorulen:
+            continue
+        gorulen.add(cift)
+        tur = type(a)
+        if tur not in _YAPI_TURLERI:
+            if a != b:
+                return False
+            continue
+        if type(b) is not tur:
+            return False
+        if tur is not list and tur is not dict:
+            if a.kalip is not b.kalip:
+                return False
+            a, b = a.nitelikler, b.nitelikler
+        if len(a) != len(b):
+            return False
+        if tur is list:
+            ciftler = zip(a, b)
+        else:
+            if a.keys() != b.keys():
+                return False
+            ciftler = ((v, b[k]) for k, v in a.items())
+        for x, y in ciftler:
+            if type(x) in _YAPI_TURLERI:
+                bekleyen.append((x, y))
+            elif x is not y and x != y:
+                return False
+    return True
+
+
+def dizide_bul(dizi, aranan, baslangic=0):
+    """Öğenin dizideki ilk sırası (başlangıçtan sonra); yoksa None."""
+    if type(aranan) in TEMEL_TURLER:
+        try:
+            return dizi.index(aranan, baslangic)
+        except ValueError:
+            return None
+    if not _dongulu_yapi:  # list.index bulamadığı değeri iletisi için metne çevirir: büyük yapıda yavaştır
+        try:
+            return operator.indexOf(itertools.islice(dizi, baslangic, None) if baslangic else dizi, aranan) + baslangic
+        except ValueError:
+            return None
+        except RecursionError:
+            _dongulu_yapiyi_ac()
+    for i in range(baslangic, len(dizi)):
+        if yapisal_esit(dizi[i], aranan):
+            return i
+    return None
+
+
+def _ilk_fark(sol, sag):
+    """İki dizinin baştan ilk farklı öğe çifti (ikisi de dizi ise onların içindeki); fark yoksa uzunlukları."""
+    derinlik = 0
     while isinstance(sol, list) and isinstance(sag, list):
+        derinlik += 1
+        if derinlik > 200:  # fark, kendini içeren dizinin döngüsünde olabilir
+            raise RecursionError
         i, n = 0, 16
         while (x := sol[i:i + n]) == (y := sag[i:i + n]) and x:  # eşit parçalar Python'un kendi hızında geçilir
             i += n
@@ -672,6 +787,42 @@ def sira_cifti(sol, sag):
                 break
         else:
             return len(sol), len(sag)
+    return sol, sag
+
+
+def _ilk_fark_dongulu(sol, sag):
+    """_ilk_fark'ın kendini içeren ve çok derin dizilerdeki yolu: her çift bir kez incelenir."""
+    gorulen = {(id(sol), id(sag))}
+    bekleyen = [(sol, sag, iter(zip(sol, sag)))]
+    while bekleyen:
+        x, y, ciftler = bekleyen[-1]
+        for a, b in ciftler:
+            if type(a) is list and type(b) is list:
+                cift = (id(a), id(b))
+                if a is not b and cift not in gorulen:
+                    gorulen.add(cift)
+                    bekleyen.append((a, b, iter(zip(a, b))))
+                    break
+            elif not esit_mi(a, b):
+                return a, b
+        else:
+            if len(x) != len(y):
+                return len(x), len(y)
+            bekleyen.pop()
+    return len(sol), len(sag)
+
+
+def sira_cifti(sol, sag):
+    """sol ile sag'ın sırasını belirleyen çift: dizilerde baştan ilk farklı öğe çifti (ikisi de dizi ise onların içindeki),
+    fark yoksa uzunluklar; iki metin Türkçe sıra anahtarına çevrilir. Öğeler gerektikçe okunur: uzun dizi bütünüyle
+    çevrilmez, kendini içeren dizi de karşılaştırılır."""
+    if isinstance(sol, list) and isinstance(sag, list):
+        ilk_fark = _ilk_fark_dongulu if _dongulu_yapi else _ilk_fark
+        try:
+            sol, sag = ilk_fark(sol, sag)
+        except RecursionError:
+            _dongulu_yapiyi_ac()
+            sol, sag = _ilk_fark_dongulu(sol, sag)
     if isinstance(sol, str) and isinstance(sag, str):
         return turkce_sira_anahtari(sol), turkce_sira_anahtari(sag)
     return sol, sag
@@ -843,14 +994,36 @@ def sayi_metinlestir(d):
 
 def deger_temsil(deger):
     """Bir değeri dizi/sözlük içindeki hâliyle gösterir: metinler Petek'teki gibi çift tırnaklı."""
-    if isinstance(deger, str):
-        kacisli = deger.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t")
-        return f'"{kacisli}"'
-    return metne(deger)
+    return metne(deger) if not isinstance(deger, str) else _tirnakli(deger)
+
+
+def _tirnakli(metin):
+    kacisli = metin.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t")
+    return f'"{kacisli}"'
 
 
 def metne(deger):
     """Herhangi bir Petek değerini ekrana basılacak güzel Türkçe metne dönüştürür."""
+    tur = type(deger)
+    if tur is str:
+        return deger
+    if tur not in _YAPI_TURLERI:
+        return _metne(deger)
+    if not _dongulu_yapi:
+        try:
+            return _metne(deger)
+        except RecursionError:
+            _dongulu_yapiyi_ac()
+    return _DonguluYazici().yaz(deger)
+
+
+def _temsil(deger):
+    return _tirnakli(deger) if isinstance(deger, str) else _metne(deger)
+
+
+def _metne(deger):
+    if type(deger) is int:
+        return str(deger)
     if deger is True:
         return "doğru"
     if deger is False:
@@ -862,12 +1035,14 @@ def metne(deger):
             return f"Tamam({metne(deger.deger)})"
         return f"Hata({metne(deger.hata)})"
     if isinstance(deger, list):
-        return "[" + ", ".join(deger_temsil(x) for x in deger) + "]"
+        return "[" + ", ".join(_temsil(x) for x in deger) + "]"
     if isinstance(deger, dict):
-        ciftler = [f"{deger_temsil(k)}: {deger_temsil(v)}" for k, v in deger.items()]
+        ciftler = [f"{_temsil(k)}: {_temsil(v)}" for k, v in deger.items()]
         return "{" + ", ".join(ciftler) + "}"
+    if isinstance(deger, OrnekTabani):
+        return f"{deger.kalip_adi()}({', '.join(f'{k}={_temsil(v)}' for k, v in deger.nitelikler.items())})"
     if isinstance(deger, Kume):
-        return "{" + ", ".join(deger_temsil(x) for x in deger.ogeler) + "}" if deger.ogeler else "küme()"
+        return "{" + ", ".join(_temsil(x) for x in deger.ogeler) + "}" if deger.ogeler else "küme()"
     if isinstance(deger, (int, Decimal)):
         return sayi_metinlestir(deger)
     if isinstance(deger, Fraction):
@@ -883,6 +1058,61 @@ def metne(deger):
 
 # Geriye uyumluluk için takma ad
 deger_metinlestir = metne
+
+
+class _DonguluYazici:
+    """Birbirini gösteren yapıları yazdırır. Üstünde olunan nesne ile içinde kısaltma geçen, yazılmış nesne yeniden açılmaz;
+    ilk metin ya da sayı alanıyla kısaltılır: Şehir(ad="Konya", ...). Araya nesne girmeden kendine dönen dizi [...],
+    sözlük {"ad": "Konya", ...} olur. Döngüsüz yapının metni _metne'ninkiyle aynıdır."""
+    __slots__ = ("yol", "nesne", "kisalan", "nesne_kisa", "kap_kisa")
+
+    def __init__(self):
+        self.yol = {}           # üstünde olunan yapı -> ona girilirken üstte olan nesne sayısı
+        self.nesne = 0
+        self.kisalan = set()    # yazılmış, yeniden karşılaşılınca kısaltılacak yapılar
+        self.nesne_kisa = self.kap_kisa = 0
+
+    def yaz(self, deger):
+        tur, kimlik = type(deger), id(deger)
+        if tur not in _YAPI_TURLERI:
+            return _temsil(deger)
+        kap = tur is list or tur is dict
+        onceki = self.yol.get(kimlik)
+        if kimlik in self.kisalan or onceki is not None and (not kap or onceki == self.nesne):
+            if kap:
+                self.kap_kisa += 1
+            self.nesne_kisa += 1
+            return self._kisa(deger, tur)
+        n = self.kap_kisa if kap else self.nesne_kisa
+        self.yol[kimlik] = self.nesne
+        if tur is list:
+            sonuc = "[" + ", ".join([self.yaz(x) for x in deger]) + "]"
+        elif tur is dict:
+            sonuc = "{" + ", ".join([f"{_temsil(k)}: {self.yaz(v)}" for k, v in deger.items()]) + "}"
+        else:
+            self.nesne += 1
+            alanlar = ", ".join([f"{k}={self.yaz(v)}" for k, v in deger.nitelikler.items()])
+            self.nesne -= 1
+            sonuc = f"{deger.kalip_adi()}({alanlar})"
+        if onceki is None:
+            del self.yol[kimlik]
+        else:
+            self.yol[kimlik] = onceki
+        if n != (self.kap_kisa if kap else self.nesne_kisa):
+            self.kisalan.add(kimlik)
+        return sonuc
+
+    @staticmethod
+    def _kisa(deger, tur):
+        if tur is list:
+            return "[...]"
+        alanlar = deger if tur is dict else deger.nitelikler
+        ilk = next((k for k, v in alanlar.items() if type(v) in _KISALTMADA_KALAN), None)
+        govde = "..." if ilk is None else f"{_temsil(ilk)}: {_temsil(alanlar[ilk])}, ..." if tur is dict else f"{ilk}={_temsil(alanlar[ilk])}, ..."
+        return f"{{{govde}}}" if tur is dict else f"{deger.kalip_adi()}({govde})"
+
+
+_KISALTMADA_KALAN = (str, int, Decimal, Fraction)
 
 
 # ---------------------------------------------------------------------------
@@ -1004,7 +1234,7 @@ def sayiyi_yaziya_cevir(deger):
             sonuc = f"{payda}{ek} {_pozitif_tamsayi_yaziya_cevir(abs(deger.numerator))}"
             return f"eksi {sonuc}" if deger < 0 else sonuc
     if isinstance(deger, bool) or not isinstance(deger, (int, float, Decimal)):
-        raise sayi_beklenir(f"'sayı_yaz' işlevi bir sayı bekliyor, {turkce_tur_adi(deger)} verildi.", deger)
+        raise sayi_beklenir(f"'sayı_okunuşu' işlevi bir sayı bekliyor, {turkce_tur_adi(deger)} verildi.", deger)
 
     if isinstance(deger, float):
         if math.isnan(deger) or math.isinf(deger):
@@ -1274,7 +1504,7 @@ def icinde(eleman, koleksiyon):
                 ipucu="Sözlük anahtarları metin veya sayı gibi değişmez değerler olmalıdır."
             ) from None
     elif isinstance(koleksiyon, list):
-        return eleman in koleksiyon
+        return eleman in koleksiyon if type(eleman) in TEMEL_TURLER else dizide_bul(koleksiyon, eleman) is not None
     elif isinstance(koleksiyon, Kume):
         return koleksiyon.var_mi(eleman)
     elif isinstance(koleksiyon, str):
@@ -1394,9 +1624,9 @@ def islem(sol, islec, sag):
 
     # Eşitlik ve Eşitsizlik
     if islec == '==':
-        return sol == sag
+        return esit_mi(sol, sag) if type(sol) in _YAPI_TURLERI else sol == sag
     if islec == '!=':
-        return sol != sag
+        return not (esit_mi(sol, sag) if type(sol) in _YAPI_TURLERI else sol == sag)
 
     # Çıkarma (-)
     if islec == '-':
@@ -1924,8 +2154,6 @@ def hata_metni(istisna):
         elif ad.endswith("_") and (ad[:-1] in ("match", "case", "type") or ad[:-1].startswith("_")):
             ad = ad[:-1]
         return f"'{ad}' adında bir değişken veya işlev tanımlanmamış."
-    if isinstance(istisna, RecursionError):
-        return "'işlev' kendini çok fazla çağırdı, program durduruldu."
     return istisna_turkce(istisna)
 
 

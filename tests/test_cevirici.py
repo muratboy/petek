@@ -4258,6 +4258,78 @@ BOS_KAP_VAKALARI = [
      "{1, 1.5} {2, boş} [1, 2, 3, 1/2] [1, 2, 0.5] [1, boş] [1, 2.5]\ndoğru 2\n", None, None, None, True),
     ("ayni_turun_bosu_ve_dolusu", 'a = kopya([])\nekle(a, boş)\nekle(a, 1)\nb = kopya([1, 2])\nekle(b, boş)\nc = tekil([])\nekle(c, boş)\nekle(c, 4)\nd = tekil([3, 3, 5])\nekle(d, boş)\nyaz(a, b, c, d)\n',
      "[boş, 1] [1, 2, boş] [boş, 4] [3, 5, boş]\n", None, None, None, True),
+    ("boş_mu ve içerir_mi kümede de sorar",
+     'k = {1, 2}\nyaz(içerir_mi(k, 1), k.içerir_mi(3), içerir_mi(k, 2.0), içerir_mi({"a"}, "a"), içerir_mi(küme(), 1))\n'
+     'yaz(boş_mu(k), boş_mu(küme()), boş_mu(kesişim(k, {3})))\nk.çıkar(1)\nk.çıkar(2)\nyaz(k.boş_mu() ise "boş" yoksa "dolu")\n'
+     'işlev neyi(x)\n    eğer boş_mu(x) ise döndür "boş"\n    döndür "dolu"\nyaz(neyi(küme()), neyi({1}), neyi([]), neyi(5))',
+     "doğru yanlış doğru doğru yanlış\nyanlış doğru doğru\nboş\nboş dolu boş dolu\n", None, None, None, True),
+    ("içerir_mi: kümede dizi aranamaz", 'v = json_çöz("[1, [2]]")\nyaz(içerir_mi({1, 2}, v[0]))\nyaz(içerir_mi({1, 2}, v[1]))',
+     "doğru\n", "Kümede dizi türünde eleman aranamaz.",
+     "Küme elemanları sayı, metin, mantık ya da boş gibi değişmez değerler olmalıdır.", 3, True),
+    ("say: boş da sayılır",
+     'yanıtlar = ["a", boş, "c", boş]\nyaz(say(yanıtlar, boş), yanıtlar.say(boş), say(dizi: yanıtlar, ölçüt: boş), say(yanıtlar), say(dizi: yanıtlar))\n'
+     'yaz(say([1, 2], boş), say([], boş), say([boş, boş], boş), say([doğru, boş, yanlış], boş), say([[1], boş], boş), say("elma", boş))\n'
+     'yaz(say({1, 2, boş}), say({1, 2, boş}, boş), say(küme()), {"a": boş}.say(), eşle([{1}, {2, 3}], say))\n'
+     'işlev kaç(l, ölçüt = boş)\n    döndür say(l, ölçüt)\nyaz(kaç([1, boş, 3]), kaç([1, boş, 3], 3), kaç([1, boş, 3], x => x != boş))\n'
+     'işlev seç(x)\n    x > 0 ise döndür doğru\nyaz(say([doğru, boş, 1, boş], seç(0)), say([doğru, boş, 1, boş], seç(1)))\n'
+     'v = json_çöz("[1, null, true, [null], \\"abc\\"]")\nyaz(say(v), say(v, boş), say(v[3], v[1]), say([doğru, boş], v[1]), say(v[4], boş), say(v, v[2]))\n'
+     'yaz(say({"a": boş}, boş))',
+     "2 2 2 4 4\n0 0 2 1 1 0\n3 1 0 1 [1, 2]\n1 1 2\n2 1\n5 1 1 1 0 1\n", "sözlük türü üzerinde 'say' yapılamaz.",
+     "'say()' dizi veya metin ile kullanılır. Sözlükler için anahtarlar(sözlük) veya değerler(sözlük) kullanabilirsin.", 13, True),
+    ("boş olabilen öğeler: ayıklanmış liste",
+     'notlar = [50, boş, 70, 60]\n'
+     'dolu = süz(notlar, n => n != boş)\n'
+     'yaz(toplam(dolu), çarpım(dolu), ortalama(dolu), toplam(dolu, 5), en_büyük(dolu), en_küçük(dolu), sırala(dolu), sırala(dolu, doğru))\n'
+     'adlar = [a her a için ["çağla", boş, "Ali", "can"] eğer a != boş]\n'
+     'yaz(sırala(adlar), sırala(adlar, a => uzunluk(a)), en_büyük(adlar), en_küçük(adlar, a => uzunluk(a)), adlar.sıralan(doğru), adlar)\n'
+     'k = küme(notlar)\n'
+     'k.çıkar(boş)\n'
+     'yaz(ortalama(k), en_büyük(k), sırala(k), en_büyük(notlar[0], 55), en_küçük(notlar[0], notlar[2]))\n'
+     'oranlar = süz([0.1, boş, 0.2], x => x != boş)\n'
+     'kesirler = süz([kesir(1, 2), boş, kesir(1, 3)], x => x != boş)\n'
+     'yaz(toplam(oranlar), ortalama(oranlar), toplam(kesirler), ortalama(kesirler), sırala(kesirler), en_büyük(kesirler))\n'
+     'yaz(en_büyük([boş]), sırala([boş]), sırala([notlar[1]]), en_küçük([notlar[1]]), toplam(süz([boş, boş], x => x != boş)), toplam([notlar[1]][1:], 7))\n',
+     '180 210000 60 185 70 50 [50, 60, 70] [70, 60, 50]\n'
+     '["Ali", "can", "çağla"] ["Ali", "can", "çağla"] çağla Ali ["çağla", "can", "Ali"] ["çağla", "can", "Ali"]\n'
+     '60 70 [50, 60, 70] 55 50\n'
+     '0.3 0.15 5/6 5/12 [1/3, 1/2] 1/2\n'
+     'boş [boş] [boş] boş 0 7\n', None, None, None, True),
+    ("boş olabilen öğeler: boşta duran işlevler",
+     'l = [3, boş, 1]\n'
+     'b = [boş, boş]\n'
+     'işlev f(n)\n'
+     '    n == 1 ise döndür toplam(l)\n'
+     '    n == 2 ise döndür çarpım(b, 2)\n'
+     '    n == 3 ise döndür ortalama(l)\n'
+     '    n == 4 ise döndür ortalama(b)\n'
+     '    n == 5 ise döndür en_büyük(l)\n'
+     '    n == 6 ise döndür en_küçük([l[1], 4])\n'
+     '    n == 7 ise döndür en_büyük(b)\n'
+     '    n == 8 ise döndür en_büyük(l[1], 5)\n'
+     '    n == 9 ise döndür en_büyük(5, l[1])\n'
+     '    n == 10 ise döndür uzunluk(sırala(l))\n'
+     '    n == 11 ise döndür uzunluk(sırala(l, x => x, doğru))\n'
+     '    n == 12 ise döndür uzunluk(sırala(b))\n'
+     '    döndür uzunluk(l.sıralan())\n'
+     'her n içinde 1 .. 13\n'
+     '    dene\n'
+     '        yaz(f(n))\n'
+     '    yakala e\n'
+     '        yaz(e)\n'
+     'yaz(l, ortalama(l))\n',
+     "'toplam' işlevi yalnızca sayılarla çalışır, boş verildi.\n"
+     "'çarpım' işlevi yalnızca sayılarla çalışır, boş verildi.\n"
+     "'ortalama' işlevi yalnızca sayılarla çalışır, boş verildi.\n"
+     "'ortalama' işlevi yalnızca sayılarla çalışır, boş verildi.\n"
+     "Farklı türler karşılaştırılamaz: 'boş' ve 'sayı'.\n"
+     "Farklı türler karşılaştırılamaz: 'sayı' ve 'boş'.\n"
+     "'boş' türündeki değerler büyüklük/küçüklük olarak karşılaştırılamaz.\n"
+     "Farklı türler karşılaştırılamaz: 'boş' ve 'sayı'.\n"
+     "sayı türü üzerinde 'en_büyük' yapılamaz.\n"
+     'Farklı türdeki değerler birlikte sıralanamaz (örneğin sayı ile metin).\n'
+     'Farklı türdeki değerler birlikte sıralanamaz (örneğin sayı ile metin).\n'
+     "'boş' türündeki değerler sıralanamaz.\n"
+     'Farklı türdeki değerler birlikte sıralanamaz (örneğin sayı ile metin).\n', "'ortalama' işlevi yalnızca sayılarla çalışır, boş verildi.", _BOS_DEGER, 22, True),
 ]
 # işlev olmayan değerin parantezle çağrılması ve aynı adı taşıyan parametreler
 CAGRI_VAKALARI = [
@@ -4721,11 +4793,68 @@ MANTIK_HESAP_VAKALARI = [
      None, None, None, True),
 ]
 
+# Birbirini gösteren nesneler (graf, üst bağlantılı ağaç, çift bağlı liste) ve kendini içeren liste: karşılaştırma, arama ve
+# yazdırma biter. Derleyici kendini içeren liste ve sözlüğü reddeder (None).
+_GRAF = ('kalıp Şehir\n    komşular = []\n    ad = ""\n    işlev bağla(öteki)\n        bu.komşular.ekle(öteki)\n        öteki.komşular.ekle(bu)\n'
+         'a = Şehir(ad: "Ankara")\nk = Şehir(ad: "Konya")\ni = Şehir(ad: "İzmir")\na.bağla(k)\nk.bağla(i)\ni.bağla(a)\n')
+_AGAC = ('kalıp Klasör\n    ad = ""\n    üst = boş\n    içi = []\n    işlev koy(ad)\n        yeni_ = Klasör(ad, bu)\n        bu.içi.ekle(yeni_)\n        döndür yeni_\n'
+         'kök = Klasör("kök")\nev = kök.koy("ev")\niş = kök.koy("iş")\nresim = ev.koy("resim")\n')
+DONGULU_YAPI_VAKALARI = [
+    ("döngü: grafı gezme",
+     _GRAF + 'gezilen = []\nişlev gez(ş)\n    ş içinde gezilen ise döndür boş\n    gezilen.ekle(ş)\n    her x içinde ş.komşular\n        gez(x)\n'
+     'gez(a)\nyaz(eşle(gezilen, ş => ş.ad))\nyaz(gezilen.bul(i), gezilen.bul(Şehir(ad: "Van")), say(gezilen, k), uzunluk(tekil(gezilen + a.komşular)))\n',
+     '["Ankara", "Konya", "İzmir"]\n2 boş 1 3\n', None, None, None, True),
+    ("döngü: üst bağlantılı ağacın eşitliği",
+     _AGAC + 'öteki = kopya(kök)\nyaz(öteki == kök, ev == iş, öteki.içi[0] == ev, resim.üst != öteki.içi[0], kök içinde [iş, öteki])\n'
+     'öteki.içi[0].içi[0].ad = "ses"\nyaz(öteki == kök, öteki.içi[1] == iş, [kök, ev] == [öteki, ev], {"k": kök} != {"k": öteki})\n',
+     "doğru yanlış doğru yanlış doğru\nyanlış yanlış yanlış doğru\n", None, None, None, True),
+    ("döngü: farklı biçimde kurulan eşit halkalar",
+     "kalıp Halka\n    no = 1\n    sonraki = boş\na = Halka()\na.sonraki = a\nb = Halka()\nc = Halka()\nb.sonraki = c\nc.sonraki = b\n"
+     "yaz(a == b, b == c, a.sonraki == c)\nc.no = 2\nyaz(a == b, b == c)\n", "doğru doğru doğru\nyanlış yanlış\n", None, None, None, True),
+    ("döngü: yazdırmada kısaltma",
+     _AGAC + 'yaz(kök)\nyaz([ev, iş], "<{resim}>")\nyaz(metin(iş) == "{iş}", {"a": iş})\n',
+     'Klasör(ad="kök", üst=boş, içi=[Klasör(ad="ev", üst=Klasör(ad="kök", ...), içi=[Klasör(ad="resim", üst=Klasör(ad="ev", ...), içi=[])]), '
+     'Klasör(ad="iş", üst=Klasör(ad="kök", ...), içi=[])])\n'
+     '[Klasör(ad="ev", üst=Klasör(ad="kök", üst=boş, içi=[Klasör(ad="ev", ...), Klasör(ad="iş", üst=Klasör(ad="kök", ...), içi=[])]), '
+     'içi=[Klasör(ad="resim", üst=Klasör(ad="ev", ...), içi=[])]), Klasör(ad="iş", ...)] '
+     '<Klasör(ad="resim", üst=Klasör(ad="ev", üst=Klasör(ad="kök", üst=boş, içi=[Klasör(ad="ev", ...), Klasör(ad="iş", üst=Klasör(ad="kök", ...), içi=[])]), '
+     'içi=[Klasör(ad="resim", ...)]), içi=[])>\n'
+     'doğru {"a": Klasör(ad="iş", üst=Klasör(ad="kök", üst=boş, içi=[Klasör(ad="ev", üst=Klasör(ad="kök", ...), '
+     'içi=[Klasör(ad="resim", üst=Klasör(ad="ev", ...), içi=[])]), Klasör(ad="iş", ...)]), içi=[])}\n', None, None, None, True),
+    ("döngü: kısaltmada kalan alan",
+     'kalıp A\n    açık = doğru\n    eş = boş\n    not_ = boş\n    no = 0\nkalıp B\n    eş = boş\nkalıp C\n    b = boş\n    m = {}\n'
+     'x = A(no: 7)\ny = A(no: 8, not_: "iki")\nx.eş = y\ny.eş = x\nyaz(x)\nyaz(y)\nb = B()\nb.eş = b\nyaz(b)\nc = C(b, {"z": b})\nyaz([c, c])\n',
+     'A(açık=doğru, eş=A(açık=doğru, eş=A(no=7, ...), not_="iki", no=8), not_=boş, no=7)\n'
+     'A(açık=doğru, eş=A(açık=doğru, eş=A(not_="iki", ...), not_=boş, no=7), not_="iki", no=8)\nB(eş=B(...))\n'
+     '[C(b=B(eş=B(...)), m={"z": B(...)}), C(...)]\n', None, None, None, True),
+    ("döngü: döngüsüz ortak nesne kısaltılmaz",
+     'kalıp Dal\n    no = 0\n    sol = boş\n    sağ = boş\nu = Dal(1)\nk = Dal(2, u, u)\nyaz(k, [u, u])\nyaz(k == Dal(2, Dal(1), Dal(1)))\n',
+     "Dal(no=2, sol=Dal(no=1, sol=boş, sağ=boş), sağ=Dal(no=1, sol=boş, sağ=boş)) [Dal(no=1, sol=boş, sağ=boş), Dal(no=1, sol=boş, sağ=boş)]\ndoğru\n",
+     None, None, None, True),
+    ("döngü: değerine göre",
+     _GRAF + 'işlev hangi(ş)\n    ş değerine göre\n        a ise döndür "başkent"\n        k, i ise döndür "öteki"\n        değilse döndür "yok"\n'
+     'yaz(hangi(kopya(a)), hangi(kopya(i)), hangi(Şehir()))\n', "başkent öteki yok\n", None, None, None, True),
+    ("döngü: uzun zincir",
+     "kalıp Halka\n    no = 0\n    önceki = boş\n    sonraki = boş\nişlev zincir(n)\n    ilk = Halka()\n    son = ilk\n    her i içinde 1..n\n"
+     "        yeni_ = Halka(i, son)\n        son.sonraki = yeni_\n        son = yeni_\n    döndür [ilk, son]\n"
+     "a = zincir(20000)\nb = zincir(20000)\nc = kopya(a)\nyaz(a == b, a == c, c[1].önceki.no)\nb[1].no = -1\nyaz(a[0] == b[0], c içinde [b, a])\n",
+     "doğru doğru 19999\nyanlış doğru\n", None, None, None, True),
+    ("döngü: kendini içeren liste ve sözlük",
+     'l = [1]\nl.ekle(l)\nm = [1, [1]]\nm[1].ekle(m)\nyaz(l, m)\nyaz(l == m, l == kopya(l), l içinde [m], l == [1, [1, 2]], [l].bul(m))\n'
+     's = {"ad": "Ayşe", "dost": []}\nt = {"ad": "Can", "dost": [s]}\ns["dost"].ekle(t)\nyaz(s)\nyaz([s["dost"]], t içinde s["dost"], s == t)\nd = {}\nd["x"] = d\nyaz(d)\n',
+     '[1, [...]] [1, [1, [...]]]\ndoğru doğru doğru yanlış 0\n{"ad": "Ayşe", "dost": [{"ad": "Can", "dost": [{"ad": "Ayşe", ...}]}]}\n'
+     '[[{"ad": "Can", "dost": [{"ad": "Ayşe", "dost": [...]}]}]] doğru yanlış\n{"x": {...}}\n', None, None, None, None),
+    ("döngü: kendini içeren listelerin sırası",
+     "a = []\na.ekle(a)\na.ekle(1)\nb = []\nb.ekle(b)\nb.ekle(2)\nc = []\nc.ekle(c)\n"
+     "yaz(a < b, b < a, a <= a, c < a, a < c, a < kopya(a))\nyaz(sırala([b, a, c]) == [c, a, b], en_büyük([a, b, c]) == b)\n",
+     "doğru yanlış doğru doğru yanlış yanlış\ndoğru doğru\n", None, None, None, None),
+]
+
 DORT_MOTOR_VAKALARI = (DEGILSE_VAKALARI + GIRINTI_VAKALARI + BASIBOS_DAL_VAKALARI + SOZLESME_VAKALARI
                        + YAZIM_VAKALARI + ISLEM_IPUCU_VAKALARI + UYELIK_LISTESI_VAKALARI + ZINCIR_VAKALARI + BOS_KAP_VAKALARI + CAGRI_VAKALARI
                        + YUMUSAK_AD_VAKALARI + IKILI_KURUCU_VAKALARI + JSON_VAKALARI + ISLEV_DEGERI_VAKALARI + IC_ISLEV_VAKALARI
                        + BLOK_ISLEV_VAKALARI + DONUSUM_VAKALARI + TUR_DEGISIR_VAKALARI + TUR_KORUMA_VAKALARI
-                       + LISTE_SIRALAMA_VAKALARI + KURUCU_SIRASI_VAKALARI + MANTIK_HESAP_VAKALARI)
+                       + LISTE_SIRALAMA_VAKALARI + KURUCU_SIRASI_VAKALARI + MANTIK_HESAP_VAKALARI + DONGULU_YAPI_VAKALARI)
 
 
 class TestDortMotorVakalari(unittest.TestCase):
