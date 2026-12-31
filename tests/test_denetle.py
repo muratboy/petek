@@ -1604,19 +1604,24 @@ class TestDenetleKesinHatalar(unittest.TestCase):
             "karışık değer: alanı olmayan nesnede bileşik atama ve adlı sözlük", "kalıbın adına değer verme",
             "blokta kalıp: birbirini kuran kalıplar", "işlev ve kalıp sözlük anahtarı ve küme ögesi", "işlev anahtarı: sayaç ve önbellek",
             "tanımından önce kullanılabilen ad", "işlevlerin en büyüğü olmaz", "iletide işlevin metni",
-            "json_metin: metne çevrilemeyen anahtar", "sözlük anahtarı: anahtar olamayan çalışma anı değeri"}
+            "json_metin: metne çevrilemeyen anahtar", "sözlük anahtarı: anahtar olamayan çalışma anı değeri",
+            "hiç dönmeyen işlev: çağrının değeri yoktur", "anahtar ya da ölçüt olamayan değer",
+            "yerleşiğe hep yanlış türde argüman", "değeri hiç oluşmayan argüman: çağrı yapılmaz"}
         # 'dene' içinde bilerek denenirken de bildirilir (hata sayısı)
         yakalanan = {"sabit_yakalanir": 1, "tanımsız işleve adlı argüman": 1, "koşullu hata: dene ile yakalanır": 1,
                      "koşullu hata: anahtar, eleman ve atama": 1, "karışık değer: yerleşikte eksik ve fazla argüman dene içinde": 2,
                      "kalıba fazla argüman verip alanını okumak dene içinde": 4, "koşullu hata: yanlış sayıda argüman": 4,
-                     "nesnede kaldırılan eklen": 1, "kalıp değeri: hatalar": 4}
+                     "nesnede kaldırılan eklen": 1, "kalıp değeri: hatalar": 4, "işlev olmayan ifadenin çağrısı": 4,
+                     "koşullu hata: sıra gelmeyen koşul ve işleyici": 2}
         # Tanımsız adın, sabite atamanın ve boş nesnenin denetimdeki iletisi eskiden beri farklıdır; satır aynıdır
         kendi_iletisi = {"anahtar_tirnaksiz", "sirada_tirnaksiz", "sabite_atama", "sabite_ekleme", "sabit_coklu_atama", "sabit_dongude",
                          "oneri_uzak_ad", "oneri_yakin_ad", "bos_nokta", "iç işlev: önerilen ad dıştakinin",
                          "karışık değer: yakalanmayan eksik nitelik önerisi",
-                         "karışık değer: değişkendeki işlev ve kalıp noktayla çağrılır", "kalıbın adıyla okunan metot"}
+                         "karışık değer: değişkendeki işlev ve kalıp noktayla çağrılır", "kalıbın adıyla okunan metot",
+                         "tanımlanmamış işlevin sonucu başka işleve verilince", "tanımlanmamış işlevden sonrası",
+                         "metodun içindeki işlevde unutulan bu: alan", "metodun içindeki işlevde unutulan bu: metot"}
         for ad, kod, _cikti, ileti, ipucu, satir, _derleme in DORT_MOTOR_VAKALARI:
-            if ad == "koşullu hata: çalışmayan dal":  # hiç çalışmayan satırdaki hatalar da bildirilir
+            if ad in ("koşullu hata: çalışmayan dal", "hep hata fırlatan çağrıdan sonrası"):  # hiç çalışmayan satırdaki hatalar da bildirilir
                 continue
             with self.subTest(ad):
                 hatalar = [(h.mesaj, h.ipucu, h.satir) for h in denetle_kaynak(kod)[0]]

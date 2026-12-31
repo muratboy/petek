@@ -3701,6 +3701,10 @@ YERLESIK_AD_VAKALARI = [
     ("dongude_ortulen",
      'her x içinde [1, 2]\n    eğer x == 2 ise\n        toplam = 9\n    dene\n        yaz(toplam([x, x]))\n'
      '    yakala h\n        yaz(h)\n', "2\n'toplam' bir işlev değildir (sayı türünde).\n", None, True),
+    ("dongude_ortulen_karisik_dizi",  # önce değişkene, sonra dizinin öğelerine bakılır
+     'her x içinde [1, 2]\n    eğer x == 2 ise\n        toplam = 9\n    dene\n        yaz(toplam([x, "a"]))\n'
+     '    yakala h\n        yaz(h)\n',
+     "'toplam' işlevi yalnızca sayılarla çalışır, metin verildi.\n'toplam' bir işlev değildir (sayı türünde).\n", None, True),
     ("nokta_cagrisi_islevde",
      'işlev f(l)\n    uzunluk = l.uzunluk()\n    yaz(uzunluk)\n    döndür l.uzunluk()\ndene\n    f("abc")\n'
      'yakala h\n    yaz(h)\nişlev g(l)\n    eğer l.uzunluk() > 5 ise\n        uzunluk = 1\n    döndür l.uzunluk()\n'
@@ -5453,6 +5457,188 @@ KARISIK_DEGER_VAKALARI = [
      'Artı işareti (+) yalnızca sayılar için geçerlidir, boş verildi.\nArtı işareti (+) yalnızca sayılar için geçerlidir, dizi verildi.\n'
      '1 [doğru, 2.5]\n',
      None, None, None, True),
+    ("boş olabilen argüman: küme işlevleri, küme ve dizi",
+     'işlev ver(x, n)\n    eğer n == 1 ise\n        döndür boş\n    döndür x\nk = {1, 2}\n'
+     'yaz(birleşim(k, ver({3}, 0)), kesişim(ver({2, 5}, 0), k), fark(k, ver({2}, 0)), alt_küme_mi(ver({1}, 0), k))\n'
+     'her f içinde [() => birleşim(k, ver({3}, 1)), () => kesişim(ver({2}, 1), k), () => k.fark(ver({2}, 1)), () => alt_küme_mi(ver({1}, 1), k)]\n'
+     '    dene\n        yaz(f())\n    yakala h\n        yaz(h)\n'
+     'yaz(küme(ver([1, 1, 2], 0)), küme(ver("aba", 0)), dizi(ver({1, 2}, 0)), liste(ver("ab", 0)))\nyaz(uzunluk(küme(ver([1], 1))))\ndene\n'
+     '    yaz(dizi(ver({1, 2}, 1)))\nyakala h\n    yaz(h)\n',
+     "{1, 2, 3} {2} {1} doğru\n'birleşim' işlevi iki küme ister, boş verildi.\n'kesişim' işlevi iki küme ister, boş verildi.\n"
+     '\'fark\' işlevi iki küme ister, boş verildi.\n\'alt_küme_mi\' işlevi iki küme ister, boş verildi.\n{1, 2} {"a", "b"} [1, 2] ["ab"]\n0\n'
+     '[boş]\n',
+     None, None, None, True),
+    ("boş olabilen argüman: metin yerleşikleri, ek, biçimle, grafik_çiz",
+     'işlev ver(x, n)\n    eğer n == 1 ise\n        döndür boş\n    döndür x\n'
+     'yaz("abc".başlar_mı(ver("a", 0)), "abc".biter_mi(ver("bc", 0)), içerir_mi("abc", ver("d", 0)))\n'
+     'yaz("a-b-c".değiştir(ver("-", 0), "+"), "a-b".değiştir("-", ver(5, 0)), "a-b".böl(ver("-", 0)))\n'
+     'yaz(ek({"a": 1}, "de"), ek([1], "de"), biçimle(3.14159, ver(2, 0)), biçimle(2.5, 2, ver(8, 0)))\n'
+     'her f içinde [() => "abc".başlar_mı(ver("a", 1)), () => "a-b".değiştir(ver("-", 1), "+"), () => "a-b".değiştir("-", ver("+", 1)), () => içerir_mi("abc", ver("b", 1))]\n'
+     '    dene\n        yaz(f())\n    yakala h\n        yaz(h)\ngrafik_çiz(ver([1, 3], 0), 6, ver("Notlar", 0))\n',
+     'doğru doğru yanlış\na+b+c a5b ["a", "b"]\n{"a": 1}de [1]de 3.14     2.50\nyanlış\na-b\naboşb\n'
+     "'içerir_mi' bir metnin içinde yalnız metin arayabilir, boş verildi.\nNotlar\n0 │██ 1\n1 │██████ 3\n",
+     None, None, None, True),
+    ("sırala bayrağı ve anahtarı: çalışma anı değeri, boş olabilen",
+     'işlev ver(x, n)\n    eğer n == 1 ise\n        döndür boş\n    döndür x\nkarma = [doğru, x => -x, boş, yanlış, 1]\nl = [2, 3, 1]\n'
+     'yaz(sırala(l, karma[0], karma[2]), sırala(l, karma[3], ver(doğru, 1)), sırala(l, karma[1], karma[2]), sırala(l, karma[1], ver(doğru, 0)))\n'
+     'yaz(sırala(l, karma[2], karma[0]), sırala(l, ver(x => -x, 0)), sırala(l, ver(x => -x, 1), ver(doğru, 0)), sırala("cab", karma[0]))\n'
+     'her i, f içinde [() => sırala(l, karma[0], karma[3]), () => sırala(l, karma[0], ver(yanlış, 0)), () => sıralan(l, karma[4], karma[2]), () => sırala(ver(l, 1), karma[0], karma[0])]\n'
+     '    dene\n        yaz(i, f())\n    yakala h\n        yaz(i, h)\nyaz(sıralan(l, karma[0], karma[2]), l)\n',
+     '[3, 2, 1] [1, 2, 3] [3, 2, 1] [1, 2, 3]\n[3, 2, 1] [3, 2, 1] [3, 2, 1] ["c", "b", "a"]\n'
+     "0 'sırala' işlevinin ikinci argümanı bir işlev olmalıdır, mantık verildi.\n"
+     "1 'sırala' işlevinin ikinci argümanı bir işlev olmalıdır, mantık verildi.\n"
+     "2 'sıralan' işlevinin ikinci argümanı bir işlev olmalıdır, sayı verildi.\n3 boş türü üzerinde 'sırala' yapılamaz.\n[3, 2, 1] [3, 2, 1]\n",
+     None, None, None, True),
+    ("boş olabilen argüman: çalışma anı değerinin yanında",
+     'işlev ver(x, n)\n    eğer n == 1 ise\n        döndür boş\n    döndür x\nkarma = ["a", 5, 2, kesir(1, 2)]\n'
+     'yaz(içerir_mi(ver("cab", 0), karma[0]), içerir_mi(ver("cab", 1), karma[1]), al(ver({"a": 1}, 0), karma[0], 7), yuvarla(ver(2.345, 0), karma[2]))\n'
+     'yaz(kes_böl(karma[1], ver(2, 0)), toplam([1, 2], ver(kesir(1, 2), 0)), sola_kaydır(ver(1, 0), karma[2]))\n'
+     'her i, f içinde [() => içerir_mi(ver("cab", 0), karma[1]), () => kes_böl(karma[1], ver(kesir(1, 2), 0)), () => yuvarla(ver(2.5, 1), karma[2]), () => al(ver({"a": 1}, 1), karma[0], 7)]\n'
+     '    dene\n        yaz(i, f())\n    yakala h\n        yaz(i, h)\n',
+     "doğru yanlış 1 2.35\n2 7/2 4\n0 'içerir_mi' bir metnin içinde yalnız metin arayabilir, sayı verildi.\n"
+     "1 'kes_böl' yalnızca tam sayılarla çalışır, kesirli değer verildi.\n2 Yuvarlama için bir sayı gereklidir.\n"
+     '3 İlk argüman sözlük olmalı, ancak boş verildi.\n',
+     None, None, None, True),
+    ("kesir: sıra, dilim, aralık ve tekrar sayısı",
+     's = kesir(4, 2)\nl = [10, 20, 30, 40]\nl[s] += 1\nl[-s] = l[s] + 1\n'
+     'yaz(l, l[s], "petek"[s], l[s:], "petek"[:s], l[::s], bul(l, 40, s), "ab" * s)\ns kez tekrarla\n    yaz("kez")\n0 .. s arası her i için\n'
+     '    yaz(i)\nyaz([i * 2 her i için 0 .. s], aralık(0, s), aralık(s, 6, s))\nv = [s, "a", kesir(1, 2)]\n'
+     'yaz(l[v[0]], bul("petek", "e", v[0]), [i her i için 0 .. v[0]])\ny = kesir(1, 2)\n'
+     'her f içinde [() => l[y], () => "petek"[y], () => l[y:], () => bul(l, 40, y), () => aralık(0, y), () => [i her i için 0 .. y], () => bul(l, 40, v[2])]\n'
+     '    dene\n        yaz(f())\n    yakala h\n        yaz(h)\ndene\n    l[y] = 5\nyakala h\n    yaz(h)\ndene\n    y kez tekrarla\n'
+     '        yaz("?")\nyakala h\n    yaz(h)\n',
+     '[10, 20, 32, 40] 32 t [32, 40] pe [10, 32] 3 abab\nkez\nkez\n0\n1\n2\n[0, 2, 4] [0, 1, 2] [2, 4, 6]\n32 3 [0, 1, 2]\n'
+     'İndeks bir tamsayı olmalıdır, kesir verildi.\nİndeks bir tamsayı olmalıdır, kesir verildi.\n'
+     "Dilim sınırları tamsayı olmalıdır, kesir verildi.\n'bul' başlangıcı 0 ya da daha büyük bir tam sayı olmalıdır.\n"
+     'Aralık parametreleri tamsayı olmalıdır.\nAralık parametreleri tamsayı olmalıdır.\n'
+     "'bul' başlangıcı 0 ya da daha büyük bir tam sayı olmalıdır.\nİndeks bir tamsayı olmalıdır, kesir verildi.\n"
+     'Tekrar sayısı tam sayı olmalı.\n',
+     None, None, None, True),
+    ("boş olabilen dizi, sözlük, küme: anahtar ve sırala",
+     'işlev ver(x, n)\n    eğer n == 1 ise\n        döndür boş\n    döndür x\ns = {"a": 1}\nk = {1, 2}\nher n içinde [0, 1]\n'
+     '    her f içinde [() => s[ver([1], n)], () => ver([1], n) içinde s, () => ver({"q": 1}, n) içinde k, () => sırala(ver({"b": 1}, n)), () => sıralan(ver({"b": 1}, n))]\n'
+     '        dene\n            yaz(f())\n        yakala h\n            yaz(h)\n    dene\n        s[ver([], n)] = 7\n        yaz(s)\n'
+     '    yakala h\n        yaz(h)\n    dene\n        s[ver({1}, n)] += 7\n        yaz(s)\n    yakala h\n        yaz(h)\n',
+     'Sözlük anahtarı olarak dizi türü kullanılamaz.\nSözlük anahtarı olarak dizi türü kullanılamaz.\nKümede sözlük türünde eleman aranamaz.\n'
+     "sözlük türü üzerinde 'sırala' yapılamaz.\n'sıralan' işlevi yalnızca dizi üzerinde çalışır, sözlük verildi.\n"
+     "Sözlük anahtarı olarak dizi türü kullanılamaz.\nSözlük anahtarı olarak küme türü kullanılamaz.\nSözlükte 'boş' anahtarı bulunamadı.\n"
+     "yanlış\nyanlış\nboş türü üzerinde 'sırala' yapılamaz.\n'sıralan' işlevi yalnızca dizi üzerinde çalışır, boş verildi.\n"
+     '{"a": 1, boş: 7}\n{"a": 1, boş: 14}\n',
+     None, None, None, True),
+    ("bul: kesir başlangıç",
+     'dene\n    yaz("abcabc".bul("b", kesir(4, 2)), [1, 2, 1].bul(1, kesir(2, 2)))\n    yaz("abcabc".bul("b", kesir(1, 2)))\nyakala h\n'
+     '    yaz(h)\n',
+     "4 2\n'bul' başlangıcı 0 ya da daha büyük bir tam sayı olmalıdır.\n",
+     None, None, None, True),
+    ("metnin harfine bileşik atama: önce okunur, işlem yapılır",
+     'işlev ver(x, n)\n    eğer n == 1 ise\n        döndür boş\n    döndür x\nişlev dene_bak(m, i, ek)\n    dene\n        m[i] += ek\n'
+     '    yakala h\n        yaz(h)\ndene_bak("abc", 0, "x")\ndene_bak("abc", 9, "x")\ndene_bak("abc", 0, 5)\ndene_bak("abc", "a", "x")\n'
+     'dene_bak(ver("abc", 1), 0, "x")\ndene_bak(ver("abc", 0), 0, "x")\nişlev söyle(x)\n    yaz("hesaplandı", x)\n    döndür x\nm = "abc"\n'
+     'dene\n    m[söyle(0)] += söyle("s")\nyakala h\n    yaz(h)\ndene\n    m[söyle(5)] += söyle("s")\nyakala h\n    yaz(h)\ndene\n'
+     '    m[0] *= 2\nyakala h\n    yaz(h)\nyaz(m)\n',
+     'Yalnızca liste veya sözlük elemanlarına atama yapılabilir (metin verilemez).\nİndeks sınırların dışında: 9\n'
+     'Metin ile sayı doğrudan toplanamaz.\nİndeks bir tamsayı olmalıdır, metin verildi.\nboş türünde indeks erişimi yapılamaz.\n'
+     'Yalnızca liste veya sözlük elemanlarına atama yapılabilir (metin verilemez).\nhesaplandı 0\nhesaplandı s\n'
+     'Yalnızca liste veya sözlük elemanlarına atama yapılabilir (metin verilemez).\nhesaplandı 5\nİndeks sınırların dışında: 5\n'
+     'Yalnızca liste veya sözlük elemanlarına atama yapılabilir (metin verilemez).\nabc\n',
+     None, None, None, True),
+    ("hiç dönmeyen işlev: çağrının değeri yoktur",
+     'işlev dur(ileti)\n    hata_fırlat("durdu: {ileti}")\nişlev vazgeç(x)\n    döndür dur(x + 1)\nişlev ara(l, x)\n    her k içinde l\n'
+     '        eğer k == x ise\n            döndür k\n    dur(x)\nkalıp Şekil\n    işlev alan()\n        hata_fırlat("alan yok")\n'
+     'işlev topla(a, b = 2)\n    döndür a + b\nş = Şekil()\nyaz(ara([1, 2, 3], 2) + 1)\nişlev çöz()\n    a, b = dur(7)\n    döndür a + b\n'
+     'her f içinde [() => ara([1, 2], 9) + 1, () => 1 + dur(1), () => "a" + dur(2), () => vazgeç(2) + "a", () => ş.alan() * 2, () => uzunluk(dur(4)), () => dur(5)[0], () => dur(6).ad, çöz, () => topla(b: dur(8), a: 1), () => [1, 2][0:dur(9)], () => "m {dur(10)}"]\n'
+     '    dene\n        yaz(f())\n    yakala h\n        yaz(h)\ndene\n    x = vazgeç(6)\n    yaz(x, x + 1, "a" + x)\nyakala h\n    yaz(h)\n'
+     'yaz(yanlış ve dur(11), yanlış ise dur(12) yoksa 3)\nyaz(2 + dur(13))\n',
+     '3\ndurdu: 9\ndurdu: 1\ndurdu: 2\ndurdu: 3\nalan yok\ndurdu: 4\ndurdu: 5\ndurdu: 6\ndurdu: 7\ndurdu: 8\ndurdu: 9\ndurdu: 10\ndurdu: 7\n'
+     'yanlış 3\n',
+     'durdu: 13', None, 2, True),
+    ("seçim aralığı: çalışma anı değeri, boş olabilen, kesir",
+     'işlev ver(x, n)\n    eğer n == 1 ise\n        döndür boş\n    döndür x\nişlev kaç(p, b, s)\n    dene\n        seç p\n'
+     '            b .. s ise\n                döndür "içinde"\n            değilse\n                döndür "dışında"\n    yakala h\n'
+     '        döndür h\nkarma = [30, "m", boş, doğru, 1.5, kesir(1, 2), [1], 0, 49, "a", "z"]\nyaz([kaç(v, 0, 49) her v için karma])\n'
+     'yaz([kaç(v, "a", "p") her v için karma])\nyaz([kaç(5, karma[7], v) her v için karma])\n'
+     'yaz(kaç(5, karma[7], karma[8]), kaç("ç", karma[9], karma[10]), kaç(kesir(99, 2), karma[7], karma[8]), kaç([1], karma[7], karma[8]))\n'
+     'yaz(kaç(ver(5, 0), 1, 9), kaç(ver(5, 1), 1, 9), kaç(ver("k", 0), "a", "z"), kaç(ver("k", 0), 1, 9), kaç(ver([1], 0), 1, 9))\n'
+     'yaz(kaç(5, ver(1, 0), 9), kaç(5, ver(1, 0), ver(kesir(9, 2), 0)), kaç(5, 1, ver(9, 1)), kaç("k", ver("a", 0), "z"), kaç(5, ver("a", 0), 9))\n'
+     'yaz(kaç(ver(5, 0), karma[7], ver(9, 0)), kaç(ver(5, 1), karma[7], ver(9, 0)), kaç(ver(5, 0), karma[7], ver(9, 1)))\n'
+     'her v içinde [kesir(3, 2), karma[4], ver(2, 0), karma[2]]\n    not_ = seç v:\n        1, 2 ise "tam"\n'
+     '        0 .. 1.75, "a" .. "c" ise "aralıkta"\n        değilse "dışta"\n    yaz(not_)\n',
+     '["içinde", "dışında", "dışında", "dışında", "içinde", "içinde", "dışında", "içinde", "içinde", "dışında", "dışında"]\n'
+     '["dışında", "içinde", "dışında", "dışında", "dışında", "dışında", "dışında", "dışında", "dışında", "içinde", "dışında"]\n'
+     '["içinde", "Seçim aralığının iki ucu da sayı veya ikisi de metin olmalıdır.", "Seçim aralığının iki ucu da sayı veya ikisi de metin olmalıdır.", "Seçim aralığının iki ucu da sayı veya ikisi de metin olmalıdır.", "dışında", "dışında", "Seçim aralığının iki ucu da sayı veya ikisi de metin olmalıdır.", "dışında", "içinde", "Seçim aralığının iki ucu da sayı veya ikisi de metin olmalıdır.", "Seçim aralığının iki ucu da sayı veya ikisi de metin olmalıdır."]\n'
+     'içinde içinde dışında dışında\niçinde dışında içinde dışında dışında\n'
+     'içinde dışında Seçim aralığının iki ucu da sayı veya ikisi de metin olmalıdır. içinde Seçim aralığının iki ucu da sayı veya ikisi de metin olmalıdır.\n'
+     'içinde dışında Seçim aralığının iki ucu da sayı veya ikisi de metin olmalıdır.\naralıkta\naralıkta\ntam\ndışta\n',
+     None, None, None, True),
+    ("metnin harfine bileşik atama: işlemin hatası",
+     'm = "abc"\nm[0] += 5\n',
+     '',
+     'Metin ile sayı doğrudan toplanamaz.', 'Birleştirmek için metin(...) kullan ya da değeri metnin içine yaz: "Yaş: {yaş}"; toplamak için metni sayı(...) ile çevir.', 2, False),
+    ("anahtar ya da ölçüt olamayan değer",
+     'kalıp K\n    a = 1\ndene\n    yaz(grupla([1, 2], x => [x]))\nyakala h\n    yaz(h)\ndene\n    yaz(grupla([1, 2], x => {"a": x}))\n'
+     'yakala h\n    yaz(h)\ndene\n    yaz(grupla([1, 2], x => K(x)))\nyakala h\n    yaz(h)\ndene\n    yaz(en_büyük([1, 2], x => {"a": x}))\n'
+     'yakala h\n    yaz(h)\ndene\n    yaz({e: 1 her e için [[1]]})\nyakala h\n    yaz(h)\ndene\n    yaz({e her e için [K()]})\nyakala h\n'
+     '    yaz(h)\nyaz(grupla([], x => [x]), {e: 1 her e için [] eğer uzunluk(e) > 0})\nyaz(grupla([1, 2], x => [x]))\n',
+     'Gruplama anahtarı olarak dizi türü kullanılamaz.\nGruplama anahtarı olarak sözlük türü kullanılamaz.\n'
+     "Gruplama anahtarı olarak hücre<K> türü kullanılamaz.\n'sözlük' türündeki değerler büyüklük/küçüklük olarak karşılaştırılamaz.\n"
+     'Sözlük anahtarı olarak dizi türü kullanılamaz.\nKümeye hücre<K> türünde eleman eklenemez.\n{} {}\n',
+     'Gruplama anahtarı olarak dizi türü kullanılamaz.', None, 28, True),
+    ("yerleşiğe hep yanlış türde argüman",
+     'yaz("önce")\ndene\n    dosya_oku(123)\nyakala h\n    yaz(h)\ndene\n    bekle("1")\nyakala h\n    yaz(h)\ndene\n    grafik_çiz("abc")\n'
+     'yakala h\n    yaz(h)\nkalıp K\n    a = 1\nyaz(ek(3, K()))\n',
+     'önce\nDosya yolu bir metin olmalıdır, sayı verildi.\nBekleme süresi bir sayı olmalıdır.\n'
+     "'grafik_çiz' işlevi sözlük ya da sayı dizisi bekler, metin verildi.\n",
+     "'K(a=1)' tanınan bir ek değil.", 'Kullanılabilecek ekler: den, de, e, i, in, le, ler, inci, şer, li, siz', 16, True),
+    ("tanımlanmamış işlevin sonucu başka işleve verilince",
+     'işlev işle(cümle)\n    kelimeler = bölll(cümle, " ")\n    döndür harf_say(kelimeler)\nişlev harf_say(l)\n    döndür uzunluk(l[0]) + 1\n'
+     'yaz(işle("arı bal"))\n',
+     '',
+     "'bölll' adında bir değişken veya işlev tanımlanmamış.", "'bölll' tanımlı değil. Bunu mu demek istedin: 'böl'?", 2, True),
+    ("değeri hiç oluşmayan argüman: çağrı yapılmaz",
+     'işlev dur(x)\n    hata_fırlat("durdu {x}")\nişlev ilk(l)\n    her x içinde l\n        yaz(x)\n    döndür l[0].büyük_harf()\nkalıp K\n'
+     '    a = 1\n    işlev kur(s)\n        bu.a = s["x"]\ndene\n    yaz(K(dur(1)).a)\nyakala h\n    yaz(h)\nyaz(ilk(dur(2)))\n',
+     'durdu 1\n',
+     'durdu 2', None, 2, True),
+    ("işlev olmayan ifadenin çağrısı",
+     'işlev belki(n)\n    eğer n > 0 ise döndür n\nn = 5\ndene\n    yaz([1, 2](0))\nyakala h\n    yaz(h)\ndene\n    yaz("ab{n}"(1))\nyakala h\n'
+     '    yaz(h)\ndene\n    yaz((n + 1)())\nyakala h\n    yaz(h)\nher i içinde [0, 1]\n    dene\n        yaz(belki(i)(2))\n    yakala h\n'
+     '        yaz(h)\neğer n > 9 ise\n    yaz({"a": 1}["a"](3))\nyaz("bitti")\n',
+     'Çağrılan değer bir işlev değildir (dizi türünde).\nÇağrılan değer bir işlev değildir (metin türünde).\n'
+     'Çağrılan değer bir işlev değildir (sayı türünde).\nÇağrılan değer bir işlev değildir (boş türünde).\n'
+     'Çağrılan değer bir işlev değildir (sayı türünde).\nbitti\n',
+     None, None, None, True),
+    ("koşullu hata: sıra gelmeyen koşul ve işleyici",
+     'işlev belki(x)\n    eğer x > 1 ise\n        döndür x\nişlev kötü(x)\n    döndür x["k"]\nkalıp K\n    a = 1\n    işlev kötü()\n'
+     '        döndür bu.a["x"]\nn = 1\nb = []\nk = K()\neğer n < 5 ise\n    yaz("küçük")\ndeğilse eğer kötü(1) ise\n    yaz("olmaz")\nseç n\n'
+     '    1 ise\n        yaz("bir")\n    kötü(2) ise\n        yaz("olmaz")\nyaz(belki(1)ince(kötü), belki(1)ince(5), belki(1)ince(k.kötü))\n'
+     'yaz(n > 5 ise kötü(1) yoksa 7, n < 5 ise 8 yoksa n["a"], belki(2) boşsa kötü(1), n > 5 ve kötü(1))\n'
+     'yaz([x["a"] her x için b], eşle(b, kötü), 1 < 0 < n["a"], "{n > 5 ise kötü(1) yoksa 4}")\nn > 5 iken\n    kötü(1)\n0 kez tekrarla\n'
+     '    k.kötü()\nsürekli tekrarla\n    kır\n    kötü(1)\nyaz("bitti")\n',
+     'küçük\nbir\nboş boş boş\n7 8 2 yanlış\n[] [] yanlış 4\nbitti\n',
+     None, None, None, True),
+    ("boş yuvarlama basamağı",
+     'işlev bas(n)\n    eğer n > 0\n        döndür n\nyaz(yuvarla(1.256, bas(2)))\nyaz(yuvarla(1.256, boş))\n',
+     '1.26\n',
+     'Yuvarlama basamağı tamsayı olmalıdır.', BOS_IPUCU, 5, True),
+    ("hep hata fırlatan çağrıdan sonrası",
+     'işlev dur(n)\n    yaz("dur", n)\n    hata_fırlat("durdu {n}")\nsayılar = [1, dur(2)]\nyaz(sayılar["0"], "ab" - 1)\n',
+     'dur 2\n',
+     'durdu 2', None, 3, True),
+    ("tanımlanmamış işlevden sonrası",
+     'yaz("başla")\nn = bul_getir("a")\nyaz(n)\nyaz([1, 2]["0"])\n',
+     'başla\n',
+     "'bul_getir' adında bir değişken veya işlev tanımlanmamış.", None, 2, True),
+    ("metodun içindeki işlevde unutulan bu: alan",
+     'kalıp Kutu\n    en = 3\n    işlev alan(boy)\n        işlev çarp()\n            döndür en * boy\n        döndür çarp()\n'
+     'yaz(Kutu().alan(2))\n',
+     '',
+     "'en' adında bir değişken veya işlev tanımlanmamış.", "'en' bu kalıbın alanı; metot içinde 'bu.en' diye yazılır.", 5, True),
+    ("metodun içindeki işlevde unutulan bu: metot",
+     'kalıp Kutu\n    en = 3\n    işlev kare()\n        döndür bu.en * bu.en\n    işlev alan(boy)\n        işlev çarp()\n'
+     '            işlev içteki()\n                döndür kare() * boy\n            döndür içteki()\n        döndür çarp()\nyaz("önce")\n'
+     'yaz(Kutu().alan(2))\n',
+     'önce\n',
+     "'kare' adında bir değişken veya işlev tanımlanmamış.", "'kare' bu kalıbın metodu; metot içinde 'bu.kare(...)' diye çağrılır.", 8, True),
     ("temizlen: çalışma anı değeri",
      'k = [{"a": 1}, [66, 97.0, kesir(108, 1)], {1, 2}, "ab", 5, [1, "a"], [256], boş]\nher v içinde k\n    dene\n        yaz(temizlen(v), v)\n'
      '    yakala h\n        yaz(h)\nk[0]["b"] = 2\nk[1].ekle(3)\nyaz(k)\ns = temizlen(k[0])\ns["c"] = 5\nyaz(k[0], uzunluk(k[1]))\n',
@@ -5606,7 +5792,7 @@ KALIP_DEGERI_VAKALARI = [
     ("işlevlerin en büyüğü olmaz",
      'işlev f(a)\n    döndür a\nyaz(en_büyük([f, uzunluk]))\n',
      '',
-     "'işlev' türündeki değerler büyüklük/küçüklük olarak karşılaştırılamaz.", _ISLEVI_CAGIR, 3, None),
+     "'işlev' türündeki değerler büyüklük/küçüklük olarak karşılaştırılamaz.", _ISLEVI_CAGIR, 3, True),
     ("yerleşiğe verilen çalışma anı kalıbı",
      'kalıp Nokta\n    işlev kur(x, y = 2)\n        bu.x = x\n        bu.y = y\nkalıp İkili\n    işlev kur(x, y)\n        bu.x = x\n'
      'karma = [Nokta, 5, İkili]\nl = [3, 1]\nyaz(eşle(l, karma[0]), "ab".eşle(karma[0]))\nyaz(süz(l, karma[0]), hepsi_mi(l, karma[0]))\ndene\n'
@@ -5627,7 +5813,7 @@ KALIP_DEGERI_VAKALARI = [
     ("iletide işlevin metni",
      'işlev çift(x)\n    döndür x * 2\nyaz(ek([1, 2], "den"), ek(çift, "e"), ek({"a": 1}, "de"))\nyaz(ek(5, çift))\n',
      '[1, 2]den <işlev çift(x)>e {"a": 1}de\n',
-     "'<işlev çift(x)>' tanınan bir ek değil.", 'Kullanılabilecek ekler: den, de, e, i, in, le, ler, inci, şer, li, siz', 4, None),
+     "'<işlev çift(x)>' tanınan bir ek değil.", 'Kullanılabilecek ekler: den, de, e, i, in, le, ler, inci, şer, li, siz', 4, True),
 ]
 
 DORT_MOTOR_VAKALARI = (DEGILSE_VAKALARI + GIRINTI_VAKALARI + BASIBOS_DAL_VAKALARI + SOZLESME_VAKALARI

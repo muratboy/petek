@@ -1685,12 +1685,17 @@ class Denetleyici:
 
     def _sira_atamasini_denetle(self, d, kapsam):
         """'x[i] = …' ve 'x[i] += …' (d: AtamaDugumu; çoklu atamanın açılımında da)."""
-        def ata(hedef, sira):
+        def ata(hedef, sira, *deger):
             if d.islec != "=" and not isinstance(hedef, dict):
-                sira_al(hedef, sira)
+                eski = sira_al(hedef, sira)
+                if deger and isinstance(hedef, str):  # harfle işlem atamadan önce durabilir
+                    islem(eski, d.islec[:-1], *deger)
             sira_ata(hedef, sira, 0)
 
-        self._kesinse_bildir(d, ata, self._kapsayici_ornekleri(d.hedef.hedef, kapsam), self._sira_ornekleri(d.hedef.indeks, kapsam))
+        ornekler = [self._kapsayici_ornekleri(d.hedef.hedef, kapsam), self._sira_ornekleri(d.hedef.indeks, kapsam)]
+        if d.islec != "=" and self._islenen_turu(d.deger, kapsam):
+            ornekler.append(self._ornekler(d.deger, kapsam))
+        self._kesinse_bildir(d, ata, *ornekler)
 
     # Bir koleksiyonun her öğesini tek argümanla geri çağıran yerleşikler: ascii ad -> (koleksiyon parametresi, işlev parametresi)
     _GERI_CAGRI_YERLESIKLERI = {

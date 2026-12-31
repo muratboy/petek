@@ -4,6 +4,7 @@ Her programda yorumlayıcının çıktısı ile derlenmiş ikilinin çıktısı 
 Derlenemeyen yapılar açık "henüz derlenemiyor" iletisiyle reddedilmelidir; hiçbir durumda
 yanlış çıktı ya da C derleyici hatası kabul edilmez.
 """
+import itertools
 import os
 import re
 import shutil
@@ -1334,7 +1335,6 @@ RED_PROGRAMLAR = [
     ("a34_icerir_mi_metin_bos", 'yazdır(içerir_mi("abc", boş))\n'),
     ("a34_icerir_mi_liste_anahtar_sozluk", 'yazdır(içerir_mi({"a": 1}, [1]))\n'),
     ("a34_siralan_s13_uc_arg_mantik", 'değişken l = [3, 1, 2]\nyazdır(sıralan(l, doğru, yanlış))\n'),
-    ("a34_dosya_oku_sayi_yol", 'yazdır(dosya_oku(123))\n'),
     # Varsayılanlı metodu/işlevi değer olarak kullanma: işlev değeri sabit sayıda argümanla çağrılır (Aşama 3.2b kapsam dışı)
     # Bildirimden önceki yazma küresele gider; küresel başka türde olduğundan derlenemez (sessizce yerele yazılmaz)
     ("golge_yazma_tur_farki", "b = 1\nişlev f():\n    b = \"x\"\n    değişken b = \"y\"\n    yazdır(b)\nf()\nyazdır(b)\n"),
@@ -1344,7 +1344,6 @@ RED_PROGRAMLAR = [
     ("kalip_metotla_ayni_adli_alan", "kalıp N:\n    x = 1\n    işlev f()\n        döndür 1\ndeğişken n = N()\nn.f = 2\n"),
     ("kalip_dongude", "her i içinde [1, 2]\n    kalıp N:\n        x = i\n    yazdır(N())\n"),
     ("kalip_kucuktur", "kalıp N:\n    x = 1\nyazdır(N() < N())\n"),
-    ("bos_olabilen_diziden_dizi", "x = boş\neğer 1 > 0 ise\n    x = [1]\nyazdır(dizi(x))\n"),
     ("s4_ufcs_bildirim_oncesi_golge", "işlev iki(x):\n    döndür x * 2\nişlev dene_f():\n    a = (5).iki()\n    değişken iki = x => x + 100\n    döndür a + (5).iki()\nyazdır(dene_f())\n"),
     ("islev_kucuktur", "değişken f = x => x\ndeğişken g = x => x\nyazdır(f < g)\n"),
     ("sayiyi_cagir", "değişken x = 5\nyazdır(x(3))\n"),
@@ -1352,10 +1351,6 @@ RED_PROGRAMLAR = [
     ("islev_indeksleme", "işlev f(x):\n    döndür x * 3\ni = 0\nyazdır(f[i](5))\n"),
     ("suzul_metin", "süzül(\"ab\", h => h == \"a\")\n"),
     # Aşama 4.1 açık retler
-    ("a41_bekle_metin", 'bekle("1")\n'),
-    ("a41_grupla_liste_anahtar", "yazdır(grupla([1, 2], x => [x]))\n"),
-    ("a41_grupla_sozluk_anahtar", 'yazdır(grupla([1, 2], x => {"a": x}))\n'),
-    ("a41_grupla_kalip_anahtar", "kalıp K:\n    v = 1\nyazdır(grupla([1, 2], x => K(x)))\n"),
     ("a41_pi_golge_oncesi_okuma", "yazdır(pi)\ndeğişken pi = 5\nyazdır(pi)\n"),
 ]
 
@@ -2832,9 +2827,16 @@ KUME_DERLEME_KOD = (
 )
 # Kurucuda anahtar/öğe ancak liste boş değilse hesaplanır: değere bağlı, açık ret ('{{1}: 2}' ve '{[1, 2]}' gibi sabitler
 # yorumlayıcıda da her zaman hata verir; test_kesin_hata_yerlesik_ve_sozluk_anahtari)
-KUME_RET_PROGRAMLARI = [
-    ("l = [küme([1])]\nd = {e: 2 her e için l}\n", "sözlük anahtarı olarak küme[tam] türü kullanılamaz"),
-    ("l = [[1, 2]]\nyazdır({e her e için l})\n", "küme elemanı olarak liste[tam] türü kullanılamaz"),
+# Anahtar ya da eleman olamayan değer: yorumlayıcının iletisiyle, onun gösterdiği yerde durur (kümede öğe, sözlükte ayraç;
+# kurucuda l boşsa hiç hesaplanmaz)
+KUME_KURUCU_HATALARI = [
+    "l = [küme([1])]\nd = {e: 2 her e için l}\n",
+    "l = [[1, 2]]\nyazdır({e her e için l})\n",
+    "yazdır({[e] + [1] her e için 1 .. 3})\n",
+    "l = [5, [1]]\nyazdır({\n    1,\n    l[1]})\n",
+    "l = [5, [1]]\nyazdır({\n    1: 2,\n    l[1]: 3})\n",
+    "a = [1]\neğer 1 > 0 ise\n    yazdır({1, a})\n",
+    "işlev v(x, n)\n    eğer n > 0 ise\n        döndür boş\n    döndür x\nyazdır({1, v([1], 0)})\n",
 ]
 
 
@@ -2854,18 +2856,14 @@ class TestKumeDerleme(unittest.TestCase):
                     self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
                     self.assertEqual(_calistir(ikili), r)
 
-    def test_acik_retler(self):
-        with tempfile.TemporaryDirectory(prefix="petek_kume_ret_") as td:
-            for i, (kod, ileti) in enumerate(KUME_RET_PROGRAMLARI):
-                with self.subTest(kod=kod):
-                    yol, ikili = os.path.join(td, f"r{i}.bal"), os.path.join(td, f"r{i}_ikili")
-                    with open(yol, "w", encoding="utf-8") as f:
-                        f.write(kod)
-                    d_rc, d_cikti = _derle(yol, ikili)
-                    self.assertNotEqual(d_rc, 0)
-                    self.assertIn("henüz derlenemiyor", d_cikti)
-                    self.assertIn(ileti, d_cikti)
-                    self.assertNotIn("error:", d_cikti)
+    def test_kurucuda_anahtar_olamayan_deger(self):
+        with tempfile.TemporaryDirectory(prefix="petek_kume_kurucu_") as td:
+            for ad, _b, y, sonuclar in _vakalari_isle(td, [(f"r{i}", kod, None) for i, kod in enumerate(KUME_KURUCU_HATALARI)]):
+                self.assertEqual(y[0], 1)
+                for kip, (d_rc, d_cikti), c in sonuclar:
+                    with self.subTest(ad=ad, kip=kip):
+                        self.assertEqual(d_rc, 0, d_cikti)
+                        self.assertEqual(c, y)
 
     @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
     def test_asan_ubsan_werror_iki_sayi_kipi(self):
@@ -3105,14 +3103,14 @@ class TestGrafikDerleme(unittest.TestCase):
                     self.assertEqual(run.stderr, "")
                     self.assertEqual(_temizle(run.stdout), r_cikti)
 
-    def test_sozluk_ya_da_dizi_olmayan_veri_acikca_reddedilir(self):
+    def test_sozluk_ya_da_dizi_olmayan_veri_yorumlayicinin_iletisiyle_durur(self):
         with tempfile.TemporaryDirectory(prefix="petek_grafik_ret_") as td:
-            yol, ikili = os.path.join(td, "r.bal"), os.path.join(td, "r_ikili")
-            with open(yol, "w", encoding="utf-8") as f:
-                f.write('grafik_çiz("abc")\n')
-            d_rc, d_cikti = _derle(yol, ikili)
-            self.assertNotEqual(d_rc, 0)
-            self.assertIn("'grafik_çiz' derlemede sözlük ya da dizi bekler", d_cikti)
+            for _ad, _b, y, sonuclar in _vakalari_isle(td, [("metin", 'grafik_çiz("abc")\n', None), ("sayi", "grafik_çiz(5)\n", None)]):
+                self.assertEqual(y[0], 1)
+                for kip, (d_rc, d_cikti), c in sonuclar:
+                    with self.subTest(ad=_ad, kip=kip):
+                        self.assertEqual(d_rc, 0, d_cikti)
+                        self.assertEqual(c, y)
 
 
 # CSV derlemesi: alanlar çalışma anında boş, sayı ya da metin olan değer türüdür (p_deger)
@@ -3356,7 +3354,6 @@ class TestIslevDegeriDerleme(unittest.TestCase):
                 ("sayi", "f = yuvarla\nyaz(f(1.256, 2))\n", "değer olarak kullanılan 'yuvarla' derlemede 1 argümanla çağrılabilir, 2 verildi (Satır 2)"),
                 ("islev_alan", "f = eşle\nyaz(f([1], x => x + 1))\n", "işlev alan yerleşik 'eşle' değer olarak derlemede desteklenmiyor (Satır 1)"),
                 ("cizim", "f = çizim_temizle\nyaz(1)\n", "arı çizim modülü derlemede desteklenmiyor (Satır 1)"),
-                ("olcut", 'yaz(en_büyük([1, 2], x => {"a": x}))\n', "'en_büyük' derlemede yalnızca sayı, metin, mantık ya da dizi değerlerine göre seçebilir"),
             ):
                 with self.subTest(ad):
                     yol = os.path.join(td, ad + ".bal")
@@ -4298,16 +4295,16 @@ class TestKiyasBulgulariDerleme(unittest.TestCase):
                     self.assertNotEqual(d_rc, 0)
                     self.assertIn(f"Bu programda hata var (Satır {satir}): {ileti}", d_cikti)
                     self.assertIn(f"İpucu: {ipucu}", d_cikti)
-            # Sonucu değere bağlı olanlar açık ret kalır: 'belki' anahtar (burada boş, yorumlayıcıda çalışır) ve kurucu
-            # anahtarı (liste boşsa hiç hesaplanmaz)
-            for i, kod in enumerate(("işlev f(b)\n    eğer b ise\n        döndür [1]\n    döndür boş\n"
-                                     's = {"x": 1}\nyazdır(f(yanlış) s içinde)\n',
-                                     "l = [[1]]\nyazdır({e: 1 her e için l})\n")):
-                with self.subTest(kod=kod):
-                    yol, ikili = self._yaz(td, f"r{i}", kod)
-                    d_rc, d_cikti = _derle(yol, ikili)
-                    self.assertNotEqual(d_rc, 0)
-                    self.assertIn("henüz derlenemiyor", d_cikti)
+            # Sonucu değere bağlı olanlar derlenir: 'belki' anahtar (burada boş, yorumlayıcıda çalışır) ve kurucu anahtarı
+            # (liste boşsa hiç hesaplanmaz)
+            for _ad, _b, y, sonuclar in _vakalari_isle(td, [
+                    ("r0", "işlev f(b)\n    eğer b ise\n        döndür [1]\n    döndür boş\n"
+                           's = {"x": 1}\nyazdır(f(yanlış) s içinde)\n', None),
+                    ("r1", "l = [[1]]\nyazdır({e: 1 her e için l})\n", None)]):
+                for kip, (d_rc, d_cikti), c in sonuclar:
+                    with self.subTest(ad=_ad, kip=kip):
+                        self.assertEqual(d_rc, 0, d_cikti)
+                        self.assertEqual(c, y)
             yol, ikili = self._yaz(td, "golge", "işlev f(al)\n    döndür al(1, 2)\nyazdır(f((a, b) => a + b))\n")
             self.assertEqual(_derle(yol, ikili)[0], 0)
             self.assertEqual(_calistir(ikili), _yorumla(yol))
@@ -6020,17 +6017,27 @@ class TestDosyaBolumuVeBag(unittest.TestCase):
                 r = subprocess.run([ikili], capture_output=True, text=True, timeout=60, env=dict(os.environ, PETEK_SINAMA_DIZIN=dizin))
                 self.assertEqual((r.returncode, r.stdout.splitlines()), (0, DOSYA_BOLUMU_VE_BAG[1]), r.stderr)
 
-    def test_tanimsiz_islev_derlemede_kendi_satirinda_bildirilir(self):
+    def test_tanimsiz_islev_kendi_satirinda_bildirilir(self):
         """Tanımlanmamış işlevin türü bilinmeyen sonucu sonraki satırda sorun çıkarıyordu; ileti o satırı ve derleyiciyi
-        suçluyordu ('dilim sınırının türü derlemede belirlenemedi')."""
+        suçluyordu ('dilim sınırının türü derlemede belirlenemedi'). Program derlenir, yorumlayıcı gibi o satırda durur;
+        derlenemeyen programda da ileti o satırı gösterir."""
         from petek.c_arka_uc import c_uret_egitim_ayrintili
         from petek.tur_cikarimi import TurCikarimHatasi
-        for kod in ('s = "a b"\np = olmayan(s, " ")\nyaz(s[0 : p])\n',
-                    'işlev f(s)\n    p = olmayan(s, " ")\n    döndür s[0 : p] + "x"\nyaz(f("a b"))\n'):
-            with self.assertRaises(TurCikarimHatasi) as c:
-                c_uret_egitim_ayrintili(kod)
-            self.assertIn("'olmayan' adında bir değişken ya da işlev tanımlanmamış.", str(c.exception))
-            self.assertEqual((c.exception.satir, c.exception.kesin), (2, True))
+        with self.assertRaises(TurCikarimHatasi) as c:
+            c_uret_egitim_ayrintili("s = 5\np = olmayan(s)\nileri(10)\n")
+        self.assertIn("'olmayan' adında bir değişken ya da işlev tanımlanmamış.", str(c.exception))
+        self.assertEqual((c.exception.satir, c.exception.kesin), (2, True))
+        with tempfile.TemporaryDirectory(prefix="petek_tanimsiz_") as td:
+            for ad, _b, y, sonuclar in _vakalari_isle(td, [
+                    ("ust", 's = "a b"\np = olmayan(s, " ")\nyaz(s[0 : p])\n', None),
+                    ("cizim", "p = olmayan(5)\nileri(p)\n", None),
+                    ("islevde", 'işlev f(s)\n    p = olmayan(s, " ")\n    döndür s[0 : p] + "x"\nyaz(f("a b"))\n', None)]):
+                self.assertIn("'olmayan' adında bir değişken veya işlev tanımlanmamış.", y[1])
+                self.assertIn("Satır 1" if ad == "cizim" else "Satır 2", y[1])
+                for kip, (d_rc, d_cikti), c in sonuclar:
+                    with self.subTest(ad=ad, kip=kip):
+                        self.assertEqual(d_rc, 0, d_cikti)
+                        self.assertEqual(c, y)
 
 
 class TestSifirKarakteriDerleme(unittest.TestCase):
@@ -7983,13 +7990,8 @@ class TestSiralamaVeMantikDerleme(unittest.TestCase):
     def test_kosullu_tuzaklar_ve_iletiler(self):
         from petek.tur_cikarimi import TurCikarimHatasi
         from petek.c_arka_uc import c_uret_egitim
-        for red_kod in (
-            "yaz(toplam([doğru]))\n",
-            'kalıp K\n    a = 1\nyaz(ek(3, K()))\n',
-        ):
-            with self.subTest(red=red_kod.strip()):
-                with self.assertRaises(TurCikarimHatasi):
-                    c_uret_egitim(red_kod)
+        with self.assertRaises(TurCikarimHatasi):
+            c_uret_egitim("yaz(toplam([doğru]))\n")
 
         kod = (
             'işlev b(x)\n    eğer x < 0 ise döndür boş\n    döndür x\n'
@@ -8020,6 +8022,107 @@ class TestSiralamaVeMantikDerleme(unittest.TestCase):
                     self.assertEqual(c, y)
 
     @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_cikis_kodu(self):
+        """Çıkış kodu çalışma anı değeri, boş olabilen değer ya da kesir olabilir; yanlış türde yorumlayıcının iletisi verilir."""
+        bas = ("işlev v(x, n)\n    eğer n > 0 ise\n        döndür boş\n    döndür x\n"
+               'sonuçlar = [{"kod": 3, "ad": "a"}, "x", kesir(4, 2), 1.5, doğru, boş, [1]]\n')
+        vakalar = [("sozluk", bas + 'çıkış(sonuçlar[0]["kod"])\n', 3), ("kesir", bas + "çıkış(sonuçlar[2])\n", 2), ("belki", bas + "çıkış(v(5, 0))\n", 5),
+                   ("metin", bas + 'yaz(1)\nçıkış("ab")\n', 1), ("belki_bos", bas + "çıkış(v(5, 1))\n", 1), ("belki_metin", bas + 'çıkış(v("a", 0))\n', 1),
+                   *((f"tur{i}", bas + f"dene\n    çıkış(sonuçlar[{i}])\nyakala h\n    yaz(h)\nçıkış(sonuçlar[{i}])\n", 1) for i in (1, 3, 4, 5, 6))]
+        with tempfile.TemporaryDirectory(prefix="petek_cikis_") as td:
+            for ad, kod, y, sonuclar in _vakalari_isle(td, vakalar):
+                self.assertEqual(y[0], kod, y[1])
+                for kip, (d_rc, d_cikti), c in sonuclar:
+                    with self.subTest(ad=ad, kip=kip):
+                        self.assertEqual(d_rc, 0, d_cikti)
+                        self.assertEqual(c, y)
+
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_islev_olmayan_ifadenin_cagrisi(self):
+        """Koşullu yerde derlenir, ileti ve yer yorumlayıcıdakiyle aynıdır (')ince(5)' ekinde işleyicinin yeri)."""
+        bas = "işlev f(x)\n    döndür x\nişlev belki(x)\n    eğer x > 0 ise\n        döndür x\nn = 5\nl = [1]\n"
+        cagrilar = ("f(5)ince(n)", "f(5)ince([1, 2])", "f(5)ince(\n        belki(0))", "belki(1)ince(l[0])", "[1, 2](0)", '"a{n}"(1)', "l[0](1)(2)",
+                    "belki(0)(1)", "(n + 1)()", "{1, 2}(1)", "f(5)(yaz(1))", "(x => x)(1)(2)", "[x her x için l](1)", "boş(1)")
+        vakalar = [(f"c{i}", f'{bas}yaz("önce")\neğer argümanlar().uzunluk() == 0 ise\n    yaz({c})\n', None) for i, c in enumerate(cagrilar)]
+        with tempfile.TemporaryDirectory(prefix="petek_cagri_") as td:
+            for ad, _b, y, sonuclar in _vakalari_isle(td, vakalar):
+                self.assertEqual(y[0], 1, y[1])
+                self.assertIn("bir işlev değildir", y[1])
+                for kip, (d_rc, d_cikti), c in sonuclar:
+                    with self.subTest(ad=ad, kip=kip):
+                        self.assertEqual(d_rc, 0, d_cikti)
+                        self.assertEqual(c, y)
+        from petek.c_arka_uc import c_uret_egitim
+        from petek.tur_cikarimi import TurCikarimHatasi
+        for c in ("[1, 2](0)", "f(5)ince(3)", "(n + 1)()"):
+            with self.subTest(c), self.assertRaisesRegex(TurCikarimHatasi, "Çağrılan değer bir işlev değildir"):
+                c_uret_egitim(f"{bas}yaz({c})\n")
+
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_degeri_hic_olusmayan_ifadeden_sonrasi(self):
+        """Hep hata fırlatan çağrıdan, tanımlanmamış addan ya da boş listenin öğesinden sonrasına sıra gelmez: oradaki hata derlemeyi
+        durdurmaz. Çalışması kesin olmayan yerdeki (kısa işlevin gövdesi, 've'nin sağı) böyle bir ifade sonrasını etkilemez."""
+        bas = 'işlev dur(x)\n    hata_fırlat("durdu {x}")\nkalıp K\n    a = 1\n    işlev dur()\n        hata_fırlat("k")\nl = [1, 2]\nb = []\nyaz("önce")\n'
+        olenler = ("l2 = [1, dur(2)]", "x = {1: dur(1)}", "yaz(dur(1) + 1)", "yaz(l[dur(0)])", "her x içinde dur(1)\n    yaz(x)", "eğer dur(1) > 1 ise\n    yaz(1)",
+                   "x = olmayan(3)", "x = [olmayanAd]", "k = K()\ny = [k.dur()]", "yaz(b[0])", "x = 5\nx.topla = dur(3)", "dur(1)(l[0])",
+                   # Değeri hiç oluşmayan argümanla yerleşik çağrısına sıra gelmez: argüman sayısı ve türleri önemli değildir
+                   "x = json_çöz(dur(1))", "x = [1]\nx = dizi(dur(1))", "yaz(arksinüs(dur(1), 5))", "yaz(büyük_harf(3, dur(1)))", "yaz(dur(1).json_çöz())")
+        vakalar = [(f"o{i}", f'{bas}{d}\nyaz(l["0"])\nyaz("a" - 1)\n', None) for i, d in enumerate(olenler)]
+        with tempfile.TemporaryDirectory(prefix="petek_olen_") as td:
+            for ad, _b, y, sonuclar in _vakalari_isle(td, vakalar):
+                self.assertEqual(y[0], 1, y[1])
+                self.assertIn("önce", y[1])
+                self.assertNotIn("tamsayı olmalıdır", y[1])
+                for kip, (d_rc, d_cikti), c in sonuclar:
+                    with self.subTest(ad=ad, kip=kip):
+                        self.assertEqual(d_rc, 0, d_cikti)
+                        self.assertEqual(c, y)
+        from petek.c_arka_uc import c_uret_egitim
+        from petek.tur_cikarimi import TurCikarimHatasi
+        for d in ("f = x => dur(x)", "x = l[0] > 5 ve dur(1)", "x = [dur(i) her i için b]"):
+            with self.subTest(d), self.assertRaisesRegex(TurCikarimHatasi, "İndeks bir tamsayı olmalıdır"):
+                c_uret_egitim(f'{bas}{d}\nyaz(l["0"])\n')
+
+    def test_ogeye_atamada_kesin_hata(self):
+        """'x[i] = v' ve 'x[i] += v' bu türlerle hep duruyorsa derlemede yorumlayıcının iletisi, ipucu ve yeriyle bildirilir."""
+        from petek.c_arka_uc import c_uret_egitim
+        from petek.tests.test_cevirici import _hata_ipucu
+        from petek.tur_cikarimi import TurCikarimHatasi
+        bas = "işlev f(a)\n    döndür a\nişlev v(a, n)\n    eğer n > 0 ise\n        döndür boş\n    döndür a\nkalıp K\n    a = 1\n"
+        hedefler = ("boş", "5", "1.5", '"abc"', "{1, 2}", "f", "K()", "K", "[1, 2, 3]", "doğru", '{"a": 1}', "v(5, 0)", "[[1, 2], 5][0]", "[]")
+        siralar = ("1", '"a"', "1.0", "boş", "[1]", "v(1, 0)", 'v("a", 0)', '[1, "a"][0]', "f", "doğru")
+        kesin = 0
+        for h, i, islec in itertools.product(hedefler, siralar, ("=", "+=")):
+            kod = f"{bas}x = {h}\ni = {i}\nx[i] {islec} 7\n"
+            with self.subTest(hedef=h, sira=i, islec=islec):
+                try:
+                    c_uret_egitim(kod)
+                except TurCikarimHatasi as hata:
+                    kesin += 1
+                    self.assertTrue(hata.kesin, hata)
+                    self.assertEqual((hata.mesaj, hata.ipucu, hata.satir), _hata_ipucu("yorumlayici", kod)[1:])
+        self.assertGreater(kesin, 150)
+
+    def test_numarali_yerlesige_yanlis_turde_arguman(self):
+        """Kapı, istek ve süreç numarasının türü yanlışsa yorumlayıcının iletisi verilir. Öteki argümanın iletisi numaraya bağlıdır:
+        türü baştan yanlışsa program derlenirken reddedilir."""
+        cagrilar = ("http_dinle(X)", "http_bekle(X, 1)", 'http_başlık(X, "a")', "http_gövde(X)", 'http_yanıtla(X, 200, "a")', "http_kapat(X)",
+                    'süreç_yaz(X, "a")', "süreç_oku(X)", "süreç_girdiyi_kapat(X)", "süreç_bitir(X, 1)")
+        kod = "".join(f"dene\n    yaz({c.replace('X', d)})\nyakala h\n    yaz(h)\n" for c in cagrilar for d in ('"a"', "doğru", "[1]"))
+        kod += 'her v içinde ["a", doğru, [1], {"a": 1}, boş]\n' + "".join(f"    dene\n        yaz({c.replace('X', 'v')})\n    yakala h\n        yaz(h)\n" for c in cagrilar)
+        with tempfile.TemporaryDirectory(prefix="petek_numara_") as td:
+            (_ad, _b, y, sonuclar), = _vakalari_isle(td, [("numara", kod, None)])
+            self.assertEqual(y[0], 0, y[1])
+            for kip, (d_rc, d_cikti), c in sonuclar:
+                with self.subTest(kip=kip):
+                    self.assertEqual(d_rc, 0, d_cikti)
+                    self.assertEqual(c, y)
+        from petek.c_arka_uc import c_uret_egitim
+        from petek.tur_cikarimi import TurCikarimHatasi
+        for cagri in ('http_yanıtla(1, "200", "a")', "http_başlık(1, 5)", "süreç_yaz(1, 5)", 'süreç_oku(1, "a")'):
+            with self.subTest(cagri), self.assertRaisesRegex(TurCikarimHatasi, " burada .* ister, .* verildi"):
+                c_uret_egitim(f"dene\n    yaz({cagri})\nyakala h\n    yaz(h)\n")
+
     def test_toplamda_kesir_ile_gercek_sayi(self):
         """Kesirle toplanan gerçek sayı çalışırken tamsayı çıkarsa yorumlayıcının sonucu kesirdir, çıkmazsa gerçek sayıdır:
         sonucun türü çalışma anında belli olur."""
