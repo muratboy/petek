@@ -49,6 +49,8 @@ Petek'in sürümleri arasındaki önemli değişiklikler bu dosyada tutulur. Pet
 
 ### Araçlar
 
+- **Tarayıcı motoruna kalıcı oturum (`PetekMotoru.oturum`).** Tarayıcıda çalışan etkileşimli programlar ve oyunlar eskiden her karede bütün kaynağı `calistir(kod)` ile baştan ayrıştırıyordu. Artık `ot = PetekMotoru.oturum(kod)` programı bir kez ayrıştırıp yükler; `ot.cagir(ad, arglar)` ve `ot.sifirla()` yeniden ayrıştırma olmadan doğrudan Petek işlevlerini çağırır (JS ↔ Petek değer dönüşümü ve canlı Petek değerlerinin sıfır kopyalı aktarımıyla).
+
 - **`petek derle` işçi arıları ve kuyruğu derler.** `arı başlat topla(l)`, `a.bekle()` ya da `petek_kuyruğu()` yazan program `arı/kuyruk eşzamanlılığı derlemede desteklenmiyor` diye reddediliyordu. Derlenmiş program yorumlayıcıyla aynı sonuçları ve iletileri verir. Arılar orada da sırayla, dönüşümlü çalışır; aynı anda birden çok çekirdeği kullanmaz.
 - **`petek derle` Arı Çizim programlarını derler.** `petek_çiz(40)`, `sağa_dön(60)` ya da `kullan "çizim" ç olarak` yazan program `arı çizim modülü derlemede desteklenmiyor` diye reddediliyordu. Derlenmiş program yorumlayıcıyla aynı SVG dosyasını, terminal önizlemesini ve iletileri verir.
 - **`petek derle` kalıbın kendisini değer olarak kullanır.** `türler = {"daire": Daire, "kare": Kare}` tablosundan `türler[ad](3)` ile nesne kuran, `eşle(adlar, Kişi)` yazan ya da `Nokta.oluştur(5)` ile nesnesiz metot çağıran program `henüz derlenemiyor` diye reddediliyordu.

@@ -7920,7 +7920,122 @@ function ayristirJson(kod) {
   }
 }
 
-const api = { calistir, gozleriCalistir, ayristirJson, surum: 1 };
+// Kalıcı tarayıcı oturumu: programı bir kez ayrıştırıp yükler; sonraki çağrılar yeniden ayrıştırmadan doğrudan işlev çağırır.
+function jsToPetek(v) {
+  if (v === null || v === undefined) return null;
+  if (typeof v === "boolean" || typeof v === "string" || typeof v === "bigint") return v;
+  if (v instanceof Ondalik || v instanceof Sozluk || v instanceof Kume || v instanceof OrnekNesnesi || cagrilabilirMi(v)) return v;
+  if (typeof v === "number") {
+    if (!Number.isFinite(v)) ret("Sonlu olmayan sayı");
+    return Number.isInteger(v) ? BigInt(v) : pyJsonLoads(String(v));
+  }
+  if (Array.isArray(v)) return v.map(jsToPetek);
+  if (typeof v === "object") {
+    const s = new Sozluk(false);
+    for (const k of Object.keys(v)) s.koy(k, jsToPetek(v[k]));
+    return s;
+  }
+  ret("Desteklenmeyen JS değeri");
+}
+function petekToJs(v, derinlik = 0) {
+  if (derinlik > 100) ret("Çok derin yapı");
+  if (v === null || v === undefined || typeof v === "boolean" || typeof v === "string") return v ?? null;
+  if (typeof v === "bigint") return (v >= -9007199254740991n && v <= 9007199254740991n) ? Number(v) : v.toString();
+  if (v instanceof Ondalik) return parseFloat(ondalikStr(v));
+  if (Array.isArray(v)) return v.map((x) => petekToJs(x, derinlik + 1));
+  if (v instanceof Sozluk) {
+    const o = {};
+    for (const [k, val] of v.m.values()) o[String(k)] = petekToJs(val, derinlik + 1);
+    return o;
+  }
+  if (v instanceof Kume) return Array.from(v.m.values(), (g) => petekToJs(g[0], derinlik + 1));
+  return String(v);
+}
+function oturum(kod, secenekler) {
+  const destekDisi = (neden) => ({
+    basarili: false, cikti: "", hata: `${DESTEK_DISI_ON} (${neden}). ${DESTEK_DISI_SON}`, destek: false, neden,
+  });
+  const adimSiniri = adimSiniriSec(secenekler);
+  esitDerinlik = 0; metneDerinlik = 0;
+  let kaynak = "", ast = null, y = null, cizim = null;
+  const kurVeYukle = () => {
+    cizim = new AriCizim();
+    y = new Yorumlayici(kaynak, cizim);
+    y.adimSiniri = adimSiniri;
+    y.yorumla(ast);
+  };
+  try {
+    if (typeof kod !== "string") ret("Kod metin değil");
+    const sc = new SozcukCozumleyici(kod, DOSYA);
+    kaynak = sc.kaynak;
+    const [kip] = kipBelirle(kaynak, DOSYA);
+    if (kip === "sistem") ret("kip bildirimi");
+    ast = new SozdizimCozumleyici(sc.belirtecleriAl(), DOSYA, kaynak).ayristir();
+    try {
+      kurVeYukle();
+    } catch (e) {
+      if (e instanceof PHata) return { basarili: false, cikti: pyRstrip(y ? y.ciktiMetni() : ""), hata: bicimlendir(e), destek: true };
+      if (e instanceof DonusIadesi) ret("İşlev dışında 'döndür'");
+      if (e instanceof ZamanAsimi) {
+        const d = e.d || {};
+        return {
+          basarili: false, cikti: "", destek: true, zaman_asimi: true,
+          hata: `🐝 [Petek Zaman Aşımı] ${DOSYA}${d.satir ? ` - Satır ${d.satir}` : ""}\n` +
+            "  Program çevrimdışı motorun çalışma sınırını aştı ve durduruldu.\n" +
+            "  🍯 Petek İpucu: Sonsuz bir döngü olabilir mi? 'iken' döngüsünün koşulunun bir noktada yanlış olduğundan emin ol.",
+        };
+      }
+      throw e;
+    }
+  } catch (e) {
+    if (e instanceof Desteklenmiyor) return destekDisi(e.neden);
+    if (e instanceof RangeError) return destekDisi("yığın sınırı aşıldı");
+    return destekDisi("iç motor hatası: " + (e && e.message ? e.message : String(e)));
+  }
+  const cagir = (ad, arglar = []) => {
+    esitDerinlik = 0; metneDerinlik = 0;
+    y.ortam = y.anaOrtam; y.derinlik = 0; y.adim = 0;
+    y.stdout = []; y.stdoutUzunluk = 0; y.stderr = [];
+    try {
+      const b = y.anaOrtam.bul(ad);
+      if (!b.var) return { basarili: false, cikti: "", hata: `'${ad}' adında bir işlev tanımlanmamış.`, destek: true };
+      const f = b.deger;
+      if (!cagrilabilirMi(f)) return { basarili: false, cikti: "", hata: `'${ad}' çağrılabilir bir işlev değil.`, destek: true };
+      const pa = (arglar || []).map(jsToPetek);
+      let sonuc;
+      if (f instanceof KullaniciIslevi) sonuc = y.kullaniciCagir(f, pa, new Map(), 0, 0);
+      else if (f instanceof BagliMetot) sonuc = y.bagliMetotCagir(f, pa, new Map(), 0, 0);
+      else if (f instanceof YerlesikIslev) {
+        if (!f.uygula) ret(`'${ad}' yerleşik işlevi çevrimdışı motorda desteklenmiyor`);
+        sonuc = f.uygula(y, pa, ad);
+      } else ret("Kalıp doğrudan oturum.cagir ile çağrılamaz");
+      const cikti = pyRstrip(y.ciktiMetni());
+      return { basarili: true, deger: sonuc, js: () => petekToJs(sonuc), json: () => pyJsonDumps(sonuc, null), cikti, hata: "", destek: true };
+    } catch (e) {
+      if (e instanceof PHata) return { basarili: false, cikti: pyRstrip(y.ciktiMetni()), hata: bicimlendir(e), destek: true };
+      if (e instanceof ZamanAsimi) {
+        const d = e.d || {};
+        return {
+          basarili: false, cikti: "", destek: true, zaman_asimi: true,
+          hata: `🐝 [Petek Zaman Aşımı] ${DOSYA}${d.satir ? ` - Satır ${d.satir}` : ""}\n` +
+            "  Program çevrimdışı motorun çalışma sınırını aştı ve durduruldu.\n" +
+            "  🍯 Petek İpucu: Sonsuz bir döngü olabilir mi? 'iken' döngüsünün koşulunun bir noktada yanlış olduğundan emin ol.",
+        };
+      }
+      if (e instanceof Desteklenmiyor) return destekDisi(e.neden);
+      if (e instanceof RangeError) return destekDisi("yığın sınırı aşıldı");
+      return destekDisi("iç motor hatası: " + (e && e.message ? e.message : String(e)));
+    }
+  };
+  const sifirla = () => {
+    esitDerinlik = 0; metneDerinlik = 0;
+    try { kurVeYukle(); return { basarili: true, hata: "", destek: true }; }
+    catch (e) { return e instanceof PHata ? { basarili: false, hata: bicimlendir(e), destek: true } : destekDisi(String(e)); }
+  };
+  return { basarili: true, cikti: pyRstrip(y.ciktiMetni()), hata: "", destek: true, cagir, sifirla };
+}
+
+const api = { calistir, gozleriCalistir, ayristirJson, oturum, surum: 1 };
 kok.PetekMotoru = api;
 if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

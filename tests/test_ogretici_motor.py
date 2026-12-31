@@ -1650,6 +1650,51 @@ process.stdout.write(JSON.stringify(girdiler.map(([desenler, kod]) => desenler.f
                 cikti = web.petek_kodu_calistir(kod)["cikti"]
                 self.assertEqual(cikti.partition("[Petek Uyarısı]")[0], bas.partition("[Petek Uyarısı]")[0])
 
+    def test_60_oturum_kalici_cagri(self):
+        """PetekMotoru.oturum: programı bir kez ayrıştırıp kalıcı oturumda işlev çağırır, durumu korur ve sıfırlar."""
+        betik = (
+            "const vm = require('vm');\n"
+            "const fs = require('fs');\n"
+            "const ctx = { console };\n"
+            "vm.createContext(ctx);\n"
+            "vm.runInContext(fs.readFileSync(process.argv[1], 'utf8'), ctx);\n"
+            "const kod = `\n"
+            "sayac = 0\n"
+            "işlev baslat(ad)\n"
+            "    sayac += 1\n"
+            "    döndür {\"ad\": ad, \"puan\": 10, \"oran\": 1.5}\n"
+            "işlev guncelle(d, artis)\n"
+            "    d[\"puan\"] = d[\"puan\"] + artis[\"p\"]\n"
+            "    d[\"oran\"] = d[\"oran\"] + artis[\"o\"]\n"
+            "    sayac += 1\n"
+            "    döndür d\n"
+            "işlev durum_sayac()\n"
+            "    döndür sayac\n"
+            "`;\n"
+            "const ot = ctx.PetekMotoru.oturum(kod);\n"
+            "if (!ot.basarili) throw new Error(ot.hata);\n"
+            "const r0 = ot.cagir('baslat', ['Lokum']);\n"
+            "const r1 = ot.cagir('guncelle', [r0.deger, { p: 5, o: 0.25 }]);\n"
+            "const r2 = ot.cagir('durum_sayac', []);\n"
+            "const eksik = ot.cagir('yok_islev', []);\n"
+            "ot.sifirla();\n"
+            "const r3 = ot.cagir('durum_sayac', []);\n"
+            "console.log(JSON.stringify({ r1: r1.js(), r1j: r1.json(), s1: r2.js(), eksikOk: !eksik.basarili, s2: r3.js() }));\n"
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8", delete=False) as tf:
+            tf.write(self.motor_js)
+            motor_yol = tf.name
+        try:
+            p = subprocess.run(["node", "-e", betik, motor_yol], capture_output=True, text=True, check=True)
+        finally:
+            os.unlink(motor_yol)
+        out = json.loads(p.stdout)
+        self.assertEqual(out["r1"], {"ad": "Lokum", "puan": 15, "oran": 1.75})
+        self.assertEqual(json.loads(out["r1j"]), {"ad": "Lokum", "puan": 15, "oran": 1.75})
+        self.assertEqual(out["s1"], 2)
+        self.assertTrue(out["eksikOk"])
+        self.assertEqual(out["s2"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()
