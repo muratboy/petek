@@ -1469,6 +1469,26 @@ class TestTurCikarimliDerleme(unittest.TestCase):
                 self.assertNotEqual(c.returncode, 0)
                 self.assertIn(parca, _temizle(c.stdout + c.stderr))
 
+    @unittest.skipUnless(_MPDEC_VAR and os.name == "posix", "libmpdec-dev ve POSIX gerekir")
+    def test_genis_yiginda_cok_derin_yazdirma_tuzakla_biter(self):
+        """Python 3.10/3.11'de ayrıştırıcı C yığınını 64 MB'ye çıkarır; alt süreç de bu sınırı devralır.
+        Çok derin yazdırma geniş yığında da karesel metin biriktirmeye düşmeden hemen tuzakla durmalıdır."""
+        import resource
+
+        def genis_yigin():
+            yumusak, kati = resource.getrlimit(resource.RLIMIT_STACK)
+            hedef = (64 << 20) if kati == resource.RLIM_INFINITY else min(64 << 20, kati)
+            if yumusak != resource.RLIM_INFINITY and yumusak < hedef:
+                resource.setrlimit(resource.RLIMIT_STACK, (hedef, kati))
+
+        kod = "kalıp Dugum:\n    sonraki = boş\nd = Dugum()\n300000 kez tekrarla:\n    d = Dugum(d)\nyazdır(d)\n"
+        yol, ikili = self._yaz("s10_genis_yigin", kod)
+        d_rc, d_cikti = _derle(yol, ikili)
+        self.assertEqual(d_rc, 0, d_cikti)
+        c = subprocess.run([ikili], capture_output=True, text=True, timeout=15, preexec_fn=genis_yigin)
+        self.assertNotEqual(c.returncode, 0)
+        self.assertIn("çok derin", _temizle(c.stdout + c.stderr))
+
     @unittest.skipUnless(_MPDEC_VAR, "libmpdec-dev bulunamadı (kurulum: sudo apt-get install libmpdec-dev)")
     def test_girdi_okuyan_programlar(self):
         for ad, kod, girdi in GIRDILI_PROGRAMLAR:

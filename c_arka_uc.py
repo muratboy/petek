@@ -8517,12 +8517,12 @@ static inline bool p_liste_tam_dolu(p_liste_tam *l) { return l && l->uzunluk > 0
 static inline bool p_liste_metin_dolu(p_liste_metin *l) { return l && l->uzunluk > 0; }
 static inline bool p_liste_mantik_dolu(p_liste_mantik *l) { return l && l->uzunluk > 0; }
 
-/* Çok derin kalıp-liste-sözlük yazdırması yığını taşırmaz, açık iletiyle durur */
+/* Çok derin kalıp-liste-sözlük yazdırması yığını taşırmaz ve geniş yığında (ör. 64 MB) karesel metin biriktirmeye düşmez, açık iletiyle durur */
 static int p_yazdir_derinlik = 0;
 static int64_t p_yazdir_sira = 0;  /* en dıştaki yazdırmaların sayısı (C_DONGULU_YAZDIR'ın tablosu onunla yenilenir) */
 static inline void p_yazdir_gir(void) {
     if (p_yazdir_derinlik++ == 0) p_yazdir_sira++;
-    if (P_YIGIN_ADRESI() < p_yigin_alt) {
+    if (p_yazdir_derinlik > 10000 || P_YIGIN_ADRESI() < p_yigin_alt) {
         p_yazdir_derinlik = 0;
         p_egitim_tuzak("Çalışma Zamanı Hatası", "Değer çok derin iç içe, derlenmiş programda yazdırılamadı.", 0, 0, NULL);
     }
