@@ -4696,6 +4696,12 @@ DONUSUM_VAKALARI = [
      'yaz(w, v["a"], dizi(v["b"]), mantık(v["b"]))\n', '[1, "x", 2] [1, "x"] [5] doğru\n', None, None, None, True),
     ("dönüşüm: boş sözlük", 'işlev say_(m)\n    s = sözlük()\n    her h içinde m\n        s[h] = s.al(h, 0) + 1\n    döndür s\n'
      'yaz(say_("aba"), sözlük(), uzunluk(sözlük()))\n', '{"a": 2, "b": 1} {} 0\n', None, None, None, True),
+    ("dönüşüm: rakamlı Türkçe metin",
+     'her m içinde ["5 çay", "Şubat 2", "٣", "1_000", " 7 ", "yirmi beş"]\n    dene\n        yaz(sayı(m))\n    yakala h\n        yaz(h)\n'
+     'yaz(ek("Şubat 2", "de"), ek("5. bölüm", "den"))\n',
+     "'5 çay' bir sayıya dönüştürülemedi.\n'Şubat 2' bir sayıya dönüştürülemedi.\n'٣' bir sayıya dönüştürülemedi.\n"
+     "'1_000' bir sayıya dönüştürülemedi.\n7\n25\nŞubat 2'de 5. bölümden\n",
+     None, None, None, True),
 ]
 
 TUR_DEGISIR_VAKALARI = [
@@ -5286,12 +5292,159 @@ KARISIK_DEGER_VAKALARI = [
      "'Kutu' nesnesinde 'ton' adında bir özellik veya metot bulunamadı.", 'Mevcut özellikler: ["ad"]', 19, True),
 ]
 
+# 2026-12-30: kalıbın kendisi değer olarak, blokta ve yeniden tanımlanan kalıp, işlev ve kalıp anahtarları derlenmiş programda da çalışır
+KALIP_DEGERI_VAKALARI = [
+    ("kalıp değeri: çağrı, eşleme, sözlük",
+     'kalıp Nokta\n    x = 0\n    y = 0\n    işlev topla()\n        döndür bu.x + bu.y\nkalıp Daire\n    işlev kur(r, ad = "daire")\n'
+     '        bu.r = r\n        bu.ad = ad\nf = Nokta\nyaz(Nokta, tür(f), "{Daire}", f == Nokta, f == Daire)\n'
+     'yaz(f(), f(1, 2).topla(), f(y: 5), 3.Daire(), (5).f())\n'
+     'yaz(eşle([1, 2], Daire), [Nokta, Daire].eşle(k => k(7)), Daire içinde [Nokta, Daire])\ntürler = {"nokta": Nokta, "daire": Daire}\n'
+     'yaz(türler, türler["daire"](5).ad)\nher ad, k içinde türler\n    yaz(ad, k(4))\nişlev üret(k, n)\n    döndür k(n)\n'
+     'yaz(üret(Nokta, 5), üret(Daire, 6), üret(uzunluk, "abc"))\n',
+     '<kalıp Nokta> kalıp <kalıp Daire> doğru yanlış\nNokta(x=0, y=0) 3 Nokta(x=0, y=5) Daire(r=3, ad="daire") Nokta(x=5, y=0)\n'
+     '[Daire(r=1, ad="daire"), Daire(r=2, ad="daire")] [Nokta(x=7, y=0), Daire(r=7, ad="daire")] doğru\n'
+     '{"nokta": <kalıp Nokta>, "daire": <kalıp Daire>} daire\nnokta Nokta(x=4, y=0)\ndaire Daire(r=4, ad="daire")\n'
+     'Nokta(x=5, y=0) Daire(r=6, ad="daire") 3\n',
+     None, None, None, True),
+    ("kalıp değeri: hatalar",
+     'kalıp Nokta\n    x = 0\n    işlev kur(x)\n        bu.x = x\n    işlev ikile()\n        döndür bu.x * 2\nkalıp Sade\n    ad = "s"\n'
+     'işlev dene_et(f)\n    dene\n        yaz(f())\n    yakala h\n        yaz(h)\nf = Nokta\ndene_et(() => f())\ndene_et(() => f(1, 2, 3))\n'
+     'dene_et(() => f(z: 3))\ndene_et(() => Sade(1, 2))\ndene_et(() => Nokta.x)\ndene_et(() => Nokta.ikile())\ndene_et(() => Nokta.olmaz(1))\n'
+     'dene_et(() => Nokta + 1)\ndene_et(() => Nokta < Sade)\ndene_et(() => Nokta[0])\ndene_et(() => json_metin(Nokta))\n'
+     'her k içinde [Sade, 5, "a"]\n    dene_et(() => k())\n',
+     "'x' parametresine değer verilmedi.\n'kur' işlevi 1 parametre bekliyor, ancak 3 verildi.\n'kur' işlevinin 'z' adlı bir parametresi yok.\n"
+     "'Sade' kalıbı en fazla 1 parametre kabul ediyor, ancak 2 verildi.\n'Nokta' kalıbında 'x' metodu bulunamadı.\n"
+     "'bu' adında bir değişken veya işlev tanımlanmamış.\n'Nokta' kalıbında 'olmaz' metodu bulunamadı.\n'kalıp' ile 'sayı' toplanamaz.\n"
+     "'kalıp' türündeki değerler büyüklük/küçüklük olarak karşılaştırılamaz.\nkalıp türünde indeks erişimi yapılamaz.\n"
+     '\'kalıp\' türündeki değer JSON metnine dönüştürülemez.\nSade(ad="s")\n\'k\' bir işlev değildir (sayı türünde).\n'
+     "'k' bir işlev değildir (metin türünde).\n",
+     None, None, None, True),
+    ("kalıp değeri: alanda ve yeniden atamada",
+     'kalıp Düğme\n    ad = ""\nkalıp Pencere\n    türü = Düğme\n    ögeler = []\n    işlev koy(ad)\n        ö = bu.türü(ad)\n'
+     '        bu.ögeler.ekle(ö)\n        döndür ö\np = Pencere()\np.koy("tamam")\nyaz(p, p.türü("x"))\np.türü = Pencere\nyaz(p.türü)\n'
+     'f = Düğme\nf = Pencere\nyaz(f() == Pencere(), f == Pencere)\n',
+     'Pencere(türü=<kalıp Düğme>, ögeler=[Düğme(ad="tamam")]) Düğme(ad="x")\n<kalıp Pencere>\ndoğru doğru\n',
+     None, None, None, True),
+    ("kalıbın adıyla okunan metot",
+     'kalıp Nokta\n    işlev kur(x, y = 0)\n        bu.x = x\n        bu.y = y\n    işlev köken()\n        döndür Nokta(0)\n'
+     '    işlev kutup(r, açı)\n        döndür Nokta(r * 2, açı)\n    işlev artı(bu, o)\n        döndür Nokta(bu.x + o.x, bu.y + o.y)\n'
+     'yaz(Nokta.köken(), Nokta.kutup(3, 4), Nokta.kutup(açı: 1, r: 2))\nüret = Nokta.kutup\n'
+     'yaz(üret(1, 2), üret, Nokta.artı(Nokta(1), Nokta(2, 3)))\ndene\n    yaz(Nokta.kutup(1))\nyakala h\n    yaz(h)\nyaz(Nokta.köke())\n',
+     'Nokta(x=0, y=0) Nokta(x=6, y=4) Nokta(x=4, y=1)\nNokta(x=2, y=2) <işlev kutup(r, açı)> Nokta(x=3, y=3)\n'
+     "'açı' parametresine değer verilmedi.\n",
+     "'Nokta' kalıbında 'köke' metodu bulunamadı.", None, 18, True),
+    ("kalıp değeri: argüman ve alan sırası",
+     'işlev say(n)\n    yaz("say {n}")\n    döndür n\nkalıp K\n    a = say(1)\n    b = say(2)\n    işlev kur(x, y = say(3))\n'
+     '        yaz("kur {x} {y}")\n        bu.c = x\nf = K\nyaz(f(say(9)))\nkalıp D\n    a = say(1)\n    b = say(2)\ng = D\nyaz(g(b: say(8)))\n',
+     'say 9\nsay 1\nsay 2\nsay 3\nkur 9 3\nK(a=1, b=2, c=9)\nsay 8\nsay 1\nsay 2\nD(a=1, b=8)\n',
+     None, None, None, True),
+    ("kalıbın adına değer verme",
+     'kalıp A\n    x = 1\n    işlev dön()\n        A = "metin"\n        döndür bu.x\nişlev artır(A)\n    döndür A + 1\nişlev yerel()\n'
+     '    değişken A = 5\n    döndür A\nyaz(artır(4), yerel(), A().x, [A * 2 her A için [1, 2]])\nyaz(A().dön(), A)\nkalıp B\n    x = 2\n'
+     'B = B()\nyaz(B)\nB()\n',
+     '5 5 1 [2, 4]\n1 metin\nB(x=2)\n',
+     "'B' bir işlev değildir (hücre<B> türünde).", "Değeri okumak için parantez yazılmaz; sondaki '()' işaretini kaldır.", 17, True),
+    ("kalıp iki kez ve işlevle aynı adla tanımlanır",
+     'kalıp A\n    işlev kur(x)\n        bu.x = x\n    işlev ne()\n        döndür "ilk {bu.x}"\na = A(1)\neski = A\nkalıp A\n    işlev kur(y)\n'
+     '        bu.y = y\n    işlev ne()\n        döndür "ikinci {bu.y}"\nb = A(2)\nyaz(a.ne(), b.ne(), a, b, a == b, eski == A, eski(3))\n'
+     'her n içinde [a, b, A("üç")]\n    yaz(n.ne())\neğer doğru ise\n    işlev A(x)\n        döndür x * 2\nyaz(A(4), A)\n',
+     'ilk 1 ikinci 2 A(x=1) A(y=2) yanlış yanlış A(x=3)\nilk 1\nikinci 2\nikinci üç\n8 <işlev A(x)>\n',
+     None, None, None, True),
+    ("blokta kalıp: birbirini kuran kalıplar",
+     'eğer doğru ise\n    kalıp Dal\n        işlev kur(ad, alt = boş)\n            bu.ad = ad\n            bu.alt = alt\n'
+     '        işlev ekle(ad)\n            döndür Dal(ad, bu)\n        işlev yaprak()\n            döndür Yaprak(bu.ad)\n    kalıp Yaprak\n'
+     '        işlev kur(ad)\n            bu.ad = ad\n        işlev dala()\n            döndür Dal("yeni " + bu.ad)\n'
+     '    d = Dal("kök").ekle("iki")\n    yaz(d, d.yaprak().dala())\ndene\n    kalıp Hata\n        ileti = ""\n    hata_fırlat("dur")\n'
+     'yakala h\n    yaz(Hata(h))\nyaz(Dal("dış"), Yaprak)\neğer 1 > 2 ise\n    kalıp Uzak\n        x = 1\nyaz(Uzak())\n',
+     'Dal(ad="iki", alt=Dal(ad="kök", alt=boş)) Dal(ad="yeni iki", alt=boş)\nHata(ileti="dur")\nDal(ad="dış", alt=boş) <kalıp Yaprak>\n',
+     "'Uzak' adında bir değişken veya işlev tanımlanmamış.", None, 27, True),
+    ("blokta kalıp: iki dal ve işlevde seçilen kalıp",
+     'işlev seç(n)\n    eğer n > 2 ise\n        Biçim = Kare\n    değilse\n        Biçim = Daire\n    döndür Biçim(n)\n'
+     'eğer uzunluk("abc") == 3 ise\n    kalıp Kare\n        a = 0\n        işlev alan()\n            döndür bu.a * bu.a\ndeğilse\n'
+     '    kalıp Kare\n        a = 0\n        b = 0\n        işlev alan()\n            döndür "yok"\nkalıp Daire\n    işlev kur(r)\n'
+     '        bu.r = r\n    işlev alan()\n        döndür bu.r * 3\nyaz(seç(1).alan(), seç(5).alan(), seç(5))\nk = Kare(3)\nk.a += 1\n'
+     'yaz(k.alan(), [Kare(i) her i için 1..2])\n',
+     '3 25 Kare(a=5)\n16 [Kare(a=1), Kare(a=2)]\n',
+     None, None, None, True),
+    ("blokta kalıp: iç işlev ve sonradan gelen değişken",
+     'eğer doğru ise\n    kalıp Sayaç\n        işlev kur()\n            bu.n = taban\n        işlev artıran()\n            işlev iç(k)\n'
+     '                bu.n += k\n                döndür bu.n + çarpan\n            döndür iç\n    taban = 3\n    çarpan = 100\n    s = Sayaç()\n'
+     '    f = s.artıran()\n    yaz(f(1), f(2), s, f == f, s.artıran() == f)\nyaz(Sayaç().artıran()(5))\n',
+     '104 106 Sayaç(n=6) doğru yanlış\n108\n',
+     None, None, None, True),
+    ("döngüde kalıp: her turda yeni kalıp",
+     'eski = boş\nl = []\nher i içinde 1..2\n    kalıp D\n        a = i\n    yaz(eski == D, D == D)\n    eski = D\n    l.ekle(D())\n'
+     'yaz(l, l[0] == l[1], l[1] == D(), D() == D())\n',
+     'yanlış doğru\nyanlış doğru\n[D(a=1), D(a=2)] yanlış doğru doğru\n',
+     None, None, None, None),
+    ("işlev kimliği: döngüde ve iç işlevde",
+     'eski = boş\nl = []\nher i içinde 1..3\n    işlev g(x)\n        döndür x + i\n    yaz(eski == g, g == g)\n    eski = g\n    l.ekle(g)\n'
+     '    l.ekle(i)\nyaz(l[0] == l[2], l[0] == l[0], g içinde l, bul(l, g), say(l, 2))\nişlev yap()\n    işlev iç(x)\n        döndür x\n'
+     '    döndür iç\nişlev karma()\n    işlev iç(x)\n        döndür x\n    döndür [iç, 5, [iç][0] == iç]\na = yap()\n'
+     'yaz(a == a, yap() == yap(), karma() == karma(), karma()[2])\nişlev f(a)\n    döndür a\nv = [f, 5]\n'
+     'yaz(v == [f], [f] == v, [v[0]] == [f], f == uzunluk)\n',
+     'yanlış doğru\nyanlış doğru\nyanlış doğru\nyanlış doğru doğru 4 1\ndoğru yanlış yanlış doğru\nyanlış yanlış doğru yanlış\n',
+     None, None, None, True),
+    ("işlev ve kalıp sözlük anahtarı ve küme ögesi",
+     'kalıp N\n    x = 0\nişlev f(a)\n    döndür a\nişlev g(a, b = 1)\n    döndür a + b\ns = {f: "f", g: "g", N: "N", uzunluk: "uz"}\n'
+     'yaz(s, s[f], s[N], s[uzunluk])\nyaz(f içinde s, büyük_harf içinde s, s.al(büyük_harf, "yok"), s.anahtarlar())\nk = {f, g, f, N, N}\n'
+     'k.ekle(uzunluk)\nk.sil(f)\nyaz(uzunluk(k), k, tekil([f, f, g, N, N]), {f} == {f}, {f: 1} == {g: 1})\nher a, d içinde s\n'
+     '    yaz(a == N, d)\nters = {d: a her a, d için s}\nyaz(ters["N"](4), ters["g"](1))\ndene\n    yaz({N(): 1})\nyakala h\n    yaz(h)\n'
+     'yaz(s[büyük_harf])\n',
+     '{<işlev f(a)>: "f", <işlev g(a, b)>: "g", <kalıp N>: "N", <yerleşik işlev>: "uz"} f N uz\n'
+     'doğru yanlış yok [<işlev f(a)>, <işlev g(a, b)>, <kalıp N>, <yerleşik işlev>]\n'
+     '3 {<işlev g(a, b)>, <kalıp N>, <yerleşik işlev>} [<işlev f(a)>, <işlev g(a, b)>, <kalıp N>] doğru yanlış\nyanlış f\nyanlış g\ndoğru N\n'
+     'yanlış uz\nN(x=4) 2\nSözlük anahtarı olarak hücre<N> türü kullanılamaz.\n',
+     "Sözlükte '<yerleşik işlev>' anahtarı bulunamadı.", 'Mevcut anahtarlar: [<işlev f(a)>, <işlev g(a, b)>, <kalıp N>, <yerleşik işlev>]', 22, True),
+    ("işlev anahtarı: sayaç ve önbellek",
+     'işlev bir()\n    döndür 1\nişlev iki()\n    döndür 2\nsayaç = {}\nher f içinde [bir, iki, bir]\n    sayaç[f] = sayaç.al(f, 0) + 1\n'
+     'yaz(sayaç, küme([bir, iki, bir]))\nkarma = {}\nher x içinde [bir, 5, "a", 5]\n    karma[x] = uzunluk(karma)\n'
+     'yaz(karma, karma[5], bir içinde karma, {bir, 5} == {5, bir})\nönbellek = {}\nişlev hatırla(f)\n    eğer f içinde önbellek değilse\n'
+     '        önbellek[f] = f()\n    döndür önbellek[f]\nyaz(hatırla(bir), hatırla(iki), hatırla(bir), önbellek)\n'
+     'yaz(uzunluk({x => 1, x => 1}))\nönbellek.sil(iki)\nönbellek.sil(iki)\n',
+     '{<işlev bir()>: 2, <işlev iki()>: 1} {<işlev bir()>, <işlev iki()>}\n{<işlev bir()>: 0, 5: 3, "a": 2} 3 doğru doğru\n'
+     '1 2 1 {<işlev bir()>: 1, <işlev iki()>: 2}\n2\n',
+     "Sözlükte '<işlev iki()>' anahtarı bulunamadı.", 'Mevcut anahtarlar: [<işlev bir()>]', 21, True),
+    ("grupla: kesir ve işlev anahtarı",
+     'yaz(grupla([1, 2, 3, 4, 5], x => kesir(x % 3, 2)))\nişlev tek(n)\n    döndür n % 2 == 1\nişlev büyük(n)\n    döndür n > 3\n'
+     'g = grupla([1, 2, 3, 4, 5], n => tek(n) ise tek yoksa büyük)\nyaz(g, g[tek], g[büyük])\nher k, v içinde g\n    yaz(k(3), v)\n',
+     '{1/2: [1, 4], 1: [2, 5], 0: [3]}\n{<işlev tek(n)>: [1, 3, 5], <işlev büyük(n)>: [2, 4]} [1, 3, 5] [2, 4]\ndoğru [1, 3, 5]\nyanlış [2, 4]\n',
+     None, None, None, True),
+    ("tanımından önce kullanılabilen ad",
+     'kalıp Düğüm\n    işlev kur(ad)\n        bu.ad = ad\n    işlev yaprak()\n        döndür Yaprak(bu.ad)\nişlev ana(x)\n'
+     '    döndür yardımcı(x) + 1\nkök = Düğüm("a")\ng = ana\ndene\n    yaz(kök.yaprak())\nyakala h\n    yaz(h)\nkalıp Yaprak\n'
+     '    işlev kur(ad)\n        bu.ad = ad\nyaz(kök.yaprak())\ndene\n    yaz(g(3))\nyakala h\n    yaz(h)\nyaz(ana(3))\nişlev yardımcı(x)\n'
+     '    döndür x * 2\nyaz(g(3))\n',
+     '\'Yaprak\' adında bir değişken veya işlev tanımlanmamış.\nYaprak(ad="a")\n\'yardımcı\' adında bir değişken veya işlev tanımlanmamış.\n',
+     "'yardımcı' adında bir değişken veya işlev tanımlanmamış.", None, 7, True),
+    ("işlevler büyüklükçe karşılaştırılmaz",
+     'işlev f(a)\n    döndür a\ndene\n    yaz(f < uzunluk)\nyakala h\n    yaz(h)\nyaz(f >= büyük_harf)\n',
+     "'işlev' türündeki değerler büyüklük/küçüklük olarak karşılaştırılamaz.\n",
+     "'işlev' türündeki değerler büyüklük/küçüklük olarak karşılaştırılamaz.", _ISLEVI_CAGIR, 7, False),
+    ("işlevlerin en büyüğü olmaz",
+     'işlev f(a)\n    döndür a\nyaz(en_büyük([f, uzunluk]))\n',
+     '',
+     "'işlev' türündeki değerler büyüklük/küçüklük olarak karşılaştırılamaz.", _ISLEVI_CAGIR, 3, None),
+    ("yerleşiğe verilen çalışma anı kalıbı",
+     'kalıp Nokta\n    işlev kur(x, y = 2)\n        bu.x = x\n        bu.y = y\nkalıp İkili\n    işlev kur(x, y)\n        bu.x = x\n'
+     'karma = [Nokta, 5, İkili]\nl = [3, 1]\nyaz(eşle(l, karma[0]), "ab".eşle(karma[0]))\nyaz(süz(l, karma[0]), hepsi_mi(l, karma[0]))\ndene\n'
+     '    yaz(eşle(l, karma[2]))\nyakala h\n    yaz(h)\ndene\n    yaz(sırala(l, karma[0]))\nyakala h\n    yaz(h)\ndene\n'
+     '    yaz(sıralan(Nokta, karma[1]))\nyakala h\n    yaz(h)\n',
+     '[Nokta(x=3, y=2), Nokta(x=1, y=2)] [Nokta(x="a", y=2), Nokta(x="b", y=2)]\n[3, 1] doğru\n\'y\' parametresine değer verilmedi.\n'
+     "'hücre<Nokta>' türündeki değerler sıralanamaz.\n'sıralan' işlevi yalnızca dizi üzerinde çalışır, kalıp verildi.\n",
+     None, None, None, True),
+    ("iletide işlevin metni",
+     'işlev çift(x)\n    döndür x * 2\nyaz(ek([1, 2], "den"), ek(çift, "e"), ek({"a": 1}, "de"))\nyaz(ek(5, çift))\n',
+     '[1, 2]den <işlev çift(x)>e {"a": 1}de\n',
+     "'<işlev çift(x)>' tanınan bir ek değil.", 'Kullanılabilecek ekler: den, de, e, i, in, le, ler, inci, şer, li, siz', 4, None),
+]
+
 DORT_MOTOR_VAKALARI = (DEGILSE_VAKALARI + GIRINTI_VAKALARI + BASIBOS_DAL_VAKALARI + SOZLESME_VAKALARI
                        + YAZIM_VAKALARI + ISLEM_IPUCU_VAKALARI + UYELIK_LISTESI_VAKALARI + ZINCIR_VAKALARI + BOS_KAP_VAKALARI + CAGRI_VAKALARI
                        + YUMUSAK_AD_VAKALARI + IKILI_KURUCU_VAKALARI + JSON_VAKALARI + ISLEV_DEGERI_VAKALARI + IC_ISLEV_VAKALARI
                        + BLOK_ISLEV_VAKALARI + DONUSUM_VAKALARI + TUR_DEGISIR_VAKALARI + TUR_KORUMA_VAKALARI
                        + LISTE_SIRALAMA_VAKALARI + KURUCU_SIRASI_VAKALARI + KUVVET_VAKALARI + MANTIK_HESAP_VAKALARI + DONGULU_YAPI_VAKALARI
-                       + KARISIK_DEGER_VAKALARI)
+                       + KARISIK_DEGER_VAKALARI + KALIP_DEGERI_VAKALARI)
 
 
 class TestDortMotorVakalari(unittest.TestCase):

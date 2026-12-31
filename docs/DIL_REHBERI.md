@@ -1130,6 +1130,28 @@ yaz(Nokta(1, 2) == Nokta(1, 2), Nokta(1, 2) == Nokta(1, 3))
 doğru yanlış
 ```
 
+- **Kalıbın kendisi de bir değerdir:** değişkene, listeye ya da sözlüğe konur, işleve verilir; çağrılınca nesne oluşturur.
+
+```petek
+kalıp Daire:
+    r = 1
+    işlev alan()
+        döndür 3 * bu.r * bu.r
+
+kalıp Kare:
+    en = 1
+    işlev alan()
+        döndür bu.en * bu.en
+
+biçimler = {"daire": Daire, "kare": Kare}
+ş = biçimler["kare"](4)
+yaz(ş, ş.alan(), eşle([1, 2], Daire))
+```
+
+```çıktı
+Kare(en=4) 16 [Daire(r=1), Daire(r=2)]
+```
+
 - **Birbirini gösteren nesneler:** Bir nesne başka bir nesnenin alanında durabilir; ikisi birbirini de gösterebilir: komşu şehirler, üstünü bilen bir ağaç düğümü, çift bağlı liste. `==`, `içinde` ve `kopya` böyle nesnelerde de çalışır. `yaz`, yazmakta olduğu nesneyle yeniden karşılaşınca onu ilk alanıyla kısaltır.
 
 ```petek

@@ -63,8 +63,25 @@ def temsilciler(tur):
     if tur == "küme":
         return [Kume(), Kume([1, None])]
     if tur == "işlev":
-        return [islem]
+        return [islem, _ornek_islev]
+    if tur == "kalıp":
+        return kalip_degeri_ornekleri()
     return None
+
+
+def _ornek_islev(x):
+    """Kullanıcı işlevini temsil eder: metni yerleşiğinkinden ayrıdır, iletisine işlevin metni giren hata kesin sayılmaz."""
+    return x
+
+
+_ornek_islev._petek_islev = "örnek(x)"
+
+
+def kalip_degeri_ornekleri(kaliplar=(("Birinci", ()), ("İkinci", ()))):
+    """Kalıbın kendisini ('f = Nokta') temsil eden örnekler; kaliplar: (adı, metotlarının adları). Hangi kalıp olduğu
+    bilinmiyorsa adları ayrı iki örnek: iletisi ada bağlı hata kesin sayılmaz."""
+    from petek.yorumlayici import KalipNesnesi
+    return [KalipNesnesi(ad, [], dict.fromkeys(metotlar, islem), None, None) for ad, metotlar in kaliplar]
 
 
 def kalip_ornegi(ad):

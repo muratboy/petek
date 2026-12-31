@@ -1342,7 +1342,7 @@ RED_PROGRAMLAR = [
     ("sozluk_noktayla_atama", "değişken s = {\"a\": 1}\ns.a = 5\nyazdır(s)\n"),
     ("kalip_ic_ice", "işlev f():\n    kalıp K:\n        x = 1\n    döndür 1\nyazdır(f())\n"),
     ("kalip_metotla_ayni_adli_alan", "kalıp N:\n    x = 1\n    işlev f()\n        döndür 1\ndeğişken n = N()\nn.f = 2\n"),
-    ("kalip_deger_olarak", "kalıp N:\n    x = 1\nyazdır(N)\n"),
+    ("kalip_dongude", "her i içinde [1, 2]\n    kalıp N:\n        x = i\n    yazdır(N())\n"),
     ("kalip_kucuktur", "kalıp N:\n    x = 1\nyazdır(N() < N())\n"),
     ("bos_olabilen_diziden_dizi", "x = boş\neğer 1 > 0 ise\n    x = [1]\nyazdır(dizi(x))\n"),
     ("s4_ufcs_bildirim_oncesi_golge", "işlev iki(x):\n    döndür x * 2\nişlev dene_f():\n    a = (5).iki()\n    değişken iki = x => x + 100\n    döndür a + (5).iki()\nyazdır(dene_f())\n"),
@@ -1369,6 +1369,8 @@ TUZAK_PROGRAMLAR = [
     # Yığın koruması: sonsuz özyineleme iletisiz SIGSEGV yerine açık iletiyle durur; sınır yorumlayıcınınkinden farklı
     # olduğundan dene ile yakalanmaz. Kuyruk özyinelemesi -fno-optimize-sibling-calls sayesinde sonsuz döngüye dönmez.
     ("a33_ozyineleme_dene_icinde_yakalanmaz", 'işlev f(n):\n    döndür f(n + 1) + 1\ndene\n    yazdır(f(0))\nyakala e\n    yazdır("yakalandı:", e)\nişlev derinlik(n):\n    eğer n == 0 ise\n        döndür 0\n    döndür derinlik(n - 1) + 1\ndene\n    yazdır(derinlik(3000))\nyakala e\n    yazdır("3000:", e)\nyazdır("son")\n', "yığın sınırı aşıldı"),
+    ("ozyineleme_kalip_alaninda", "kalıp A\n    b = B()\nkalıp B\n    a = A()\nyazdır(A())\n", "'A' işlevi kendini çok fazla çağırdı; derlenmiş programın"),
+    ("ozyineleme_kurulusta", "kalıp K\n    işlev kur(n)\n        bu.n = K(n + 1)\nyazdır(K(1))\n", "'K' işlevi kendini çok fazla çağırdı; derlenmiş programın"),
     ("ozyineleme_kuyruk_cagrisi_sonsuz", 'işlev f(n):\n    döndür f(n + 1)\nyazdır(f(0))\n', "yığın sınırı aşıldı"),
     ("tasma_64_bit", "değişken x = 1\n70 kez tekrarla:\n    x *= 2\nyazdır(x)\n", "64 bit"),
     ("negatif_us", "değişken e = -1\nyazdır(2 ** e)\n", "Negatif üs"),
@@ -2663,11 +2665,11 @@ class TestIncelemeTuru2Derleme(unittest.TestCase):
         ("bu_kendisi_kurucu", "kalıp K\n    değişken x = 0\n    işlev kur(kendisi, a)\n        bu.x = a\n    işlev g(bu)\n"
                               "        kendisi.x += 1\n        döndür bu.x\nyazdır(K(41).g())\n"),
         ("tanim_sirasi_gecerli", "işlev g() = f(1)\nişlev f(x) = x + 1\nyazdır(g())\n"),
+        ("once_cagri_dolayli", "işlev g() = f(1)\nyazdır(g())\nişlev f(x) = x\n"),
         ("satir_basi_parantez", 'eğer yanlış ise\n    yazdır("içeride")\n(1 + 2) -> yazdır\n[4, 5] -> yazdır\n'),
     ]
     RED = [
         ("once_cagri_islev", "yazdır(f(1))\nişlev f(x) = x * 2\n", "Bu programda hata var (Satır 1): 'f' işlevini tanımından önce çağırıyorsun."),
-        ("once_cagri_dolayli", "işlev g() = f(1)\nyazdır(g())\nişlev f(x) = x\n", "'f' işlevi tanımlandığı satırdan önce kullanılıyor"),
         ("once_cagri_kalip", "k = K()\nkalıp K\n    değişken x = 1\n", "Bu programda hata var (Satır 1): 'K' kalıbını tanımından önce çağırıyorsun."),
     ]
 
@@ -3737,6 +3739,35 @@ class TestBlokIslevDerleme(unittest.TestCase):
                     self.assertEqual(c, y)
 
     @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_yuklenen_dosyanin_kaliplari(self):
+        """Yüklenen dosyanın iki kez tanımlanan, değer olarak verilen ve programınkiyle aynı adı taşıyan kalıpları."""
+        kovan = ('kalıp Araç\n    işlev kur(ad)\n        bu.ad = ad\n    işlev eski()\n        döndür "eski {bu.ad}"\nilk = Araç("ilk")\n'
+                 'kalıp Araç\n    işlev kur(ad, hız = 10)\n        bu.ad = ad\n        bu.hız = hız\n    işlev eş()\n'
+                 '        döndür Araç(bu.ad + "2", bu.hız * 2)\nkalıp Kutu\n    içerik = boş\n    işlev koy(x)\n        bu.içerik = x\n'
+                 '        döndür bu\n    işlev hazır(x)\n        döndür Kutu().koy(x)\n    işlev içi()\n        döndür bu.içerik\n'
+                 'işlev üret(k, x)\n    döndür k(x)\nseçilen = Kutu\nişlev geç(x)\n    döndür sonra(x)\n')
+        ana = ('kullan "m" m olarak\nyaz(m.ilk.eski(), m.Araç("tren").eş(), m.üret(m.Araç, "bisiklet"), m.Kutu.hazır(3))\n'
+               'yaz(m.seçilen == m.Kutu, m.seçilen().koy("x"), m.Kutu)\nkalıp Kutu\n    renk = "mavi"\n'
+               'her k içinde [Kutu, m.Kutu, m.Araç]\n    dene\n        yaz(k, k())\n    yakala h\n        yaz(h)\n'
+               's = {Kutu: "benim", m.Kutu: "onun"}\nyaz(s, s[m.seçilen], Kutu == m.Kutu, Kutu() == m.Kutu())\n'
+               'dene\n    yaz(m.geç(1))\nyakala h\n    yaz(h)\ndene\n    yaz(m.Kutu.olmaz())\nyakala h\n    yaz(h)\nyaz(m.Kutu.içi())\n')
+        with tempfile.TemporaryDirectory(prefix="petek_kovan_kalip_") as td:
+            with open(os.path.join(td, "m.bal"), "w", encoding="utf-8") as f:
+                f.write(kovan)
+            (_ad, _b, y, sonuclar), = _vakalari_isle(td, [("ana", ana, None)])
+            self.assertEqual(y[0], 1)
+            self.assertTrue(y[1].startswith(
+                'eski ilk Araç(ad="tren2", hız=20) Araç(ad="bisiklet", hız=10) Kutu(içerik=3)\ndoğru Kutu(içerik="x") <kalıp Kutu>\n'
+                '<kalıp Kutu> Kutu(renk="mavi")\n<kalıp Kutu> Kutu(içerik=boş)\n\'ad\' parametresine değer verilmedi.\n'
+                '{<kalıp Kutu>: "benim", <kalıp Kutu>: "onun"} onun yanlış yanlış\n'
+                "'sonra' adında bir değişken veya işlev tanımlanmamış.\n'Kutu' kalıbında 'olmaz' metodu bulunamadı.\n"), y[1])
+            self.assertIn("m.bal - Satır 21, Sütun 16\n  'bu' adında bir değişken veya işlev tanımlanmamış.", y[1])
+            for kip, (d_rc, d_cikti), c in sonuclar:
+                with self.subTest(kip=kip):
+                    self.assertEqual(d_rc, 0, d_cikti)
+                    self.assertEqual(c, y)
+
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
     def test_yuklenen_dosyada_islevden_atama(self):
         with tempfile.TemporaryDirectory(prefix="petek_blok_islev_atama_") as td:
             with open(os.path.join(td, "m.bal"), "w", encoding="utf-8") as f:
@@ -3756,7 +3787,7 @@ class TestBlokIslevDerleme(unittest.TestCase):
                 ("yakala", "dene\n    yaz(1 / 0)\nyakala h\n    işlev f()\n        döndür h\n    yaz(f())\n",
                  "'yakala h' bloğunda tanımlanan bir iç işlev ya da kısa işlev hata değişkenini kullanıyor"),
                 ("sozluk", "işlev f(x)\n    döndür x\nf = {1: 2}\nyaz(f)\n", "'f' önce 1 parametreli işlev (Satır 1), sonra sözlük[tam, tam] oluyor (Satır 3)"),
-                ("kalip", "kalıp f\n    a = 1\neğer doğru ise\n    işlev f(x)\n        döndür x\n", "'f' hem kalıp hem işlev olarak tanımlanıyor"),
+                ("kalip", "her i içinde [1]\n    kalıp D\n        a = i\n", "döngünün içinde tanımlanan kalıp ('D') derlenmiyor"),
             ):
                 with self.subTest(ad):
                     yol = os.path.join(td, ad + ".bal")
@@ -6543,15 +6574,14 @@ class TestYuklenenDosyaninKoduDerleme(unittest.TestCase):
 
     ONCE_KULLANIM = [
         ("islev", "yaz(f(1))\nişlev f(x) = x\n", "'f' işlevini tanımından önce çağırıyorsun.", 1),
-        ("islev_uzerinden", "işlev g() = f(1)\nyaz(g())\nişlev f(x) = x\n", "'f' işlevi tanımlandığı satırdan önce kullanılıyor", 2),
+        # Başka işlevin ya da çalışmayabilen dalın üzerinden kullanım derlenir: ad çalışırken yorumlayıcıdaki gibi tanımsızdır
+        ("islev_uzerinden", "işlev g() = f(1)\nyaz(g())\nişlev f(x) = x\n", None, None),
         ("kalip", "x = 1\nk = K()\nkalıp K:\n    x = 1\n", "'K' kalıbını tanımından önce çağırıyorsun.", 2),
         # Derlenince yerleşik yerine programın kendi işlevi çağrılırdı
         ("yerlesik_adi", "yaz(mutlak(-5))\nişlev mutlak(x) = x\n", "'mutlak' işlevi tanımlandığı satırdan önce kullanılıyor", 1),
         ("ufcs", "yaz(5.f())\nişlev f(x) = x\n", "'f' işlevini tanımından önce çağırıyorsun.", 1),
-        ("yoksa_eger", "a = 2\neğer a == 1 ise\n    yaz(1)\nyoksa eğer a == 2 ise\n    yaz(f(1))\nişlev f(x) = x\n",
-         "'f' işlevi tanımlandığı satırdan önce kullanılıyor", 2),
-        ("secim_dali", 'a = 2\na değerine göre\n    2 ise yaz(f(1))\n    değilse yaz(0)\nişlev f(x) = x\n',
-         "'f' işlevi tanımlandığı satırdan önce kullanılıyor", 2),
+        ("yoksa_eger", "a = 2\neğer a == 1 ise\n    yaz(1)\nyoksa eğer a == 2 ise\n    yaz(f(1))\nişlev f(x) = x\n", None, None),
+        ("secim_dali", 'a = 2\na değerine göre\n    2 ise yaz(f(1))\n    değilse yaz(0)\nişlev f(x) = x\n', None, None),
         ("ortulen_sabit", "yaz(pi)\npi = 5\nyaz(pi)\n", "yerleşik sabit 'pi' gölgelenmeden önce okunuyor", 1),
         # Parametre, küme kurucu değişkeni, alan ve başka nesnenin niteliği aynı adlı işlevi kullanmaz
         ("parametre", "işlev g(f) = f + 1\nyaz(g(1), [f her f için [1]], (f => f)(2))\nişlev f(x) = x\n", None, None),
@@ -6599,7 +6629,7 @@ class TestYuklenenDosyaninKoduDerleme(unittest.TestCase):
             ("yakala bloğunda aynı adlı öge", yakala.format('kullan "kovan"'), "hata değişkeniyle aynı adlı bir öge aktarıyor"),
             ("yakala bloğunda aynı adlı dosya", yakala.format('kullan "h"'), "aynı adlı yeni bir modül adı bildiriliyor"),
             ("kovanın işlevini blokta yeniden tanımlama", 'kullan "kovan"\ndene\n    işlev f(x) = x\nyakala e\n    yaz(e)\nyaz(f(3))\n', "'f' adı hem modülden aktarılıyor"),
-            ("dene içinde kalıp", 'kullan "kovan" m olarak\ndene\n    kalıp K:\n        x = 1\nyakala e\n    yaz(e)\n', "iç içe kalıp tanımı"),
+            ("döngü içinde kalıp", 'kullan "kovan" m olarak\nher i içinde [1]\n    kalıp K:\n        x = 1\n', "döngünün içinde tanımlanan kalıp"),
             ("akış ekinin döndürdüğü modül", 'kullan "kovan" m olarak\ny = m.f(5)ıp\n', "modül nesnesi değer olarak kullanılamaz"),
             # 'kullan'dan önce yerleşik, sonra kovanın işlevi çağrılırdı
             ("yerleşik adlı işlev, önce", 'işlev g(l) = uzunluk(l)\nyaz(g([1]))\nkullan "ortu"\n', "'kullan' satırından önce kullanılıyor"),

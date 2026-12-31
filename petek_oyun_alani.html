@@ -1020,6 +1020,8 @@ class Kume {   // calisma.Kume: ekleme sıralı; elemanlar sözlük anahtarı e�
   get boyut() { return this.m.size; }
 }
 class HashlenemezHata { constructor(deger) { this.deger = deger; } }
+const KIMLIK_NOLARI = new WeakMap();   // işlev, kalıp ve metotlar kimlikleriyle ayrılır (Python: object.__hash__)
+let sonKimlikNo = 0;
 function anahtarKodu(v) {
   if (v === null) return "N";
   if (v === true) return "S:1";
@@ -1046,6 +1048,10 @@ function anahtarKodu(v) {
     return "D:" + (negatif ? "-" : "") + k.toString() + "e" + us;
   }
   if (Array.isArray(v) || v instanceof Sozluk || v instanceof Kume || v instanceof OrnekNesnesi) throw new HashlenemezHata(v);
+  if (v instanceof KullaniciIslevi || v instanceof YerlesikIslev || v instanceof KalipNesnesi || v instanceof BagliMetot) {
+    if (!KIMLIK_NOLARI.has(v)) KIMLIK_NOLARI.set(v, ++sonKimlikNo);
+    return "F:" + KIMLIK_NOLARI.get(v);
+  }
   ret("Bu tür sözlük anahtarı olarak çevrimdışı motorda desteklenmiyor");
 }
 
@@ -4916,7 +4922,7 @@ function islem(sol, islec, sag) {
   }
   if (islec === "<" || islec === "<=" || islec === ">" || islec === ">=") {
     const tSol = turAdi(sol), tSag = turAdi(sag);
-    if (pyTur(sol) !== pyTur(sag) && !(sayiMi(sol) && sayiMi(sag))) {
+    if (tSol !== tSag && pyTur(sol) !== pyTur(sag) && !(sayiMi(sol) && sayiMi(sag))) {
       throw czh(`Farklı türler karşılaştırılamaz: '${tSol}' ve '${tSag}'.`, islenenIpucu([sol, sag]));
     }
     let c;
@@ -6746,7 +6752,7 @@ function enUcBul(y, dizi, anahtar, islevAdi, enBuyukMu) {
 }
 function metinSayiMi(m) {      // yerlesik._metin_sayi_mi
   let s = pyStrip(m);
-  if (/[^\x00-\x7f]/.test(s) && /\p{N}/u.test(s)) ret("ASCII dışı rakamlar");
+  if (/(?=[^\x00-\x7f])\p{N}/u.test(s)) ret("ASCII dışı rakamlar");
   if (s.startsWith("+") || s.startsWith("-")) s = s.slice(1);
   if (!s) return false;
   const p = s.split(".");
@@ -6906,15 +6912,13 @@ function yumusarMi(kelime, govde) {  // yerlesik._yumusar_mi; govde: ünlü dü�
   return !(govde[govde.length - 1] === "k" && !TUM_UNLULER.includes(onceki) && onceki !== "n");
 }
 function yerlesikEk(deger, ekAdi) {
-  if (typeof ekAdi !== "string") ret("Ek adı metin değil");
-  const ekStr = turkceKucuk(pyStrip(ekAdi));
-  if (!sahip(EK_GRUPLARI, ekStr)) throw czh(`'${ekAdi}' tanınan bir ek değil.`, { ipucu: "Kullanılabilecek ekler: den, de, e, i, in, le, ler, inci, şer, li, siz" });
+  const ekStr = turkceKucuk(pyStrip(metne(ekAdi)));
+  if (!sahip(EK_GRUPLARI, ekStr)) throw czh(`'${metne(ekAdi)}' tanınan bir ek değil.`, { ipucu: "Kullanılabilecek ekler: den, de, e, i, in, le, ler, inci, şer, li, siz" });
   const grup = EK_GRUPLARI[ekStr];
   let metinDeger, sayiMiF;
   if (typeof deger === "bigint" || deger instanceof Ondalik || deger instanceof Kesir) { metinDeger = metne(deger); sayiMiF = true; }
   else if (typeof deger === "string") { metinDeger = deger; sayiMiF = metinSayiMi(metinDeger); }
-  else if (typeof deger === "boolean" || deger === null) { metinDeger = metne(deger); sayiMiF = metinSayiMi(metinDeger); }  // doğru, boş
-  else ret("Metin ya da sayı olmayan değere ek");
+  else { metinDeger = metne(deger); sayiMiF = metinSayiMi(metinDeger); }  // doğru, boş, [1, 2]
   let sonKelime;
   if (deger instanceof Kesir) {
     sonKelime = tamsayiSonKelimesi(deger.p);  // kesir paydasıyla okunur ("dörtte üç"); ek paya uyar
@@ -6995,10 +6999,8 @@ function yerlesikSayi(v) {
       return BigInt(temiz);
     }
     if (/^[+-]?([0-9]+\.[0-9]*|\.[0-9]+)$/.test(temiz)) return ondalikMetinden(temiz.replace(/^\+/, ""));
-    // Python int()/Decimal() bunları da kabul edebilir: alt çizgi, üs, inf/nan, ASCII dışı rakam
-    if (temiz.includes("_") || /^[+-]?(inf|infinity|s?nan[0-9]*)$/i.test(temiz) || /[0-9.]e[+-]?[0-9]/i.test(temiz) || /[^\x00-\x7f]/.test(temiz) && /\p{N}/u.test(temiz)) {
-      ret("Bu sayı yazımı çevrimdışı motorda desteklenmiyor");
-    }
+    // Python Decimal() noktalı sayıda üs de kabul eder
+    if (/^[+-]?([0-9]+\.[0-9]*|\.[0-9]+)e[+-]?[0-9]+$/i.test(temiz)) ret("Bu sayı yazımı çevrimdışı motorda desteklenmiyor");
     try { return yazidanSayiyaCevir(v); }
     catch (e) {
       if (czhMi(e)) throw czh(`'${v}' bir sayıya dönüştürülemedi.`, { ipucu: "Metnin yalnızca rakamlardan oluştuğundan emin ol." });
@@ -7084,7 +7086,7 @@ function pyJsonDumps(deger, girinti) {
           else if (k === true) ks = '"true"';
           else if (k === false) ks = '"false"';
           else if (k === null) ks = '"null"';
-          else ret("json_metin: desteklenmeyen sözlük anahtarı türü");
+          else throw czh(`JSON metnine dönüştürme hatası: JSON'da sözlük anahtarı olarak '${turAdi(k)}' türü kullanılamaz.`);
           ciftler.push(`${ks}: ${yaz(x, derinlik + 1)}`);
         }
         if (!girintili) return "{" + ciftler.join(", ") + "}";
@@ -7092,7 +7094,8 @@ function pyJsonDumps(deger, girinti) {
         return "{\n" + ic + ciftler.join(",\n" + ic) + "\n" + dis + "}";
       } finally { gorulen.delete(v); }
     }
-    ret("json_metin: JSON'a dönüştürülemeyen tür (Python hata iletisi)");
+    if (v instanceof Sozluk) ret("json_metin: modül");
+    throw czh(`'${turAdi(v)}' türündeki değer JSON metnine dönüştürülemez.`);
   }
   return yaz(deger, 0);
 }

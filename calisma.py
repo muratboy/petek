@@ -1733,7 +1733,7 @@ def islem(sol, islec, sag):
     if islec in ('<', '<=', '>', '>='):
         tur_sol = turkce_tur_adi(sol)
         tur_sag = turkce_tur_adi(sag)
-        if type(sol) != type(sag) and not (isinstance(sol, (int, Decimal)) and isinstance(sag, (int, Decimal))):
+        if tur_sol != tur_sag and type(sol) != type(sag) and not (isinstance(sol, (int, Decimal)) and isinstance(sag, (int, Decimal))):
             raise CalismaZamaniHatasi(
                 f"Farklı türler karşılaştırılamaz: '{tur_sol}' ve '{tur_sag}'.",
                 ipucu=islenen_ipucu(sol, sag)

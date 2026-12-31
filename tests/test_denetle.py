@@ -1601,17 +1601,19 @@ class TestDenetleKesinHatalar(unittest.TestCase):
             "karışık değer: alanı olmayan değerde okuma, ipucu kalıbın adını söyler",
             "karışık değer: noktayla atamada sözlük baştan, öteki değerler sağ taraftan sonra durur",
             "karışık değer: alanla karşılaştıran _daş", "karışık değer: _daş kökü işlev değilse argümandan önce durur",
-            "karışık değer: alanı olmayan nesnede bileşik atama ve adlı sözlük"}
+            "karışık değer: alanı olmayan nesnede bileşik atama ve adlı sözlük", "kalıbın adına değer verme",
+            "blokta kalıp: birbirini kuran kalıplar", "işlev ve kalıp sözlük anahtarı ve küme ögesi", "işlev anahtarı: sayaç ve önbellek",
+            "tanımından önce kullanılabilen ad", "işlevlerin en büyüğü olmaz", "iletide işlevin metni"}
         # 'dene' içinde bilerek denenirken de bildirilir (hata sayısı)
         yakalanan = {"sabit_yakalanir": 1, "tanımsız işleve adlı argüman": 1, "koşullu hata: dene ile yakalanır": 1,
                      "koşullu hata: anahtar, eleman ve atama": 1, "karışık değer: yerleşikte eksik ve fazla argüman dene içinde": 2,
                      "kalıba fazla argüman verip alanını okumak dene içinde": 4, "koşullu hata: yanlış sayıda argüman": 4,
-                     "nesnede kaldırılan eklen": 1}
+                     "nesnede kaldırılan eklen": 1, "kalıp değeri: hatalar": 4}
         # Tanımsız adın, sabite atamanın ve boş nesnenin denetimdeki iletisi eskiden beri farklıdır; satır aynıdır
         kendi_iletisi = {"anahtar_tirnaksiz", "sirada_tirnaksiz", "sabite_atama", "sabite_ekleme", "sabit_coklu_atama", "sabit_dongude",
                          "oneri_uzak_ad", "oneri_yakin_ad", "bos_nokta", "iç işlev: önerilen ad dıştakinin",
                          "karışık değer: yakalanmayan eksik nitelik önerisi",
-                         "karışık değer: değişkendeki işlev ve kalıp noktayla çağrılır"}
+                         "karışık değer: değişkendeki işlev ve kalıp noktayla çağrılır", "kalıbın adıyla okunan metot"}
         for ad, kod, _cikti, ileti, ipucu, satir, _derleme in DORT_MOTOR_VAKALARI:
             if ad == "koşullu hata: çalışmayan dal":  # hiç çalışmayan satırdaki hatalar da bildirilir
                 continue
