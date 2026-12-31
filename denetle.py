@@ -147,7 +147,7 @@ _DENENEN_YERLESIKLER = frozenset(map(ascii_katla, (
     "karakter_sayısı", "karakterler",
     "karekök", "kes_böl", "kes_kalan", "kesir", "kesişim", "kosinüs", "küçük_harf", "küme", "kırp", "ln", "logaritma", "mutlak", "negatif_mi",
     "ortalama", "pay", "payda", "pozitif_mi", "say", "sayı", "sayı_okunuşu", "sayı_yaz", "sağa_kaydır", "sil", "sinüs", "sola_kaydır",
-    "sırala", "sıralan", "taban", "tanjant", "tavan", "tek_mi", "tekil", "tekilleş", "temizlen", "ters", "terslen", "toplam",
+    "sırala", "sıralan", "taban", "tanjant", "tavan", "tek_mi", "tekil", "tekilleş", "temizle", "temizlen", "ters", "terslen", "toplam",
     "süz", "süzül", "uzunluk", "yakın_mı", "yazıdan_sayı", "yuvarla", "üstel",
 )))
 _SAYISAL_TURLER = ("sayı", "kesir", "mantık")
@@ -326,6 +326,18 @@ class IslevSembolu(Sembol):
         self.zorunlu_parametre_sayisi = len(self.parametreler) - len(self.varsayilanlar)
         self.maks_parametre_sayisi = len(self.parametreler)
         self.kovan = None  # eğitim kipinde 'kullan' ile gelen işlevin kovanı (KovanUyeleri)
+        self.yerlesik = None  # değişkende duran yerleşiğin adı (f = yuvarla)
+
+
+@functools.lru_cache(maxsize=None)
+def _yerlesik_islev_sembolu(ad):
+    """Değişkene verilen yerleşiğin (f = yuvarla) imzası; parametre tablosunda değilse None. Adı, iletilerdeki asıl adıdır."""
+    asil, parametreler = getattr(_yerlesik_ortami().get(ad), "_petek_bilgi", None) or (None, ())
+    if asil is None:
+        return None
+    sembol = IslevSembolu(asil, [p for p, _v in parametreler], None, {p: None for p, v in parametreler if v is not _VARSAYILAN_YOK})
+    sembol.yerlesik = asil
+    return sembol
 
 
 def tum_kaliplar_degistiren_metotlari_analiz_et(kaliplar_dict, islevler_dict=None):
@@ -702,7 +714,7 @@ def _tanim_kimligi(s):
     """Denetimde birbirinin yerini tutan semboller (aynı imzalı işlevler, aynı türde bildirilmiş değişkenler) aynı kimliği verir."""
     if isinstance(s, IslevSembolu):
         return (
-            "işlev", tuple(s.parametreler), tuple(s.varsayilanlar),
+            "işlev", s.yerlesik, tuple(s.parametreler), tuple(s.varsayilanlar),
             tuple((p, t.metin()) for p, t in s.parametre_turleri.items()),
             s.donus_turu and (s.donus_turu.metin(), id(s.kovan)),
         )
@@ -1747,6 +1759,8 @@ class Denetleyici:
                 return s
             if s is not None and s.cagrilabilir is not None:
                 return s.cagrilabilir
+            if s is not None and s.tur == "yerleşik":
+                return _yerlesik_islev_sembolu(dugum.ad)
         if isinstance(dugum, NitelikErisimDugumu):
             mod = self._modul_uyeleri_bul(dugum.hedef, kapsam)
             if mod is not None:
@@ -3122,7 +3136,8 @@ class Denetleyici:
 
             # Yerleşik işlev denetimi
             elif sembol is not None and sembol.cagrilabilir is not None:
-                self._argumanlari_denetle(d, sembol.cagrilabilir)
+                if self._argumanlari_denetle(d, sembol.cagrilabilir) and getattr(sembol.cagrilabilir, "yerlesik", None):
+                    self._yerlesigi_denetle(sembol.cagrilabilir.yerlesik, d, d.argumanlar, kapsam)
             elif islev_adi in YERLESIK_PARAMETRELERI and (sembol is None or sembol.tur == "yerleşik"):
                 if self._argumanlari_denetle(d, islev_adi) and sembol is not None:
                     self._yerlesigi_denetle(islev_adi, d, d.argumanlar, kapsam)

@@ -1536,7 +1536,7 @@ KESIN_ISLEM_VAKALARI = [
 ]
 # Argüman sayısı ve adları: yerleşik, işlev, kurucu, kurucusuz kalıp, metot ve noktalı çağrı
 ARGUMAN_VAKALARI = [
-    'yaz(uzunluk())\n', 'yaz(uzunluk("a", "b"))\n', 'yaz(yuvarla(1.5, basamk: 2))\n', 'l = [1]\nl.ekle()\n', 'l = [1]\nl.ekle(1, 2)\n',
+    'yaz(uzunluk())\n', 'yaz(uzunluk("a", "b"))\n', 'yaz(yuvarla(1.5, basamk: 2))\n', 'l = [1]\nl.ekle()\n', 'l = [1]\nl.ekle(1, 2)\n', 'l = [1]\nl.temizle()\n',
     'işlev f(a, b)\n    döndür a\nyaz(f(1))\n', 'işlev f(a, b)\n    döndür a\nyaz(f(1, 2, 3))\n', 'işlev f(a, b)\n    döndür a\nyaz(f(1, c: 2))\n',
     'işlev f(a, b)\n    döndür a\nyaz(f(1, a: 2))\n', 'işlev f(b)\n    döndür b\nyaz(f(b: 1, b: 2))\n', 'işlev f(a, b = 3)\n    döndür a + b\nyaz(f())\n',
     'işlev f(a, b)\n    döndür a\nyaz(5.f())\n', 'işlev f(a, b)\n    döndür a\nyaz(5.f(1, 2))\n',
@@ -1607,7 +1607,11 @@ class TestDenetleKesinHatalar(unittest.TestCase):
             "json_metin: metne çevrilemeyen anahtar", "sözlük anahtarı: anahtar olamayan çalışma anı değeri",
             "hiç dönmeyen işlev: çağrının değeri yoktur", "anahtar ya da ölçüt olamayan değer",
             "yerleşiğe hep yanlış türde argüman", "değeri hiç oluşmayan argüman: çağrı yapılmaz",
-            "çizim: geçersiz renk işlevde"}
+            "çizim: geçersiz renk işlevde", "yerleşik değer: her argüman biçimi", "işlev alan yerleşik değer olarak",
+            "yerleşik değer: iç içe çağrıda hatanın satırı", "yerleşik değer: kalıp alanında",
+            "yerleşiğin adlı argümanları yazıldığı sırayla", "yerleşik değer: türü değişen değişken",
+            "yerleşik değer: ölçütlü sıralamada hatanın satırı",
+            "yerleşiğe verilen işlevin parametre sayısı"}
         # 'dene' içinde bilerek denenirken de bildirilir (hata sayısı)
         yakalanan = {"sabit_yakalanir": 1, "tanımsız işleve adlı argüman": 1, "koşullu hata: dene ile yakalanır": 1,
                      "koşullu hata: anahtar, eleman ve atama": 1, "karışık değer: yerleşikte eksik ve fazla argüman dene içinde": 2,
@@ -1632,6 +1636,19 @@ class TestDenetleKesinHatalar(unittest.TestCase):
                     self.assertEqual(hatalar[0][2], satir)
                 elif hatalar or ad not in susabilir:
                     self.assertEqual(hatalar[0] if hatalar else None, (ileti, ipucu, satir))
+
+    def test_degiskende_duran_yerlesik(self):
+        """'f = yuvarla' sonrasında 'f(1, 2, 3)' doğrudan çağrı gibi denetlenir; hangi yerleşik olduğu belli değilse susulur."""
+        from petek.tests.test_cevirici import _hata_ipucu
+        for kod in ("f = yuvarla\nyaz(f(1, 2, 3))\n", 'f = yuvarla\nyaz(f("x"))\n', "f = bit_ve\nyaz(eşle([1, 2], f))\n", "yaz(sırala([2, 1], ekle))\n",
+                    "f = eşle\nyaz(f([1, 2], (a, b) => a))\n", "f = eşle\nyaz(f([1, 2], 5))\n", "s = sil\ns([1], 2, 3)\n", "h = en_kucuk\nh()\n",
+                    'uzunluk = büyük_harf\nuzunluk("a", 2)\n', "f = yuvarla\nyaz(f(1.5, basamk: 3))\n"):
+            with self.subTest(kod):
+                self.assertEqual([(h.mesaj, h.ipucu, h.satir) for h in denetle_kaynak(kod)[0]], [_hata_ipucu("yorumlayici", kod)[1:]])
+        for kod in ("k = uzunluk(argümanlar()) > 0\nf = taban\nk ise f = böl\nyaz(f(1.5, 2))\n", "f = yaz\nf(1, 2, 3)\ng = dizi\ng(1, 2)\n",
+                    'f = yuvarla\nişlev g()\n    döndür f("a b")\nf = böl\nyaz(g())\n', "f = yuvarla\nyaz(f(1.5), f(1.5, 1), f(basamak: 1, sayı: 2))\n"):
+            with self.subTest(kod):
+                self.assertEqual(denetle_kaynak(kod)[0], [])
 
     def test_noktayla_cagrilan_deger(self):
         """'x.y()' satırında 'y' bir değerse denetleyici hangi adın işlev olmadığını söyler; ipucu çalışma anındakidir."""

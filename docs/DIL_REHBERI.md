@@ -1589,6 +1589,8 @@ Tür adları: `sayı`, `tam`, `gerçek`, `metin`, `mantık`, `herhangi`; diziler
 
 `eğer` `ise` `değilse` `yoksa` `boşsa` `iken` `için` `içinde` `içinden` `içindeki` `ve` `veya` `değil` `doğru` `yanlış` `boş` `yok` `işlev` `döndür` `kır` `devam` `dene` `yakala` `kalıp` `değişken` `sabit` `kullan`
 
+Yalnız `işlev`, çağrıda argüman adı olarak yazılabilir: `eşle(l, işlev: x => x * 2)`.
+
 **Yumuşak anahtar kelimeler** yalnız ilgili yapının beklendiği yerde özel anlam taşır; başka yerde sıradan ad olabilir (`son = l[-1]`, `adım = 2`, `görev = "ödev"`):
 
 `son` `adım` `kadar` `kez` `tekrarla` `sürekli` `olana` `her` `arası` `arasında` `yap` `döngü` `görev` `eylem` `işlem` `fonksiyon` `ver` `üret` `seç` `durum` `göre` `değerine` `kovan` `hücre` `arı` `başlat` `aksilik` `olursa` `bu` `kendisi` `olarak` `döndürür` `olmazsa` `olmalı` `süresince` `örnekler`

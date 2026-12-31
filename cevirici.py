@@ -465,8 +465,6 @@ def _p_cagir(hedef, hedef_adi, args, adli_args=None, satir=0, dosya_adi="<kod>",
         mesaj, ipucu = _c.derinlik_siniri_iletisi(hedef_adi)
         raise CalismaZamaniHatasi(mesaj, satir=satir, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod, ipucu=ipucu) from None
     except PetekHatasi as ph:
-        if isinstance(ph.__cause__, TypeError):  # yerleşik (sırala) işlevden gelen TypeError'ı kendi iletisiyle örttü
-            _geri_cagri_hatasi(ph.__cause__, [*args, *(a[1] for a in adli_args)], satir, dosya_adi, kaynak_kod)
         if _baglama_hatasi_mi(ph.__traceback__.tb_next):  # yerleşik, işlevi (l.eşle(f)) yanlış sayıda argümanla çağırdı
             ph.satir, ph.dosya_adi, ph.kaynak_kod = satir, dosya_adi, kaynak_kod
         raise _konumu_tamamla(ph, satir, dosya_adi, kaynak_kod)

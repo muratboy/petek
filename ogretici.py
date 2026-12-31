@@ -1997,11 +1997,12 @@ def _motor_varsayilani(deger):
 
 def _motor_imzasi(fn):
     import inspect
+    from petek.calisma import imza_parametre_adi
     try:
         imza = inspect.signature(fn)
     except (TypeError, ValueError):
         return None
-    poz = [[p.name, p.default is not inspect.Parameter.empty] for p in imza.parameters.values()
+    poz = [[imza_parametre_adi(p.name), p.default is not inspect.Parameter.empty] for p in imza.parameters.values()
            if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)]
     return {"p": poz, "v": any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in imza.parameters.values())}
 

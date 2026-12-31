@@ -3903,11 +3903,11 @@ class TestOneri81(unittest.TestCase):
         self.assertIn("girinti parametresi bir tam sayı veya metin olmalıdır", str(ctx3.exception.mesaj))
 
     def test_sirala_anahtar_islevi_ve_siralanabilirlik_hatalari(self):
-        """sırala() geçersiz anahtar arite hatasını ve sıralanamayan tür hatasını açıkça bildirir."""
+        """sırala() ölçüt işlevinin eksik parametresini ve sıralanamayan tür hatasını açıkça bildirir."""
         kod_arite = "sırala([1, 2], ekle)"
         with self.assertRaises(CalismaZamaniHatasi) as ctx1:
             calistir_ve_cikti_al(kod_arite)
-        self.assertIn("anahtar işlevi çağrılamadı veya geçersiz argüman aldı", str(ctx1.exception.mesaj))
+        self.assertEqual(ctx1.exception.mesaj, "'eleman' parametresine değer verilmedi.")
 
         kod_sozluk = 'sırala([{"a": 1}, {"b": 2}])'
         with self.assertRaises(CalismaZamaniHatasi) as ctx2:

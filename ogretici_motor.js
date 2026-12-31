@@ -3172,7 +3172,7 @@ class SozdizimCozumleyici {
         for (;;) {
           const b = this.mevcut();
           if ((this.adMi(b) || this.sertKelimeMi(b)) && this.i + 1 < this.b.length && this.b[this.i + 1].tur === "IKI_NOKTA") {
-            if (this.sertKelimeMi(b)) this.sertKelimeHatasi(b);
+            if (this.sertKelimeMi(b) && asciiKatla(this.kelime(b)) !== "islev") this.sertKelimeHatasi(b);     // eşle(l, işlev: f)
             const adB = this.ilerle();
             this.ilerle();
             const deger = this.ifade();
@@ -5462,7 +5462,7 @@ class Yorumlayici {
       const h = this.imzaUyusmazligi(hedef, hedefAdi, args, d, aliciIfadesi);
       if (h) throw h;
     }
-    if (!hedef.uygula) ret(`'${hedefAdi}' yerleşik işlevi çevrimdışı motorda desteklenmiyor`);
+    if (!hedef.uygula) ret(`'${hedef.adlar.has(hedefAdi) ? hedefAdi : [...hedef.adlar][0]}' yerleşik işlevi çevrimdışı motorda desteklenmiyor`);
     try { return hedef.uygula(this, args, hedefAdi); }
     catch (e) {
       if (e instanceof PHata && !e.satir) { e.satir = d.satir; e.sutun = d.sutun; e.dosya = this.dosya; e.kaynak = this.kaynak; }
@@ -5576,35 +5576,8 @@ class Yorumlayici {
     }
     return ornek;
   }
-  yerlesikGeriCagir(f, args) {   // Python: yerleşik işlev başka bir yerleşik içinden doğrudan islev(oge) diye çağrılır
-    if (!f.uygula) {
-      const ad = f.bilgi ? f.bilgi[0] : f.anahtar;
-      ret(`'${ad}' yerleşik işlevi çevrimdışı motorda desteklenmiyor`);
-    }
-    const imza = f.imza;
-    if (!imza) ret("Yerleşik imza bilgisi yok");
-    const poz = imza.p;
-    const zorunlu = poz.filter(p => !p[1]);
-    if (args.length > poz.length && !imza.v) {
-      if (zorunlu.length === poz.length) throw czh(`İşlev ${poz.length} argüman alır, ${args.length} verildi.`);
-      ret("Yerleşik geri çağırmada fazla argüman");
-    }
-    if (args.length < zorunlu.length) {
-      const eksik = zorunlu.slice(args.length).map(p => `'${p[0]}'`);
-      let liste;
-      if (eksik.length === 1) liste = eksik[0];
-      else liste = `${eksik.slice(0, -1).join(", ")} ve ${eksik[eksik.length - 1]}`;
-      throw czh(`Eksik argüman: ${liste}.`);
-    }
-    let bagliArgs = args;
-    if (f.bilgi !== null) {
-      const liste = f.bilgi[1];
-      bagliArgs = liste.map((p, i) => {
-        if (i < args.length) return args[i];
-        return (p[1] && p[1].yok) ? undefined : varsayilanDegeri(p[1]);
-      });
-    }
-    return f.uygula(this, bagliArgs, f.bilgi ? f.bilgi[0] : f.anahtar);
+  yerlesikGeriCagir(f, args) {   // yerleşik işlev başka bir yerleşik içinden: hatanın yeri dıştaki çağrıdır
+    return this.yerlesikCagir(f, f.bilgi ? f.bilgi[0] : f.anahtar, args, [], { satir: 0, sutun: 0 }, false, null);
   }
   geriCagir(f, args) {   // yerleşiğin aldığı işlevi çağırır (Python: islev(oge))
     if (f instanceof KullaniciIslevi) return this.kullaniciCagir(f, args, [], 0, 0);

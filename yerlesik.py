@@ -109,6 +109,11 @@ _TEMEL_YERLESIK_PARAMETRELERI = {
     "ekle": [("dizi", _VARSAYILAN_YOK), ("eleman", _VARSAYILAN_YOK)],
     "ekli": [("dizi", _VARSAYILAN_YOK), ("eleman", _VARSAYILAN_YOK)],
     "sıralan": [("dizi", _VARSAYILAN_YOK), ("anahtar", None), ("ters", None)],
+    "eşle": [("koleksiyon", _VARSAYILAN_YOK), ("işlev", _VARSAYILAN_YOK)],
+    "süz": [("koleksiyon", _VARSAYILAN_YOK), ("işlev", _VARSAYILAN_YOK)],
+    "ters": [("koleksiyon", _VARSAYILAN_YOK)],
+    "petek_kuyruğu": [("kapasite", 0)],
+    "sözlük": [],
     "terslen": [("dizi", _VARSAYILAN_YOK)],
     "süzül": [("dizi", _VARSAYILAN_YOK), ("işlev", _VARSAYILAN_YOK)],
     "tekilleş": [("dizi", _VARSAYILAN_YOK)],
@@ -2353,17 +2358,7 @@ def yerlesik_sirala(koleksiyon, anahtar=None, ters=None):
     if anahtar is not None:
         _islev_mi_kontrol(anahtar, "sırala", 'sırala(öğrenciler, ö => ö["not"])')
 
-    degerler = ogeler
-    if anahtar is not None:
-        degerler = []
-        for oge in ogeler:
-            try:
-                degerler.append(anahtar(oge))
-            except TypeError as e:
-                raise CalismaZamaniHatasi(
-                    "sırala() anahtar işlevi çağrılamadı veya geçersiz argüman aldı.",
-                    ipucu="Anahtar işlevinin tek bir eleman aldığından ve doğru parametrelerle tanımlandığından emin ol."
-                ) from e
+    degerler = ogeler if anahtar is None else [anahtar(oge) for oge in ogeler]
     try:
         anahtarlar = [sira_anahtari(d) if isinstance(d, (str, list)) else d for d in degerler]
     except RecursionError:
@@ -3219,8 +3214,9 @@ def varsayilan_ortami_olustur():
 
 def deneme_ortami_olustur():
     """Yerleşikleri örnek argümanlarla denemek için ortam (denetleyici ve derleyici): çizim işlevleri programın çizimine, dosyaya
-    ve ekrana dokunmaz."""
+    ve ekrana dokunmaz, 'temizle' ekranı silmez."""
     ortam, deneme, denemelikler = varsayilan_ortami_olustur(), cizim.DenemeCizimi(), {}
+    ortam["temizle"] = functools.wraps(ortam["temizle"])(lambda: None)
     for ad in ortam:
         if ascii_katla(ad) in cizim.ARGUMANLI_ISLEVLER:
             asil, metot = ortam[ad], getattr(deneme, ascii_katla(ad))

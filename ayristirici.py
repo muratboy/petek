@@ -4736,7 +4736,7 @@ class SozdizimCozumleyici:
                 while True:
                     b = self._mevcut()
                     if (self._ad_mi(b) or self._sert_kelime_mi(b)) and self.indeks + 1 < len(self.belirtecler) and self.belirtecler[self.indeks + 1].tur == BelirtecTuru.IKI_NOKTA:
-                        if self._sert_kelime_mi(b):
+                        if self._sert_kelime_mi(b) and ascii_katla(turkce_kucuk(str(b.deger))) != "islev":  # eşle(l, işlev: f)
                             self._sert_kelime_hatasi(b)
                         ad_b = self._ilerle()
                         self._ilerle()  # ':'

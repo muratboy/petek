@@ -3353,6 +3353,27 @@ CATI_YERINDE_HARITASI = {
 }
 
 
+def imza_parametre_adi(ad):
+    """Parametre tablosunda olmayan yerleşiğin (arı_başlat) parametresinin iletideki adı."""
+    return "işlev" if ad == "islev" else ad
+
+
+def _geri_cagri_baglama_hatasi(te, argumanlar, **yer):
+    """Yerleşiğe verilen yerleşik işlev (eşle(l, bit_ve)) bir öğeyle çağrılamıyorsa doğrudan çağrıdaki parametre hatası; değilse None."""
+    from petek.yerlesik import _VARSAYILAN_YOK
+    if not re.search(r"\(\) (?:takes|missing) \d+ ", str(te)):
+        return None
+    for islev in argumanlar:
+        ad, parametreler = getattr(islev, "_petek_bilgi", None) or (None, ())
+        if ad is not None:
+            varsayilanlar = {p: (lambda v=v: v) for p, v in parametreler if v is not _VARSAYILAN_YOK}
+            try:
+                parametreleri_bagla(ad, [p for p, _v in parametreler], varsayilanlar, [None], [], **yer)
+            except CalismaZamaniHatasi as hata:
+                return hata
+    return None
+
+
 def yerlesik_cagri_hatasi_isle(
     hedef,
     hedef_adi,
@@ -3384,7 +3405,7 @@ def yerlesik_cagri_hatasi_isle(
 
     if not sinirda or sig is None:
         from petek.hata import istisna_turkce
-        return CalismaZamaniHatasi(
+        return _geri_cagri_baglama_hatasi(te, args, satir=satir, sutun=sutun, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod) or CalismaZamaniHatasi(
             istisna_turkce(te) if te else "Tür hatası: işlem bu türdeki değerlerle yapılamaz.",
             satir=satir, sutun=sutun, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod
         )
@@ -3405,7 +3426,7 @@ def yerlesik_cagri_hatasi_isle(
     elif len(args) > beklenen_sayi and not varargs:
         mesaj = f"'{hedef_adi}' işlevi en fazla {beklenen_sayi} parametre kabul ediyor, ancak {verilen_sayi} verildi."
     elif len(args) < len(zorunlu_params):
-        eksik = zorunlu_params[len(args)].name
+        eksik = imza_parametre_adi(zorunlu_params[len(args)].name)
         mesaj = f"'{eksik}' parametresine değer verilmedi."
     else:
         mesaj = f"'{hedef_adi}' işlevi {beklenen_sayi} parametre bekliyor, ancak {verilen_sayi} verildi."

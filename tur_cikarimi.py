@@ -636,6 +636,9 @@ def degere_cevir(tur, dugum=None, gorulen=None):
         _deger_etiket_isle("kesir")
     elif isinstance(ic, IslevTur):
         _deger_etiket_isle("islev")
+        if not ic.hucre.kok().degerde:
+            ic.hucre.kok().degerde = True
+            DEGISIM.sayi += 1
         for kb in ic.hucre.kaliplar():
             if kb is not None:
                 _deger_etiket_isle("sinif")
@@ -876,7 +879,7 @@ NUMARALI_YERLESIKLER = {*HTTP_YERLESIKLERI, "surec_yaz", "surec_oku", "surec_gir
 class IslevImzaHucresi:
     """Birleşebilen işlev imzası (union-find). Aynı değişkene, listeye ya da parametreye akan işlev
     değerleri aynı imza hücresini paylaşır."""
-    __slots__ = ("ebeveyn", "param_hucreleri", "donus_hucresi", "kaynaklar", "eksikler")
+    __slots__ = ("ebeveyn", "param_hucreleri", "donus_hucresi", "kaynaklar", "eksikler", "degerde")
 
     def __init__(self, param_sayisi):
         self.ebeveyn = None
@@ -884,6 +887,7 @@ class IslevImzaHucresi:
         self.donus_hucresi = TurHucresi()
         self.kaynaklar = []
         self.eksikler = set()  # en az bir çağrıda verilmeyen (varsayılanı hesaplanan) parametrelerin sıraları
+        self.degerde = False  # çalışma anı değerine giriyor mu
 
     def kok(self):
         h = self
@@ -935,6 +939,7 @@ class IslevImzaHucresi:
             if kyn not in a.kaynaklar:
                 a.kaynaklar.append(kyn)
         a.eksikler |= b.eksikler
+        a.degerde = a.degerde or b.degerde
         b.ebeveyn = a
         DEGISIM.sayi += 1
 
@@ -1660,7 +1665,9 @@ _SONRASI_EK_ATLA = frozenset((
     "_kalip_ufcs_sentetik", "_ortaklik_sentetik", "_deger_okuma_sentetik",
     "_deger_cagri_sentetik", "_yakala_atamasi", "_birakma_sentetik", "_zincir_tutulan", "kesir_varyantlari", "_kesir_varyant_dugumleri",
     "_alicisiz_okuma",
-    "kesin_tuzak", "hedef_tuzak", "_harf_islemi",  # işlenenleri düğümün kendi çocuklarıdır
+    # işlenenleri düğümün kendi çocuklarıdır
+    "kesin_tuzak", "hedef_tuzak", "_harf_islemi", "yerlesik_cagrisi", "_yerlesik_deger_sentetik",
+    "onceden_hesaplanan", "_yerlesik_sira_sentetik",
     # Üst düzeyde zaten gezilen işlev tanımlarına göndermeler (ic_islev.py; varsayılanlı işlevin değer sarmalı)
     "tanim", "ust_islev", "ic_gerek", "islev_degeri",
 ))
@@ -2805,6 +2812,7 @@ class KisaIslevOrnegi:
         self.c_ortam_adi = f"p_ortam_{no}"
         self.cozuluyor = False
         self.analiz_turu = -1
+        self.reddedildi = False  # _yerlesik_bicimini_coz
 
     @property
     def imza(self):
@@ -2858,7 +2866,11 @@ class TurCikarici:
         self.islev_tanimlari = {}  # ad -> IslevTanimDugumu
         self.islev_ornekleri = {}  # (ad, etiketler) -> IslevOrnegi
         self.kalip_bilgileri = {}  # ad -> KalipBilgisi
-        self.deger_etiketleri = set()  # "kesir", "kume", "islev", "sinif" (kalıbın kendisi), "kalip", "anahtar" (metin olmayan sözlük anahtarı)
+        # "kesir", "kume", "islev", "sinif" (kalıbın kendisi), "kalip", "anahtar" (metin olmayan sözlük anahtarı), "bicim" (başka
+        # argümanlarla da çağrılabilen yerleşik)
+        self.deger_etiketleri = set()
+        self.deger_cagri_bicimleri = set()  # çalışma anı işlevlerine yapılan çağrılar: (konumlu sayısı, adlı argümanların adları)
+        self.yerlesik_bicimleri = {}  # (yerleşik, verilen parametrelerin sıraları) -> kısa işlev (_yerlesik_bicimlerini_analiz_et)
         self.metot_tanimlari = {}  # "Kalip.metot" -> (KalipBilgisi, IslevTanimDugumu, bool kurucu_mu)
         self.kullanilan_kaliplar = set()
         self.bagli_metot_referanslari = {}  # (kalip_ad, metot_ad, imza_etiketi) -> (KalipBilgisi, fn, ornek, IslevTur)
@@ -3242,13 +3254,6 @@ class TurCikarici:
         for kyn in kok.kaynaklar:
             imza = self._kaynak_imzasi(kyn)
             if imza is None:
-                sarmal = kyn[1].dugum if kyn[0] == "kisa" else None
-                if getattr(sarmal, "yerlesik_degeri", None) and not sarmal.kesin_arg_sayisi:
-                    ad, n = sarmal.govde.hedef.ad, len(kok.param_hucreleri)
-                    raise TurCikarimHatasi(
-                        f"değer olarak kullanılan '{ad}' derlemede {n} argümanla çağrılabilir, "
-                        f"{len(konumsal) + len(adlilar)} verildi", satir=dugum.satir,
-                        ipucu=f"Kısa işlevle yaz: (x, y) => {ad}(x, y); ya da yorumlayıcıda çalıştır: petek program.bal")
                 return None
             kb = getattr(kyn[1].dugum, "kalip_degeri", None) if kyn[0] == "kisa" else None
             baglanan, _sira, hata = statik_bagla(*imza, len(konumsal), adlilar, dugum.satir, dugum.sutun,
@@ -3303,28 +3308,59 @@ class TurCikarici:
                     yigin.extend(getattr(x, alan, None) for alan in _dugum_alanlari(type(x)))
         return adlar
 
-    def _yerlesik_arg_sayisi(self, f):
-        """Değer olarak kullanılan yerleşiğin (f) kaç argümanla çağrılacağı: zorunlu parametre sayısı; hepsi isteğe
-        bağlıysa (yaz, oku) 1. (sayı, kesin mi, o parametrelerin adları): kesin değilse işlev başka sayıda argümanla da
-        çağrılabilir."""
+    @staticmethod
+    def _yerlesik_imzasi(f):
+        """Yerleşiğin (f) parametrelerinin adları, zorunlu olanların sayısı (hep öndekiler) ve istenen sayıda argüman alıp
+        almadığı. Parametre tablosunda olmayan (yaz, dizi, sözlük) adlı argüman almaz: adların yerinde None."""
         import inspect
         bilgi = getattr(f, "_petek_bilgi", None)
         if bilgi is not None:
             from petek.yerlesik import _VARSAYILAN_YOK
-            adlar_p = [p for p, _v in bilgi[1]]
-            zorunlu = sum(1 for _p, v in bilgi[1] if v is _VARSAYILAN_YOK)
-            azami = len(bilgi[1])
-        else:
-            try:
-                ps = list(inspect.signature(f).parameters.values())
-            except (TypeError, ValueError):
-                return None
-            konumlu = [p for p in ps if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)]
-            adlar_p = [p.name for p in konumlu]
-            zorunlu = sum(1 for p in konumlu if p.default is inspect.Parameter.empty)
-            azami = -1 if any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in ps) else len(konumlu)
-        adet = zorunlu or (1 if azami else 0)
-        return adet, azami == zorunlu, adlar_p[:adet]
+            return [p for p, _v in bilgi[1]], sum(1 for _p, v in bilgi[1] if v is _VARSAYILAN_YOK), False
+        try:
+            ps = list(inspect.signature(f).parameters.values())
+        except (TypeError, ValueError):
+            return None
+        zorunlu = sum(1 for p in ps if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+                      and p.default is inspect.Parameter.empty)
+        return None, zorunlu, any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in ps)
+
+    def _yerlesik_bicimlerini_analiz_et(self):
+        """Çalışma anı değeri olan yerleşik (komutlar = {"yuvarla": yuvarla}) programdaki çalışma anı çağrılarının verdiği
+        argümanlarla (komutlar[ad](1.256, 2)) da derlenir: her biçim için, parametreleri verilenler olan bir kısa işlev.
+        Bağlanamayan çağrı çalışırken yorumlayıcının iletisiyle durur (c_arka_uc._yerlesik_bicim_kodlari)."""
+        for ko in [ko for anahtar, ko in self.kisa_ornekleri.items() if anahtar in self.kullanilan_kisa_ornekleri]:
+            sarmal = ko.dugum
+            if getattr(sarmal, "kesin_arg_sayisi", True) or not ko.imza_hucresi.kok().degerde:
+                continue
+            _deger_etiket_isle("bicim")
+            for konumlu, adlar in sorted(self.deger_cagri_bicimleri):
+                verilen = None if not adlar and konumlu == len(sarmal.parametreler) else self._yerlesik_bicimi(sarmal, konumlu, adlar)
+                if verilen is not None:
+                    d = self.yerlesik_bicimleri.get((sarmal.yerlesik_degeri, verilen)) or self._yerlesik_bicim_dugumu(sarmal, verilen)
+                    degere_cevir(self._ifade_analiz_et(d), d)
+
+    @staticmethod
+    def _yerlesik_bicimi(sarmal, konumlu, adlar):
+        """Yerleşik böyle çağrılınca verilen parametrelerinin sıraları; argümanlar bağlanamıyorsa None."""
+        ad, parametreler, zorunlu, cok = sarmal.yerlesik_imzasi
+        if parametreler is None:
+            return tuple(range(konumlu)) if cok and not adlar and konumlu >= zorunlu else None
+        baglanan, _sira, hata = statik_bagla(ad, parametreler, parametreler[zorunlu:], konumlu, [(a, 0, 0) for a in adlar], 0, 0)
+        return None if hata is not None else tuple(i for i, p in enumerate(parametreler) if baglanan[p][0] != "varsayilan")
+
+    def _yerlesik_bicim_dugumu(self, sarmal, verilen):
+        ad, parametreler, _zorunlu, _cok = sarmal.yerlesik_imzasi
+        yer = {"satir": sarmal.satir, "sutun": sarmal.sutun}
+        adlar = [f"yerlesik_arg{i + 1}" for i in verilen]
+        argumanlar = [DegiskenDugumu(a, **yer) for a in adlar]
+        argumanlar = [a if i == sira else AdliArgumanDugumu(parametreler[i], a, **yer) for sira, (i, a) in enumerate(zip(verilen, argumanlar))]
+        cagri = IslevCagrisiDugumu(DegiskenDugumu(ad, **yer), argumanlar, **yer)
+        cagri.hedef_yerlesik = True
+        d = self.yerlesik_bicimleri[sarmal.yerlesik_degeri, verilen] = KisaIslevDugumu(adlar, cagri, **yer)
+        d.kaynak_id, d.modul_id = getattr(sarmal, "kaynak_id", 0), 0
+        d.yerlesik_degeri, d.yerlesik_bicimi = sarmal.yerlesik_degeri, verilen
+        return d
 
     def _yerlesik_deger_turu(self, ad, dugum):
         """Değer olarak kullanılan yerleşik (eşle(adlar, büyük_harf), f = uzunluk): 'x => büyük_harf(x)' gibi derlenir.
@@ -3336,19 +3372,21 @@ class TurCikarici:
                 return None
             self._yerlesik_bilgisi(ad)  # yerleşik ortamını hazırlar
             f = self._YERLESIK_ORTAMI.get(ad)
-            sayi = self._yerlesik_arg_sayisi(f) if callable(f) else None
-            if sayi is None:
+            imza = self._yerlesik_imzasi(f) if callable(f) else None
+            if imza is None:
                 return None
+            parametreler, zorunlu, cok = imza
             yer = {"satir": dugum.satir, "sutun": dugum.sutun}
-            adlar = [f"yerlesik_arg{i + 1}" for i in range(sayi[0])]
+            # Zorunlu parametreleriyle; hepsi isteğe bağlıysa (yaz, oku) tek argümanla
+            adlar = [f"yerlesik_arg{i + 1}" for i in range(zorunlu or (1 if parametreler or cok else 0))]
             sarmal = KisaIslevDugumu(
                 adlar, IslevCagrisiDugumu(DegiskenDugumu(ad, **yer), [DegiskenDugumu(a, **yer) for a in adlar], **yer), **yer)
             sarmal.kaynak_id = getattr(dugum, "kaynak_id", 0)
             sarmal.modul_id = self.aktif_modul_id
             # Aynı işlevin bütün adları (büyük_harf, buyuk_harf) tek kimliktir
             sarmal.yerlesik_degeri = min(a for a, g in self._YERLESIK_ORTAMI.items() if g is f)
-            sarmal.yerlesik_imzasi = (getattr(f, "_petek_bilgi", (ad,))[0], sayi[2])
-            sarmal.kesin_arg_sayisi = sayi[1]
+            sarmal.yerlesik_imzasi = (getattr(f, "_petek_bilgi", (ad,))[0], *imza)
+            sarmal.kesin_arg_sayisi = parametreler is not None and zorunlu == len(parametreler)
             self._yerlesik_sarmallari[id(dugum)] = kayit = (dugum, sarmal)
         self._not(dugum, "yerlesik_sarmal", kayit[1])
         return self._ifade_analiz_et(kayit[1])
@@ -5482,7 +5520,7 @@ class TurCikarici:
             raise TurCikarimHatasi("türler kesin turda değişti (iç hata)")
 
         self.islev_ornekleri = {k: v for k, v in self.islev_ornekleri.items() if k in self.kullanilan_ornekler}
-        self.kisa_ornekleri = {k: v for k, v in self.kisa_ornekleri.items() if k in self.kullanilan_kisa_ornekleri}
+        self.kisa_ornekleri = {k: v for k, v in self.kisa_ornekleri.items() if k in self.kullanilan_kisa_ornekleri and not v.reddedildi}
         self._sonlandir()
         self._atama_analizi()
         return self
@@ -5512,6 +5550,7 @@ class TurCikarici:
         degisti = True
         while degisti:
             degisti = False
+            self._yerlesik_bicimlerini_analiz_et()
             kokler = []
             gorulen = set()
             for anahtar, h in list(self.islev_hucreleri.items()):
@@ -5571,7 +5610,9 @@ class TurCikarici:
                             except TurCikarimHatasi as h:
                                 self.hatalar.append(h)
                     elif tur_k == "kisa":
-                        if self.kesin:
+                        if getattr(nesne.dugum, "yerlesik_bicimi", None) is not None:
+                            self._yerlesik_bicimini_coz(nesne, p_turler, k)
+                        elif self.kesin:
                             self._kisa_islev_analiz_et(nesne, p_turler)
                             k.donus_hucresi.kat(nesne.donus_turu, nesne.dugum)
                         else:
@@ -5580,6 +5621,17 @@ class TurCikarici:
                                 k.donus_hucresi.kat(nesne.donus_turu, nesne.dugum)
                             except TurCikarimHatasi as h:
                                 self.hatalar.append(h)
+
+    def _yerlesik_bicimini_coz(self, ko, p_turler, kok):
+        """Yerleşiğin bir çağrı biçimi: bu argümanlarla derlenmiyorsa atılır, öyle çağrılırsa program çalışırken açıkça durur."""
+        eski, self.uyarisiz_dal, ko.reddedildi = self.uyarisiz_dal, True, False
+        try:
+            self._kisa_islev_analiz_et(ko, p_turler)
+            kok.donus_hucresi.kat(ko.donus_turu, ko.dugum)
+        except TurCikarimHatasi:
+            ko.reddedildi = True
+        finally:
+            self.uyarisiz_dal = eski
 
     def _kisa_varsayilanlari_analiz_et(self, ko, kok):
         """Kısa işlevin çağrılarda verilmeyen parametrelerinin varsayılanları: işlevin oluşturulduğu ortamda (kendi
@@ -5617,9 +5669,9 @@ class TurCikarici:
         eski_mod = self.aktif_modul_id
         eski_dt = self._aktif_dondur_turleri
         if getattr(kisa_ornegi.dugum, "yerlesik_degeri", None) and any(isinstance(belkisiz(t), IslevTur) for t in param_turleri):
-            # İçeride başka işlev çağıran yerleşikte hatanın yeri karışırdı (P_CAGRI_YERI)
-            ad = kisa_ornegi.dugum.govde.hedef.ad
-            raise TurCikarimHatasi(f"işlev alan yerleşik '{ad}' değer olarak derlemede desteklenmiyor", satir=kisa_ornegi.dugum.satir)
+            # İçeride çağırdığı işlevden sonra hatanın yerini (P_CAGRI_YERI) ancak çalışma anı çağrısı geri yükler
+            degere_cevir(kisa_ornegi.imza, kisa_ornegi.dugum)
+            return
         kisa_ornegi.cozuluyor = True
         kisa_ornegi.param_turleri = tuple(param_turleri)
         self.aktif_islev_ornegi = self._dis_islev_ornegi(kisa_ornegi)
@@ -7247,7 +7299,7 @@ class TurCikarici:
         siniflar = []
 
         def dene(ornekler):
-            sonuc = yerlesik_hatasi(f, hedef_adi, ornekler, alici, calistir=denenebilir)
+            sonuc = yerlesik_hatasi(f, getattr(dugum, "cagrilan_ad", hedef_adi), ornekler, alici, calistir=denenebilir)
             siniflar.append(sonuc and sonuc[2])
             return sonuc
 
@@ -7546,10 +7598,55 @@ class TurCikarici:
             turler.append(self.global_turler[kuresel_ad])
         return gorunen if turler and not any(isinstance(belkisiz(t), IslevTur) for t in turler) else None
 
+    @staticmethod
+    def _tek_yerlesik(tur):
+        """İşlev değeri her zaman aynı yerleşikse (f = yuvarla) onun adı, değilse None."""
+        kaynaklar = [k for _tur, k in tur.hucre.kok().kaynaklar] if isinstance(tur, IslevTur) else ()
+        if len({getattr(getattr(k, "dugum", None), "yerlesik_degeri", None) for k in kaynaklar}) != 1:
+            return None
+        return getattr(kaynaklar[0].dugum, "yerlesik_imzasi", (None,))[0] if hasattr(kaynaklar[0], "dugum") else None
+
+    def _yerlesik_deger_cagrisi(self, dugum, ad, hedef_turu, arg_dugumleri, arg_turleri):
+        """f(...), f hep aynı yerleşik (ad): o yerleşiğin çağrısı gibi çözümlenir ve üretilir ("yerlesik_cagrisi" notu). x.f()
+        yazımında x'in değeri f okunmadan hesaplanır, çağrıda onu bir geçici tutar."""
+        onbellek = getattr(dugum, "_yerlesik_deger_sentetik", None)
+        if onbellek is None:
+            onbellek = dugum._yerlesik_deger_sentetik = {}
+        alicilar = arg_dugumleri[:len(arg_dugumleri) - len(dugum.argumanlar)]
+        cagri = onbellek.get(ad)
+        if cagri is None:
+            yer = {"satir": dugum.satir, "sutun": dugum.sutun}
+            cagri = onbellek[ad] = IslevCagrisiDugumu(DegiskenDugumu(ad, **yer), [
+                OrtaklikGeciciDugumu(satir=a.satir, sutun=a.sutun, kaynak=a) for a in alicilar] + list(dugum.argumanlar), **yer)
+            cagri.hedef_yerlesik = True
+            cagri.cagrilan_ad = self._cagrilan_ad(dugum.hedef)
+        for gecici, tur in zip(cagri.argumanlar, arg_turleri[:len(alicilar)]):
+            self._not(gecici, "ortaklik_gecici_tur", tur)
+            self._not(gecici, "cikarilan_tur", tur)
+        cagri.arg_turleri_hazir = arg_turleri
+        try:
+            donus = self._ifade_analiz_et(cagri)
+        finally:
+            cagri.arg_turleri_hazir = None
+        self._not(dugum, "yerlesik_cagrisi", cagri)
+        self._not(dugum, "cagri_turu", "islev_degeri")
+        self._not(dugum, "hedef_islev_turu", hedef_turu)
+        return donus
+
+    def _cagrilan_ad(self, hedef):
+        """Çağrılan işlev değerinin yorumlayıcının iletilerindeki adı (yorumlayici._ziyaret_IslevCagrisiDugumu)."""
+        if isinstance(hedef, DegiskenDugumu):
+            return getattr(hedef, "cagri_gorunen_ad", None) or self.degisken_gorunen_adlari.get(hedef.ad, hedef.ad)
+        return hedef.nitelik if isinstance(hedef, NitelikErisimDugumu) else "işlev"
+
     def _islev_degeri_cagri_analiz_et(self, dugum, hedef_dugum, arg_dugumleri, arg_turleri, hedef_turu=None):
         if hedef_turu is None:
             hedef_turu = self._ifade_analiz_et(hedef_dugum)
         hedef_ic = belkisiz(hedef_turu)
+        yerlesik = self._tek_yerlesik(hedef_ic)
+        if yerlesik is not None:
+            return self._yerlesik_deger_cagrisi(dugum, yerlesik, hedef_turu, arg_dugumleri, arg_turleri)
+        self._not(dugum, "yerlesik_cagrisi", None)
         if isinstance(hedef_ic, IslevTur):
             plan = None
             if len(arg_turleri) != hedef_ic.param_sayisi or any(isinstance(a, AdliArgumanDugumu) for a in dugum.argumanlar):
@@ -7571,6 +7668,11 @@ class TurCikarici:
         if isinstance(hedef_ic, DegerTur):
             for t, a in zip(arg_turleri, arg_dugumleri):
                 self._degere_kat(t, "işlev argümanı", a)
+            adlar = tuple(a.ad for a in dugum.argumanlar if isinstance(a, AdliArgumanDugumu))
+            bicim = len(arg_dugumleri) - len(adlar), adlar
+            if bicim not in self.deger_cagri_bicimleri:
+                self.deger_cagri_bicimleri.add(bicim)
+                DEGISIM.sayi += 1
             self._not(dugum, "cagri_turu", "islev_degeri")
             self._not(dugum, "hedef_islev_turu", hedef_turu)
             return DegerTur()
@@ -7730,7 +7832,8 @@ class TurCikarici:
                 bilgi = (hedef_adi, YERLESIK_PARAMETRELERI[hedef_adi])
         if bilgi is None:
             plan = {"kaynaklar": list(arg_dugumleri[1:] if ufcs else arg_dugumleri), "parametre": [], "varsayilan_sirasi": [],
-                    "hata": (f"'{hedef_adi}' yerleşik işlevi adlı argüman desteklemiyor.", None, dugum.satir, dugum.sutun)}
+                    "hata": (f"'{getattr(dugum, 'cagrilan_ad', hedef_adi)}' yerleşik işlevi adlı argüman desteklemiyor.", None,
+                             dugum.satir, dugum.sutun)}
             self._not(dugum, "baglama", plan)
             self._not(dugum, "cagri_turu", "baglama_hatasi")
             return None
@@ -7745,26 +7848,36 @@ class TurCikarici:
             return None
         verilen = [i for i, (k, _v) in enumerate(plan["parametre"]) if k in ("alici", "kaynak")]
         son = max(verilen) if verilen else -1
-        konumsal, kaynak_sirasi = [], []
+        konumsal, kaynak_sirasi = [], {}  # kaynak_sirasi: konumsal'daki yeri -> yazılış sırası (alıcı: -1)
         for i, (k, v) in enumerate(plan["parametre"]):
             if k == "alici":
+                kaynak_sirasi[len(konumsal)] = -1
                 konumsal.append(dugum.hedef.hedef)
-                kaynak_sirasi.append(-1)
             elif k == "kaynak":
+                kaynak_sirasi[len(konumsal)] = v
                 konumsal.append(plan["kaynaklar"][v])
-                kaynak_sirasi.append(v)
             elif k == "varsayilan" and not (i > son and self._yerlesik_varsayilani_dusurulebilir(hedef_adi, i, v)):
                 nd = _yerlesik_varsayilan_dugumu(v, dugum.satir, dugum.sutun)
                 if nd is None:
                     raise TurCikarimHatasi(f"'{hedef_adi}' için '{parametreler[i]}' varsayılanı derlemede desteklenmiyor", satir=dugum.satir)
                 konumsal.append(nd)
-        # Yorumlayıcı argümanları kaynak sırasıyla hesaplar; parametre sırası bunu sabit olmayan ifadeler arasında
-        # değiştiriyorsa (yan etki / hata sırası) açıkça reddet
-        if kaynak_sirasi != sorted(kaynak_sirasi):
-            sabit_olmayan = [j for j in kaynak_sirasi if j >= 0 and not self._sabit_ifade_mi(plan["kaynaklar"][j])]
-            if len(sabit_olmayan) > 1:
-                raise TurCikarimHatasi(f"'{hedef_adi}' çağrısında adlı argümanların sırası derlemede henüz desteklenmiyor "
-                                       "(argümanları parametre sırasıyla yaz)", satir=dugum.satir)
+        # Yorumlayıcı argümanları yazıldıkları sırayla hesaplar: parametrelerin sırası sabit olmayanlar arasında bunu
+        # değiştiriyorsa değerler önce o sırayla geçicilere alınır
+        sirali = [i for i in sorted(kaynak_sirasi, key=kaynak_sirasi.get) if not self._sabit_ifade_mi(konumsal[i])]
+        onceden = []
+        if sirali != sorted(sirali):
+            onbellek = getattr(dugum, "_yerlesik_sira_sentetik", None)
+            if onbellek is None:
+                onbellek = dugum._yerlesik_sira_sentetik = {}
+            for i in sirali:
+                ifade, j = konumsal[i], kaynak_sirasi[i]
+                if j not in onbellek:
+                    onbellek[j] = OrtaklikGeciciDugumu(satir=ifade.satir, sutun=ifade.sutun, kaynak=ifade)
+                konumsal[i], tur = onbellek[j], self._ifade_analiz_et(ifade)
+                self._not(konumsal[i], "ortaklik_gecici_tur", tur)
+                self._not(konumsal[i], "cikarilan_tur", tur)
+                onceden.append((konumsal[i], ifade))
+        self._not(dugum, "onceden_hesaplanan", onceden or None)
         self._not(dugum, "yerlesik_argumanlari", konumsal)
         return konumsal
 
@@ -7772,6 +7885,11 @@ class TurCikarici:
         """İşlev çağrısını çözümler: kalıp kurucu/metot, yerel/küresel işlev değişkeni, kullanıcı işlevi, yerleşikler, dinamik ifade."""
         adli_var = any(isinstance(a, AdliArgumanDugumu) for a in dugum.argumanlar)
         self._not(dugum, "ortulen_yerlesik", None)
+        if getattr(dugum, "hedef_yerlesik", False):  # yerleşiği tutan değerin çağrısı: ad değişkenlerde aranmaz
+            args = [a.deger if isinstance(a, AdliArgumanDugumu) else a for a in dugum.argumanlar]
+            turler = getattr(dugum, "arg_turleri_hazir", None)
+            return self._yerlesik_cagrisi_analiz_et(
+                dugum, dugum.hedef.ad, args, [self._ifade_analiz_et(a) for a in args] if turler is None else turler, adli_var)
 
         # Kalıp örnekleme: Kalip(a, b) (yerel değişken gölgelemiyorsa)
         if isinstance(dugum.hedef, DegiskenDugumu) and self._kuresel_gorunur_mu(dugum.hedef.ad) and dugum.hedef.ad in self.kalip_bilgileri:
@@ -8031,8 +8149,10 @@ class TurCikarici:
                 self._not(dugum, "cagri_turu", "alici_nitelik_tuzak")
                 return BosTur()
             adli_var = False  # hiçbir yerde tanımlı olmayan ad: argümanlar hesaplanmadan 'tanımlanmamış' hatası
+        return self._yerlesik_cagrisi_analiz_et(dugum, hedef_adi, arg_dugumleri, arg_turleri, adli_var, ufcs_kalip)
 
-        hedef_adi = hedef_adi.removeprefix(CIZIM_ONEKI)
+    def _yerlesik_cagrisi_analiz_et(self, dugum, hedef_adi, arg_dugumleri, arg_turleri, adli_var, ufcs_kalip=None):
+        norm_ad, hedef_adi = yerlesik_norm(hedef_adi), hedef_adi.removeprefix(CIZIM_ONEKI)
         if adli_var:
             konumsal = self._yerlesik_adli_bagla(dugum, hedef_adi, arg_dugumleri)
             if konumsal is None:
@@ -8041,6 +8161,7 @@ class TurCikarici:
             arg_turleri = [self._ifade_analiz_et(a) for a in konumsal]
         else:
             self._not(dugum, "yerlesik_argumanlari", None)
+            self._not(dugum, "onceden_hesaplanan", None)
 
         # Derleyici reddederse yorumlayıcının kendisiyle denenir (_kesin_yerlesik_hatasi)
         self._yerlesik_cagrilari[id(dugum)] = (hedef_adi, list(arg_turleri), norm_ad in DENENEBILIR_YERLESIKLER)

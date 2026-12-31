@@ -435,7 +435,7 @@ Koşul ifadelerinde (`eğer`, `iken`, `olana kadar`, `ve`, `veya`, `değil`) bir
 > **Testler:** `test_cevirici.py — TestYerlesikAdliDegisken, TestSuresince`, `test_denetle.py — TestDenetleYerlesikAdSuresinceVeKumeKurucu`, `test_derleme.py — TestYerlesikAdliDegiskenDerleme`, `test_ogretici_motor.py — test_54_yerlesik_adli_degisken_ve_kume_kurucu`, `test_petek.py — test_kapsam_uyarisi_dis_degisken_atama, test_kapsam_uyarisi_degisken_tanimi_uyari_vermez, test_kapsam_uyarisi_bilesik_atama_uyari_vermez, test_islevler_ve_kapanis`
 
 ### 4.8 İşlev Çağrısı ve Argüman Eşleme
-- **Konumsal ve Adlı Argümanlar:** `f(1, 2, ad: "Ali")`. Adlı argüman `ad: değer` biçiminde yazılır (`=` değil). Adlı argümanlardan sonra konumsal argüman yazılamaz.
+- **Konumsal ve Adlı Argümanlar:** `f(1, 2, ad: "Ali")`. Adlı argüman `ad: değer` biçiminde yazılır (`=` değil). Adlı argümanlardan sonra konumsal argüman yazılamaz. Argümanlar yazıldıkları sırayla hesaplanır. Sert anahtar kelimelerden yalnız `işlev` argüman adı olabilir (`eşle(l, işlev: f)`).
 - **Parametre Adları:** Bir parametre listesinde aynı ad iki kez yazılamaz (`işlev f(a, a)` ve `(a, a) => a` sözdizimi hatasıdır). Eskiden sonraki argüman öncekini sessizce eziyordu.
 - **Hal Ekli Adlı Argümanlar:** Çağrılarda adlı argümanlar Türkçe hal ekleriyle ve ünsüz yumuşamasıyla yazılabilir (`aralık(başlangıçtan: 1, bitişe: 10)`, `aktar(kaynaktan: a, hedefe: b)`).
 - **Tek Satır İfade İşlevi (`=`):** `işlev kare(x) = x ** 2` veya `görev topla(a, b) = a + b`. Blok açmadan ve `döndür` anahtar kelimesi kullanmadan doğrudan ifade sonucu döndürülür.

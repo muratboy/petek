@@ -162,6 +162,10 @@ def yerlesik_hatasi(f, ad, deger_listeleri, alici_ifadesi=None, calistir=True):
     """Yerleşik f, argüman değerlerinin bütün birleşimlerinde aynı iletiyle hata veriyorsa (ileti, ipucu, hata sınıfının adı
     ya da None); biri bile çalışıyorsa, belirsizse ya da birleşim 256'yı aşıyorsa None. calistir=False: f çalıştırılmaz,
     yalnız argümanları bağlanır (dosya yazan, bekleyen, ekrana yazan yerleşikler)."""
+    if all(deger_listeleri):
+        baglama = _yerlesik_dene(f, ad, [d[0] for d in deger_listeleri], alici_ifadesi, calistir=False)
+        if baglama is not None and baglama is not _BILINMIYOR:
+            return baglama  # argüman sayısı uymuyor: değerlerin önemi yok
     iletiler, ipuclari, siniflar = set(), set(), set()
     for sira, degerler in enumerate(product(*deger_listeleri)):
         if sira >= 256:

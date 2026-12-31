@@ -3351,9 +3351,8 @@ class TestIslevDegeriDerleme(unittest.TestCase):
     def test_acik_ret(self):
         with tempfile.TemporaryDirectory(prefix="petek_islev_degeri_ret_") as td:
             for ad, kod, ileti in (
-                ("sayi", "f = yuvarla\nyaz(f(1.256, 2))\n", "değer olarak kullanılan 'yuvarla' derlemede 1 argümanla çağrılabilir, 2 verildi (Satır 2)"),
-                ("islev_alan", "f = eşle\nyaz(f([1], x => x + 1))\n", "işlev alan yerleşik 'eşle' değer olarak derlemede desteklenmiyor (Satır 1)"),
-                ("sonuc", "f = hatalı_mı\nyaz(f(1))\n", "'hatalı_mı' işlevi derlemede henüz desteklenmiyor (Satır 1)"),
+                ("degisken", "f = petek_kuyruğu\nk = f(2)\n", "'petek_kuyruğu' işlevi derlemede henüz desteklenmiyor (Satır 2)"),
+                ("tablo", 't = {"a": yuvarla, "b": petek_kuyruğu}\nyaz(t["a"](1.5))\n', "'petek_kuyruğu' işlevi derlemede henüz desteklenmiyor (Satır 1)"),
             ):
                 with self.subTest(ad):
                     yol = os.path.join(td, ad + ".bal")
@@ -3362,6 +3361,21 @@ class TestIslevDegeriDerleme(unittest.TestCase):
                     d_rc, d_cikti = _derle(yol, os.path.join(td, ad))
                     self.assertNotEqual(d_rc, 0)
                     self.assertIn(ileti, d_cikti)
+
+    def test_derlerken_ve_denetlerken_ekran_silinmez(self):
+        """Yanlış çağrı, yerleşik örnek argümanlarla denenerek bulunur; 'temizle' denenirken kullanıcının ekranı silinmez."""
+        from unittest import mock
+        from petek.c_arka_uc import c_uret_egitim_ayrintili
+        from petek.denetle import denetle_kaynak
+        from petek.tur_cikarimi import TurCikarimHatasi
+        for kod in ("temizle()\n", "f = temizle\nf()\n", "l = [1]\nl.temizle()\n"):
+            with self.subTest(kod), mock.patch("os.system") as sistem:
+                denetle_kaynak(kod)
+                try:
+                    c_uret_egitim_ayrintili(kod)
+                except TurCikarimHatasi:
+                    pass
+                sistem.assert_not_called()
 
 
 def _ic_islev_rastgele_program(r):
@@ -5990,7 +6004,7 @@ DOSYA_BOLUMU_VE_BAG = (
     'k = ortam_al("PETEK_SINAMA_DIZIN", "") + "/a"\nklasör_oluştur(k)\ny = k + "/v.bin"\nb = k + "/bağ"\n'
     'dosya_bayt_yaz(y, [0, 1, 2, 3, 250, 255])\n'
     'yaz(dosya_bayt_oku(y, 4), dosya_bayt_oku(y, 2, 3), dosya_bayt_oku(y, adet: 2), dosya_bayt_oku(y, 4, 100000000000), dosya_bayt_oku(y, 50))\n'
-    'yaz(dosya_bayt_oku(y, 6, 1), dosya_bayt_oku(y, 0, 0), dosya_bayt_oku(y, 1, boş), dosya_bayt_oku(y, 4 / 2, 2.0))\n'
+    'yaz(dosya_bayt_oku(y, 6, 1), dosya_bayt_oku(y, 0, 0), dosya_bayt_oku(y, 1, boş), dosya_bayt_oku(y, 4 / 2, 2.0), dosya_bayt_oku(y, 1, [boş, "a"][0]))\n'
     'dene\n    dosya_bayt_oku(y, -1)\nyakala h\n    yaz(h)\n'
     'dene\n    dosya_bayt_oku(y, 0, 1 / 2)\nyakala h\n    yaz(h)\n'
     'yaz(uzunluk(dosya_bayt_oku("/dev/zero", 10, 5000)))\n'
@@ -6000,7 +6014,7 @@ DOSYA_BOLUMU_VE_BAG = (
     'sembolik_bağ_oluştur("yok/ç", b)\nyaz(dosya_var_mı(b), sembolik_bağ_oku(b), dosya_sil(b), klasör_listele(k))\n'
     'klasör_oluştur(k + "/kl")\nsembolik_bağ_oluştur("kl", b)\nyaz(dosya_bilgisi(b)["klasör_mü"], dosya_sil(b), klasör_listele(k))\n'
     'dene\n    sembolik_bağ_oku(y + "/x")\nyakala h\n    yaz(h[uzunluk(k) + 1:])\ndosya_sil(y)\n',
-    ["[250, 255] [2, 3, 250] [0, 1] [250, 255] []", "[] [] [1, 2, 3, 250, 255] [2, 3]",
+    ["[250, 255] [2, 3, 250] [0, 1] [250, 255] []", "[] [] [1, 2, 3, 250, 255] [2, 3] [1, 2, 3, 250, 255]",
      "'dosya_bayt_oku' başlangıcı 0 ya da daha büyük bir tam sayı olmalıdır.",
      "'dosya_bayt_oku' adedi 0 ya da daha büyük bir tam sayı olmalıdır.", "5000", "boş boş doğru v.bin [1]",
      "/bağ' sembolik bağı oluşturulamadı: dosya zaten var.", "doğru doğru yanlış", 'yanlış yok/ç doğru ["v.bin"]',

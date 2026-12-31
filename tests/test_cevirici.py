@@ -3808,9 +3808,9 @@ ISLEV_METNI_VAKALARI = [
      'a = 1\na değerine göre\n    değilse yaz(2)\nişlev f(x)\n    x değerine göre\n        değilse\n'
      '            y = x + 1\n    döndür y\nyaz(f(3))\n', '2\n4\n', None, True),
     ("adli_arguman_ve_anahtar_iletisi",
-     'dene\n    yaz([3, 1].ters(l: 2))\nyakala h\n    yaz(h)\ndene\n    s = {}\n    s[küme([1, 2])] = 5\nyakala h\n'
+     'dene\n    yaz([3, 1].dizi(l: 2))\nyakala h\n    yaz(h)\ndene\n    s = {}\n    s[küme([1, 2])] = 5\nyakala h\n'
      '    yaz(h)\n',
-     "'ters' yerleşik işlevi adlı argüman desteklemiyor.\n"
+     "'dizi' yerleşik işlevi adlı argüman desteklemiyor.\n"
      'Sözlük anahtarı olarak küme türü kullanılamaz.\n', None, None),
 ]
 
@@ -5893,12 +5893,122 @@ KALIP_DEGERI_VAKALARI = [
      "'<işlev çift(x)>' tanınan bir ek değil.", 'Kullanılabilecek ekler: den, de, e, i, in, le, ler, inci, şer, li, siz', 4, True),
 ]
 
+# Yerleşik işlev değer olarak (değişkende, tabloda, alanda): her argüman biçimi, yerleşiğe verilen işlevin parametreleri
+YERLESIK_DEGER_VAKALARI = [
+    ("yerleşik değer: her argüman biçimi",
+     'f = yuvarla\nyaz(f(1.256, 2), f(2.5), f(basamak: 1, sayı: 2.345), (1.256).f(1), f(f(f(1.234567, 5), 4), 2))\n'
+     'yaz(f == yuvarla, tür(f), f)\nişlev uygula(g, x, y)\n    döndür g(x, y)\n'
+     'yaz(uygula(yuvarla, 1.256, 2), uygula(böl, "a,b", ","), uygula((a, b) => a + b, 1, 2))\nyaz([1.234, 5.678] |> eşle(y => f(y, 1)))\n'
+     's = sırala\nyaz(s([3, 1, 2]), s([3, 1, 2], doğru), s([3, 1, 2], x => 0 - x), s(ters: doğru, dizi: [3, 1, 2]))\ny = yaz\ny(1, 2, 3)\ny()\n'
+     'b = böl\nyaz("a b".b(), "a-b".b("-"))\nkarma = ["x", 1]\nyaz(1.5,\n    f(karma[0], 1))\n',
+     '1.26 3 2.3 1.3 1.23\ndoğru işlev <yerleşik işlev>\n1.26 ["a", "b"] 3\n[1.2, 5.7]\n[1, 2, 3] [3, 2, 1] [3, 2, 1] [3, 2, 1]\n1 2 3\n\n'
+     '["a", "b"] ["a", "b"]\n',
+     'Yuvarlama için bir sayı gereklidir.', 'Metni sayıya çevirmek için sayı(...) kullan; sayı okurken oku yerine sayı_oku kullan.', 17, True),
+    ("yerleşik değer: tablodan çağrı",
+     't = {"y": yuvarla, "b": böl, "s": sırala, "k": (x, n = 2) => x * n, "sürüm": 2}\n'
+     'yaz(t["y"](2.345, 1), t["y"](2.5), t["y"](basamak: 1, sayı: 2.345))\nyaz(t["b"]("a b"), t["b"]("a,b", ","), t["k"](4), t["k"](4, n: 3))\n'
+     'yaz(t["s"]([3, 1, 2], ters: doğru), t["s"]([3, 1, 2], x => 0 - x))\n'
+     'her deneme içinde [() => t["y"](1, 2, 3), () => t["y"](), () => t["y"](1.5, bsamak: 1),\n'
+     '    () => t["y"]("x", 2), () => t["y"](1, sayı: 2), () => t["sürüm"](1)]\n    dene\n        yaz(deneme())\n    yakala h\n        yaz(h)\n'
+     'yaz(t["y"](2.5))\nyaz(t["b"]("a",\n           5))\n',
+     '2.3 3 2.3\n["a", "b"] ["a", "b"] 8 12\n[3, 2, 1] [3, 2, 1]\n\'yuvarla\' işlevi 2 parametre bekliyor, ancak 3 verildi.\n'
+     "'sayı' parametresine değer verilmedi.\n'yuvarla' işlevinin 'bsamak' adlı bir parametresi yok.\nYuvarlama için bir sayı gereklidir.\n"
+     '\'yuvarla\' işlevinin \'sayı\' parametresine birden fazla değer verildi.\nÇağrılan değer bir işlev değildir (sayı türünde).\n3\n["a"]\n',
+     None, None, None, True),
+    ("işlev alan yerleşik değer olarak",
+     'seçim = uzunluk("abc") > 2 ise eşle yoksa süz\nyaz(seçim([1, 2, 3], x => x * 2), seçim(["a", "b"], büyük_harf))\n'
+     'her h içinde [eşle, süz, sırala, grupla, en_büyük, hepsi_mi, say]\n    yaz(h([3, 1, 2], x => x > 1))\n'
+     't = {"eşle": eşle, "yuvarla": yuvarla, "kat": x => x * 2}\n'
+     'yaz(t["eşle"]([1.234, 5.678], t["yuvarla"]), t["eşle"]([1.234, 5.678], y => t["yuvarla"](y, 1)), t["eşle"]([1, 2], t["kat"]))\n'
+     'yaz(eşle([eşle, 5, "a", x => x, boş, yaz], tür))\nyaz(eşle([[eşle, [1, 2]], [süz, [1, 0]]], ç => ç[0](ç[1], x => x > 1)))\n'
+     't["eşle"]([1, "a"], t["yuvarla"])\n',
+     '[2, 4, 6] ["A", "B"]\n[doğru, yanlış, doğru]\n[3, 2]\n[1, 3, 2]\n{doğru: [3, 2], yanlış: [1]}\n3\nyanlış\n2\n[1, 6] [1.2, 5.7] [2, 4]\n'
+     '["işlev", "sayı", "metin", "işlev", "boş", "işlev"]\n[[yanlış, doğru], []]\n',
+     'Yuvarlama için bir sayı gereklidir.', 'Metni sayıya çevirmek için sayı(...) kullan; sayı okurken oku yerine sayı_oku kullan.', 9, True),
+    ("yerleşik değer: iç içe çağrıda hatanın satırı",
+     'işlev güvenli(x)\n    dene\n        döndür büyük_harf(x)\n    yakala h\n        döndür "güvenli"\nt = {"a": yuvarla, "b": 5}\n'
+     'işlev içten(x)\n    dene\n        döndür t["a"]("x")\n    yakala h\n        yaz(h)\n    döndür x\ng = [eşle, süz]\n'
+     'yaz(g[0](["a", 5], güvenli), g[0]([1, 2], içten))\ng[0]([1, "a"],\n    x => içten(x) + 1)\n',
+     'Yuvarlama için bir sayı gereklidir.\nYuvarlama için bir sayı gereklidir.\n["A", "güvenli"] [1, 2]\nYuvarlama için bir sayı gereklidir.\n'
+     'Yuvarlama için bir sayı gereklidir.\n',
+     'Metin ile sayı doğrudan toplanamaz.', 'Birleştirmek için metin(...) kullan ya da değeri metnin içine yaz: "Yaş: {yaş}"; toplamak için metni sayı(...) ile çevir.', 16, True),
+    ("yerleşik değer: kalıp alanında",
+     'kalıp Araç\n    f = yuvarla\n    işlev kur(g)\n        bu.g = g\n    işlev uygula(x)\n        döndür bu.g(x, 1)\na = Araç(yuvarla)\n'
+     'yaz(a.f(2.345, 1), a.f(2.5), a.g(sayı: 1.5), a.uygula(7.77))\na.g = böl\nyaz(a.g("a b"), a.g("a,b", ","))\nkarma = ["x", 1]\n'
+     'a.f(karma[0])\n',
+     '2.3 3 2 7.8\n["a", "b"] ["a", "b"]\n',
+     'Yuvarlama için bir sayı gereklidir.', 'Metni sayıya çevirmek için sayı(...) kullan; sayı okurken oku yerine sayı_oku kullan.', 12, True),
+    ("yerleşiğe verilen işlevin parametre sayısı",
+     'işlev iki(a, b)\n    döndür a\nl = [1, 2]\n'
+     'her f içinde [x => eşle(x, bit_ve), x => eşle(x, (a, b) => a), x => sırala(x, ekle), x => süz(x, () => doğru),\n'
+     '    x => grupla(x, iki), x => hepsi_mi(x, iki), x => en_büyük(x, iki), x => say(x, iki)]\n    dene\n        yaz(f(l))\n    yakala h\n'
+     '        yaz(h)\nboşluk = "a".böl()\nboşluk.temizlen()\n'
+     'yaz(eşle(boşluk, bit_ve), süz(boşluk, iki), grupla(boşluk, iki), hepsi_mi(boşluk, iki), sırala(boşluk, iki))\nyaz(eşle(l,\n'
+     '         iki))\n',
+     "'b' parametresine değer verilmedi.\n'b' parametresine değer verilmedi.\n'eleman' parametresine değer verilmedi.\n"
+     "'isimsiz' işlevi 0 parametre bekliyor, ancak 1 verildi.\n'b' parametresine değer verilmedi.\n'b' parametresine değer verilmedi.\n"
+     "'b' parametresine değer verilmedi.\n'b' parametresine değer verilmedi.\n[] [] {} doğru []\n",
+     "'b' parametresine değer verilmedi.", "'iki' işlevinin parametreleri: a, b", 13, True),
+    ("yerleşiğin adlı argümanları yazıldığı sırayla",
+     'işlev iz(n, x)\n    yaz("iz {n}")\n    döndür x\nyaz(biçimle(genişlik: iz(1, 9), değer: iz(2, 3.14159), basamak: iz(3, 2)))\n'
+     'yaz(sırala(ters: iz(1, doğru), anahtar: x => 0 - x, dizi: iz(2, [3, 1, 2])))\n'
+     'yaz(iz(0, [3, 1, 2]).sırala(ters: iz(1, doğru), anahtar: iz(2, x => x)))\nd = [boş, 5, "x", 1.5, 2]\n'
+     'yaz(yuvarla(basamak: iz(1, d[4]), sayı: iz(2, d[3])))\nf = yuvarla\nyaz(f(basamak: iz(1, 1), sayı: iz(2, 1.256)))\ndene\n'
+     '    yaz(yuvarla(basamak: [1][5], sayı: iz(2, d[2])))\nyakala h\n    yaz(h)\nyaz(yuvarla(basamak: iz(1, d[4]), sayı: iz(2, d[2])))\n',
+     'iz 1\niz 2\niz 3\n     3.14\niz 1\niz 2\n[1, 2, 3]\niz 0\niz 1\niz 2\n[3, 2, 1]\niz 1\niz 2\n1.5\niz 1\niz 2\n1.3\n'
+     'İndeks sınırların dışında: 5\niz 1\niz 2\n',
+     'Yuvarlama için bir sayı gereklidir.', 'Metni sayıya çevirmek için sayı(...) kullan; sayı okurken oku yerine sayı_oku kullan.', 15, True),
+    ("sözlük parametre almaz",
+     'l = [1, 2]\nher f içinde [x => eşle(x, sözlük), x => x.eşle(sözlük), x => hepsi_mi(x, sözlük)]\n    dene\n        yaz(f(l))\n'
+     '    yakala h\n        yaz(h)\ng = sözlük\nyaz(g(), sözlük())\neğer uzunluk(l) > 1 ise\n    l.sözlük()\n',
+     "'sözlük' işlevi 0 parametre bekliyor, ancak 1 verildi.\n'sözlük' işlevi 0 parametre bekliyor, ancak 1 verildi.\n"
+     "'sözlük' işlevi 0 parametre bekliyor, ancak 1 verildi.\n{} {}\n",
+     "'sözlük' işlevi 0 parametre bekliyor, ancak 1 verildi.", 'İşlevin tanımı: sözlük()', 10, True),
+    ("yerleşik değer: fazla argüman",
+     'f = yuvarla\nyaz(f(1.5))\nyaz(f(1, 2, 3))\n',
+     '2\n',
+     "'yuvarla' işlevi 2 parametre bekliyor, ancak 3 verildi.", 'İşlevin tanımı: yuvarla(sayı, basamak)', 3, False),
+    ("yerleşik değer: bilinmeyen ad",
+     'f = yuvarla\nyaz(f(1.5, basamk: 3))\n',
+     '',
+     "'yuvarla' işlevinin 'basamk' adlı bir parametresi yok.", "Parametreler: sayı, basamak. Bunu mu demek istedin: 'basamak'?", 2, True),
+    ("yerleşiğe eksik parametreli yerleşik",
+     'yaz("önce")\nyaz(eşle([1, 2], bit_ve))\n',
+     'önce\n',
+     "'b' parametresine değer verilmedi.", "'bit_ve' işlevinin parametreleri: a, b", 2, False),
+    ("yerleşikte fazla argüman",
+     'yaz(biçimle(1, 2, 3, "sola", 5))\n',
+     '',
+     "'biçimle' işlevi 4 parametre bekliyor, ancak 5 verildi.", 'İşlevin tanımı: biçimle(değer, basamak, genişlik, hizala)', 1, False),
+    ("işlev alan yerleşik değer: eksik işlev",
+     'f = eşle\nyaz(f([1, 2], x => x + 1))\nyaz(f([1, 2]))\n',
+     '[2, 3]\n',
+     "'işlev' parametresine değer verilmedi.", "'eşle' işlevinin parametreleri: koleksiyon, işlev", 3, False),
+    ("yerleşik değer: türü değişen değişken",
+     'f = boş\ndene\n    f(1.256, 1)\nyakala h\n    yaz(h)\neğer uzunluk("a") > 0 ise\n    f = yuvarla\nyaz(f(1.256, 1), f(1.256))\n'
+     'f = f(2.345, 2)\nyaz(f)\nf(1)\n',
+     "'f' bir işlev değildir (boş türünde).\n1.3 1\n2.35\n",
+     "'f' bir işlev değildir (sayı türünde).", "Çarpma için araya '*' yaz: 2 * (x + 1)", 11, True),
+    ("adlı argüman: işlev",
+     'l = [1, 2, 3]\nyaz(eşle(l, işlev: x => x * 2), l.süz(işlev: x => x > 1), eşle(koleksiyon: "ab", işlev: büyük_harf))\n'
+     'yaz(l |> süz(işlev: x => x < 3), eşle(işlev: x => x + 1, koleksiyon: l), süz(koleksiyon: l, islev: tek_mi), ters(koleksiyon: l))\n'
+     'l.süzül(işlev: x => x != 2)\nt = {"s": süz, "e": eşle}\nyaz(l, t["e"](l, işlev: x => 0 - x), t["s"](işlev: x => x == 1, koleksiyon: l))\n'
+     'işlev kat(x)\n    döndür x * 2\nyaz(kat(işlev: 3))\n',
+     '[2, 4, 6] [2, 3] ["A", "B"]\n[1, 2] [2, 3, 4] [1, 3] [3, 2, 1]\n[1, 3] [-1, -3] [1]\n',
+     "'kat' işlevinin 'işlev' adlı bir parametresi yok.", "'kat' işlevinin parametreleri: x", 9, True),
+    ("yerleşik değer: ölçütlü sıralamada hatanın satırı",
+     't = {"y": yuvarla, "s": sırala, "g": grupla, "e": eşle, "b": 5}\nişlev içten(x)\n    dene\n        döndür t["y"]("x")\n    yakala h\n'
+     '        yaz("içte")\n    döndür x\nyaz(1)\nt["s"]([1, "a", 2],\n    içten)\n',
+     '1\niçte\niçte\niçte\n',
+     'Farklı türdeki değerler birlikte sıralanamaz (örneğin sayı ile metin).', 'Sıralanacak dizideki elemanların hepsi sayı ya da hepsi metin olmalıdır.', 9, True),
+]
+
 DORT_MOTOR_VAKALARI = (DEGILSE_VAKALARI + GIRINTI_VAKALARI + BASIBOS_DAL_VAKALARI + SOZLESME_VAKALARI
                        + YAZIM_VAKALARI + ISLEM_IPUCU_VAKALARI + UYELIK_LISTESI_VAKALARI + ZINCIR_VAKALARI + BOS_KAP_VAKALARI + CAGRI_VAKALARI
                        + YUMUSAK_AD_VAKALARI + IKILI_KURUCU_VAKALARI + JSON_VAKALARI + ISLEV_DEGERI_VAKALARI + IC_ISLEV_VAKALARI
                        + BLOK_ISLEV_VAKALARI + DONUSUM_VAKALARI + TUR_DEGISIR_VAKALARI + TUR_KORUMA_VAKALARI
                        + LISTE_SIRALAMA_VAKALARI + KURUCU_SIRASI_VAKALARI + KUVVET_VAKALARI + MANTIK_HESAP_VAKALARI + DONGULU_YAPI_VAKALARI
-                       + KARISIK_DEGER_VAKALARI + KALIP_DEGERI_VAKALARI)
+                       + KARISIK_DEGER_VAKALARI + KALIP_DEGERI_VAKALARI + YERLESIK_DEGER_VAKALARI)
 
 
 class TestDortMotorVakalari(unittest.TestCase):
