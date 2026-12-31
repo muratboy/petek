@@ -19200,8 +19200,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
 
     def _kesin_tuzak_kodu(self, tuzak, islenen_kodlari, tur, islenen_turleri=(), ipucu_kodu=None):
         """Koşullu yerdeki kesin hata (tur_cikarimi._kesin_tuzak): işlenenler sırayla hesaplanır, sonra yorumlayıcının
-        iletisiyle durur. İleti hangi işlenenin boş olduğuna bağlıysa çalışırken seçilir. ipucu_kodu(geçici adları): boş
-        işlenen yokken, ipucu değere bağlıysa."""
+        iletisiyle durur. İleti hangi işlenenin boş ya da kesir yerine tam sayı olduğuna bağlıysa çalışırken seçilir.
+        ipucu_kodu(geçici adları): boş işlenen yokken, ipucu değere bağlıysa."""
         mesaj, ipucu, satir, sutun, _i, bos_dallari = tuzak
 
         def dur(mesaj, ip):
@@ -19210,10 +19210,15 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
         def ipucu_metni(ipucu):
             return f'"{c_egitim_metin_kacir(ipucu)}"' if ipucu else "NULL"
 
-        tutulan = range(len(islenen_kodlari)) if ipucu_kodu else {i for bos, _m, _ip in bos_dallari for i in bos}
+        def kosul(i, hal):
+            if hal == "boş":
+                return f"!{adlar[i]}.var_mi"
+            return f"{adlar[i]}.var_mi && !{adlar[i]}.deger.q" if isinstance(islenen_turleri[i], BelkiTur) else f"!{adlar[i]}.q"
+
+        tutulan = range(len(islenen_kodlari)) if ipucu_kodu else {i for kosullar, _m, _ip in bos_dallari for i, _hal in kosullar}
         adlar = {i: self._yeni_gecici("kt") for i in tutulan}
         on = "".join(f"{islenen_turleri[i].c_tur()} {adlar[i]} = {k}; " if i in adlar else f"(void)({k}); " for i, k in enumerate(islenen_kodlari))
-        on += "".join(f"if ({' && '.join(f'!{adlar[i]}.var_mi' for i in bos)}) {dur(m, ipucu_metni(ip))}" for bos, m, ip in bos_dallari)
+        on += "".join(f"if ({' && '.join(kosul(*k) for k in kosullar)}) {dur(m, ipucu_metni(ip))}" for kosullar, m, ip in bos_dallari)
         return f"({{ {on}{dur(mesaj, ipucu_kodu(adlar) if ipucu_kodu else ipucu_metni(ipucu))}{self._ilk_deger(tur)}; }})"
 
     def _islem_tuzagi_kodu(self, tuzak, islec, sk, st, gk, gt, sonuc_tur):
@@ -22849,6 +22854,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 return f"{vb} = p_json_birim({kod});"
             if isinstance(t, GercekTur):
                 return f'if (!p_g_tam_mi({kod})) {{ {hata} }} {vb} = p_json_birim(p_g_tam_yap({kod}, "", {S}, {C}));'
+            if isinstance(t, KesirTur):
+                return f"if ({kod}.q) {{ {hata} }} {vb} = p_json_birim({kod}.p);"
             if isinstance(t, MetinTur):
                 return f"{vb} = {kod};"
             if isinstance(t, BelkiTur):
@@ -22882,8 +22889,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             return f"p_json_yaz_deger({m}, {kod}, {b}, {derinlik});"
         if isinstance(t, BelkiTur):
             return f'if (({kod}).var_mi) {{ {self._json_yaz(m, f"({kod}).deger", t.ic_tur, b, derinlik)} }} else p_my_ekle({m}, "null");'
-        if isinstance(t, KesirTur):
-            return f'(void)({kod}); p_json_tur_yok({b}, "kesir");'
+        if isinstance(t, KesirTur):  # q == 0: kesir olabilen yerde duran tam sayı ([1, kesir(1, 2)][0])
+            return f'if (({kod}).q) p_json_tur_yok({b}, "kesir"); else p_json_yaz_tam({m}, ({kod}).p);'
         if isinstance(t, (ListeTur, SozlukTur, KayitSozlukTur)):
             return f"{self._json_yazici(t)}({m}, {kod}, {b}, {derinlik});"
         ad = self._tur_adi_sabiti(t)
@@ -22911,7 +22918,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                     f"else if (({kod}).tur == P_D_MANTIK) {{ {self._json_anahtar(f'({kod}).b', MantikTur())} }} "
                     f'else if (({kod}).tur != P_D_BOS) p_json_anahtar_yok(b, p_deger_tur_adi({kod})); else p_json_yaz_metin(m, "null");')
         if isinstance(t, KesirTur):
-            return f'(void)({kod}); p_json_anahtar_yok(b, "kesir");'
+            return f'if (({kod}).q) p_json_anahtar_yok(b, "kesir"); {self._json_anahtar(f"({kod}).p", TamTur())}'
         raise TurCikarimHatasi(f"json_metin() {t} anahtarlı sözlükle derlemede desteklenmiyor")
 
     def _json_yazici(self, t):
@@ -23846,7 +23853,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
         denetlenir, sonra çağrı açılmış değerlerle, türü baştan belli argümanlardaki gibi üretilir."""
         S, C = e.satir, e.sutun
         beklentiler, args = e.deger_ac, self._yerlesik_cagri_argumanlari(e)
-        hedef_adi = e.hedef.nitelik if isinstance(e.hedef, NitelikErisimDugumu) else e.hedef.ad
+        hedef_adi = self.tc._cagrilan_ad(e.hedef)
         norm_ad = yerlesik_norm(hedef_adi)
         self.ek_yardimcilar.setdefault("deger_ac", C_DEGER_AC)
         turler = [self._tur(a) for a in args]

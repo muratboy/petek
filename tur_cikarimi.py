@@ -7141,7 +7141,7 @@ class TurCikarici:
         if not isinstance(belkisiz(tur), (IslevTur, DegerTur)) and not self._bilinmiyor_mu(tur):
             hata = kesin_hata(arinin_isi, _deneme_temsilcileri(belkisiz(tur)))
             if hata is not None:
-                bos = [] if not isinstance(tur, BelkiTur) else [((0,), *kesin_hata(arinin_isi, [None]))]
+                bos = [] if not isinstance(tur, BelkiTur) else [(((0, "boş"),), *kesin_hata(arinin_isi, [None]))]
                 return self._kesin_tuzak(e, TurCikarimHatasi(hata[0], satir=e.satir, sutun=e.sutun, ipucu=hata[1], kesin=True),
                                          e.argumanlar, bos_dallari=bos)
         return TamTur()
@@ -7158,23 +7158,38 @@ class TurCikarici:
         return BosTur()
 
     def _kesin_hata_dallari(self, dene, turler, siralar=None):
-        """Derleyicinin reddettiği işlem bu türlerdeki her değerde yorumlayıcıda da duruyorsa hataları: [(boş işlenenlerin
-        sıraları, ileti, ipucu)], sonuncusu boş işlenen yokken. Boş olabilen işlenen hem boş hem dolu denenir. Bir değerle
-        çalışıyorsa, iletisi değere bağlıysa ya da karar kesin tura kalıyorsa None. dene(türlerin temsilcileri) -> (ileti,
-        ipucu …) ya da None; siralar: türlerin işlenen sıraları (verilmezse baştan; türü None olanın işleneni yoktur)."""
-        if not (self.kosullu or self.kesin or any(isinstance(t, BelkiTur) for t in turler)):
+        """Derleyicinin reddettiği işlem bu türlerdeki her değerde yorumlayıcıda da duruyorsa hataları: [(koşullar, ileti,
+        ipucu)], sonuncusu koşulsuz. Koşul (işlenenin sırası, "boş" | "tam"): boş olabilen işlenen hem boş hem dolu, türü
+        kesir olan ([2, kesir(1, 2)][0] tam sayıdır) hem tam sayı hem kesir olarak denenir. Bir değerle çalışıyorsa, iletisi
+        değere bağlıysa ya da karar kesin tura kalıyorsa None. dene(türlerin temsilcileri) -> (ileti, ipucu …) ya da None;
+        siralar: türlerin işlenen sıraları (verilmezse baştan; türü None olanın işleneni yoktur)."""
+        belkili = any(isinstance(t, BelkiTur) for t in turler)
+        if not (self.kosullu or self.kesin or belkili):
             return None
+
+        def haller(t):
+            bos = [("boş", BosDegerTur())] if isinstance(t, BelkiTur) else []
+            ic = belkisiz(t)
+            return bos + ([("tam", TamTur())] if isinstance(ic, KesirTur) else []) + [(None, ic)]
+
         if siralar is None:
             siralar = [sum(o is not None for o in turler[:i]) for i in range(len(turler))]
         dallar = []
-        for secim in itertools.product(*([(True, BosDegerTur()), (False, t.ic_tur)] if isinstance(t, BelkiTur) else [(False, t)] for t in turler)):
+        for secim in itertools.product(*map(haller, turler)):
             ornekler = [[None] if t is None else self._deger_temsilcileri() if isinstance(t, DegerTur) else self._deger_ornekleri(t)
-                        for _bos, t in secim]
+                        for _hal, t in secim]
             sonuc = dene(ornekler) if all(ornekler) else None
             if sonuc is None:
                 return None
-            dallar.append((tuple(s for s, (bos, _t) in zip(siralar, secim) if bos), sonuc[0], sonuc[1]))
-        return dallar[-1:] if len({d[1:] for d in dallar}) == 1 else dallar
+            dallar.append((tuple((s, hal) for s, (hal, _t) in zip(siralar, secim) if hal), sonuc[0], sonuc[1]))
+        if not (self.kosullu or belkili):
+            return dallar[-1:]  # kesin çalışan yerde kesir, kesir sayılır: program hatası derlerken bildirilir
+        gerekli = []
+        for dal in reversed(dallar):  # koşulları daha az olan sonraki dal aynı iletiyi veriyorsa dal gereksizdir
+            sonraki = next((d for d in reversed(gerekli) if set(d[0]) <= set(dal[0])), None)
+            if sonraki is None or sonraki[1:] != dal[1:]:
+                gerekli.append(dal)
+        return gerekli[::-1]
 
     def _kesin_deger_hatasi(self, dugum, islev, turler, islenenler, ret, tur=None, alan="kesin_tuzak", siralar=None):
         """Derleyicinin reddettiği (ret) işlem, bu türlerdeki her değerde yorumlayıcıda da duruyorsa: koşullu yerde ya da
@@ -7722,21 +7737,21 @@ class TurCikarici:
 
     def _islev_degil(self, dugum, h, hedef_turu):
         """Çağrılan değer (h, türü hedef_turu) işlev değil: yorumlayıcının hatası, argümanlar hesaplanmadan."""
-        hedef_ic = belkisiz(hedef_turu)
-        ornekler = _deneme_temsilcileri(hedef_ic)
+        ornekler = _deneme_temsilcileri(belkisiz(hedef_turu))
         if ornekler:
             # Yorumlayıcıda da çağrılamayan değer: sorun derleyicinin eksiği değil, programdadır
             from petek.calisma import islev_degil_iletisi, islev_degil_ipucu, turkce_tur_adi
-            tur = turkce_tur_adi(ornekler[0])
             uye_adi = getattr(h, "cagri_gorunen_ad", None)  # 'm.x' yerine geçen iç ad
             duz_ad = self.degisken_gorunen_adlari.get(h.ad, h.ad) if isinstance(h, DegiskenDugumu) and not uye_adi else None
             ad = uye_adi or duz_ad or (h.nitelik if isinstance(h, NitelikErisimDugumu) else "işlev")
             yer = h if getattr(dugum, "zincir_isleyici_cagrisi", False) else dugum  # a()ince(5): işleyicinin konumu
-            arida = isinstance(dugum, CYardimcisiDugumu)
-            hata = TurCikarimHatasi(islev_degil_iletisi(ad, tur), satir=yer.satir, sutun=yer.sutun, kesin=True,
-                                    ipucu=islev_degil_ipucu(duz_ad, tur, not dugum.argumanlar, arida))
-            bos_dallari = [] if hedef_turu is hedef_ic else [
-                ((0,), islev_degil_iletisi(ad, "boş"), islev_degil_ipucu(duz_ad, "boş", not dugum.argumanlar))]
+
+            def dene(o):
+                tur = turkce_tur_adi(o[0][0])
+                return islev_degil_iletisi(ad, tur), islev_degil_ipucu(duz_ad, tur, not dugum.argumanlar, isinstance(dugum, CYardimcisiDugumu))
+
+            *bos_dallari, (_k, mesaj, ipucu) = self._kesin_hata_dallari(dene, [hedef_turu]) or [((), *dene([ornekler]))]
+            hata = TurCikarimHatasi(mesaj, satir=yer.satir, sutun=yer.sutun, ipucu=ipucu, kesin=True)
             if self.kosullu or bos_dallari:
                 return self._kesin_tuzak(dugum, hata, [h], bos_dallari=bos_dallari)  # argümanlar hesaplanmadan durur
             raise hata

@@ -3611,6 +3611,12 @@ YERLESIK_AD_VAKALARI = [
     ("islevde_kendi_adiyla",
      'işlev ortalama(l)\n    toplam = toplam(l)\n    döndür toplam / uzunluk(l)\nyaz(ortalama([1, 2, 3]))\n'
      'yaz(ortalama([4, 6]))\n', '2\n5\n', None, True),
+    # Dosyada aynı adlı değişken de varsa işlevin yereli iç ad alır; yerleşik yine kendi adıyla aranır ve iletilere o yazılır
+    ("yerelde_ve_dosyada_ayni_ad",
+     'işlev f(l)\n    toplam = toplam(l) + 1\n    döndür toplam\nişlev g(l)\n    en_büyük = en_büyük(l[0], l[1])\n    döndür en_büyük\n'
+     'dene\n    f([1, {1, 2}])\nyakala h\n    yaz(h)\ndene\n    g([1, "a"])\nyakala h\n    yaz(h)\n'
+     'yaz(g([1, 2, "a"]), g(["a", "b", 1]))\ntoplam = f([4])\nen_büyük = 3\nyaz(toplam, en_büyük)\n',
+     "'toplam' işlevi yalnızca sayılarla çalışır, küme verildi.\nFarklı türler karşılaştırılamaz: 'sayı' ve 'metin'.\n2 b\n5 3\n", None, True),
     ("dongude_belki_atanmaz",
      'işlev f(l)\n    her x içinde l\n        en_büyük = x\n    döndür en_büyük\nyaz(f([1, 2]))\nyaz(f([]))\n',
      '2\n<yerleşik işlev>\n', None, None),
@@ -4558,6 +4564,23 @@ JSON_VAKALARI = [
      '{"a": [1, 2.5, null], "b": {}, "ç": "x\\"y\\n"} [] {"1": true}\n{\n  "l": [\n    1,\n    [\n      2\n    ]\n  ]\n}\n', None, None, None, True),
     ("json gidiş dönüş", 'v = json_çöz(" [1, -2.5, 1e3, \\"\\\\u00e7\\\\ud83d\\\\ude00\\", true, null, \\{\\"a\\": 1, \\"a\\": 2\\}] ")\nyaz(v, json_çöz(json_metin(v)) == v)\n',
      '[1, -2.5, 1000, "ç😀", doğru, boş, {"a": 2}] doğru\n', None, None, None, True),
+    # Türü kesire genişleyen yerdeki tam sayı kesir sayılmaz
+    ("json kesir olabilen yerdeki tam sayı",
+     's = {2: 1}\ns[kesir(1, 2)] = 5\nsil(s, kesir(1, 2))\nl = [3, kesir(1, 2)]\nyaz(json_metin(s), json_metin(l[0]), json_metin({"a": l[0]}), json_metin([l[0]]))\n'
+     "dene\n    json_metin({l[1]: 1})\nyakala h\n    yaz(h)\ndene\n    json_metin([l[1]])\nyakala h\n    yaz(h)\n",
+     '{"2": 1} 3 {"a": 3} [3]\nJSON metnine dönüştürme hatası: JSON\'da sözlük anahtarı olarak \'kesir\' türü kullanılamaz.\n'
+     "'kesir' türündeki değer JSON metnine dönüştürülemez.\n", None, None, None, True),
+    ("kesir olabilen yerdeki tam sayının iletileri",
+     "işlev dene_et(iş)\n    dene\n        yaz(iş())\n    yakala h\n        yaz(h)\nişlev y(x, n)\n    döndür n > 0 ise x yoksa boş\nher x içinde [2, kesir(1, 2)]\n"
+     '    dene_et(() => x + "a")\n    dene_et(() => x < [1])\n    dene_et(() => sırala([1, 2], x))\n    dene_et(() => x[0])\n    dene_et(() => x())\n'
+     "    dene_et(() => json_metin([1], x))\n    her n içinde [1, 0]\n        dene_et(() => y(x, n) * {1})\n        dene_et(() => büyük_harf(y(x, n)))\n",
+     "Metin ile sayı doğrudan toplanamaz.\nFarklı türler karşılaştırılamaz: 'sayı' ve 'dizi'.\n"
+     "'sırala' işlevinin ikinci argümanı bir işlev olmalıdır, sayı verildi.\nsayı türünde indeks erişimi yapılamaz.\n'x' bir işlev değildir (sayı türünde).\n[\n"
+     "  1\n]\n'sayı' ile 'küme' çarpılamaz.\n'büyük_harf' bir metin bekliyor, sayı verildi.\n'boş' ile 'küme' çarpılamaz.\n"
+     "'büyük_harf' bir metin bekliyor, boş verildi.\nMetin ile kesir doğrudan toplanamaz.\nFarklı türler karşılaştırılamaz: 'kesir' ve 'dizi'.\n"
+     "'sırala' işlevinin ikinci argümanı bir işlev olmalıdır, kesir verildi.\nkesir türünde indeks erişimi yapılamaz.\n"
+     "'x' bir işlev değildir (kesir türünde).\njson_metin() girinti parametresi bir tam sayı veya metin olmalıdır.\n'kesir' ile 'küme' çarpılamaz.\n"
+     "'büyük_harf' bir metin bekliyor, kesir verildi.\n'boş' ile 'küme' çarpılamaz.\n'büyük_harf' bir metin bekliyor, boş verildi.\n", None, None, None, True),
     ("json tam değerli anahtar", 'd = [1.5]\nyaz(json_metin({2.5 * 2: d}), json_metin([{"a": {1.0: d}}]))\n',
      '{"5": [1.5]} [{"a": {"1": [1.5]}}]\n', None, None, None, True),
     ("değer metin isteyen yerleşiğe", 'v = json_çöz("\\{\\"ad\\": \\"Iğdır ili\\", \\"ayraç\\": \\" \\"\\}")\n'
