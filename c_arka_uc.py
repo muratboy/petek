@@ -9168,7 +9168,7 @@ static p_liste_deger* p_deger_ogeleri(p_deger d) {
     if (d.tur != P_D_METIN) {
         p_liste_deger *a = p_liste_deger_yeni(8);
         for (int64_t i = 0; d.tur == P_D_SOZLUK && i < p_deger_s(d)->girdi_sayisi; i++)
-            if (p_deger_s(d)->girdiler[i].dolu) p_liste_deger_ekle(a, p_deger_metin(p_deger_s(d)->girdiler[i].anahtar));
+            if (p_deger_s(d)->girdiler[i].dolu) p_liste_deger_ekle(a, P_SOZ_D(p_deger_s(d)->girdiler[i].anahtar));
         return a;
     }
     p_liste_metin *h = p_egitim_metin_harfleri(d.m);
@@ -12574,7 +12574,7 @@ static int64_t p_deger_grafik_sekizde(p_deger v, p_deger m, int64_t g) {
 
 C_DEGER_TEMIZLEN = r"""static p_deger p_deger_temizlen(p_deger d) {
     if (d.tur == P_D_DIZI) { p_deger_l(d)->uzunluk = 0; return d; }
-    p_sozluk_metin__v_deger *s = p_deger_s(d);
+    p_@SOZ@ *s = p_deger_s(d);
     if (s->uzunluk > 0) s->surum++;
     s->uzunluk = 0;
     s->girdi_sayisi = 0;
@@ -12586,7 +12586,7 @@ C_DEGER_TEMIZLEN = r"""static p_deger p_deger_temizlen(p_deger d) {
 C_DEGER = r"""/* ===== Çalışma anı değeri (karar: 2026-12-05, 2026-12-28, 2026-12-30) =====
    p_deger, csv_oku/csv_çöz alanlarını, json_çöz sonucunu, karışık türlü dizi/sözlük öğelerini ve türü değişen değişkeni taşır.
    İşlemler calisma.islem kuralını çalışma anında izler; tür uyuşmazlığı iletileri derleme anında yorumlayıcının kendi islem'inden
-   alınır (P_DEGER_HATALARI). Dizi p_liste_deger*, sözlük p_sozluk_metin__v_deger*, küme p_kume_deger*, kalıp nesnesi kendi
+   alınır (P_DEGER_HATALARI). Dizi p_liste_deger*, sözlük p_@SOZ@*, küme p_kume_deger*, kalıp nesnesi kendi
    yapısını gösterir (k): kopya değil, aynı nesne. */
 enum { P_D_BOS, P_D_SAYI, P_D_METIN, P_D_MANTIK,
 @kesir@       P_D_KESIR,
@@ -12785,8 +12785,8 @@ static bool p_deger_esit(p_deger a, p_deger b) {
     return p_deger_kap_esit(a, b);
 }
 static inline uint64_t p_egitim_hash_deger(p_deger d) {
-    if (p_deger_sayisal(d)) return p_egitim_hash_gercek(p_deger_sayisi(d));
     if (d.tur == P_D_METIN) return p_egitim_hash_str(d.m) ^ 0x5bd1e995ULL;
+    if (p_deger_sayisal(d)) return p_egitim_hash_gercek(p_deger_sayisi(d));
 @kesir@    if (d.tur == P_D_KESIR) return p_egitim_hash_gercek(p_g_kesirden(p_deger_kes(d), 0, 0));
 @islev@    if (d.tur == P_D_ISLEV) return p_egitim_hash_tam((int64_t)(uintptr_t)p_deger_fn(d)->kimlik);
 @sinif@    if (d.tur == P_D_SINIF) return p_egitim_hash_tam((int64_t)(uintptr_t)p_deger_fn(d)->kimlik);
@@ -12887,19 +12887,24 @@ static bool p_deger_kars(p_deger a, int op, p_deger b, int satir, int sutun) {
     }
 }
 
-/* calisma.tekli: -x, +x */
-static p_gercek p_deger_tekli(p_deger a, bool eksi, int satir, int sutun) {
-    if (!p_deger_sayisal(a))
-        p_deger_tur_hatasi(eksi ? "Eksi işareti (-) yalnızca sayılar için geçerlidir, " : "Artı işareti (+) yalnızca sayılar için geçerlidir, ",
-                           a, " verildi.", p_deger_islenen_ipucu(a), satir, sutun);
-    if (!eksi && a.tur == P_D_MANTIK)
-        p_egitim_tuzak("Çalışma Zamanı Hatası", "Mantık değerinin önündeki artı işareti (+) derlenmiş programda desteklenmiyor.", satir, sutun, NULL);
-    return eksi ? p_g_eksi(p_deger_sayisi(a), satir, sutun) : a.s;
+/* calisma.tekli: -x, +x ('+' sayıyı, kesri ve mantık değerini olduğu gibi bırakır) */
+static P_NORETURN void p_deger_tekli_hatasi(p_deger a, const char *bas, int satir, int sutun) {
+    p_deger_tur_hatasi(bas, a, " verildi.", p_deger_islenen_ipucu(a), satir, sutun);
+}
+static p_deger p_deger_arti(p_deger a, int satir, int sutun) {
+    if (!p_deger_sayisal(a)
+@kesir@        && a.tur != P_D_KESIR
+    ) p_deger_tekli_hatasi(a, "Artı işareti (+) yalnızca sayılar için geçerlidir, ", satir, sutun);
+    return a;
+}
+static p_gercek p_deger_eksi(p_deger a, int satir, int sutun) {
+    if (!p_deger_sayisal(a)) p_deger_tekli_hatasi(a, "Eksi işareti (-) yalnızca sayılar için geçerlidir, ", satir, sutun);
+    return p_g_eksi(p_deger_sayisi(a), satir, sutun);
 }
 @kesir@
-static p_deger p_deger_tekli_deger(p_deger a, bool eksi, int satir, int sutun) {
-    if (a.tur == P_D_KESIR) return eksi ? p_deger_kesir(p_kesir_eksi(p_deger_kes(a), satir, sutun)) : a;
-    return p_deger_sayi(p_deger_tekli(a, eksi, satir, sutun));
+static p_deger p_deger_eksi_deger(p_deger a, int satir, int sutun) {
+    if (a.tur == P_D_KESIR) return p_deger_kesir(p_kesir_eksi(p_deger_kes(a), satir, sutun));
+    return p_deger_sayi(p_deger_eksi(a, satir, sutun));
 }
 @@
 
@@ -12927,13 +12932,24 @@ static int64_t p_deger_tam(p_deger d, const char *mesaj, const char *metin_ipucu
 }
 """
 
-# Dizi ve sözlük taşıyan çalışma anı değerleri: p_liste_deger ve p_sozluk_metin__v_deger tanımlarından sonra gelir
-C_DEGER_KAP = r"""/* Çalışma anı değerinin dizi, sözlük ve küme işlemleri (calisma.sira_al, sira_ata, gez, icinde ve yerleşikler) */
+# Dizi ve sözlük taşıyan çalışma anı değerleri: p_liste_deger ve sözlük (p_@SOZ@: _degere_girenler) tanımlarından sonra gelir
+C_DEGER_KAP = r"""/* Çalışma anı değerinin dizi, sözlük ve küme işlemleri (calisma.sira_al, sira_ata, gez, icinde ve yerleşikler).
+   Sözlüğün anahtarı: değere giren sözlüklerin hepsi metin anahtarlıysa const char*, değilse p_deger */
+@metinli@
+#define P_SOZ_OLUR(k) ((k).tur == P_D_METIN)
+#define P_SOZ_K(k) ((k).m)
+#define P_SOZ_D(a) p_deger_metin(a)
+@@
+@anahtar@
+#define P_SOZ_OLUR(k) ((k).tur < P_D_DIZI)
+#define P_SOZ_K(k) (k)
+#define P_SOZ_D(a) (a)
+@@
 static inline p_deger p_deger_dizi(p_liste_deger *l) { p_deger d = {0}; d.tur = P_D_DIZI; d.k = l ? l : p_liste_deger_yeni(8); return d; }
-static inline p_deger p_deger_sozluk(p_sozluk_metin__v_deger *s) { p_deger d = {0}; d.tur = P_D_SOZLUK; d.k = s ? s : p_sozluk_metin__v_deger_yeni(8); return d; }
+static inline p_deger p_deger_sozluk(p_@SOZ@ *s) { p_deger d = {0}; d.tur = P_D_SOZLUK; d.k = s ? s : p_@SOZ@_yeni(8); return d; }
 @kume@static inline p_deger p_deger_kume(p_kume_deger *km) { p_deger d = {0}; d.tur = P_D_KUME; d.k = km ? km : p_kume_deger_yeni(8); return d; }
 static inline p_liste_deger* p_deger_l(p_deger d) { return (p_liste_deger*)d.k; }
-static inline p_sozluk_metin__v_deger* p_deger_s(p_deger d) { return (p_sozluk_metin__v_deger*)d.k; }
+static inline p_@SOZ@* p_deger_s(p_deger d) { return (p_@SOZ@*)d.k; }
 @kume@static inline p_kume_deger* p_deger_km(p_deger d) { return (p_kume_deger*)d.k; }
 /* Öğeleri olan değer: dizi, sözlük, küme */
 static inline bool p_deger_kap_mi(p_deger d) {
@@ -12947,7 +12963,7 @@ static bool p_deger_kap_dolu(p_deger d) {
 }
 static const char* p_deger_kap_metin(p_deger d) {
 @kume@    if (d.tur == P_D_KUME) return p_egitim_metin_donustur_kume_deger(p_deger_km(d));
-    return d.tur == P_D_DIZI ? p_egitim_metin_donustur_liste_deger(p_deger_l(d)) : p_egitim_metin_donustur_sozluk_metin__v_deger(p_deger_s(d));
+    return d.tur == P_D_DIZI ? p_egitim_metin_donustur_liste_deger(p_deger_l(d)) : p_egitim_metin_donustur_@SOZ@(p_deger_s(d));
 }
 static bool p_deger_dizi_esit_govde(void *a, void *b) {
     p_liste_deger *x = (p_liste_deger*)a, *y = (p_liste_deger*)b;
@@ -12956,11 +12972,11 @@ static bool p_deger_dizi_esit_govde(void *a, void *b) {
     return true;
 }
 static bool p_deger_sozluk_esit_govde(void *a, void *b) {
-    p_sozluk_metin__v_deger *x = (p_sozluk_metin__v_deger*)a, *y = (p_sozluk_metin__v_deger*)b;
+    p_@SOZ@ *x = (p_@SOZ@*)a, *y = (p_@SOZ@*)b;
     if (x->uzunluk != y->uzunluk) return false;
     for (int64_t i = 0; i < x->girdi_sayisi; i++) {
         if (!x->girdiler[i].dolu) continue;
-        int64_t gi = p_sozluk_metin__v_deger_bul_slot(y, x->girdiler[i].anahtar);
+        int64_t gi = p_@SOZ@_bul_slot(y, x->girdiler[i].anahtar);
         if (gi < 0 || !p_deger_esit(x->girdiler[i].deger, y->girdiler[gi].deger)) return false;
     }
     return true;
@@ -13036,7 +13052,7 @@ static const char* p_deger_carpim_ipucu(p_deger dizi, p_deger adet, const char *
 }
 
 /* Sözlük ya da dizi bekleyen yerleşikler: değilse "{bas}{tür}{son}" */
-static p_sozluk_metin__v_deger* p_deger_sozluk_ac(p_deger d, const char *bas, const char *son, const char *ipucu, int satir, int sutun) {
+static p_@SOZ@* p_deger_sozluk_ac(p_deger d, const char *bas, const char *son, const char *ipucu, int satir, int sutun) {
     if (d.tur != P_D_SOZLUK) p_deger_tur_hatasi(bas, d, son, ipucu, satir, sutun);
     return p_deger_s(d);
 }
@@ -13053,13 +13069,13 @@ static inline p_deger p_deger_nokta(p_deger d, const char *mesaj, const char *ip
 static P_NORETURN void p_deger_anahtar_hatasi(p_deger k, int satir, int sutun) {
     p_deger_tur_hatasi("Sözlük anahtarı olarak ", k, " türü kullanılamaz.", "@ANAHTAR@", satir, sutun);
 }
-static P_NORETURN void p_deger_anahtar_yok(p_sozluk_metin__v_deger *s, p_deger k, int satir, int sutun) {
+static P_NORETURN void p_deger_anahtar_yok(p_@SOZ@ *s, p_deger k, int satir, int sutun) {
     if (k.tur >= P_D_DIZI) p_deger_anahtar_hatasi(k, satir, sutun);
     p_metin_yapici m = {0};
     p_my_ekle(&m, "Sözlükte '");
     p_my_ekle(&m, p_egitim_metin_donustur_deger(k));
     p_my_ekle(&m, "' anahtarı bulunamadı.");
-    p_egitim_tuzak("Çalışma Zamanı Hatası", m.veri, satir, sutun, p_sozluk_metin__v_deger_mevcut_anahtarlar_ipucu(s));
+    p_egitim_tuzak("Çalışma Zamanı Hatası", m.veri, satir, sutun, p_@SOZ@_mevcut_anahtarlar_ipucu(s));
 }
 @kume@
 /* calisma.Kume: değişebilir değer kümede olamaz, aranamaz */
@@ -13078,8 +13094,8 @@ static const char P_DEGER_SIRA_ILETISI[] = "İndeks bir tamsayı olmalıdır, sa
 
 static p_deger p_deger_sira_al(p_deger d, p_deger k, int satir, int sutun) {
     if (d.tur == P_D_SOZLUK) {
-        if (k.tur != P_D_METIN) p_deger_anahtar_yok(p_deger_s(d), k, satir, sutun);
-        return p_sozluk_metin__v_deger_oku(p_deger_s(d), k.m, satir, sutun);
+        if (!P_SOZ_OLUR(k)) p_deger_anahtar_yok(p_deger_s(d), k, satir, sutun);
+        return p_@SOZ@_oku(p_deger_s(d), P_SOZ_K(k), satir, sutun);
     }
     if (d.tur == P_D_DIZI) return p_liste_deger_indeks_oku(p_deger_l(d), P_DEGER_SIRA(k), satir, sutun);
     if (d.tur == P_D_METIN) return p_deger_metin(p_egitim_metin_indeks(d.m, P_DEGER_SIRA(k), satir, sutun));
@@ -13087,7 +13103,7 @@ static p_deger p_deger_sira_al(p_deger d, p_deger k, int satir, int sutun) {
 }
 /* 'd[k] += v' eski değeri okur: sözlükte olmayan anahtarın kendi iletisi var */
 static p_deger p_deger_sira_al_bilesik(p_deger d, p_deger k, const char *islec, int satir, int sutun) {
-    if (d.tur == P_D_SOZLUK && k.tur < P_D_DIZI && (k.tur != P_D_METIN || !p_sozluk_metin__v_deger_var_mi(p_deger_s(d), k.m))) {
+    if (d.tur == P_D_SOZLUK && k.tur < P_D_DIZI && (!P_SOZ_OLUR(k) || !p_@SOZ@_var_mi(p_deger_s(d), P_SOZ_K(k)))) {
         p_metin_yapici m = {0};
         p_my_ekle(&m, "'");
         p_my_ekle(&m, p_egitim_metin_donustur_deger(k));
@@ -13101,9 +13117,8 @@ static p_deger p_deger_sira_al_bilesik(p_deger d, p_deger k, const char *islec, 
 static void p_deger_sira_ata(p_deger d, p_deger k, p_deger v, int satir, int sutun) {
     if (d.tur == P_D_SOZLUK) {
         if (k.tur >= P_D_DIZI) p_deger_anahtar_hatasi(k, satir, sutun);
-        if (k.tur != P_D_METIN)
-            p_deger_tur_hatasi("Bu sözlüğe derlenmiş programda yalnız metin anahtar yazılabilir, ", k, " verildi.", "Anahtarı metin(...) ile dönüştür ya da programı yorumlayıcıda çalıştır: petek program.bal", satir, sutun);
-        p_sozluk_metin__v_deger_yaz(p_deger_s(d), k.m, v);
+@metinli@        if (k.tur != P_D_METIN) p_deger_tur_hatasi("Bu sözlüğe derlenmiş programda yalnız metin anahtar yazılabilir, ", k, " verildi.", NULL, satir, sutun);
+        p_@SOZ@_yaz(p_deger_s(d), P_SOZ_K(k), v);
         return;
     }
     if (d.tur != P_D_DIZI)
@@ -13121,7 +13136,7 @@ static int64_t p_deger_uzunluk(p_deger d, int satir, int sutun) {
 static bool p_deger_kapta(p_deger x, p_deger kap, int satir, int sutun) {
     if (kap.tur == P_D_SOZLUK) {
         if (x.tur >= P_D_DIZI) p_deger_anahtar_hatasi(x, satir, sutun);
-        return x.tur == P_D_METIN && p_sozluk_metin__v_deger_var_mi(p_deger_s(kap), x.m);
+        return P_SOZ_OLUR(x) && p_@SOZ@_var_mi(p_deger_s(kap), P_SOZ_K(x));
     }
 @kume@    if (kap.tur == P_D_KUME) return p_kume_deger_var_mi(p_deger_km(kap), p_deger_kume_ogesi(x, "Kümede ", " türünde eleman aranamaz.", satir, sutun));
     p_liste_deger *l = p_deger_l(kap);
@@ -13148,8 +13163,8 @@ static p_deger p_deger_ekle(p_deger d, p_deger x, int satir, int sutun) {
 @@
 static p_deger p_deger_cikar(p_deger d, p_deger k, int satir, int sutun) {
     if (d.tur == P_D_SOZLUK) {
-        if (k.tur != P_D_METIN) p_deger_anahtar_yok(p_deger_s(d), k, satir, sutun);
-        return p_sozluk_metin__v_deger_cikar(p_deger_s(d), k.m, satir, sutun);
+        if (!P_SOZ_OLUR(k)) p_deger_anahtar_yok(p_deger_s(d), k, satir, sutun);
+        return p_@SOZ@_cikar(p_deger_s(d), P_SOZ_K(k), satir, sutun);
     }
 @kume@
     if (d.tur == P_D_KUME) {
@@ -13184,11 +13199,11 @@ static p_deger_gezgin p_deger_gez(p_deger d, int satir, int sutun) {
 static bool p_deger_gez_ilerle(p_deger_gezgin *g) {
     g->i++;
     if (g->kap.tur == P_D_SOZLUK) {
-        p_sozluk_metin__v_deger *s = p_deger_s(g->kap);
+        p_@SOZ@ *s = p_deger_s(g->kap);
         if (s->surum != g->surum) p_egitim_tuzak("Çalışma Zamanı Hatası", "Döngü sırasında sözlük boyutu değiştirilemez.", g->satir, g->sutun, NULL);
         while (g->i < s->girdi_sayisi && !s->girdiler[g->i].dolu) g->i++;
         if (g->i >= s->girdi_sayisi) return false;
-        g->a = p_deger_metin(s->girdiler[g->i].anahtar);
+        g->a = P_SOZ_D(s->girdiler[g->i].anahtar);
         g->b = s->girdiler[g->i].deger;
         return true;
     }
@@ -13229,9 +13244,17 @@ static p_deger p_deger_dilimle(p_deger d, bool bv, int64_t b, bool tv, int64_t t
 def _degere_girenler(kod, etiketler):
     """C metninin, satır başındaki @kesir@, @islev@, @sinif@, @kume@, @kalip@ ile işaretli yerlerini ayıklar: o tür programda çalışma
     anı değerine giriyorsa işaret, girmiyorsa satırın kendisi silinir. Yalnız işaretten oluşan satır, @@ satırına kadarki
-    öbeği işaretler."""
-    return re.sub(r"^@(kesir|islev|sinif|kume|kalip)@(?:\n(.*?)^@@(?:\n|\Z)|([^\n]*(?:\n|\Z)))",
-                  lambda b: (b.group(2) or b.group(3) or "") if b.group(1) in etiketler else "", kod, flags=re.M | re.S)
+    öbeği işaretler. @anahtar@ / @metinli@: değere giren sözlüklerden biri / hiçbiri metin olmayan anahtar taşıyabiliyor;
+    @SOZ@ o sözlüklerin C türü."""
+    etiketler = set(etiketler) | ({"metinli"} if "anahtar" not in etiketler else set())
+    kod = re.sub(r"^@(kesir|islev|sinif|kume|kalip|anahtar|metinli)@(?:\n(.*?)^@@(?:\n|\Z)|([^\n]*(?:\n|\Z)))",
+                 lambda b: (b.group(2) or b.group(3) or "") if b.group(1) in etiketler else "", kod, flags=re.M | re.S)
+    return kod.replace("@SOZ@", deger_sozluk_turu(etiketler).etiket())
+
+
+def deger_sozluk_turu(etiketler):
+    """Çalışma anı değeri olan sözlüklerin ortak türü (tur_cikarimi.deger_anahtar_turu)."""
+    return SozlukTur(DegerTur() if "anahtar" in etiketler else MetinTur(), DegerTur())
 
 
 KALIP_DEGERI = "kalıbın kendisi"  # _deger_tur_adlari'nda; programa görünen tür adı 'kalıp'tır
@@ -13495,7 +13518,7 @@ static p_deger p_json_deger_oku(p_json_okur *o) {
         o->p++;
         p_json_bosluk(o);
         char son = c == '{' ? '}' : ']';
-        p_sozluk_metin__v_deger *s = c == '{' ? p_sozluk_metin__v_deger_yeni(8) : NULL;
+        p_@SOZ@ *s = c == '{' ? p_@SOZ@_yeni(8) : NULL;
         p_liste_deger *l = c == '[' ? p_liste_deger_yeni(8) : NULL;
         if (o->p < o->son && *o->p == son) o->p++;
         else for (;;) {
@@ -13506,7 +13529,7 @@ static p_deger p_json_deger_oku(p_json_okur *o) {
                 if (o->p >= o->son || *o->p != ':') p_json_hata(o, o->p, "':' bekleniyordu");
                 o->p++;
                 p_json_bosluk(o);
-                p_sozluk_metin__v_deger_yaz(s, anahtar, p_json_deger_oku(o));
+                p_@SOZ@_yaz(s, P_SOZ_K(p_deger_metin(anahtar)), p_json_deger_oku(o));
             } else p_liste_deger_ekle(l, p_json_deger_oku(o));
             p_json_bosluk(o);
             if (o->p < o->son && *o->p == son) { o->p++; break; }
@@ -13661,7 +13684,18 @@ static const char* p_json_birim(int64_t n) {
     return r;
 }"""
 
-C_JSON_YAZ_DEGER = r"""static void p_json_yaz_deger(p_metin_yapici *m, p_deger v, const p_json_bicim *b, int64_t d) {
+C_JSON_YAZ_DEGER = r"""@anahtar@
+static void p_json_yaz_anahtar_deger(p_metin_yapici *m, p_deger k, const p_json_bicim *b) {
+    switch (k.tur) {
+        case P_D_BOS: p_json_yaz_metin(m, "null"); return;
+        case P_D_MANTIK: p_json_yaz_metin(m, k.b ? "true" : "false"); return;
+        case P_D_METIN: p_json_yaz_metin(m, k.m); return;
+        case P_D_SAYI: if (p_g_tam_mi(k.s)) { p_json_yaz_metin(m, p_json_tam_metni(k.s)); return; }
+    }
+    p_json_anahtar_yok(b, p_deger_tur_adi(k));
+}
+@@
+static void p_json_yaz_deger(p_metin_yapici *m, p_deger v, const p_json_bicim *b, int64_t d) {
     switch (v.tur) {
         case P_D_BOS: p_json_ham(m, "null", 4); return;
         case P_D_MANTIK: p_my_ekle(m, v.b ? "true" : "false"); return;
@@ -13679,7 +13713,7 @@ C_JSON_YAZ_DEGER = r"""static void p_json_yaz_deger(p_metin_yapici *m, p_deger v
             return;
         }
         case P_D_SOZLUK: {
-            p_sozluk_metin__v_deger *s = p_deger_s(v);
+            p_@SOZ@ *s = p_deger_s(v);
             if (s->uzunluk == 0) { p_json_ham(m, "{}", 2); return; }
             p_json_ac(m, b, d, s, '{');
             bool ilk = true;
@@ -13687,7 +13721,8 @@ C_JSON_YAZ_DEGER = r"""static void p_json_yaz_deger(p_metin_yapici *m, p_deger v
                 if (!s->girdiler[i].dolu) continue;
                 p_json_oge_basi(m, b, d, ilk);
                 ilk = false;
-                p_json_yaz_metin(m, s->girdiler[i].anahtar);
+@metinli@                p_json_yaz_metin(m, s->girdiler[i].anahtar);
+@anahtar@                p_json_yaz_anahtar_deger(m, s->girdiler[i].anahtar, b);
                 p_json_ham(m, ": ", 2);
                 p_json_yaz_deger(m, s->girdiler[i].deger, b, d + 1);
             }
@@ -13699,7 +13734,7 @@ C_JSON_YAZ_DEGER = r"""static void p_json_yaz_deger(p_metin_yapici *m, p_deger v
 }"""
 
 
-# csv_oku/csv_çöz: @S@ sözlük türü (p_sozluk_metin__v_deger), @L@ onların listesi; kod üretiminde yerine konur
+# csv_oku/csv_çöz: @S@ sözlük türü (p_sozluk_metin__v_deger; anahtarı p_deger de olabilir: @K@), @L@ onların listesi; kod üretiminde yerine konur
 C_CSV = r"""/* csv_oku / csv_çöz (yerlesik._csv_coz ile birebir). Ayrıştırma csv.reader(io.StringIO(metin, newline=""),
    delimiter=ayraç, strict=True) ile aynıdır: satırlar "\r\n", "\r" ya da "\n" ile biter (line_num satır sayar), çift tırnaklı
    alan satır aşabilir, "" bir tırnaktır, kapanan tırnaktan sonra ayraç ya da satır sonu gelmelidir. */
@@ -13939,7 +13974,7 @@ static @L@* p_csv_coz(const char *metin, size_t uz, const char *ayrac_m, const c
         }
         @S@ *s = @S@_yeni(na);
         for (int64_t i = 0; i < na; i++)
-            @S@_yaz(s, anahtarlar[i], i < k->n ? p_csv_alan_degeri(k->alanlar[i], ondalik, satir, sutun) : p_deger_bos());
+            @S@_yaz(s, @K@(anahtarlar[i]), i < k->n ? p_csv_alan_degeri(k->alanlar[i], ondalik, satir, sutun) : p_deger_bos());
         p_liste_@SE@_ekle(sonuc, s);
     }
     return sonuc;
@@ -14091,6 +14126,7 @@ class CEgitimUretici:
         self.deger_kalip_no = {kb.ad: i for i, kb in enumerate(self.deger_kaliplar)}
         self.deger_etiketleri = (tur_cikarici.deger_etiketleri - {"kalip"}) | ({"kalip"} if self.deger_kaliplar else set())
         self.deger_kesir, self.deger_kume, self.deger_islev = (e in self.deger_etiketleri for e in ("kesir", "kume", "islev"))
+        self.deger_sozluk = deger_sozluk_turu(self.deger_etiketleri)
         self.deger_islemi_var = False  # türü çalışma anı değeri olmayan işlenenlerle de p_deger_islem (_deger_ikili_kod)
         self.deger_islev_sarmallari = {}  # işlev türünün etiketi -> (prototip, gövde)
         self.islev_tanimlari = {}  # (ad, parametreler, varsayılanlılar, alıcı, esnek, kalıp) -> p_islev_tanimi'nin adı
@@ -14166,7 +14202,7 @@ class CEgitimUretici:
                 return f"p_deger_mantik({kod})"
             if isinstance(kaynak, ListeTur) and isinstance(kaynak.eleman_turu, DegerTur):
                 return f"p_deger_dizi({kod})"
-            if isinstance(kaynak, SozlukTur) and isinstance(kaynak.anahtar_turu, MetinTur) and isinstance(kaynak.deger_turu, DegerTur):
+            if isinstance(kaynak, SozlukTur) and kaynak.etiket() == self.deger_sozluk.etiket():
                 return f"p_deger_sozluk({kod})"
             if isinstance(kaynak, KesirTur) and self.deger_kesir:
                 return f"p_deger_kesir({kod})"
@@ -14569,7 +14605,7 @@ static p_deger p_islev_degere_{tag}(p_{tag} *f) {{
                 kb = self.tc.kalip_bilgileri[t.ad]
                 return f"(void)({self._nitelik_yok_kodu(kb, t, kod, ad, S, C, MantikTur())});"
             if isinstance(t, DegerTur):
-                soz = SozlukTur(MetinTur(), DegerTur())
+                soz = self.deger_sozluk
                 nesne = "" if nesne_degil else self._deger_kalip_secimi(kod, lambda kb, kt, k: dolu(kt, k))
                 return (f"{nesne}if (({kod}).tur == P_D_SOZLUK) {{ {dolu(soz, f'p_deger_s({kod})')} }} "
                         f"else {{ {self._tur_adli_tuzak(t, kod, yok)} }}")
@@ -15234,7 +15270,7 @@ static p_deger p_islev_degere_{tag}(p_{tag} *f) {{
                 if ("deger",) not in gorulen:
                     gorulen.add(("deger",))
                     kaydet(ListeTur(DegerTur()))
-                    kaydet(SozlukTur(MetinTur(), DegerTur()))
+                    kaydet(self.deger_sozluk)
                     if self.deger_kume:
                         kaydet(KumeTur(DegerTur()))
                     sirali.append(("deger", tur))
@@ -15306,8 +15342,10 @@ static p_deger p_islev_degere_{tag}(p_{tag} *f) {{
             kaydet(t)
         for t in self.tc.acilan_belkiler.values():
             kaydet(t)
-        if "http" in self.ek_yardimcilar:
-            kaydet(HTTP_ISTEGI_TUR)  # p_egitim_http_bekle programda http_bekle olmasa da üretilir
+        # Bu yerleşikler kaydı programda o türde bir değer olmasa da verir (http_bekle hiç yok ya da sonucu olağan sözlük)
+        for yardimci, kayit in (("http", HTTP_ISTEGI_TUR), ("dosya_bilgisi", DOSYA_BILGISI_TUR), ("komut", KOMUT_SONUCU_TUR)):
+            if yardimci in self.ek_yardimcilar:
+                kaydet(kayit)
         for ornek in self.tc.islev_ornekleri.values():
             for t in ornek.param_turleri:
                 kaydet(t)
@@ -15499,6 +15537,23 @@ static inline const char* p_egitim_metin_donustur_{tag}({ad} *f) {{
             break;
         }}
 """
+        # Anahtarı çalışırken belli olan sözlükte de çoğu arama metinledir: değer karşılaştırması yerine metin karşılaştırılır
+        metinle_bul = metin_ise = ""
+        if isinstance(a_eff, DegerTur):
+            metin_ise = f"\n    if (key.tur == P_D_METIN) return {ad}_metinle_bul(s, key.m);"
+            metinle_bul = f"""static int64_t {ad}_metinle_bul({ad} *s, const char *m) {{
+    uint64_t maske = (uint64_t)(s->tablo_kap - 1);
+    uint64_t sl = p_egitim_hash_deger(p_deger_metin(m)) & maske;
+    for (int64_t adim = 0; adim < s->tablo_kap; adim++) {{
+        int64_t gi = s->tablo[sl];
+        if (gi == -1) return -1;
+        if (gi >= 0 && s->girdiler[gi].anahtar.tur == P_D_METIN && strcmp(s->girdiler[gi].anahtar.m, m) == 0) return gi;
+        sl = (sl + 1) & maske;
+    }}
+    return -1;
+}}
+
+"""
         izle, birak = self._kap_izleme_kodlari("s", d_eff, f"""        p_metin_yapici m = {{0}};
         p_my_ekle(&m, "{{");
 {ilk_yalin}        p_my_ekle(&m, "...}}");
@@ -15557,8 +15612,8 @@ static void {ad}_rehash({ad} *s, int64_t yeni_kap) {{
     s->tablo_kap = yeni_kap;
 }}
 
-static int64_t {ad}_bul_slot({ad} *s, {a_c} key) {{
-    if (!s || s->uzunluk == 0) return -1;
+{metinle_bul}static int64_t {ad}_bul_slot({ad} *s, {a_c} key) {{
+    if (!s || s->uzunluk == 0) return -1;{metin_ise}
     uint64_t maske = (uint64_t)(s->tablo_kap - 1);
     uint64_t sl = ({hash_c}) & maske;
     for (int64_t adim = 0; adim < s->tablo_kap; adim++) {{
@@ -16294,7 +16349,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 c_if = f"(-{c_if})" if d_sol else c_if
                 return f"p_deger {vd} = ({dk}); if (!p_deger_sayisal({vd})) {tuzak} int c = {c_if}; if (c != 0) return c;"
             if isinstance(ot, (TamTur, GercekTur, MantikTur, MetinTur)) or (
-                isinstance(ot, SozlukTur) and isinstance(ot.anahtar_turu, MetinTur) and isinstance(ot.deger_turu, DegerTur)
+                isinstance(ot, SozlukTur) and ot.etiket() == self.deger_sozluk.etiket()
             ) or (
                 self.deger_kume and isinstance(ot, KumeTur) and isinstance(ot.eleman_turu, DegerTur)
             ) or (
@@ -18958,9 +19013,6 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             hedef_ic = belkisiz(hedef_tur)
             hk = self._ifade_uret(e.hedef)
             if isinstance(hedef_ic, KayitSozlukTur):
-                if getattr(e, "kayit_anahtar_yok", None) is not None:
-                    k_yok = c_egitim_metin_kacir(e.kayit_anahtar_yok)
-                    return f'({{ (void)({hk}); p_egitim_tuzak("Anahtar Hatası", "\'{k_yok}\' anahtarı sözlükte bulunamadı.", {e.satir}, {e.sutun}, NULL); 0LL; }})'
                 c_ad, _ = hedef_ic.alan_bul(e.indeks.deger)
                 if isinstance(hedef_tur, BelkiTur):
                     hk = self._belki_ac(hk, hedef_tur, "boş türünde indeks erişimi yapılamaz.", BOS_IPUCU, e.satir, e.sutun)
@@ -19069,8 +19121,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             alt_ic = belkisiz(alt_tur)
             alt_kod = self._ifade_uret(e.ifade)
             if isinstance(alt_tur, DegerTur) and e.islec in ("-", "+"):
-                fn = "p_deger_tekli_deger" if isinstance(self._tur(e), DegerTur) else "p_deger_tekli"
-                return f"{fn}({alt_kod}, {'true' if e.islec == '-' else 'false'}, {e.satir}, {e.sutun})"
+                fn = "p_deger_arti" if e.islec == "+" else "p_deger_eksi_deger" if isinstance(self._tur(e), DegerTur) else "p_deger_eksi"
+                return f"{fn}({alt_kod}, {e.satir}, {e.sutun})"
             if e.islec == "-":
                 if isinstance(alt_tur, BelkiTur):
                     alt_kod = self._belki_ac(alt_kod, alt_tur, "Eksi işareti (-) yalnızca sayılar için geçerlidir, boş verildi.", BOS_IPUCU, e.satir, e.sutun)
@@ -19982,7 +20034,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                          f'p_egitim_tuzak("Çalışma Zamanı Hatası", "{y.HTTP_SURE_ILETISI}", {S}, {C}, NULL); }}')
             sonuc_t = self._tur(e)
             p.append(f"{HTTP_ISTEGI_TUR.c_tur()} {vr} = p_egitim_http_bekle({vk}, {vs}, {S}, {C});")
-            return bitir(f"{vr} ? ({self._donustur(vr, HTTP_ISTEGI_TUR, sonuc_t)}) "
+            return bitir(f"{vr} ? ({self._kayit_sozlugu(vr, HTTP_ISTEGI_TUR, sonuc_t)}) "
                          f": ({self._donustur('((uint8_t)0)', BosDegerTur(), sonuc_t)})")
 
         vb = self._yeni_gecici("hb")
@@ -20032,6 +20084,20 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
         p.append(f"const char *{vt} = {tur_kodu(3) if len(args) > 3 else 'p_http_turler[0].tur'};")
         p.append(f"p_egitim_http_yanitla({vb}, {vk}, {vt}, {icerik}, (size_t){adet});")
         return bitir("((uint8_t)0)")
+
+    def _kayit_sozlugu(self, kod, kayit, sonuc_tur):
+        """Alanları belli yerleşik sözlüğünün (KayitSozlukTur) C kodu; sonuç olağan bir sözlükse (tur_cikarimi: kayit_deger)
+        alanlar ona yazılır."""
+        ic = belkisiz(sonuc_tur)
+        if not isinstance(ic, SozlukTur):
+            return self._donustur(kod, kayit, sonuc_tur)
+        vk, vs, tag = self._yeni_gecici("kk"), self._yeni_gecici("ks"), ic.etiket()
+        alanlar = []
+        for ad, c_ad, tur in kayit.alanlar:
+            anahtar = self._donustur('"' + c_egitim_metin_kacir(ad) + '"', MetinTur(), ic.anahtar_turu)
+            alanlar.append(f"p_{tag}_yaz({vs}, {anahtar}, {self._donustur(f'{vk}->{c_ad}', tur, ic.deger_turu)});")
+        return self._donustur(f"({{ {kayit.c_tur()} {vk} = ({kod}); p_{tag} *{vs} = p_{tag}_yeni({len(alanlar)}); {' '.join(alanlar)} {vs}; }})",
+                              ic, sonuc_tur)
 
     def _surec_cagrisi(self, e, cagri, args, turler):
         """Dış program yerleşikleri (komut_çalıştır, surec.py): argümanlar soldan sağa hesaplanır, denetimler yorumlayıcının
@@ -20105,7 +20171,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             girdi = "NULL"
             if len(args) > 2 and not isinstance(turler[2], BosDegerTur):
                 girdi = f"({vlar[2]}.var_mi ? {vlar[2]}.deger : NULL)" if isinstance(turler[2], BelkiTur) else vlar[2]
-            return bitir(f"p_egitim_komut_calistir({kl}, {za_var}, {za_sn}, {za_metin}, {girdi}, {S}, {C})")
+            return bitir(self._kayit_sozlugu(f"p_egitim_komut_calistir({kl}, {za_var}, {za_sn}, {za_metin}, {girdi}, {S}, {C})",
+                                             KOMUT_SONUCU_TUR, self._tur(e)))
         if ad == "süreç_başlat":
             return bitir(f"p_egitim_surec_baslat({komut()}, {S}, {C})")
 
@@ -20623,10 +20690,10 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             ak = self._ifade_uret(args[0])
             bos_msg = "Dosya yolu bir metin olmalıdır."
             if isinstance(yt, BosDegerTur):
-                return f'({{ (void)({ak}); p_egitim_tuzak("Çalışma Zamanı Hatası", "{bos_msg}", {S}, {C}, NULL); (p_kayit_dosya_bilgisi*)NULL; }})'
+                return f'({{ (void)({ak}); p_egitim_tuzak("Çalışma Zamanı Hatası", "{bos_msg}", {S}, {C}, NULL); ({self._tur(e).c_tur()})NULL; }})'
             if isinstance(yt, BelkiTur):
                 ak = self._belki_ac(ak, yt, bos_msg, None, S, C)
-            return f"p_egitim_dosya_bilgisi({ak}, {S}, {C})"
+            return self._kayit_sozlugu(f"p_egitim_dosya_bilgisi({ak}, {S}, {C})", DOSYA_BILGISI_TUR, self._tur(e))
 
         if cagri == "yerlesik_sembolik_bag_oku":
             yt = turler[0]
@@ -20772,7 +20839,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
         self.kopya_prototipleri.append(f"static {r_c} {ad}({s_c} v, p_kopya_memo *memo);")
 
         if isinstance(s_eff, DegerTur):
-            liste_t, soz_t = ListeTur(DegerTur()), SozlukTur(MetinTur(), DegerTur())
+            liste_t, soz_t = ListeTur(DegerTur()), self.deger_sozluk
             ek_kollar = ""
             if self.deger_kume:
                 kume_t = KumeTur(DegerTur())
@@ -20861,7 +20928,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             return ad
 
         if isinstance(s_eff, SozlukTur):
-            r_soz = SozlukTur(MetinTur(), DegerTur()) if isinstance(r_eff, DegerTur) else (r_eff.ic_tur if isinstance(r_eff, BelkiTur) else r_eff)
+            r_soz = self.deger_sozluk if isinstance(r_eff, DegerTur) else (r_eff.ic_tur if isinstance(r_eff, BelkiTur) else r_eff)
             r_a = TamTur() if isinstance(r_soz.anahtar_turu, BosTur) else r_soz.anahtar_turu
             r_d = TamTur() if isinstance(r_soz.deger_turu, BosTur) else r_soz.deger_turu
             rs_tag = r_soz.etiket()
@@ -21366,7 +21433,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 fk = self._belki_ac(fk, ft, "'grupla' işlevinin ikinci argümanı bir işlev olmalıdır, boş verildi.", "Örnek: grupla(sayılar, x => x % 2)", S, C)
             a_tur = TamTur() if isinstance(sonuc_tur.anahtar_turu, BosTur) else sonuc_tur.anahtar_turu
             d_tur = sonuc_tur.deger_turu
-            l_tur = belkisiz(d_tur)
+            l_tur = ListeTur(DegerTur()) if isinstance(d_tur, DegerTur) else belkisiz(d_tur)
             if not isinstance(l_tur, ListeTur):
                 raise TurCikarimHatasi("grupla() değer listesi türü belirlenemedi", satir=S)
             r_elem = TamTur() if isinstance(l_tur.eleman_turu, BosTur) else l_tur.eleman_turu
@@ -21377,7 +21444,9 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             key_c = self._donustur(self._tek_arg_cagrisi(vf, ft_ic, self._donustur(ve, elem_t, param_t), S, C), ft_ic.donus_turu, a_tur)
             val_ekle_c = self._donustur(ve, elem_t, r_elem)
             yaz_val_c = self._donustur(vgl, l_tur, d_tur)
-            oku_gl_c = f"{vr}->girdiler[{vsl}].deger.deger" if isinstance(d_tur, BelkiTur) else f"{vr}->girdiler[{vsl}].deger"
+            oku_gl_c = f"{vr}->girdiler[{vsl}].deger"
+            if isinstance(d_tur, (BelkiTur, DegerTur)):
+                oku_gl_c = f"{oku_gl_c}.deger" if isinstance(d_tur, BelkiTur) else f"p_deger_l({oku_gl_c})"
             if isinstance(a_tur, DegerTur):
                 denetim = (f'if ({vkey}.tur >= P_D_DIZI) p_deger_tur_hatasi("Gruplama anahtarı olarak ", {vkey}, '
                            f'" türü kullanılamaz.", NULL, {S}, {C}); ')
@@ -21508,7 +21577,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             parcalar.append(f"const char *{vB} = NULL;")
         parcalar.append(f"(void){vG}; (void){vB};")
         if isinstance(vt, DegerTur):
-            dallar = [" ".join(self._grafik_govdesi(v, sozluk, MetinTur(), vt, vG, vB, S, C)) for v, sozluk in
+            dallar = [" ".join(self._grafik_govdesi(v, sozluk, self.deger_sozluk.anahtar_turu, vt, vG, vB, S, C)) for v, sozluk in
                       ((f"p_deger_l({vV})", False), (f"p_deger_s({vV})", True))]
             parcalar.append(f"if ({vV}.tur == P_D_DIZI) {{ {dallar[0]} }} else {{ {dallar[1]} }}")
         else:
@@ -21922,7 +21991,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             soz_t = liste_t.eleman_turu
             self.ek_yardimcilar.setdefault(
                 f"csv_{soz_t.etiket()}",
-                C_CSV.replace("@L@", liste_t.c_tur()[:-1]).replace("@SE@", soz_t.etiket()).replace("@S@", f"p_{soz_t.etiket()}"))
+                C_CSV.replace("@L@", liste_t.c_tur()[:-1]).replace("@SE@", soz_t.etiket()).replace("@S@", f"p_{soz_t.etiket()}")
+                .replace("@K@", "p_deger_metin" if isinstance(soz_t.anahtar_turu, DegerTur) else ""))
             ogeler = [(a, self._ifade_uret(a), t) for a, t in zip(args, turler)]
             on, kodlar = self._sirala(ogeler)
             vm, vu, va = self._yeni_gecici("cm"), self._yeni_gecici("cu"), self._yeni_gecici("ca")
@@ -23609,7 +23679,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             sk_ac = self._belki_ac(vs_ham, st, "İlk argüman sözlük olmalı, ancak boş verildi.", 'Örnek: al(sözlük, "anahtar", 0)', e.satir, e.sutun) if isinstance(st, BelkiTur) else vs_ham
             if isinstance(st_ic, DegerTur):
                 sk_ac = f'p_deger_sozluk_ac({vs_ham}, "İlk argüman sözlük olmalı, ancak ", " verildi.", "Örnek: al(sözlük, \\"anahtar\\", 0)", {e.satir}, {e.sutun})'
-                st_ic = SozlukTur(MetinTur(), DegerTur())
+                st_ic = self.deger_sozluk
             if isinstance(kt, DegerTur) and not isinstance(st_ic, (BosTur, KayitSozlukTur)):
                 vsa = self._yeni_gecici("sa")
                 sk_ac = f"({{ {st_ic.c_tur()} {vsa} = ({sk_ac}); (void)({self._anahtar_degeri(vk, kt, e.satir, e.sutun)}); {vsa}; }})"
@@ -23659,7 +23729,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 return f"({{ (void)({ak}); p_{st_ic.etiket()}_anahtarlar(); }})"
             if isinstance(st_ic, DegerTur):
                 ak = f'p_deger_sozluk_ac({ak}, "İlk argüman sözlük olmalı, ancak ", " verildi.", NULL, {e.satir}, {e.sutun})'
-                st_ic = SozlukTur(MetinTur(), DegerTur())
+                st_ic = self.deger_sozluk
             vs, vr, vi = self._yeni_gecici("soz"), self._yeni_gecici("res"), self._yeni_gecici("i")
             alan = "anahtar" if cagri == "yerlesik_anahtarlar" else "deger"
             kaynak_t = st_ic.anahtar_turu if cagri == "yerlesik_anahtarlar" else st_ic.deger_turu
@@ -24015,20 +24085,22 @@ def c_uret_egitim_ayrintili(kaynak_kod, dosya_adi="<kod>", hizli_gercek=False, u
         b_list = SozcukCozumleyici(kaynak_kod, dosya_adi=dosya_adi).belirtecleri_al()
         return SozdizimCozumleyici(b_list, kaynak_kod=kaynak_kod, dosya_adi=dosya_adi).ayristir()
 
-    def uret(ast, bilinmeyen_bekler=False):
+    def uret(ast, bilinmeyen_bekler=False, kayit_deger=False):
         tc = TurCikarici(ast, kaynak_kod=kaynak_kod, dosya_adi=dosya_adi, sozlesmesiz=sozlesmesiz,
-                         bilinmeyen_bekler=bilinmeyen_bekler)
+                         bilinmeyen_bekler=bilinmeyen_bekler, kayit_deger=kayit_deger)
         try:
             tc.cikar()
             ureteci = CEgitimUretici(ast, tc, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod, hizli_gercek=hizli_gercek)
             return ureteci.uret(), ureteci
         except TurCikarimHatasi as h:
-            if bilinmeyen_bekler or h.kesin:
+            if h.kesin or bilinmeyen_bekler and not tc.kayit_var:
                 raise
             ilk_hata = None if tc.bilinmeyen_sayildi else h
+        if tc.kayit_var:  # 'dosya_bilgisi' gibi yerleşiklerin sözlüğü sabit anahtarla okumaktan başka işte de kullanılıyor olabilir
+            return uret(ayristir(), kayit_deger=True)
         # Hiç doldurulmayan kabın öğesi tam sayıldığı için olabilir (tür çıkarımı ağacı değiştirir: yeniden ayrıştırılır)
         try:
-            return uret(ayristir(), bilinmeyen_bekler=True)
+            return uret(ayristir(), bilinmeyen_bekler=True, kayit_deger=kayit_deger)
         except TurCikarimHatasi:
             if ilk_hata is not None:
                 raise ilk_hata from None

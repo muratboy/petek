@@ -4897,12 +4897,12 @@ KURUCU_SIRASI_VAKALARI = [
      'işlev f(x)\n    yaz("f", x)\n    döndür x\nl = [5]\ndene\n    yaz({[1]: 1, f(2): 2})\nyakala h\n    yaz(h)\n'
      'dene\n    yaz({l: f(4), "a": f(5)})\nyakala h\n    yaz(h)\ndene\n    yaz({"a": f(1), f(2): f(3), l: 1, "b": 2})\nyakala h\n    yaz(h)\n',
      "Sözlük anahtarı olarak dizi türü kullanılamaz.\nf 4\nSözlük anahtarı olarak dizi türü kullanılamaz.\n"
-     "f 1\nf 2\nf 3\nSözlük anahtarı olarak dizi türü kullanılamaz.\n", None, None, None, None),
+     "f 1\nf 2\nf 3\nSözlük anahtarı olarak dizi türü kullanılamaz.\n", None, None, None, True),
     ("kurucuda sıra: küme",
      'işlev f(x)\n    yaz("f", x)\n    döndür x\ndene\n    yaz({f(1), [2], f(3)})\nyakala h\n    yaz(h)\ndene\n    yaz({[2], 1 // f(0)})\nyakala h\n    yaz(h)\n'
      'a = 3\nyaz({a: [], -a: [1, a], "{a}": f(7), a + 1: -2}, {a, -3, "x{a}", boş})\n',
      'f 1\nKümeye dizi türünde eleman eklenemez.\nKümeye dizi türünde eleman eklenemez.\nf 7\n{3: [], -3: [1, 3], "3": 7, 4: -2} {3, -3, "x3", boş}\n',
-     None, None, None, None),
+     None, None, None, True),
     ("kurucuda sıra: hatanın yeri",
      'işlev f(x)\n    yaz("f", x)\n    döndür x\nyaz({f(1): 1, [2]: 2, f(3): 3})\n', "f 1\n",
      "Sözlük anahtarı olarak dizi türü kullanılamaz.", "Sözlük anahtarları metin veya sayı gibi değişmez değerler olmalıdır.", 4, False),
@@ -5371,6 +5371,88 @@ KARISIK_DEGER_VAKALARI = [
      'Sözlük anahtarı olarak dizi türü kullanılamaz.\nSözlük anahtarı olarak küme türü kullanılamaz.\n'
      'Sözlük anahtarı olarak dizi türü kullanılamaz.\n{1: "bir"}\n',
      'Sözlük anahtarı olarak sözlük türü kullanılamaz.', 'Sözlük anahtarları metin veya sayı gibi değişmez değerler olmalıdır.', 26, True),
+    ("farklı türden anahtar: okuma, yazma, gezme ve hatalar",
+     's = {"a": 1, 2: 3, 1.5: "x", doğru: "d", boş: 0}\nyaz(s, uzunluk(s))\nyaz(s["a"], s[2], s[1.5], s[doğru], s[boş])\ns["b"] = [1, 2]\n'
+     's[2] += 10\ns[7] = {"iç": 1}\nyaz(s)\nher a, d içinde s\n    yaz(tür(a), a, d)\nyaz(2 içinde s, "2" içinde s, 3 içinde s, "a" içinde s)\n'
+     'yaz(anahtarlar(s), değerler(s))\nyaz(al(s, 2), al(s, 99), al(s, 99, "yok"), al(s, "a", 5))\ns.çıkar(2)\nyaz(s)\ndene\n    yaz(s[2])\n'
+     'yakala h\n    yaz(h)\ndene\n    yaz(s["zz"])\nyakala h\n    yaz(h)\ndene\n    s[[1]] = 2\nyakala h\n    yaz(h)\n',
+     '{"a": 1, 2: 3, 1.5: "x", doğru: "d", boş: 0} 5\n1 3 x d 0\n{"a": 1, 2: 13, 1.5: "x", doğru: "d", boş: 0, "b": [1, 2], 7: {"iç": 1}}\n'
+     'metin a 1\nsayı 2 13\nsayı 1.5 x\nmantık doğru d\nboş boş 0\nmetin b [1, 2]\nsayı 7 {"iç": 1}\ndoğru yanlış yanlış doğru\n'
+     '["a", 2, 1.5, doğru, boş, "b", 7] [1, 13, "x", "d", 0, [1, 2], {"iç": 1}]\n13 boş yok 1\n'
+     '{"a": 1, 1.5: "x", doğru: "d", boş: 0, "b": [1, 2], 7: {"iç": 1}}\nSözlükte \'2\' anahtarı bulunamadı.\n'
+     "Sözlükte 'zz' anahtarı bulunamadı.\nSözlük anahtarı olarak dizi türü kullanılamaz.\n",
+     None, None, None, True),
+    ("farklı türden anahtar: başka değerlerle aynı sözlükte",
+     'veri = {"puanlar": {1: 10, 2: 20}, "ad": "x"}\nyaz(veri["puanlar"][1], veri)\nveri["puanlar"][3] = 30\nveri["puanlar"]["üç"] = "30"\n'
+     'yaz(veri["puanlar"], uzunluk(veri["puanlar"]))\nher a, d içinde veri["puanlar"]\n    yaz(a, d)\nher a içinde veri["puanlar"]\n    yaz(a)\n'
+     'yaz(3 içinde veri["puanlar"], "3" içinde veri["puanlar"], 4 içinde veri["puanlar"])\n'
+     'yaz(anahtarlar(veri["puanlar"]), değerler(veri["puanlar"]))\ndene\n    yaz(veri["puanlar"][9])\nyakala h\n    yaz(h)\ndene\n'
+     '    veri["puanlar"][9] += 1\nyakala h\n    yaz(h)\nveri["puanlar"][1] += 5\nyaz(veri)\n'
+     'yaz(veri == {"puanlar": {1: 15, 2: 20, 3: 30, "üç": "30"}, "ad": "x"})\n'
+     'yaz(kopya(veri), veri["puanlar"] == {2: 20, 1: 15, "üç": "30", 3: 30})\n',
+     '10 {"puanlar": {1: 10, 2: 20}, "ad": "x"}\n{1: 10, 2: 20, 3: 30, "üç": "30"} 4\n1 10\n2 20\n3 30\nüç 30\n1\n2\n3\nüç\n'
+     'doğru yanlış yanlış\n[1, 2, 3, "üç"] [10, 20, 30, "30"]\nSözlükte \'9\' anahtarı bulunamadı.\n'
+     '\'9\' anahtarı sözlükte bulunmadığından \'+=\' işlemi yapılamaz.\n{"puanlar": {1: 15, 2: 20, 3: 30, "üç": "30"}, "ad": "x"}\ndoğru\n'
+     '{"puanlar": {1: 15, 2: 20, 3: 30, "üç": "30"}, "ad": "x"} doğru\n',
+     None, None, None, True),
+    ("farklı türden anahtar: boş sözlüğe sonradan",
+     's = {1: "a"}\ns["b"] = "c"\nyaz(s, s[1], s["b"])\nt = {}\nt[1] = 2\nt["x"] = [1]\nyaz(t)\nişlev sayaç(l)\n    s = {}\n    her x içinde l\n'
+     '        s[x] = al(s, x, 0) + 1\n    döndür s\nyaz(sayaç([1, "a", 1, "a", doğru, boş]))\nyaz(sayaç("abca"), sayaç([3, 3, 2]))\n',
+     '{1: "a", "b": "c"} a c\n{1: 2, "x": [1]}\n{1: 3, "a": 2, boş: 1}\n{"a": 2, "b": 1, "c": 1} {3: 2, 2: 1}\n',
+     None, None, None, True),
+    ("farklı türden anahtar: karışık liste ve json",
+     'l = [{1: 2}, "a", {"x": 1}, 5]\nher x içinde l\n    yaz(tür(x), x)\nyaz(l[0][1], l[2]["x"])\nv = json_çöz("\\{\\"a\\": \\{\\}\\}")\n'
+     'v["a"][1] = 5\nv["a"]["b"] = 6\nyaz(v)\nyaz(json_metin({"a": 1, "b": {"c": [1, 2]}}))\ndene\n    yaz(json_metin(v))\nyakala h\n'
+     '    yaz(h)\nyaz(l == [{1: 2}, "a", {"x": 1}, 5], l[0] == {1.0: 2.0}, l[0] == {"1": 2})\n',
+     'sözlük {1: 2}\nmetin a\nsözlük {"x": 1}\nsayı 5\n2 1\n{"a": {1: 5, "b": 6}}\n{"a": 1, "b": {"c": [1, 2]}}\n{"a": {"1": 5, "b": 6}}\n'
+     'doğru doğru yanlış\n',
+     None, None, None, True),
+    ("farklı türden anahtar: kurucu ve grupla",
+     'k = {x: x * 2 her x için [1, "a", 2.5]}\nyaz(k)\nm = {x: tür(x) her x için [1, "a", boş]}\nyaz(m, m[boş])\n'
+     'n = {uzunluk(a): a her a için ["ali", "ay", "su"]}\nyaz(n)\ng = grupla([1, "a", 2, "b"], x => tür(x))\nyaz(g)\n'
+     'h = grupla([1, "a", 2, "b", 1], x => x)\nyaz(h)\nyaz(sırala(anahtarlar(n)), en_büyük(anahtarlar(n)))\n',
+     '{1: 2, "a": "aa", 2.5: 5}\n{1: "sayı", "a": "metin", boş: "boş"} boş\n{3: "ali", 2: "su"}\n{"sayı": [1, 2], "metin": ["a", "b"]}\n'
+     '{1: [1, 1], "a": ["a"], 2: [2], "b": ["b"]}\n[2, 3] 3\n',
+     None, None, None, True),
+    ("farklı türden anahtar: iki çeşit sözlük aynı işlevde",
+     'işlev göster(s)\n    her a, d içinde s\n        yaz("  {a}: {d}")\n    döndür uzunluk(s)\n'
+     'yaz(göster({1: 2}), göster({"a": 1}), göster({1: 2, "a": "b"}))\nkişiler = {"ali": {"yaş": 5, 1: "bir"}, 7: "yedi"}\n'
+     'yaz(kişiler["ali"]["yaş"], kişiler["ali"][1], kişiler[7])\nkişiler["ali"]["yaş"] += 1\nkişiler["ali"][2] = "iki"\nyaz(kişiler)\n'
+     'a = {1: "x"}\nb = {"1": "x"}\nyaz(a == b, a != b)\nbirleşik = kopya(a)\nher x, d içinde b\n    birleşik[x] = d\nyaz(birleşik, a)\n',
+     '  1: 2\n  a: 1\n  1: 2\n  a: b\n1 1 2\n5 bir yedi\n{"ali": {"yaş": 6, 1: "bir", 2: "iki"}, 7: "yedi"}\nyanlış doğru\n'
+     '{1: "x", "1": "x"} {1: "x"}\n',
+     None, None, None, True),
+    ("farklı türden anahtar: kalıp alanı",
+     'kalıp Kutu\n    s = {}\n    işlev koy(a, d)\n        bu.s[a] = d\n        döndür bu\nk = Kutu()\n'
+     'k.koy(1, "bir").koy("iki", 2).koy(1.0, "tek")\nyaz(k, k.s)\nk2 = Kutu({"x": 1})\nk2.koy(5, 6)\nyaz(k2, k == k2)\n'
+     'liste = [k, {1: k2}, "son"]\nyaz(liste[1][1].s["x"], liste)\n',
+     'Kutu(s={1: "tek", "iki": 2}) {1: "tek", "iki": 2}\nKutu(s={"x": 1, 5: 6}) yanlış\n'
+     '1 [Kutu(s={1: "tek", "iki": 2}), {1: Kutu(s={"x": 1, 5: 6})}, "son"]\n',
+     None, None, None, True),
+    ("farklı türden anahtar: silme ve sorgular",
+     's = {"a": 1, 2: 3}\ndene\n    yaz(s + 1)\nyakala h\n    yaz(h)\ndene\n    s.çıkar("yok")\nyakala h\n    yaz(h)\ndene\n    s.çıkar(99)\n'
+     'yakala h\n    yaz(h)\nyaz(boş_mu(s), içerir_mi(s, 2), içerir_mi(s, "2"), sözlük_mü(s), tür(s))\ns.temizlen()\nyaz(s, boş_mu(s))\n'
+     't = {1: 1, "a": 2}\nsil(t, 1)\nyaz(t)\nyaz(süz(anahtarlar({1: 2, "b": 3}), a => metin_mi(a)))\nu = {1: "a", "1": "b"}\n'
+     'yaz(u[1], u["1"], uzunluk(u))\nyaz("{u}", metin(u))\n',
+     "'sözlük' ile 'sayı' toplanamaz.\nSözlükte 'yok' anahtarı bulunamadı.\nSözlükte '99' anahtarı bulunamadı.\n"
+     'yanlış doğru yanlış doğru sözlük\n{} doğru\n{"a": 2}\n["b"]\na b 2\n{1: "a", "1": "b"} {1: "a", "1": "b"}\n',
+     None, None, None, True),
+    ("farklı türden anahtar: aynı sözlüğün iki adı",
+     '# Anahtarı çalışırken belli olan ve olmayan sözlükler aynı listede; aynı sözlüğün iki adı\na = {1: "bir"}\nb = {"iki": 2}\n'
+     'l = [a, b, "son"]\nl[0]["yeni"] = 5\nl[1][3] = [a]\nyaz(a, b, l)\nher s içinde l\n    dene\n        s[kesir(1, 2)] = "yarım"\n'
+     '        yaz(uzunluk(s), kesir(1, 2) içinde s, 0.5 içinde s, al(s, 0.5), al(s, "0.5", "yok"))\n    yakala h\n        yaz(h)\n'
+     'yaz(l[0] == a, l[1] == a, kopya(l[1]) == b)\nş = {x => x: "işlev", boş: "yok"}\nyaz(uzunluk(ş), ş[boş], al(ş, 5, "?"))\n',
+     '{1: "bir", "yeni": 5} {"iki": 2, 3: [{1: "bir", "yeni": 5}]} [{1: "bir", "yeni": 5}, {"iki": 2, 3: [{1: "bir", "yeni": 5}]}, "son"]\n'
+     '3 doğru doğru yarım yok\n3 doğru doğru yarım yok\nYalnızca liste veya sözlük elemanlarına atama yapılabilir (metin verilemez).\n'
+     'doğru yanlış doğru\n2 yok ?\n',
+     None, None, None, True),
+    ("çalışma anı değeri: önündeki artı",
+     'v = [doğru, 1, "a", 2.5, yanlış, boş, [1]]\nyaz(+v[0], +v[1], +doğru, +v[3], +v[4], +v[1] + 1, -v[0], tür(+v[0]))\nher x içinde v\n'
+     '    dene\n        yaz(+x)\n    yakala h\n        yaz(h)\nx = v[1]\nx = +x\nyaz(x, [+v[0], +v[3]])\n',
+     'doğru 1 doğru 2.5 yanlış 2 -1 mantık\ndoğru\n1\nArtı işareti (+) yalnızca sayılar için geçerlidir, metin verildi.\n2.5\nyanlış\n'
+     'Artı işareti (+) yalnızca sayılar için geçerlidir, boş verildi.\nArtı işareti (+) yalnızca sayılar için geçerlidir, dizi verildi.\n'
+     '1 [doğru, 2.5]\n',
+     None, None, None, True),
     ("temizlen: çalışma anı değeri",
      'k = [{"a": 1}, [66, 97.0, kesir(108, 1)], {1, 2}, "ab", 5, [1, "a"], [256], boş]\nher v içinde k\n    dene\n        yaz(temizlen(v), v)\n'
      '    yakala h\n        yaz(h)\nk[0]["b"] = 2\nk[1].ekle(3)\nyaz(k)\ns = temizlen(k[0])\ns["c"] = 5\nyaz(k[0], uzunluk(k[1]))\n',

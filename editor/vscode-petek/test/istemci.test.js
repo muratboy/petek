@@ -677,14 +677,14 @@ async function testleriCalistir() {
             await di.derlenebilirlikGuncelle();
             assert.strictEqual(oge.text, '$(zap) Derlenebilir');
             assert.ok(oge.gorunur);
-            belge.metinGuncelle('yazdır(1)\ndeğişken s = {1: "a", "b": 2}\n');
+            belge.metinGuncelle('yazdır(1)\nileri(5)\n');
             di.belgeDegisti(belge);
             await di.derlenebilirlikGuncelle(); // bekleyen didChange önce iletilir
             assert.strictEqual(oge.text, '$(circle-slash) Derlenemez');
             assert.ok(oge.tooltip.includes('(Satır 2)'), oge.tooltip);
             // Neden 'kullan' ile yüklenen dosyadaysa ipucu o dosyayı söyler, 'Satıra Git' onu açar; dosya düzelince gösterge de düzelir
             const kovanYolu = path.join(geciciDizin, 'kovan.bal');
-            fs.writeFileSync(kovanYolu, 'işlev f(x)\n    döndür x\ndeğişken s = {1: "a", "b": 2}\n');
+            fs.writeFileSync(kovanYolu, 'işlev f(x)\n    döndür x\nileri(5)\n');
             belge.metinGuncelle('kullan "kovan"\nyazdır(f(1))\n');
             di.belgeDegisti(belge);
             await di.derlenebilirlikGuncelle();

@@ -557,7 +557,7 @@ def _kendini_icerme_denetle(tur, kok, dugum, derinlik=0):
 
 
 def deger_olabilir_mi(tur, derinlik=0, gorulen=None):
-    """Çalışma anı değerine (DegerTur) dönüşebilen tür mü? Dizi, sözlük (metin anahtarlı), küme, kesir, kalıp ve işlev dahil."""
+    """Çalışma anı değerine (DegerTur) dönüşebilen tür mü? Dizi, sözlük, küme, kesir, kalıp ve işlev dahil."""
     ic = belkisiz(tur)
     if derinlik > 16:
         return False
@@ -579,10 +579,8 @@ def deger_olabilir_mi(tur, derinlik=0, gorulen=None):
         sh = ic.hucre.kok()
         dhk = id(sh.deger_hucre.kok())
         if id(sh) in gorulen:
-            return isinstance(ic.anahtar_turu, (BosTur, MetinTur))
+            return True
         gorulen = gorulen | {id(sh)}
-        if not isinstance(ic.anahtar_turu, (BosTur, MetinTur)):
-            return False
         if dhk in gorulen:
             return True
         gorulen = gorulen | {dhk}
@@ -595,6 +593,15 @@ def _deger_etiket_isle(ad):
     if tc is not None and ad not in tc.deger_etiketleri:
         tc.deger_etiketleri.add(ad)
         DEGISIM.sayi += 1
+
+
+def deger_anahtar_turu(tur=None):
+    """Çalışma anı değeri olan sözlüklerin ortak anahtar türü. tur: böyle bir sözlüğe giren anahtarın türü; metin değilse
+    ({"ad": "x", "puanlar": {1: 10}}) programdaki bütün bu sözlüklerin anahtarı çalışma anı değeri olur ("anahtar" etiketi)."""
+    if tur is not None and not isinstance(tur, (BosTur, MetinTur)):
+        _deger_etiket_isle("anahtar")
+    tc = DEGISIM.tc
+    return DegerTur() if tc is not None and "anahtar" in tc.deger_etiketleri else MetinTur()
 
 
 def degere_cevir(tur, dugum=None, gorulen=None):
@@ -621,7 +628,7 @@ def degere_cevir(tur, dugum=None, gorulen=None):
         sk = id(kok)
         if sk not in gorulen:
             gorulen.add(sk)
-            kok.anahtar_hucre.genislet(MetinTur(), dugum)
+            kok.anahtar_hucre.genislet(deger_anahtar_turu(kok.anahtar_hucre.coz()), dugum)
             if not ayni_tur(kok.deger_hucre.coz(), DegerTur()):
                 kok.deger_hucre.genislet(DegerTur(), dugum)
     elif isinstance(ic, KesirTur):
@@ -746,14 +753,14 @@ class SozlukHucresi:
         a, b = self.kok(), diger.kok()
         if a is b:
             return
-        a.anahtar_hucre.birlestir(b.anahtar_hucre, dugum)
+        a.anahtar_hucre.kat_birlestir(b.anahtar_hucre, dugum)
         a.deger_hucre.birlestir(b.deger_hucre, dugum)
         b.ebeveyn = a
         DEGISIM.sayi += 1
 
 
 class SozlukTur(Tur):
-    """Tek türlü anahtar/değer sözlük türü: sözlük[A, D]."""
+    """Anahtar/değer sözlük türü: sözlük[A, D]. Türü karışık anahtarlar ({"a": 1, 2: 3}) çalışma anı değeridir."""
     def __init__(self, anahtar=None, deger=None):
         if isinstance(anahtar, SozlukHucresi):
             self.hucre = anahtar
@@ -2790,7 +2797,7 @@ class KisaIslevOrnegi:
 class TurCikarici:
     AZAMI_TUR = 40
 
-    def __init__(self, ast, kaynak_kod="", dosya_adi="<kod>", sozlesmesiz=False, bilinmeyen_bekler=False):
+    def __init__(self, ast, kaynak_kod="", dosya_adi="<kod>", sozlesmesiz=False, bilinmeyen_bekler=False, kayit_deger=False):
         self.ast = ast
         self.kaynak_kod = kaynak_kod
         self.dosya_adi = dosya_adi
@@ -2830,7 +2837,7 @@ class TurCikarici:
         self.islev_tanimlari = {}  # ad -> IslevTanimDugumu
         self.islev_ornekleri = {}  # (ad, etiketler) -> IslevOrnegi
         self.kalip_bilgileri = {}  # ad -> KalipBilgisi
-        self.deger_etiketleri = set()  # "kesir", "kume", "islev", "sinif" (kalıbın kendisi), "kalip"
+        self.deger_etiketleri = set()  # "kesir", "kume", "islev", "sinif" (kalıbın kendisi), "kalip", "anahtar" (metin olmayan sözlük anahtarı)
         self.metot_tanimlari = {}  # "Kalip.metot" -> (KalipBilgisi, IslevTanimDugumu, bool kurucu_mu)
         self.kullanilan_kaliplar = set()
         self.bagli_metot_referanslari = {}  # (kalip_ad, metot_ad, imza_etiketi) -> (KalipBilgisi, fn, ornek, IslevTur)
@@ -2881,6 +2888,10 @@ class TurCikarici:
         # böyle argümanlı çağrı örnek açmaz, işlemde öteki işlenenin türü sayılır.
         self.bilinmeyen_bekler = bilinmeyen_bekler
         self.bilinmeyen_sayildi = False
+        # dosya_bilgisi, komut_çalıştır ve http_bekle sonucunun alanları bellidir (KayitSozlukTur) ve yalnız sabit anahtarla
+        # okunur. Programda onunla başka bir iş yapılıyorsa ikinci deneme kayit_deger ile yapılır: sonuç olağan bir sözlüktür.
+        self.kayit_deger = kayit_deger
+        self.kayit_var = False
         self.hatalar = []
         self.kullanilan_ornekler = set()
 
@@ -3490,6 +3501,13 @@ class TurCikarici:
             raise TurCikarimHatasi(f"küme elemanı olarak {tur} türü kullanılamaz (yalnız sayı, metin, mantık, boş)",
                                    satir=getattr(dugum, "satir", None))
 
+    def _kayit_turu(self, dugum, kayit):
+        """dosya_bilgisi, komut_çalıştır ve http_bekle sonucunun türü (bkz. kayit_deger)."""
+        if self.kayit_deger:
+            return self._yeni_sozluk(dugum, MetinTur(), DegerTur())
+        self.kayit_var = True
+        return kayit
+
     def _yeni_sozluk(self, dugum, anahtar_turu=None, deger_turu=None):
         """Yeni sözlük üreten düğüm için turlar boyunca aynı kalan hücreli sözlük türü."""
         anahtar = (self._aktif_baglam_anahtari(), dugum)
@@ -3499,7 +3517,7 @@ class TurCikarici:
             self.sozluk_hucreleri[anahtar] = sh
         kok = sh.kok()
         if anahtar_turu is not None:
-            kok.anahtar_hucre.genislet(anahtar_turu, dugum)
+            kok.anahtar_hucre.kat(anahtar_turu, dugum)
         if deger_turu is not None:
             kok.deger_hucre.genislet(deger_turu, dugum)
         return SozlukTur(sh)
@@ -3673,7 +3691,7 @@ class TurCikarici:
         if not deger_olabilir_mi(tur):
             raise TurCikarimHatasi(
                 f"{ne} derlemede çalışma anı değerine dönüştürülemiyor: {tur}", satir=getattr(dugum, "satir", None),
-                ipucu="Çalışma anı değeri boş, sayı, metin, mantık, dizi ya da metin anahtarlı sözlük olabilir. "
+                ipucu="Çalışma anı değeri boş, sayı, metin, mantık, dizi ya da sözlük olabilir. "
                       "Yorumlayıcıda çalıştırabilirsin: petek program.bal")
         degere_cevir(tur, dugum)
 
@@ -5983,7 +6001,7 @@ class TurCikarici:
                         self._kesin_hatayi_beklet(kesin)
                         return
                     kok = hedef_ic.hucre.kok()
-                    kok.anahtar_hucre.genislet(self._anahtar_turu(idx_turu, d), d)
+                    kok.anahtar_hucre.kat(self._anahtar_turu(idx_turu, d), d)
                     sag = self._ifade_analiz_et(d.deger)
                     if d.islec == "=":
                         yeni = sag
@@ -5996,6 +6014,7 @@ class TurCikarici:
                     return
                 if isinstance(hedef_ic, DegerTur):
                     self._degere_kat(idx_turu, "sıra ya da anahtar", d)
+                    deger_anahtar_turu(idx_turu)  # hedef sözlük de olabilir
                     sag = self._ifade_analiz_et(d.deger)
                     if d.islec == "=":
                         yeni = sag
@@ -6302,11 +6321,12 @@ class TurCikarici:
             self._kumeleri_birlestir(sol_ic, sag_ic, dugum)
             return
         if isinstance(sol_ic, SozlukTur) and isinstance(sag_ic, SozlukTur):
-            if isinstance(sol_ic.anahtar_turu, MantikTur) is not isinstance(sag_ic.anahtar_turu, MantikTur) \
-                    and any(isinstance(belkisiz(s.anahtar_turu), KESIRLI_SAYI_TURLERI) for s in (sol_ic, sag_ic)):
-                raise TurCikarimHatasi(f"anahtarları mantık ve sayı olan sözlükler derlemede karşılaştırılamaz: '{sol}' ve '{sag}'",
-                                       satir=getattr(dugum, "satir", None))
-            self._esitlik_uyumu(sol_ic.anahtar_turu, sag_ic.anahtar_turu, dugum)
+            sa, ga = sol_ic.anahtar_turu, sag_ic.anahtar_turu
+            if not (self._bilinmiyor_mu(sa) or self._bilinmiyor_mu(ga)) and (
+                    self._kesin_ayrik_mi(sa, ga) or isinstance(belkisiz(sa), MantikTur) is not isinstance(belkisiz(ga), MantikTur)):
+                sol_ic.hucre.kok().anahtar_hucre.kat_birlestir(sag_ic.hucre.kok().anahtar_hucre, dugum)  # {1: 2} == {"a": 2}
+            else:
+                self._esitlik_uyumu(sa, ga, dugum)
             self._esitlik_uyumu(sol_ic.deger_turu, sag_ic.deger_turu, dugum, ayrik_serbest)
             return
         if isinstance(sol_ic, KayitSozlukTur) and isinstance(sag_ic, KayitSozlukTur):
@@ -6539,11 +6559,7 @@ class TurCikarici:
                     self._ifade_analiz_et(vd)
                     self._kesin_hatayi_beklet(kesin)
                     continue
-                kt = self._anahtar_turu(kt, kd)
-                try:
-                    kok.anahtar_hucre.genislet(kt, e)
-                except TurCikarimHatasi:
-                    raise TurCikarimHatasi(f"karışık sözlük anahtar türleri: {sz.anahtar_turu} ve {kt}", satir=e.satir)
+                kok.anahtar_hucre.kat(self._anahtar_turu(kt, kd), e)
                 vt = self._ifade_analiz_et(vd)
                 try:
                     kok.deger_hucre.kat(vt, e)
@@ -6603,10 +6619,7 @@ class TurCikarici:
                 self._deger_tasiyabilir_mi(vt, e.deger)
             finally:
                 self.ic_kapsamlar.pop()
-            try:
-                kok.anahtar_hucre.genislet(kt, e)
-            except TurCikarimHatasi:
-                raise TurCikarimHatasi(f"karışık sözlük anahtar türleri: {sz.anahtar_turu} ve {kt}", satir=e.satir)
+            kok.anahtar_hucre.kat(kt, e)
             try:
                 kok.deger_hucre.genislet(vt, e)
             except TurCikarimHatasi:
@@ -6643,12 +6656,9 @@ class TurCikarici:
                 return BosTur()
             idx_turu = self._ifade_analiz_et(e.indeks)
             if isinstance(hedef_ic, KayitSozlukTur):
-                if isinstance(e.indeks, MetinDugumu):
-                    bul = hedef_ic.alan_bul(e.indeks.deger)
-                    if bul is not None:
-                        return bul[1]
-                    self._not(e, "kayit_anahtar_yok", e.indeks.deger)
-                    return BosTur()
+                bul = hedef_ic.alan_bul(e.indeks.deger) if isinstance(e.indeks, MetinDugumu) else None
+                if bul is not None:
+                    return bul[1]
                 raise TurCikarimHatasi(
                     f"'{hedef_ic.ad}' sözlüğünde dinamik anahtar erişimi derlemede desteklenmiyor; sabit anahtar kullan",
                     satir=e.satir,
@@ -6669,7 +6679,7 @@ class TurCikarici:
                 yok = isinstance(idx_turu, (*KESIRLI_SAYI_TURLERI, MantikTur, MetinTur)) and self._kesin_ayrik_mi(idx_turu, hedef_ic.anahtar_turu)
                 self._not(e, "anahtar_hep_yok", yok)
                 if not yok:
-                    hedef_ic.hucre.kok().anahtar_hucre.genislet(idx_turu, e)
+                    hedef_ic.hucre.kok().anahtar_hucre.kat(idx_turu, e)
                 return hedef_ic.deger_turu
             if isinstance(hedef_ic, DegerTur):
                 self._degere_kat(idx_turu, "sıra ya da anahtar", e)
@@ -6760,8 +6770,8 @@ class TurCikarici:
             alt_ic = belkisiz(alt_tur)
             if e.islec in ("-", "+"):
                 if isinstance(alt_ic, DegerTur):
-                    # sayı değilse yorumlayıcının iletisiyle durur (calisma.tekli)
-                    return DegerTur() if "kesir" in self.deger_etiketleri else GercekTur()
+                    # sayı değilse yorumlayıcının iletisiyle durur (calisma.tekli); '+' değeri olduğu gibi bırakır (+doğru: doğru)
+                    return DegerTur() if e.islec == "+" or "kesir" in self.deger_etiketleri else GercekTur()
                 if isinstance(alt_ic, (*KESIRLI_SAYI_TURLERI, MantikTur)) or self._bilinmiyor_mu(alt_ic):
                     if e.islec == "-" and isinstance(alt_ic, MantikTur):
                         return TamTur()
@@ -7194,7 +7204,7 @@ class TurCikarici:
             if isinstance(sol_ic, ListeTur) and isinstance(sag_ic, ListeTur):
                 self._sira_uyumu(sol_ic.eleman_turu, sag_ic.eleman_turu, dugum)
                 return MantikTur()
-            if isinstance(sol_ic, SozlukTur) or isinstance(sag_ic, SozlukTur):
+            if isinstance(sol_ic, (SozlukTur, KayitSozlukTur)) or isinstance(sag_ic, (SozlukTur, KayitSozlukTur)):
                 raise TurCikarimHatasi(f"sözlükler '{islec}' ile karşılaştırılamaz", satir=satir)
             if isinstance(sol_ic, KumeTur) or isinstance(sag_ic, KumeTur):
                 raise TurCikarimHatasi(f"kümeler '{islec}' ile karşılaştırılamaz (alt_küme_mi kullan)", satir=satir)
@@ -8046,9 +8056,9 @@ class TurCikarici:
                 if len(arg_turleri) == 2:
                     if not anahtar_olabilir_mi(arg_turleri[1]):
                         raise TurCikarimHatasi(f"sözlük anahtarı olarak {arg_turleri[1]} türü kullanılamaz", satir=dugum.satir)
-                    kol_ic.hucre.kok().anahtar_hucre.genislet(self._anahtar_turu(arg_turleri[1], dugum), dugum)
+                    kol_ic.hucre.kok().anahtar_hucre.kat(self._anahtar_turu(arg_turleri[1], dugum), dugum)
                 else:
-                    kol_ic.hucre.kok().anahtar_hucre.genislet(TamTur(), dugum)
+                    kol_ic.hucre.kok().anahtar_hucre.kat(TamTur(), dugum)
                 return kol_ic.deger_turu
             if isinstance(kol_ic, DegerTur):
                 if len(arg_turleri) == 2:
@@ -8085,7 +8095,7 @@ class TurCikarici:
                 if not anahtar_olabilir_mi(t_anah):
                     raise TurCikarimHatasi(f"sözlük anahtarı olarak {t_anah} türü kullanılamaz", satir=dugum.satir)
                 t_anah = self._anahtar_turu(t_anah, dugum)
-                ka_tur = MetinTur() if isinstance(s_ic, DegerTur) else s_ic.anahtar_turu
+                ka_tur = deger_anahtar_turu() if isinstance(s_ic, DegerTur) else s_ic.anahtar_turu
                 if isinstance(ka_tur, BosTur) or self._kesin_ayrik_mi(t_anah, ka_tur) or (
                     isinstance(t_anah, BosDegerTur) and not isinstance(ka_tur, (BosDegerTur, BelkiTur, DegerTur))
                 ):
@@ -8093,7 +8103,7 @@ class TurCikarici:
                     return t_vars
                 self._esitlik_uyumu(t_anah, ka_tur, dugum)
                 self._not(dugum, "al_kesin_yok", False)
-                return tur_birlestir(s_ic if isinstance(s_ic, DegerTur) else s_ic.deger_turu, t_vars, dugum=dugum)
+                return tur_birlestir_degerle(s_ic if isinstance(s_ic, DegerTur) else s_ic.deger_turu, t_vars, dugum=dugum)
             if self._bilinmiyor_mu(s_ic):
                 if not anahtar_olabilir_mi(t_anah):
                     raise TurCikarimHatasi(f"sözlük anahtarı olarak {t_anah} türü kullanılamaz", satir=dugum.satir)
@@ -8111,7 +8121,7 @@ class TurCikarici:
                     return self._yeni_liste(dugum, MetinTur())
                 raise TurCikarimHatasi(f"'değerler' karma türlü '{t_ic.ad}' sözlüğünde derlemede desteklenmiyor", satir=dugum.satir)
             if isinstance(t_ic, DegerTur):
-                return self._yeni_liste(dugum, MetinTur() if norm_ad == "anahtarlar" else t_ic)
+                return self._yeni_liste(dugum, deger_anahtar_turu() if norm_ad == "anahtarlar" else t_ic)
             if isinstance(t_ic, SozlukTur):
                 return self._yeni_liste(dugum, t_ic.anahtar_turu if norm_ad == "anahtarlar" else t_ic.deger_turu)
             if self._bilinmiyor_mu(t_ic):
@@ -8344,9 +8354,10 @@ class TurCikarici:
             if len(arg_turleri) > 1 and not isinstance(belkisiz(arg_turleri[1]), (MetinTur, BosDegerTur, BosTur, DegerTur)):
                 raise TurCikarimHatasi(f"'{hedef_adi}' ayracı derlemede metin olmalı, {arg_turleri[1]} verildi", satir=dugum.satir)
             self._not(dugum, "cagri_turu", f"yerlesik_{norm_ad}")
-            # Sonucun öğe türü sonradan değer olabilir (d["satırlar"] = csv_çöz(m)); çözücünün kendi C türü değişmez
-            self._not(dugum, "bilesik_tur", ListeTur(SozlukTur(MetinTur(), DegerTur())))
-            return self._yeni_liste(dugum, self._yeni_sozluk(dugum, MetinTur(), DegerTur()))
+            soz = self._yeni_sozluk(dugum, MetinTur(), DegerTur())
+            # Sonucun öğe türü sonradan değer olabilir (d["satırlar"] = csv_çöz(m)); çözücü sözlüklerin listesini üretir
+            self._not(dugum, "bilesik_tur", ListeTur(soz))
+            return self._yeni_liste(dugum, soz)
 
         if norm_ad == "json_coz":
             arg_sayisi(1)
@@ -8755,6 +8766,8 @@ class TurCikarici:
             t = arg_turleri[0]
             t_ic = belkisiz(t)
             self._not(dugum, "cagri_turu", "yerlesik_temizlen")
+            if isinstance(t_ic, KayitSozlukTur):
+                raise TurCikarimHatasi(f"'temizlen' '{t_ic.ad}' sözlüğünde derlemede desteklenmiyor", satir=dugum.satir)
             if isinstance(t_ic, (ListeTur, SozlukTur, DegerTur)):
                 return t_ic
             if self._bilinmiyor_mu(t_ic):
@@ -8884,7 +8897,7 @@ class TurCikarici:
             if not (self._bilinmiyor_mu(yol_ic) or isinstance(yol_ic, (MetinTur, BosDegerTur))):
                 raise TurCikarimHatasi(f"'{hedef_adi}' dosya yolu olarak metin ister, {yol_t} verildi", satir=dugum.satir)
             self._not(dugum, "cagri_turu", "yerlesik_dosya_bilgisi")
-            return DOSYA_BILGISI_TUR
+            return self._kayit_turu(dugum, DOSYA_BILGISI_TUR)
 
         if norm_ad == "sembolik_bag_oku":
             arg_sayisi(1)
@@ -8952,11 +8965,11 @@ class TurCikarici:
                     raise TurCikarimHatasi(f"'{hedef_adi}' burada {tur_ad} ister, {t} verildi", satir=dugum.satir)
             self._not(dugum, "cagri_turu", f"yerlesik_{norm_ad}")
             if norm_ad == "komut_calistir":
-                return KOMUT_SONUCU_TUR
+                return self._kayit_turu(dugum, KOMUT_SONUCU_TUR)
             if norm_ad in ("http_dinle", "surec_baslat", "surec_bitir"):
                 return TamTur()
             if norm_ad == "http_bekle":
-                return tur_birlestir(HTTP_ISTEGI_TUR, BosDegerTur(), dugum=dugum)
+                return tur_birlestir(self._kayit_turu(dugum, HTTP_ISTEGI_TUR), BosDegerTur(), dugum=dugum)
             if norm_ad in ("http_baslik", "surec_oku"):
                 return tur_birlestir(MetinTur(), BosDegerTur(), dugum=dugum)
             if norm_ad == "http_govde":
@@ -9045,6 +9058,8 @@ class TurCikarici:
             arg_sayisi(1, 2)
             kol_t = arg_turleri[0]
             kol_ic = belkisiz(kol_t)
+            if isinstance(kol_ic, KayitSozlukTur):
+                raise TurCikarimHatasi(f"'say' '{kol_ic.ad}' sözlüğünde derlemede desteklenmiyor", satir=dugum.satir)
             if len(arg_turleri) == 1:
                 self._not(dugum, "cagri_turu", "yerlesik_say")
                 return TamTur()
