@@ -1091,11 +1091,16 @@ def yerlesik_dosya_bayt_oku(dosya_yolu, baslangic=0, adet=None):
         raise ic_hata_isaretle(CalismaZamaniHatasi(f"'{dosya_yolu}' dosyası okunamadı: {ilk_harf_kucuk(istisna_turkce(e))}"), e) from None
 
 
-def yerlesik_dosya_bayt_yaz(dosya_yolu, baytlar):
-    """Bayt listesini (0..255) belirtilen dosyaya ikili kipte yazar."""
+def bayt_yazma_verisi(dosya_yolu, baytlar):
+    """dosya_bayt_yaz'ın argüman denetimi ve yazılacak baytlar; dosyaya dokunmaz (derleyici hata iletilerini de bundan alır)."""
     if not isinstance(dosya_yolu, str):
         raise CalismaZamaniHatasi("Dosya yolu bir metin olmalıdır.")
-    veri = _bayt_listesini_coz(baytlar, "dosya_bayt_yaz")
+    return _bayt_listesini_coz(baytlar, "dosya_bayt_yaz")
+
+
+def yerlesik_dosya_bayt_yaz(dosya_yolu, baytlar):
+    """Bayt listesini (0..255) belirtilen dosyaya ikili kipte yazar."""
+    veri = bayt_yazma_verisi(dosya_yolu, baytlar)
     try:
         with open(dosya_yolu, "wb") as f:
             f.write(veri)

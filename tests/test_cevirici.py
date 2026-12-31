@@ -5290,6 +5290,106 @@ KARISIK_DEGER_VAKALARI = [
      "'boş' nesnesinde nitelik erişimi yapılamaz.\n'Kutu' nesnesinde 'ton' adında bir özellik veya metot bulunamadı.\n"
      'Sözlükte nokta erişimi desteklenmiyor; v["sayısal"](...) yaz.\n',
      "'Kutu' nesnesinde 'ton' adında bir özellik veya metot bulunamadı.", 'Mevcut özellikler: ["ad"]', 19, True),
+    ("karışık anahtarlı sözlükte boş anahtar",
+     's = {x: 1 her x için [5, "a", boş]}\nyaz(boş içinde s, s[boş], al(s, boş, 7), içerir_mi(s, boş))\ns.çıkar(boş)\n'
+     'yaz(s, boş içinde s, al(s, boş, 7), içerir_mi(s, boş))\nt = {x: 1 her x için [5, "a"]}\n'
+     'yaz(boş içinde t, al(t, boş, 7), içerir_mi(t, boş))\n',
+     'doğru 1 1 doğru\n{5: 1, "a": 1} yanlış 7 yanlış\nyanlış 7 yanlış\n',
+     None, None, None, True),
+    ("yerleşik: çalışma anında belli genişlik, hizalama ve ileti",
+     'sütunlar = [["Ad", 5, "sol"], ["Not", 5.0, "sağ"], ["Yüz", 9, "orta"], [7, kesir(3, 1), boş]]\nsatır = ""\nher s içinde sütunlar\n'
+     '    ad, gen, yön = s\n    satır += biçimle(ad, genişlik: gen, hizala: yön) + "|"\nyaz(satır)\n'
+     'her g içinde [2.5, boş, "sağ", 1e30, ";", [1]]\n    dene\n        yaz(biçimle("ab", boş, g))\n    yakala h\n        yaz(h)\n    dene\n'
+     '        yaz(biçimle("ab", boş, 4, g) + "|")\n    yakala h\n        yaz(h)\n    dene\n        doğrula(1 > 2, g)\n    yakala h\n'
+     '        yaz(h)\n',
+     "Ad   |  Not|   Yüz   |  7|\n'biçimle' işlevinde genişlik 0 ile 1000 arasında bir tam sayı olmalıdır.\n"
+     '\'biçimle\' işlevinde hizala "sol", "sağ" ya da "orta" olmalıdır.\n2.5\n'
+     "'biçimle' işlevinde genişlik 0 ile 1000 arasında bir tam sayı olmalıdır.\nab  |\nDoğrulama başarısız.\n"
+     "'biçimle' işlevinde genişlik 0 ile 1000 arasında bir tam sayı olmalıdır.\n  ab|\nsağ\n"
+     "'biçimle' işlevinde genişlik 0 ile 1000 arasında bir tam sayı olmalıdır.\n"
+     '\'biçimle\' işlevinde hizala "sol", "sağ" ya da "orta" olmalıdır.\n1000000000000000000000000000000\n'
+     "'biçimle' işlevinde genişlik 0 ile 1000 arasında bir tam sayı olmalıdır.\n"
+     '\'biçimle\' işlevinde hizala "sol", "sağ" ya da "orta" olmalıdır.\n;\n'
+     "'biçimle' işlevinde genişlik 0 ile 1000 arasında bir tam sayı olmalıdır.\n"
+     '\'biçimle\' işlevinde hizala "sol", "sağ" ya da "orta" olmalıdır.\n[1]\n',
+     None, None, None, True),
+    ("grafik_çiz: çalışma anında belli veri, genişlik ve başlık",
+     'k = [{"yarım": kesir(1, 2), "bir": 1, "çok": 1.75}, [kesir(1, 3), 2, 0.5], 10, "Başlık", boş, {1, 2}, [1, "a"], {"x": -1.5}, [kesir(-1, 2)], [], 400]\n'
+     'grafik_çiz(k[0], k[2], k[3])\ngrafik_çiz(k[1], k[2], k[4])\ngrafik_çiz({"a": kesir(5, 2), "b": 2.25}, 5.0)\nher v içinde k[2:]\n    dene\n'
+     '        grafik_çiz(v)\n    yakala h\n        yaz(h)\ndene\n    grafik_çiz(k[1], k[10])\nyakala h\n    yaz(h)\ndene\n'
+     '    grafik_çiz(k[1], k[4])\nyakala h\n    yaz(h)\n',
+     'Başlık\nyarım │██▉ 1/2\nbir   │█████▊ 1\nçok   │██████████ 1.75\n0 │█▋ 1/3\n1 │██████████ 2\n2 │██▌ 0.5\na │█████ 5/2\nb │████▌ 2.25\n'
+     "'grafik_çiz' işlevi sözlük ya da sayı dizisi bekler, sayı verildi.\n'grafik_çiz' işlevi sözlük ya da sayı dizisi bekler, metin verildi.\n"
+     "'grafik_çiz' işlevi sözlük ya da sayı dizisi bekler, boş verildi.\n'grafik_çiz' işlevi sözlük ya da sayı dizisi bekler, küme verildi.\n"
+     "'grafik_çiz' yalnız sayıları çizer; [1] için metin verildi.\n'grafik_çiz' negatif değer çizemez; 'x' için -1.5 verildi.\n"
+     "'grafik_çiz' negatif değer çizemez; [0] için -1/2 verildi.\n'grafik_çiz' için çizilecek değer yok (veri boş).\n"
+     "'grafik_çiz' işlevi sözlük ya da sayı dizisi bekler, sayı verildi.\n"
+     "'grafik_çiz' işlevinde genişlik 1 ile 200 arasında bir tam sayı olmalıdır.\n"
+     "'grafik_çiz' işlevinde genişlik 1 ile 200 arasında bir tam sayı olmalıdır.\n",
+     None, None, None, True),
+    ("grafik_çiz: öteki argümanın hatası veri denetiminden önce",
+     "sıfır = 0\nişlev f(x)\n    grafik_çiz(x, 1 / sıfır)\nher x içinde [5, [1, 2], boş]\n    dene\n        f(x)\n    yakala h\n        yaz(h)\n",
+     "Sıfıra bölme hatası: Bir sayı 0'a bölünemez.\n" * 3,
+     None, None, None, True),
+    ("yerleşik: öteki argümanın hatası tür denetiminden önce",
+     'işlev belki(x, var)\n    eğer var\n        döndür x\n    döndür boş\ndokuz = 9\nkarma = [5, "ab", boş, [1, 2], {"a": 1}]\n'
+     'işlev dene_yap(f)\n    dene\n        yaz(f())\n    yakala h\n        yaz(h)\n'
+     '# Yorumlayıcı önce bütün argümanları hesaplar: öteki argümanın hatası tür denetiminden önce gelir\n'
+     'dene_yap(() => birleşim(karma[0], [{1}][dokuz]))\ndene_yap(() => alt_küme_mi(karma[3], [{1}][dokuz]))\n'
+     'dene_yap(() => [{"a": 1}][dokuz].çıkar(karma[3]))\ndene_yap(() => grafik_çiz([1, 2], karma[1], ["B"][dokuz]))\n'
+     'dene_yap(() => bit_ve(belki(6, yanlış), [3][dokuz]))\ndene_yap(() => ekli(belki([1], yanlış), [2][dokuz]))\n'
+     'dene_yap(() => eşle(belki([1, 2], yanlış), [x => x][dokuz]))\ndene_yap(() => süz(belki([1, 2], yanlış), [x => x > 1][dokuz]))\n'
+     'dene_yap(() => en_büyük(belki([1, 2], yanlış), [x => -x][dokuz]))\n# Öteki argüman sağlamsa tür denetiminin iletisi\n'
+     'dene_yap(() => birleşim(karma[0], [{1}][0]))\ndene_yap(() => çıkar({"a": 1}, karma[3]))\n'
+     'dene_yap(() => bit_ve(belki(6, yanlış), [3][0]))\ndene_yap(() => bit_ve(belki(6, doğru), [3][0]))\n'
+     'dene_yap(() => eşle(belki([1, 2], yanlış), [x => x][0]))\ndene_yap(() => eşle(belki([1, 2], doğru), [x => x + 1][0]))\n',
+     "İndeks sınırların dışında: 9\n" * 9 + "'birleşim' işlevi iki küme ister, sayı verildi.\nSözlük anahtarı olarak dizi türü kullanılamaz.\n"
+     "'bit_ve' yalnızca tam sayılarla çalışır, 'boş' veya kesirli değer verildi.\n2\nboş türü üzerinde 'eşle' yapılamaz.\n[2, 3]\n",
+     None, None, None, True),
+    ("yerleşik: boş olabilen listeyle çalışma anı işlevi",
+     'işlev belki(x, var)\n    eğer var\n        döndür x\n    döndür boş\n# Boş olabilen liste, çalışırken belli olan işlevle\n'
+     'tablo = {"kat": x => x * 2, "tek": x => x % 2 == 1, "ad": "süz"}\nher ad içinde ["kat", "tek", "ad"]\n    her var içinde [doğru, yanlış]\n'
+     '        dene\n            yaz(eşle(belki([1, 2, 3], var), tablo[ad]))\n        yakala h\n            yaz(h)\n        dene\n'
+     '            yaz(süz(belki([1, 2, 3], var), tablo[ad]), hepsi_mi(belki([1, 2], var), tablo[ad]))\n        yakala h\n            yaz(h)\n'
+     '        dene\n            yaz(belki([1, 2, 3], var).grupla(tablo[ad]))\n        yakala h\n            yaz(h)\nl = [1, 2, 3]\ndene\n'
+     '    yaz(süzül(l, belki(x => x > 1, yanlış)))\nyakala h\n    yaz(h)\nyaz(süzül(l, belki(x => x > 1, doğru)), l)\n',
+     "[2, 4, 6]\n[1, 2, 3] doğru\n{2: [1], 4: [2], 6: [3]}\nboş türü üzerinde 'eşle' yapılamaz.\nboş türü üzerinde 'süz' yapılamaz.\n"
+     "boş türü üzerinde 'grupla' yapılamaz.\n[doğru, yanlış, doğru]\n[1, 3] yanlış\n{doğru: [1, 3], yanlış: [2]}\n"
+     "boş türü üzerinde 'eşle' yapılamaz.\nboş türü üzerinde 'süz' yapılamaz.\nboş türü üzerinde 'grupla' yapılamaz.\n"
+     "'eşle' işlevinin ikinci argümanı bir işlev olmalıdır, metin verildi.\n"
+     "'süz' işlevinin ikinci argümanı bir işlev olmalıdır, metin verildi.\n"
+     "'grupla' işlevinin ikinci argümanı bir işlev olmalıdır, metin verildi.\nboş türü üzerinde 'eşle' yapılamaz.\n"
+     "boş türü üzerinde 'süz' yapılamaz.\nboş türü üzerinde 'grupla' yapılamaz.\n"
+     "'süzül' işlevinin ikinci argümanı bir işlev olmalıdır, boş verildi.\n[2, 3] [2, 3]\n",
+     None, None, None, True),
+    ("sözlük anahtarı: anahtar olamayan çalışma anı değeri",
+     'karma = [1, "a", [1], {"b": 2}, küme([3])]\ndene\n    s = {"a": 1}\n    s[karma[2]] = 7\nyakala h\n    yaz(h)\ndene\n'
+     '    yaz({karma[1]: 1, karma[3]: 2})\nyakala h\n    yaz(h)\ndene\n    yaz({x: 1 her x için karma})\nyakala h\n    yaz(h)\nt = {}\ndene\n'
+     '    yaz(t[karma[4]])\nyakala h\n    yaz(h)\ndene\n    t[karma[2]] += 1\nyakala h\n    yaz(h)\nt[karma[0]] = "bir"\nyaz(t)\n'
+     'yaz(t[karma[3]])\n',
+     'Sözlük anahtarı olarak dizi türü kullanılamaz.\nSözlük anahtarı olarak sözlük türü kullanılamaz.\n'
+     'Sözlük anahtarı olarak dizi türü kullanılamaz.\nSözlük anahtarı olarak küme türü kullanılamaz.\n'
+     'Sözlük anahtarı olarak dizi türü kullanılamaz.\n{1: "bir"}\n',
+     'Sözlük anahtarı olarak sözlük türü kullanılamaz.', 'Sözlük anahtarları metin veya sayı gibi değişmez değerler olmalıdır.', 26, True),
+    ("temizlen: çalışma anı değeri",
+     'k = [{"a": 1}, [66, 97.0, kesir(108, 1)], {1, 2}, "ab", 5, [1, "a"], [256], boş]\nher v içinde k\n    dene\n        yaz(temizlen(v), v)\n'
+     '    yakala h\n        yaz(h)\nk[0]["b"] = 2\nk[1].ekle(3)\nyaz(k)\ns = temizlen(k[0])\ns["c"] = 5\nyaz(k[0], uzunluk(k[1]))\n',
+     "{} {}\n[] []\n'temizlen' işlevi yalnızca dizi veya sözlük üzerinde çalışır, küme verildi.\n"
+     "'temizlen' işlevi yalnızca dizi veya sözlük üzerinde çalışır, metin verildi.\n"
+     "'temizlen' işlevi yalnızca dizi veya sözlük üzerinde çalışır, sayı verildi.\n[] []\n[] []\n"
+     '\'temizlen\' işlevi yalnızca dizi veya sözlük üzerinde çalışır, boş verildi.\n[{"b": 2}, [3], {1, 2}, "ab", 5, [], [], boş]\n{"c": 5} 1\n',
+     None, None, None, True),
+    ("toplam ve çarpım: kesirle gerçek sayı",
+     'yaz(toplam([kesir(1, 2), kesir(1, 3)], 0.25), toplam([kesir(1, 2)], 1.5), toplam([0.5, 0.25], kesir(1, 4)))\n'
+     'yaz(çarpım([1.5, 2.5], kesir(1, 2)), çarpım([kesir(1, 3)], 3.0), çarpım([kesir(1, 2), kesir(2, 3)], 1.25))\n'
+     'k = [2, kesir(1, 2), "a", boş, 0.25]\nyaz(toplam([1, 2], k[1]), çarpım([1, 2], k[4]), toplam([kesir(3, 4)], k[4]), toplam([], k[1]))\n'
+     'her v içinde k[2:4]\n    dene\n        yaz(toplam([1, 2], v))\n    yakala h\n        yaz(h)\n    dene\n        yaz(çarpım([0.5], v))\n'
+     '    yakala h\n        yaz(h)\nişlev belki(n)\n    eğer n > 0 ise döndür [n, n + 1]\n    döndür boş\nyaz(toplam(belki(3), k[1]))\ndene\n'
+     '    yaz(toplam(belki(0), k[1]))\nyakala h\n    yaz(h)\n',
+     "1.08333333333333 2 1\n1.875 1 0.416666666666667\n7/2 0.5 1 1/2\n'toplam' işlevi yalnızca sayılarla çalışır, metin verildi.\n"
+     "'çarpım' işlevi yalnızca sayılarla çalışır, metin verildi.\n'toplam' işlevi yalnızca sayılarla çalışır, boş verildi.\n"
+     "'çarpım' işlevi yalnızca sayılarla çalışır, boş verildi.\n15/2\n'toplam' işlevi bir dizi bekliyor, boş verildi.\n",
+     None, None, None, True),
 ]
 
 # 2026-12-30: kalıbın kendisi değer olarak, blokta ve yeniden tanımlanan kalıp, işlev ve kalıp anahtarları derlenmiş programda da çalışır
@@ -5433,6 +5533,15 @@ KALIP_DEGERI_VAKALARI = [
      '[Nokta(x=3, y=2), Nokta(x=1, y=2)] [Nokta(x="a", y=2), Nokta(x="b", y=2)]\n[3, 1] doğru\n\'y\' parametresine değer verilmedi.\n'
      "'hücre<Nokta>' türündeki değerler sıralanamaz.\n'sıralan' işlevi yalnızca dizi üzerinde çalışır, kalıp verildi.\n",
      None, None, None, True),
+    ("json_metin: metne çevrilemeyen anahtar",
+     'kalıp Nokta\n    x = 1\nkarma = [uzunluk, Nokta, kesir(1, 2), 1.5, 5, 2.0, "ab", doğru, boş]\nher k içinde karma\n    dene\n'
+     '        yaz(json_metin({k: 1}))\n    yakala h\n        yaz(h)\nyaz(json_metin({kesir(1, 2): 3}))\n',
+     "JSON metnine dönüştürme hatası: JSON'da sözlük anahtarı olarak 'işlev' türü kullanılamaz.\n"
+     "JSON metnine dönüştürme hatası: JSON'da sözlük anahtarı olarak 'kalıp' türü kullanılamaz.\n"
+     "JSON metnine dönüştürme hatası: JSON'da sözlük anahtarı olarak 'kesir' türü kullanılamaz.\n"
+     'JSON metnine dönüştürme hatası: JSON\'da sözlük anahtarı olarak \'sayı\' türü kullanılamaz.\n{"5": 1}\n{"2": 1}\n{"ab": 1}\n{"true": 1}\n'
+     '{"null": 1}\n',
+     "JSON metnine dönüştürme hatası: JSON'da sözlük anahtarı olarak 'kesir' türü kullanılamaz.", None, 9, True),
     ("iletide işlevin metni",
      'işlev çift(x)\n    döndür x * 2\nyaz(ek([1, 2], "den"), ek(çift, "e"), ek({"a": 1}, "de"))\nyaz(ek(5, çift))\n',
      '[1, 2]den <işlev çift(x)>e {"a": 1}de\n',

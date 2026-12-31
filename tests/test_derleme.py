@@ -3244,7 +3244,6 @@ DEGER_ARGUMAN_KOD = 'değerler_l = json_çöz("[null, 3, 1.5, \\"yok3\\", \\"3\\
     'v = değerler_l\ndene\n    yaz(değiştir(iz(v[3], "bir"), iz(v[1], "iki"), iz(v[4], "üç")), bul(iz(v[9], "dört"), iz("b", "beş")))\n' \
     '    yaz(büyük_harf(iz(v[1], "altı")))\nyakala h\n    yaz(h)\n'
 JSON_RET_PROGRAMLARI = [
-    ('v = json_çöz("[1]")\nyaz(dosya_bayt_yaz("/yok/a", v))\n', "'dosya_bayt_yaz' bayt listesi ister, çalışma anı değeri verildi", "[sayı(x) her x için liste]"),
     ('yaz([json_çöz("1"), {1: 2}])\n', "karışık liste türleri: çalışma anı değeri ve sözlük[tam, tam]", "petek program.bal"),
 ]
 
@@ -3846,12 +3845,12 @@ class TestJsonDerleme(unittest.TestCase):
     def test_desteklenmeyen_deger_durur(self):
         # Derlenmiş programın karşılayamadığı birleşim: farklı bir sonuç vermez, 'dene' ile de yakalanmadan durur
         with tempfile.TemporaryDirectory(prefix="petek_deger_dur_") as td:
-            for i, kod in enumerate(('temizlen(v[2])',)):
+            for i, kod in enumerate(("v[2][5] = 1",)):
                 with self.subTest(kod=kod):
                     yol = os.path.join(td, f"d{i}.bal")
                     with open(yol, "w", encoding="utf-8") as f:
                         f.write('v = json_çöz("[[2], [1], \\{\\"a\\": 1\\}]")\n'
-                                + f"dene\n    yaz({kod})\nyakala h\n    yaz(h)\n")
+                                + f"dene\n    {kod}\nyakala h\n    yaz(h)\n")
                     ikili = os.path.join(td, f"d{i}")
                     d_rc, d_cikti = _derle(yol, ikili)
                     self.assertEqual(d_rc, 0, d_cikti)
@@ -8048,21 +8047,45 @@ class TestSiralamaVeMantikDerleme(unittest.TestCase):
                     self.assertEqual(d_rc, 0, d_cikti)
                     self.assertEqual(c, y)
 
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
     def test_toplamda_kesir_ile_gercek_sayi(self):
         """Kesirle toplanan gerçek sayı çalışırken tamsayı çıkarsa yorumlayıcının sonucu kesirdir, çıkmazsa gerçek sayıdır:
-        derleyici bunu önceden bilemez, farklı bir sonuç vermek yerine reddeder. Kesir ile tamsayı derlenir."""
-        from petek.c_arka_uc import c_uret_egitim
-        from petek.tur_cikarimi import TurCikarimHatasi
-        v = 'v = json_çöz("[1, 2, false, 0]")\n'
-        for islev, kod in (
-            ("toplam", "yaz(toplam([kesir(1, 2), kesir(1, 3)], 0.5))\n"), ("çarpım", "yaz(çarpım([1.5, 2.5], kesir(1, 2)))\n"),
-            ("toplam", v + "yaz(toplam([kesir(1, 2), kesir(1, 3)], v[3]))\n"), ("çarpım", v + "yaz(çarpım(v[:2], kesir(1, 2)))\n"),
-            ("toplam", v + "yaz(toplam([kesir(1, 2), kesir(1, 3)], v[2] ** doğru))\n"),
-        ):
-            with self.subTest(kod):
-                with self.assertRaises(TurCikarimHatasi) as h:
-                    c_uret_egitim(kod)
-                self.assertIn(f"'{islev}' içinde kesir ile gerçek sayı derlemede desteklenmiyor", str(h.exception))
+        sonucun türü çalışma anında belli olur."""
+        kod = (
+            'v = json_çöz("[1, 2, false, 0]")\nk = [kesir(1, 2), kesir(1, 3)]\nyaz(toplam(k, 0.5), çarpım([1.5, 2.5], kesir(1, 2)))\n'
+            "yaz(toplam(k, v[3]), çarpım(v[:2], kesir(1, 2)), toplam(k, 2 ** 2), toplam(k, 1.0 + v[0]), toplam([0.25, 0.5], k[0]))\n"
+            "x = çarpım(k, 3.0)\nyaz(x, tür(x), x == kesir(1, 2), x + 1)\n"
+            "dene\n    yaz(toplam(k, v[2]))\nyakala h\n    yaz(h)\n"
+        )
+        with tempfile.TemporaryDirectory(prefix="petek_kesir_toplam_") as td:
+            (_ad, _b, y, sonuclar), = _vakalari_isle(td, [("toplam", kod, None)], kipler=((),))
+            self.assertEqual(y[0], 0, y[1])
+            for kip, (d_rc, d_cikti), c in sonuclar:
+                self.assertEqual(d_rc, 0, d_cikti)
+                self.assertEqual(c, y)
+
+    @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+    def test_ayrac_ve_bayt_listesi_calisma_ani_degeri(self):
+        """csv_çöz ayracı ve bayt listesi çalışma anında belli olur; derleme dosya_bayt_yaz'ın iletilerini dosya yazmadan toplar."""
+        kod = (
+            'v = [[80, 101, 116.0], {1, 2}, "ab.bin", boş, [1, 256], [1, "a"], [1, doğru], [1, boş], [1.5], [kesir(130, 2)], [], ";", 5]\n'
+            "her x içinde v\n"
+            '    dene\n        yaz(csv_çöz("a;b,c\\n1;2,3", x))\n    yakala h\n        yaz(h)\n'
+            "    dene\n        yaz(bayttan_metin(x))\n    yakala h\n        yaz(h)\n"
+            '    dene\n        yaz(dosya_bayt_yaz("ab.bin", x), dosya_bayt_oku("ab.bin"))\n    yakala h\n        yaz(h)\n'
+            "    dene\n        yaz(dosya_bayt_yaz(x, x))\n    yakala h\n        yaz(h)\n"
+            'dosya_sil("ab.bin")\n'
+        )
+        with tempfile.TemporaryDirectory(prefix="petek_bayt_") as td:
+            yol, ikili = os.path.join(td, "p.bal"), os.path.join(td, "p")
+            with open(yol, "w", encoding="utf-8") as f:
+                f.write(kod)
+            y = subprocess.run([sys.executable, ANA, yol], capture_output=True, text=True, timeout=60, cwd=td)
+            d = subprocess.run([sys.executable, ANA, "derle", yol, "-o", ikili], capture_output=True, text=True, timeout=180, cwd=td)
+            self.assertEqual((y.returncode, d.returncode), (0, 0), y.stderr + d.stdout + d.stderr)
+            self.assertEqual(sorted(os.listdir(td)), ["p", "p.bal"])
+            c = subprocess.run([ikili], capture_output=True, text=True, timeout=60, cwd=td)
+            self.assertEqual((c.returncode, c.stdout), (0, y.stdout))
 
     @unittest.skipUnless(C_DERLEYICI, "C derleyicisi bulunamadı")
     def test_yerlesik_tek_basina_c_sozdizimi(self):

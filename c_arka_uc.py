@@ -12528,30 +12528,58 @@ static int64_t p_grafik_sekizde_kesir(p_kesir v, p_kesir m, int64_t g) {
 }
 """
 
-C_GRAFIK_GERCEK_ONDALIK = r"""/* grafik_çiz: gerçek sayı değerlerinde kesin eşik (Fraction(Decimal) ile aynı): floor((16g v + m) / (2m)) */
-static int64_t p_g_grafik_sekizde(p_sayi v, p_sayi m, int64_t g) {
+C_GRAFIK_GERCEK_ONDALIK = r"""/* grafik_çiz: gerçek sayı değerlerinde kesin eşik (Fraction(Decimal) ile aynı): floor((16g v + m) / (2m)); vq ve mq paydalar */
+static int64_t p_g_grafik_sekizde(p_sayi v, int64_t vq, p_sayi m, int64_t mq, int64_t g) {
     if (p_sayi_sifir_mi(m)) return 0;
     p_mpd_hazirla();
-    P_MPD(x); P_MPD(y); P_MPD(c); P_MPD(t); P_MPD(n); P_MPD(d); P_MPD(q);
+    P_MPD(a); P_MPD(b); P_MPD(x); P_MPD(y); P_MPD(c); P_MPD(t); P_MPD(n); P_MPD(d); P_MPD(q);
     uint32_t st = 0;
-    p_sayi_mpd(&v, &x);
-    p_sayi_mpd(&m, &y);
+    p_sayi_mpd(&v, &a);
+    p_sayi_mpd(&m, &b);
+    mpd_qset_i64_exact(&c, mq, &st);
+    mpd_qmul(&x, &a, &c, &p_mpd_tam, &st);
+    mpd_qset_i64_exact(&c, vq, &st);
+    mpd_qmul(&y, &b, &c, &p_mpd_tam, &st);
     mpd_qset_i64_exact(&c, 16 * g, &st);
     mpd_qmul(&t, &x, &c, &p_mpd_tam, &st);
     mpd_qadd(&n, &t, &y, &p_mpd_tam, &st);
     mpd_qadd(&d, &y, &y, &p_mpd_tam, &st);
     mpd_qdivint(&q, &n, &d, &p_mpd_tam, &st);
     int64_t r = mpd_qget_i64(&q, &st);
-    p_mpd_birak(&t); p_mpd_birak(&n); p_mpd_birak(&d); p_mpd_birak(&q);
+    p_mpd_birak(&x); p_mpd_birak(&y); p_mpd_birak(&t); p_mpd_birak(&n); p_mpd_birak(&d); p_mpd_birak(&q);
     return r < 0 ? 0 : (r > 8 * g ? 8 * g : r);
 }
 """
 
 C_GRAFIK_GERCEK_DOUBLE = r"""/* grafik_çiz (--hızlı-gerçek): double değerlerle */
-static int64_t p_g_grafik_sekizde(double v, double m, int64_t g) {
+static int64_t p_g_grafik_sekizde(double v, int64_t vq, double m, int64_t mq, int64_t g) {
     if (m == 0) return 0;
-    long double r = floorl(((long double)v * 16 * g + m) / (2.0L * m));
+    long double x = (long double)v * mq, y = (long double)m * vq, r = floorl((x * 16 * g + y) / (2.0L * y));
     return r < 0 ? 0 : (r > 8 * g ? 8 * g : (int64_t)r);
+}
+"""
+
+C_DEGER_GRAFIK = r"""/* grafik_çiz: çalışma anı değerleri (sayı ya da kesir) */
+static bool p_deger_cizilir_mi(p_deger d) {
+@kesir@    if (d.tur == P_D_KESIR) return true;
+    return d.tur == P_D_SAYI;
+}
+static int64_t p_deger_grafik_sekizde(p_deger v, p_deger m, int64_t g) {
+    int64_t vq = 1, mq = 1;
+@kesir@    if (v.tur == P_D_KESIR) { p_kesir k = p_deger_kes(v); v.s = p_g_tamdan(k.p); vq = p_kesir_payda_al(k); }
+@kesir@    if (m.tur == P_D_KESIR) { p_kesir k = p_deger_kes(m); m.s = p_g_tamdan(k.p); mq = p_kesir_payda_al(k); }
+    return p_g_grafik_sekizde(v.s, vq, m.s, mq, g);
+}
+"""
+
+C_DEGER_TEMIZLEN = r"""static p_deger p_deger_temizlen(p_deger d) {
+    if (d.tur == P_D_DIZI) { p_deger_l(d)->uzunluk = 0; return d; }
+    p_sozluk_metin__v_deger *s = p_deger_s(d);
+    if (s->uzunluk > 0) s->surum++;
+    s->uzunluk = 0;
+    s->girdi_sayisi = 0;
+    for (int64_t i = 0; i < s->tablo_kap; i++) s->tablo[i] = -1;
+    return d;
 }
 """
 
@@ -13270,6 +13298,8 @@ def c_deger_calisma_ani(etiketler, kalip_adlari):
             "@HATA_TABLOSU@", _deger_hata_tablosu_uret(etiketler))
     return kod.replace("@KALIP_ADLARI@", ", ".join(f'"hücre<{c_egitim_metin_kacir(ad)}>"' for ad in kalip_adlari))
 
+
+_GRAFIK_IPUCU = 'Örnek: grafik_çiz({"elma": 12, "armut": 7})'
 
 # Türü ne olursa olsun kabul edilen açılmış argümanlar (tur_cikarimi.DEGER_BEKLENTILERI): tür denetimine girmez
 _DENETIMSIZ_BEKLENTILER = (None, "metne", "metne?", "yalnız metin")
@@ -15061,13 +15091,15 @@ static p_deger p_islev_degere_{tag}(p_{tag} *f) {{
     def _sirala(self, ogeler, zorla=False):
         """ogeler: [(düğüm, kod, c_türü_kaynağı)]. Biri yan etkiliyse ya da ikisi çalışma anında durabiliyorsa (ya da
         zorla) sabit olmayan bütün işlenenler sırayla geçici değişkenlere alınır (yorumlayıcıdaki soldan sağa
-        değerlendirme: hem yan etkiler hem de ilk hata aynı sırada)."""
+        değerlendirme: hem yan etkiler hem de ilk hata aynı sırada). 'boş' olabilen işleneni kullanan yer onu sonradan
+        açar: öteki işlenenlerden biri durabiliyorsa bu denetim onun önüne geçmemelidir."""
         kodlar = [k for _d, k, _t in ogeler]
         if len(ogeler) < 2:
             return "", kodlar
         yan_etkili = any(yan_etkili_mi(d) for d, _k, _t in ogeler)
-        durabilir = sum(1 for d, _k, _t in ogeler if not sira_serbest_mi(d))
-        if not zorla and not yan_etkili and durabilir < 2:
+        duran = [i for i, (d, _k, _t) in enumerate(ogeler) if not sira_serbest_mi(d)]
+        acilan = any(isinstance(t, BelkiTur) and duran not in ([], [i]) for i, (_d, _k, t) in enumerate(ogeler))
+        if not zorla and not yan_etkili and len(duran) < 2 and not acilan:
             return "", kodlar
         on = []
         for i, (d, k, t) in enumerate(ogeler):
@@ -15597,6 +15629,7 @@ static const char* {ad}_mevcut_anahtarlar_ipucu({ad} *s) {{
 }}
 
 static {d_c} {ad}_oku({ad} *s, {a_c} key, int satir, int sutun) {{
+    {self._anahtar_denetimi("key", a_eff, "satir", "sutun")}
     int64_t gi = {ad}_bul_slot(s, key);
     if (gi < 0) {{
         p_metin_yapici msg = {{0}};
@@ -18028,10 +18061,16 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                         f"{b}    {a_tur.c_tur()} {vk} = {k_kod};",
                         f"{b}    {d_tur.c_tur()} {vv} = {v_kod};",
                         f'{b}    if (!{vs_b}.var_mi) {self._bos_tuzagi("Yalnızca liste veya sözlük elemanlarına atama yapılabilir (boş verilemez).", d.satir, d.sutun)}',
+                        f"{b}    {self._anahtar_denetimi(vk, a_tur, d.satir, d.sutun)}",
                         f"{b}    p_{soz_tag}_yaz({vs_b}.deger, {vk}, {vv});",
                         f"{b}}}",
                     ])
                 on, (s_kod, k_kod, v_kod) = self._sirala([(d.hedef.hedef, s_kod, liste_ic), (d.hedef.indeks, k_kod, a_tur), (d.deger, v_kod, d_tur)])
+                if isinstance(a_tur, DegerTur):
+                    vs, vk, vv = (self._yeni_gecici(x) for x in ("sz", "k", "v"))
+                    on += f" {liste_ic.c_tur()} {vs} = {s_kod}; p_deger {vk} = {k_kod}; {d_tur.c_tur()} {vv} = {v_kod};"
+                    on += " " + self._anahtar_denetimi(vk, a_tur, d.satir, d.sutun)
+                    s_kod, k_kod, v_kod = vs, vk, vv
                 cagri = f"p_{soz_tag}_yaz({s_kod}, {k_kod}, {v_kod});"
                 return f"{b}{{ {on} {cagri} }}" if on else f"{b}{cagri}"
             vs_soz, vk, vgi, ve, vv = (self._yeni_gecici(x) for x in ("sz", "k", "gi", "e", "v"))
@@ -18056,6 +18095,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                     f"{b}    {a_tur.c_tur()} {vk} = {k_kod};",
                 ]
             satirlar += [
+                f"{b}    {self._anahtar_denetimi(vk, a_tur, d.satir, d.sutun)}",
                 f"{b}    int64_t {vgi} = p_{soz_tag}_bul_slot({vs_soz}, {vk});",
                 f'{b}    if ({vgi} < 0) {{ p_metin_yapici _msg = {{0}}; p_my_ekle(&_msg, "\'"); p_my_ekle(&_msg, {a_str}); p_my_ekle(&_msg, "\' anahtarı sözlükte bulunmadığından \'{isl_kac}\' işlemi yapılamaz."); p_egitim_tuzak("Çalışma Zamanı Hatası", _msg.veri, {d.satir}, {d.sutun}, NULL); }}',
                 f"{b}    {d_tur.c_tur()} {ve} = {vs_soz}->girdiler[{vgi}].deger;",
@@ -18774,6 +18814,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 vk, vv = self._yeni_gecici("k"), self._yeni_gecici("v")
                 parcalar.append(f"{a_tur.c_tur()} {vk} = {self._ifade_uret(kd, a_tur)};")
                 parcalar.append(f"{d_tur.c_tur()} {vv} = {self._ifade_uret(vd, d_tur)};")
+                parcalar.append(self._anahtar_denetimi(vk, a_tur, e.satir, e.sutun))
                 parcalar.append(f"p_{tag}_yaz({var_s}, {vk}, {vv});")
             parcalar.append(f"{var_s}; }})")
             return " ".join(parcalar)
@@ -18871,6 +18912,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 ekle = (
                     f"{a_tur.c_tur()} {vk} = {self._ifade_uret(e.anahtar, a_tur)}; "
                     f"{d_tur.c_tur()} {vv} = {self._ifade_uret(e.deger, d_tur)}; "
+                    f"{self._anahtar_denetimi(vk, a_tur, e.satir, e.sutun)} "
                     f"p_{tag}_yaz({var_res}, {vk}, {vv});"
                 ) if _statik_sonuc(e.kosul) is not False else ""
                 if e.kosul is not None:
@@ -18972,7 +19014,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 denetim = f"(void)({self._anahtar_degeri(ve, et, e.satir, e.sutun)}); " if isinstance(et, DegerTur) else ""
                 if isinstance(ka_tur, BosTur) or self.tc._kesin_ayrik_mi(et, ka_tur):
                     c = f"({{ {et.c_tur()} {ve} = ({ek}); (void){ve}; (void)({kk}); {denetim}false; }})"
-                elif isinstance(et, BosDegerTur) and not isinstance(ka_tur, (BosDegerTur, BelkiTur)):
+                elif isinstance(et, BosDegerTur) and not isinstance(ka_tur, (BosDegerTur, BelkiTur, DegerTur)):
                     c = f"({{ (void)({ek}); (void)({kk}); false; }})"
                 elif self._donusturulebilir_mi(et, ka_tur):
                     c = f"({{ {et.c_tur()} {ve} = ({ek}); {kt_ic.c_tur()} {vk} = ({kk}); {denetim}p_{kt_ic.etiket()}_var_mi({vk}, {self._donustur(ve, et, ka_tur)}); }})"
@@ -19846,14 +19888,20 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
 }}"""
         return ad
 
-    def _anahtar_degeri(self, kod, tur, S, C, bas="Sözlük anahtarı olarak ", son=" türü kullanılamaz.", ipucu="@ANAHTAR@"):
+    @staticmethod
+    def _anahtar_denetimi(v, tur, S, C, bas="Sözlük anahtarı olarak ", son=" türü kullanılamaz.", ipucu="@ANAHTAR@"):
+        """Anahtar olamayan çalışma anı değerinde (dizi, sözlük, küme, nesne) duran C deyimi; türü derlemede belli anahtarda boş."""
+        if not isinstance(tur, DegerTur):
+            return ""
+        metinler = [c_egitim_metin_kacir(_ipuclarini_yerlestir(m)) for m in (bas, son, ipucu)]
+        return f'if ({v}.tur >= P_D_DIZI) p_deger_tur_hatasi("{metinler[0]}", {v}, "{metinler[1]}", "{metinler[2]}", {S}, {C});'
+
+    def _anahtar_degeri(self, kod, tur, S, C, *metinler):
         """Sözlük anahtarı (ya da küme elemanı) olacak değerin C kodu: çalışma anı değeri dizi ya da sözlükse yorumlayıcının iletisi."""
         if not isinstance(tur, DegerTur):
             return kod
         v = self._yeni_gecici("ka")
-        metinler = [c_egitim_metin_kacir(_ipuclarini_yerlestir(m)) for m in (bas, son, ipucu)]
-        return (f'({{ p_deger {v} = {kod}; if ({v}.tur >= P_D_DIZI) p_deger_tur_hatasi("{metinler[0]}", {v}, "{metinler[1]}", '
-                f'"{metinler[2]}", {S}, {C}); {v}; }})')
+        return f"({{ p_deger {v} = {kod}; {self._anahtar_denetimi(v, tur, S, C, *metinler)} {v}; }})"
 
     def _kume_elemani(self, kod, tur, S, C, son):
         return self._anahtar_degeri(kod, tur, S, C, "Kümeye " if son == "eklenemez" else "Kümede ", f" türünde eleman {son}.",
@@ -19872,23 +19920,12 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
         return f'({{ int64_t {v} = {kod}; if ({v} < 0) p_egitim_tuzak("Çalışma Zamanı Hatası", "{ileti}", {S}, {C}, NULL); {v}; }})'
 
     def _bayt_tamponu(self, parcalar, liste_c, el_t, S, C):
-        """Sayı ya da belki[sayı] öğeli listeyi 0..255 denetimiyle bayt tamponuna çeviren deyimleri ekler: (tampon, adet)."""
+        """Listeyi 0..255 denetimiyle bayt tamponuna çeviren deyimleri ekler: (tampon, adet)."""
         vn, vbuf, vi, vv = (self._yeni_gecici(x) for x in ("bn", "bb", "i", "bv"))
         parcalar.append(f"int64_t {vn} = {liste_c} ? {liste_c}->uzunluk : 0;")
         parcalar.append(f"unsigned char *{vbuf} = (unsigned char*)p_egitim_arena_alloc_atomik((size_t){vn} + 1);")
         parcalar.append(f"for (int64_t {vi} = 0; {vi} < {vn}; {vi}++) {{")
-        el_k = f"{liste_c}->elemanlar[{vi}]"
-        if isinstance(el_t, BelkiTur):
-            parcalar.append(f'if (!{el_k}.var_mi) p_egitim_tuzak("Çalışma Zamanı Hatası", "Bayt değeri 0 ile 255 arasında bir tam sayı olmalıdır.", {S}, {C}, NULL);')
-            el_k = f"{el_k}.deger"
-            el_ic = el_t.ic_tur
-        else:
-            el_ic = el_t
-        if isinstance(el_ic, GercekTur):
-            parcalar.append(f'if (!p_g_tam_mi({el_k})) p_egitim_tuzak("Çalışma Zamanı Hatası", "Bayt değeri 0 ile 255 arasında bir tam sayı olmalıdır.", {S}, {C}, NULL);')
-            parcalar.append(f"int64_t {vv} = p_g_tam_yap({el_k}, \"Bayt değeri 0 ile 255 arasında bir tam sayı olmalıdır.\", {S}, {C});")
-        else:
-            parcalar.append(f"int64_t {vv} = {el_k};")
+        parcalar.append(f"int64_t {vv} = {self._sinirda_tam_kodu(f'{liste_c}->elemanlar[{vi}]', el_t, 0, 255, S, C)};")
         parcalar.append(f'if ({vv} < 0 || {vv} > 255) p_egitim_tuzak("Çalışma Zamanı Hatası", "Bayt değeri 0 ile 255 arasında bir tam sayı olmalıdır.", {S}, {C}, NULL);')
         parcalar.append(f"{vbuf}[{vi}] = (unsigned char){vv}; }} {vbuf}[{vn}] = 0;")
         return vbuf, vn
@@ -20201,7 +20238,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 if (
                     isinstance(ka_tur, BosTur)
                     or self.tc._kesin_ayrik_mi(at, ka_tur)
-                    or (isinstance(at, BosDegerTur) and not isinstance(ka_tur, (BosDegerTur, BelkiTur)))
+                    or (isinstance(at, BosDegerTur) and not isinstance(ka_tur, (BosDegerTur, BelkiTur, DegerTur)))
                 ):
                     return self._sarmala(on, f"({{ {' '.join(parcalar)} (void){vh}; (void){va}; false; }})")
                 s_ptr = f"{vh}.deger" if isinstance(ht, BelkiTur) else vh
@@ -20330,6 +20367,9 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             sonuc = self._tur(e)
             r_elem = sonuc.eleman_turu if isinstance(sonuc, ListeTur) else TamTur()
             ak = self._ifade_uret(args[0])
+            if isinstance(t_ic, DegerTur):
+                self.ek_yardimcilar.setdefault("deger_temizlen", C_DEGER_TEMIZLEN)
+                return f"p_deger_temizlen({ak})"
             if not isinstance(t_ic, (ListeTur, SozlukTur)):
                 return self._tur_hatasi_tuzak_kodu(
                     ak, t, "'temizlen' işlevi yalnızca dizi veya sözlük üzerinde çalışır, {} verildi.", None, S, C,
@@ -21394,34 +21434,60 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             return f"({v}.var_mi && {ic_k})", f"({v}.var_mi ? {ic_v} : 0)"
         return "false", "0"  # boş, mantık, metin, liste ...: yorumlayıcıda None
 
+    def _sinirda_tam_kodu(self, v, t, alt, ust, S, C):
+        """tamsayiya_donustur(v): tam değerliyse int64, değilse alt - 1; alt..ust dışında kalan gerçek sayı 64 bite çevrilmeden
+        elenir. Sınırın iletisini çağıran verir; v yan etkisiz."""
+        if isinstance(t, (TamTur, BosTur)):
+            return v
+        if isinstance(t, KesirTur):
+            return f"({v}.q <= 1 ? {v}.p : {alt - 1})"
+        if isinstance(t, GercekTur):
+            return (f"(p_g_karsilastir({v}, p_g_tamdan({alt})) >= 0 && p_g_karsilastir({v}, p_g_tamdan({ust})) <= 0 && p_g_tam_mi({v}) "
+                    f'? p_g_tam_yap({v}, "", {S}, {C}) : {alt - 1})')
+        if isinstance(t, BelkiTur):
+            return f"({v}.var_mi ? {self._sinirda_tam_kodu(f'{v}.deger', t.ic_tur, alt, ust, S, C)} : {alt - 1})"
+        if isinstance(t, DegerTur):
+            kod = f"({v}.tur == P_D_SAYI ? {self._sinirda_tam_kodu(f'{v}.s', GercekTur(), alt, ust, S, C)} : {alt - 1})"
+            if self.deger_kesir:
+                kod = f"({v}.tur == P_D_KESIR ? {self._sinirda_tam_kodu(f'p_deger_kes({v})', KesirTur(), alt, ust, S, C)} : {kod})"
+            return kod
+        return str(alt - 1)
+
+    @staticmethod
+    def _bos_ya_da_metin_kodu(v, t):
+        """İsteğe bağlı metin argümanı: boşsa NULL, metinse kendisi, başka türdeyse "" (yerleşik iletisini verir). v yan etkisiz."""
+        if isinstance(t, MetinTur):
+            return v
+        if isinstance(t, BelkiTur):
+            return f"({v}.var_mi ? {CEgitimUretici._bos_ya_da_metin_kodu(f'{v}.deger', t.ic_tur)} : NULL)"
+        if isinstance(t, DegerTur):
+            return f'({v}.tur == P_D_BOS ? NULL : {v}.tur == P_D_METIN ? {v}.m : "")'
+        return "NULL"
+
     def _grafik_ciz_kodu(self, e, args, turler):
         """yerlesik_grafik_ciz ile birebir: önce genişlik, sonra her değerin sayı/negatiflik denetimi, boş veri, en sonda
         bütün satırlar birden yazılır. Değerler tam/kesir ise kesin kesir eşiği, gerçek ise ondalık (libmpdec) eşiği."""
         S, C = e.satir, e.sutun
         self.ek_yardimcilar.setdefault("grafik", C_GRAFIK)
         ogeler = [(a, self._ifade_uret(a), t) for a, t in zip(args, turler)]
-        on, kodlar = self._sirala(ogeler)
         vt = turler[0]
+        on, kodlar = self._sirala(ogeler, zorla=True)  # verinin türü ve genişlik öteki argümanlardan sonra denetlenir
         if isinstance(vt, BosTur):
             raise TurCikarimHatasi("grafik_çiz() türü belirlenemeyen değerle derlemede desteklenmiyor", satir=S)
-        sozluk = isinstance(vt, SozlukTur)
-        el_t = vt.deger_turu if sozluk else vt.eleman_turu
-        el_ic = belkisiz(el_t)
-        vV, vG, vB, vM, vN, vI, vW, vE = (self._yeni_gecici(x) for x in ("gv", "gg", "gb", "gm", "gn", "gi", "gw", "ge"))
+        vV, vG, vB = (self._yeni_gecici(x) for x in ("gv", "gg", "gb"))
         parcalar = [f"{vt.c_tur()} {vV} = ({kodlar[0]});"]
+        if isinstance(vt, DegerTur):
+            parcalar.append(
+                f"if ({vV}.tur != P_D_DIZI && {vV}.tur != P_D_SOZLUK) p_deger_tur_hatasi("
+                f""""'grafik_çiz' işlevi sözlük ya da sayı dizisi bekler, ", {vV}, " verildi.", """
+                f'"{c_egitim_metin_kacir(_GRAFIK_IPUCU)}", {S}, {C});')
         # genişlik: tamsayiya_donustur ve 1..200
         g_mesaj = c_egitim_metin_kacir("'grafik_çiz' işlevinde genişlik 1 ile 200 arasında bir tam sayı olmalıdır.")
         if len(args) > 1:
             gt = turler[1]
             vg0 = self._yeni_gecici("g0")
             parcalar.append(f"{gt.c_tur()} {vg0} = ({kodlar[1]}); (void){vg0};")
-            gk, gd = self._kesir_tam_parcasi(vg0, gt, S, C)
-            g_ic = belkisiz(gt)
-            if isinstance(g_ic, GercekTur):  # aralık önce gerçek sayıda denetlenir (64 bit taşmadan önce)
-                gval = f"{vg0}.deger" if isinstance(gt, BelkiTur) else vg0
-                gk = f"({gk} && p_g_karsilastir({gval}, p_g_tamdan(1)) >= 0 && p_g_karsilastir({gval}, p_g_tamdan(200)) <= 0)"
-            parcalar.append(f'if (!({gk})) p_egitim_tuzak("Çalışma Zamanı Hatası", "{g_mesaj}", {S}, {C}, NULL);')
-            parcalar.append(f"int64_t {vG} = {gd};")
+            parcalar.append(f"int64_t {vG} = {self._sinirda_tam_kodu(vg0, gt, 1, 200, S, C)};")
             parcalar.append(f'if ({vG} < 1 || {vG} > 200) p_egitim_tuzak("Çalışma Zamanı Hatası", "{g_mesaj}", {S}, {C}, NULL);')
         else:
             parcalar.append(f"int64_t {vG} = 40;")
@@ -21432,15 +21498,32 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             parcalar.append(f"{bt.c_tur()} {vb0} = ({kodlar[2]});")
             if isinstance(bt, BelkiTur):
                 parcalar.append(f"const char *{vB} = {vb0}.var_mi ? {self._metne_kodu(f'{vb0}.deger', bt.ic_tur)} : NULL;")
+            elif isinstance(bt, DegerTur):
+                parcalar.append(f"const char *{vB} = {vb0}.tur != P_D_BOS ? {self._metne_kodu(vb0, bt)} : NULL;")
             else:
                 parcalar.append(f"const char *{vB} = {self._metne_kodu(vb0, bt)};")
         else:
             if len(args) > 2:
                 parcalar.append(f"(void)({kodlar[2]});")
             parcalar.append(f"const char *{vB} = NULL;")
+        parcalar.append(f"(void){vG}; (void){vB};")
+        if isinstance(vt, DegerTur):
+            dallar = [" ".join(self._grafik_govdesi(v, sozluk, MetinTur(), vt, vG, vB, S, C)) for v, sozluk in
+                      ((f"p_deger_l({vV})", False), (f"p_deger_s({vV})", True))]
+            parcalar.append(f"if ({vV}.tur == P_D_DIZI) {{ {dallar[0]} }} else {{ {dallar[1]} }}")
+        else:
+            sozluk = isinstance(vt, SozlukTur)
+            parcalar += self._grafik_govdesi(vV, sozluk, vt.anahtar_turu if sozluk else None, vt.deger_turu if sozluk else vt.eleman_turu, vG, vB, S, C)
+        return self._sarmala(on, f"({{ {' '.join(parcalar)} ((uint8_t)0); }})")
+
+    def _grafik_govdesi(self, kaynak, sozluk, anahtar_t, el_t, vG, vB, S, C):
+        """grafik_çiz'in öğe denetimi ve çizimi: kaynak dizi ya da sözlük (C kodu), vG genişlik, vB başlık (yoksa NULL)."""
+        vV, vM, vN, vI, vW, vE = (self._yeni_gecici(x) for x in ("gk", "gm", "gn", "gi", "gw", "ge"))
+        el_ic = belkisiz(el_t)
+        parcalar = [f"__auto_type {vV} = {kaynak};"]
         # öğeler: (etiket, yer, değer) — sözlükte ekleme sırası, dizide sıra
         if sozluk:
-            a_t = TamTur() if isinstance(vt.anahtar_turu, BosTur) else vt.anahtar_turu
+            a_t = TamTur() if isinstance(anahtar_t, BosTur) else anahtar_t
             parcalar.append(f"int64_t {vN} = 0; for (int64_t {vI} = 0; {vV} != NULL && {vI} < {vV}->girdi_sayisi; {vI}++) if ({vV}->girdiler[{vI}].dolu) {vN}++;")
             dongu = f"for (int64_t {vI} = 0; {vV} != NULL && {vI} < {vV}->girdi_sayisi; {vI}++) {{ if (!{vV}->girdiler[{vI}].dolu) continue;"
             deger = f"{vV}->girdiler[{vI}].deger"
@@ -21465,27 +21548,30 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
 
         yer = birlestir(lit("'"), etiket, lit("'")) if sozluk else birlestir(lit("["), etiket, lit("]"))
         bos_veri = tuzak(lit("'grafik_çiz' için çizilecek değer yok (veri boş)."))
-        deger_turlu = isinstance(el_t, DegerTur)
-        if deger_turlu:
-            el_ic = GercekTur()  # sayıysa gerçek sayı gibi çizilir; boş ya da metinse yorumlayıcının iletisi
-        sayisal = isinstance(el_ic, (TamTur, GercekTur, KesirTur))
+        deger_turlu = isinstance(el_t, DegerTur)  # sayı ya da kesirse çizilir; ötekilerde yorumlayıcının iletisi
+        sayisal = deger_turlu or isinstance(el_ic, (TamTur, GercekTur, KesirTur))
         if not sayisal:
             # İlk öğede yorumlayıcının tür iletisiyle durur; öğe yoksa boş veri iletisi
             ad = self._tur_adi_sabiti(el_ic) if not isinstance(el_ic, BosTur) else "sayı"
             if ad is None:
                 raise TurCikarimHatasi(f"grafik_çiz() {el_t} değerleriyle derlemede desteklenmiyor", satir=S)
             ad_c = f'({deger}.var_mi ? {lit(ad)} : "boş")' if isinstance(el_t, BelkiTur) else lit(ad)
-            parcalar.append(f"(void){vG}; (void){vB};")
             parcalar.append(f"{dongu} {tuzak(birlestir(lit(chr(39) + 'grafik_çiz' + chr(39) + ' yalnız sayıları çizer; '), yer, lit(' için '), ad_c, lit(' verildi.')))} }}")
             parcalar.append(f"if ({vN} == 0) {bos_veri}")
-            return self._sarmala(on, f"({{ {' '.join(parcalar)} ((uint8_t)0); }})")
+            return parcalar
         # Sayı değerleri: boş ve negatif denetimi, en büyük değer, çubuklar
-        v_kod = f"{deger}.deger" if isinstance(el_t, BelkiTur) else (f"{deger}.s" if deger_turlu else deger)
-        if isinstance(el_ic, GercekTur):
+        v_kod = f"{deger}.deger" if isinstance(el_t, BelkiTur) else deger
+        if deger_turlu or isinstance(el_ic, GercekTur):
+            self.ek_yardimcilar.setdefault("grafik_gercek", C_GRAFIK_GERCEK_ONDALIK if self.ondalik else C_GRAFIK_GERCEK_DOUBLE)
+        if deger_turlu:
+            self.ek_yardimcilar.setdefault("deger_grafik", C_DEGER_GRAFIK)
+            negatif = f"p_deger_tekil_kars({v_kod}, p_deger_sayi(p_g_tamdan(0)), {S}, {C}) < 0"
+            buyuk = lambda x, y: f"p_deger_tekil_kars({x}, {y}, {S}, {C}) > 0"
+            sekizde = lambda v: f"p_deger_grafik_sekizde({v}, {vM}, {vG})"
+        elif isinstance(el_ic, GercekTur):
             negatif = f"p_g_karsilastir({v_kod}, p_g_tamdan(0)) < 0"
             buyuk = lambda x, y: f"p_g_karsilastir({x}, {y}) > 0"
-            sekizde = lambda v: f"p_g_grafik_sekizde({v}, {vM}, {vG})"
-            self.ek_yardimcilar.setdefault("grafik_gercek", C_GRAFIK_GERCEK_ONDALIK if self.ondalik else C_GRAFIK_GERCEK_DOUBLE)
+            sekizde = lambda v: f"p_g_grafik_sekizde({v}, 1, {vM}, 1, {vG})"
         else:
             negatif = f"({v_kod}).p < 0" if isinstance(el_ic, KesirTur) else f"({v_kod}) < 0"
             kk = (lambda x: x) if isinstance(el_ic, KesirTur) else (lambda x: f"p_kesir_tamdan({x})")
@@ -21494,7 +21580,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
         deger_metni = self._metne_kodu(v_kod, el_ic)
         bos_kontrol = ""
         if deger_turlu:
-            bos_kontrol = (f"if ({deger}.tur != P_D_SAYI) "
+            bos_kontrol = (f"if (!p_deger_cizilir_mi({deger})) "
                            f"{tuzak(birlestir(lit(chr(39) + 'grafik_çiz' + chr(39) + ' yalnız sayıları çizer; '), yer, lit(' için '), f'p_deger_tur_adi({deger})', lit(' verildi.')))}")
         if isinstance(el_t, BelkiTur):
             bos_kontrol = f"if (!{deger}.var_mi) {tuzak(birlestir(lit(chr(39) + 'grafik_çiz' + chr(39) + ' yalnız sayıları çizer; '), yer, lit(' için boş verildi.')))}"
@@ -21507,7 +21593,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
         parcalar.append(f'p_metin_yapici {vV}_m = {{0}}; if ({vB}) {{ p_my_ekle(&{vV}_m, {vB}); p_my_ekle(&{vV}_m, "\\n"); }}')
         parcalar.append(f"{dongu} p_grafik_satir(&{vV}_m, {etiket}, {vW}, {sekizde(v_kod)}, {deger_metni}); }}")
         parcalar.append(f"p_metin_bas({vV}_m.veri, stdout);")
-        return self._sarmala(on, f"({{ {' '.join(parcalar)} ((uint8_t)0); }})")
+        return parcalar
 
     def _json_ortak(self):
         self.ek_yardimcilar.setdefault("json_ortak", C_JSON_ORTAK)
@@ -21590,7 +21676,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
         if isinstance(t, DegerTur):
             return (f"if (({kod}).tur == P_D_METIN) {{ {self._json_anahtar(f'({kod}).m', MetinTur())} }} "
                     f"else if (({kod}).tur == P_D_SAYI) {{ {self._json_anahtar(f'({kod}).s', GercekTur())} }} "
-                    f"else if (({kod}).tur == P_D_MANTIK) {{ {self._json_anahtar(f'({kod}).b', MantikTur())} }} else p_json_yaz_metin(m, \"null\");")
+                    f"else if (({kod}).tur == P_D_MANTIK) {{ {self._json_anahtar(f'({kod}).b', MantikTur())} }} "
+                    f'else if (({kod}).tur != P_D_BOS) p_json_anahtar_yok(b, p_deger_tur_adi({kod})); else p_json_yaz_metin(m, "null");')
         if isinstance(t, KesirTur):
             return f'(void)({kod}); p_json_anahtar_yok(b, "kesir");'
         raise TurCikarimHatasi(f"json_metin() {t} anahtarlı sözlükle derlemede desteklenmiyor")
@@ -21747,8 +21834,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 raise TurCikarimHatasi(f"{cagri[9:]}() türü belirlenemeyen değerle derlemede desteklenmiyor", satir=S)
             ad_tr = {"yerlesik_birlesim": "birleşim", "yerlesik_kesisim": "kesişim", "yerlesik_fark": "fark", "yerlesik_alt_kume_mi": "alt_küme_mi"}[cagri]
             ogeler = [(a, self._ifade_uret(a), t) for a, t in zip(args, turler)]
-            on, (ka, kb) = self._sirala(ogeler)
             ta, tb = turler
+            on, (ka, kb) = self._sirala(ogeler, zorla=isinstance(ta, DegerTur) or isinstance(tb, DegerTur))  # önce ikisi de hesaplanır
             if not self.deger_kume and (isinstance(ta, DegerTur) or isinstance(tb, DegerTur)):
                 va, vb = self._yeni_gecici("ka"), self._yeni_gecici("kb")
                 parcalar = [f"{ta.c_tur()} {va} = ({ka}); (void){va};", f"{tb.c_tur()} {vb} = ({kb}); (void){vb};"]
@@ -21839,10 +21926,12 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             ogeler = [(a, self._ifade_uret(a), t) for a, t in zip(args, turler)]
             on, kodlar = self._sirala(ogeler)
             vm, vu, va = self._yeni_gecici("cm"), self._yeni_gecici("cu"), self._yeni_gecici("ca")
-            ayrac = kodlar[1] if len(args) > 1 and isinstance(turler[1], MetinTur) else "NULL"
+            ayrac = "NULL"
             parcalar = []
-            if len(args) > 1 and not isinstance(turler[1], MetinTur):
-                parcalar.append(f"(void)({kodlar[1]});")
+            if len(args) > 1:
+                vy = self._yeni_gecici("cy")
+                parcalar.append(f"{turler[1].c_tur()} {vy} = ({kodlar[1]}); (void){vy};")
+                ayrac = self._bos_ya_da_metin_kodu(vy, turler[1])
             if cagri == "yerlesik_csv_oku":
                 self.ek_yardimcilar.setdefault("dosya", C_DOSYA)
                 ipucu = c_egitim_metin_kacir("Excel'de 'Farklı Kaydet' → 'CSV UTF-8 (Virgülle ayrılmış)' seçeneğiyle kaydet.")
@@ -21954,6 +22043,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                     mesaj = varsayilan
                 elif isinstance(mt, BelkiTur):
                     mesaj = f"({vm}.var_mi ? {self._metne_kodu(f'{vm}.deger', mt.ic_tur)} : {varsayilan})"
+                elif isinstance(mt, DegerTur):
+                    mesaj = f"({vm}.tur != P_D_BOS ? {self._metne_kodu(vm, mt)} : {varsayilan})"
                 else:
                     mesaj = self._metne_kodu(vm, mt)
             else:
@@ -22076,8 +22167,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 return v
 
             sayi_c = bicimle_sayi_mi(vs[0], t0)
-            genislik = vs[2] if len(args) > 2 else "0"
-            hizala = vs[3] if len(args) > 3 and isinstance(turler[3], MetinTur) else "NULL"
+            genislik = self._sinirda_tam_kodu(vs[2], turler[2], 0, 1000, S, C) if len(args) > 2 else "0"
+            hizala = self._bos_ya_da_metin_kodu(vs[3], turler[3]) if len(args) > 3 else "NULL"
             if len(args) > 1 and not isinstance(turler[1], BosDegerTur):
                 t1 = turler[1]
                 yalin_metin = self._metne_kodu(vs[0], t0)
@@ -22376,6 +22467,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             return turler[0] == "dizi" or turler[:2] == ("metin", "metin")
         if norm_ad == "say" and beklentiler[0] == "değer":
             return turler[0] in ("dizi", "metin", "küme") or (turler[0] == "sözlük" and not turler[1:])
+        if norm_ad == "temizlen":
+            return turler[0] in ("dizi", "sözlük")
         if norm_ad in ("en_buyuk", "en_kucuk") and beklentiler[0] == "değer":
             return turler[:2] == ("metin", "metin") or all(t in ("sayı", "mantık") for t in turler)
         kabul = {"metin": ("metin",), "metin?": ("metin", "boş"), "sayı": ("sayı",), "sayı?": ("sayı", "boş"), "dizi": ("dizi",),
@@ -22401,6 +22494,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
         denenir. kesirler: _deger_uygun_mu."""
         self.tc._yerlesik_bilgisi(hedef_adi)
         f = self.tc._YERLESIK_ORTAMI.get(hedef_adi)
+        if norm_ad == "dosya_bayt_yaz":  # denenirken dosya yazılmaz
+            from petek.yerlesik import bayt_yazma_verisi as f
         alici = getattr(e.hedef.hedef, "ad", None) if isinstance(e.hedef, NitelikErisimDugumu) else None
         if oge_sirasi is None:
             acilan = [i for i, b in enumerate(beklentiler) if b not in _DENETIMSIZ_BEKLENTILER]
@@ -22554,7 +22649,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                         vd_adlari[idx] = vlar[idx]
                     else:
                         vd = self._yeni_gecici("da")
-                        parcalar.append(f"p_deger {vd} = {self._donustur(vlar[idx], konulan_turler[idx], DegerTur())};")
+                        parcalar.append(f"p_deger {vd} = {self._tablo_degeri(vlar[idx], konulan_turler[idx])};")
                         vd_adlari[idx] = vd
                 parcalar.append(f"p_deger_hata_denetle({tablo}, {len(acilan)}, (p_deger[]){{{', '.join(vd_adlari[i] for i in acilan)}}}, {S}, {C});")
         parcalar += acma
@@ -22579,6 +22674,14 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
         for secim, kesirli_kod in reversed(kesirliler.items()):
             kod = f"{' && '.join(f'{vlar[i]}.tur == P_D_KESIR' for i in secim)} ? {kesirli_kod} : {kod}"
         return f"({{ {' '.join(parcalar)} {kod}; }})"
+
+    def _tablo_degeri(self, v, t):
+        """p_deger_hata_denetle'nin yalnız türüne baktığı değer: öğelerinin türü belli olan dizi ve sözlük dönüştürülmez."""
+        if isinstance(t, BelkiTur):
+            return f"({v}.var_mi ? {self._tablo_degeri(f'{v}.deger', t.ic_tur)} : p_deger_bos())"
+        if isinstance(t, (ListeTur, SozlukTur)):
+            return f"(p_deger){{.tur = {'P_D_DIZI' if isinstance(t, ListeTur) else 'P_D_SOZLUK'}}}"
+        return self._donustur(v, t, DegerTur())
 
     def _kesirli_kodlar(self, e, vlar, args):
         """Çalışma anı değeri alan yerleşiğin kesirli hâlleri (tür çıkarımının "kesir_varyantlari" notu; çok kesirliden aza):
@@ -22647,10 +22750,21 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
         if isinstance(sonuc_tur, DegerTur):  # öğeler ya da başlangıç kesir de olabilir
             self._deger_yardimcisi("deger_toplam")
             on, kodlar = self._sirala([(a, self._ifade_uret(a), t) for a, t in zip(args, turler)])
-            dizi, *baslangic = (self._donustur(k, t, DegerTur()) for k, t in zip(kodlar, turler))
-            baslangic = baslangic[0] if baslangic else f"p_deger_sayi(p_g_tamdan({0 if islec == '+' else 1}))"
-            return self._sarmala(on, f'p_deger_toplam_carpim(p_deger_sayi_dizisi({dizi}, "{ad_tr}", {S}, {C}), {baslangic}, '
-                                     f'{0 if islec == "+" else 2}, "{ad_tr}", {S}, {C})')
+            islem_no = 0 if islec == "+" else 2
+            baslangic = self._donustur(kodlar[1], turler[1], DegerTur()) if len(args) > 1 else f"p_deger_sayi(p_g_tamdan({islem_no // 2}))"
+            if isinstance(t0_ic, ListeTur) and not isinstance(t0_ic.eleman_turu, DegerTur):
+                # Türü belli dizi değer dizisine çevrilmez: öğeler sırayla değere dönüşür (öğe türü bilinmeyen dizi hep boştur)
+                vl, vi, va, vb = (self._yeni_gecici(x) for x in ("ol", "i", "acc", "tb"))
+                dizi = vl if not isinstance(t0, BelkiTur) else self._belki_ac(vl, t0, f"'{ad_tr}' işlevi bir dizi bekliyor, boş verildi.", None, S, C)
+                oge = ("p_deger_bos()" if isinstance(t0_ic.eleman_turu, BosTur) else
+                       self._donustur(f"{vl}d->elemanlar[{vi}]", t0_ic.eleman_turu, DegerTur()))
+                return self._sarmala(on, (
+                    f"({{ {t0.c_tur()} {vl} = ({kodlar[0]}); p_deger {vb} = {baslangic}; {t0_ic.c_tur()} {vl}d = {dizi}; "
+                    f'p_deger {va} = p_deger_sayi_ogesi({vb}, "{ad_tr}", {S}, {C}); '
+                    f"for (int64_t {vi} = 0; {vl}d != NULL && {vi} < {vl}d->uzunluk; {vi}++) "
+                    f'{va} = p_deger_islem({va}, {islem_no}, p_deger_sayi_ogesi({oge}, "{ad_tr}", {S}, {C}), {S}, {C}); {va}; }})'))
+            return self._sarmala(on, f'p_deger_toplam_carpim(p_deger_sayi_dizisi({self._donustur(kodlar[0], t0, DegerTur())}, "{ad_tr}", {S}, {C}), {baslangic}, '
+                                     f'{islem_no}, "{ad_tr}", {S}, {C})')
         res_eff = TamTur() if isinstance(sonuc_tur, BosTur) else sonuc_tur
 
         def to_res(kod, src_t):
@@ -23451,7 +23565,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 ogeler = [(args[0], self._ifade_uret(args[0]), lt)]
                 if len(args) > 1:
                     ogeler.append((args[1], self._ifade_uret(args[1], a_tur), a_tur))
-                on, kodlar = self._sirala(ogeler)
+                on, kodlar = self._sirala(ogeler, zorla=isinstance(a_tur, DegerTur) or isinstance(lt, BelkiTur))  # denetimler sonra
                 sk = kodlar[0]
                 if isinstance(lt, BelkiTur):
                     sk = self._belki_ac(sk, lt, "İlk argüman bir dizi veya sözlük olmalıdır.", None, e.satir, e.sutun)
@@ -23748,7 +23862,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
             ornek_ip = {
                 "yerlesik_esle": "Örnek: eşle(sayılar, n => n * 2)",
                 "yerlesik_suz": "Örnek: süz(notlar, n => n >= 50)",
-                "yerlesik_suzul": "Örnek: süz(notlar, n => n >= 50)",
+                "yerlesik_suzul": "Örnek: süzül(notlar, n => n >= 50)",
             }[cagri]
             kt, ft = turler[0], turler[1]
             kt_ic, ft_ic = belkisiz(kt), belkisiz(ft)
@@ -23766,8 +23880,7 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 else:
                     kk = self._belki_ac(kk, kt, f"boş türü üzerinde '{ad_tr}' yapılamaz.", f"'{ad_tr}()' dizi veya metin ile kullanılır.", e.satir, e.sutun)
             if isinstance(ft, BelkiTur):
-                fn_ad_err = "süz" if cagri == "yerlesik_suzul" else ad_tr
-                fk = self._belki_ac(fk, ft, f"'{fn_ad_err}' işlevinin ikinci argümanı bir işlev olmalıdır, boş verildi.", ornek_ip, e.satir, e.sutun)
+                fk = self._belki_ac(fk, ft, f"'{ad_tr}' işlevinin ikinci argümanı bir işlev olmalıdır, boş verildi.", ornek_ip, e.satir, e.sutun)
             vk, vf, vi, vn, vr = (self._yeni_gecici(x) for x in ("kol", "fn", "i", "n", "res"))
             elem_t = MetinTur() if isinstance(kt_ic, MetinTur) else kt_ic.eleman_turu
             param_t = ft_ic.param_turleri[0]

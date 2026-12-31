@@ -1603,7 +1603,8 @@ class TestDenetleKesinHatalar(unittest.TestCase):
             "karışık değer: alanla karşılaştıran _daş", "karışık değer: _daş kökü işlev değilse argümandan önce durur",
             "karışık değer: alanı olmayan nesnede bileşik atama ve adlı sözlük", "kalıbın adına değer verme",
             "blokta kalıp: birbirini kuran kalıplar", "işlev ve kalıp sözlük anahtarı ve küme ögesi", "işlev anahtarı: sayaç ve önbellek",
-            "tanımından önce kullanılabilen ad", "işlevlerin en büyüğü olmaz", "iletide işlevin metni"}
+            "tanımından önce kullanılabilen ad", "işlevlerin en büyüğü olmaz", "iletide işlevin metni",
+            "json_metin: metne çevrilemeyen anahtar", "sözlük anahtarı: anahtar olamayan çalışma anı değeri"}
         # 'dene' içinde bilerek denenirken de bildirilir (hata sayısı)
         yakalanan = {"sabit_yakalanir": 1, "tanımsız işleve adlı argüman": 1, "koşullu hata: dene ile yakalanır": 1,
                      "koşullu hata: anahtar, eleman ve atama": 1, "karışık değer: yerleşikte eksik ve fazla argüman dene içinde": 2,
