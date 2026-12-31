@@ -780,6 +780,7 @@ def yerlesik_tur(deger):
 
 def yerlesik_temizle():
     """Terminal ekranını temizler."""
+    _ciktiyi_bosalt()  # önce yazılanlar silmeden sonra görünmesin
     os.system('cls' if os.name == 'nt' else 'clear')
     return None
 
@@ -1448,7 +1449,7 @@ def _surec_suresi(ad, sure):
 
 
 def _ciktiyi_bosalt():
-    """Karşıdakini beklemeden önce: çıktısı boruya giden programın yazdıkları görünsün."""
+    """Karşıdakini beklemeden ya da başka bir program ekrana yazmadan önce: çıktısı boruya giden programın yazdıkları görünsün."""
     try:
         sys.stdout.flush()
     except (OSError, ValueError):

@@ -2158,6 +2158,16 @@ class TestTurCikarimliDerleme(unittest.TestCase):
         self.assertEqual(_yorumla(yol), (0, "6 2024"))
         self.assertEqual(_calistir(ikili), (0, "6 2024"))
 
+    def test_temizle_yazilanlarin_sirasini_bozmaz(self):
+        """Ekranı başka bir süreç siler: önce yazılanlar, çıktı boruya giderken de silmeden önce çıkar."""
+        yol, ikili = self._yaz("temizle", 'yaz("önce")\ntemizle()\nf = temizle\nyaz(f(), "sonra")\n')
+        d_rc, d_cikti = _derle(yol, ikili)
+        self.assertEqual(d_rc, 0, d_cikti)
+        ciktilar = [subprocess.run(komut, capture_output=True, timeout=60, env={**os.environ, "TERM": "xterm"}).stdout
+                    for komut in ([sys.executable, ANA, yol], [sys.executable, ANA, "--hızlı", yol], [ikili])]
+        self.assertEqual(ciktilar[1:], ciktilar[:1] * 2)
+        self.assertRegex(ciktilar[0].decode("utf-8"), r"(?s)\Aönce\n.*boş sonra\n\Z")
+
     @unittest.skipUnless(_MPDEC_VAR, "libmpdec-dev bulunamadı (kurulum: sudo apt-get install libmpdec-dev)")
     def test_a41_petek_oku_yaz_zaman_ve_bekle(self):
         import time as _time

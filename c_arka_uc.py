@@ -12275,6 +12275,16 @@ C_BEKLE = r"""static void p_egitim_bekle(double saniye) {
     }
 }"""
 
+C_TEMIZLE = r"""static void p_egitim_temizle(void) {
+    fflush(stdout);  /* önce yazılanlar silmeden sonra görünmesin */
+#ifdef _WIN32
+    int sonuc = system("cls");
+#else
+    int sonuc = system("clear");
+#endif
+    (void)sonuc;
+}"""
+
 C_KOPYA_MEMO = r"""/* Aşama 4.1: Derin kopya için döngü/grafik memo karma tablosu */
 typedef struct { const void *eski; void *yeni; } p_kopya_girdi;
 typedef struct {
@@ -21786,6 +21796,10 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 ak, t_ic = f"p_g_kesirden({ak}, {S}, {C})", GercekTur()
             sn_c = f"p_g_double({ak})" if isinstance(t_ic, GercekTur) else f"(double)({ak})"
             return f"({{ p_egitim_bekle({sn_c}); ((uint8_t)0); }})"
+
+        if cagri == "yerlesik_temizle":
+            self.ek_yardimcilar.setdefault("temizle", C_TEMIZLE)
+            return "({ p_egitim_temizle(); ((uint8_t)0); })"
 
         # 7. kopya(x)
         if cagri == "yerlesik_kopya":

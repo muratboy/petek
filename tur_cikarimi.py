@@ -9300,6 +9300,11 @@ class TurCikarici:
             self._not(dugum, "cagri_turu", "yerlesik_bekle")
             return BosDegerTur()
 
+        if norm_ad == "temizle":
+            arg_sayisi(0)
+            self._not(dugum, "cagri_turu", "yerlesik_temizle")
+            return BosDegerTur()
+
         if norm_ad == "kopya":
             arg_sayisi(1)
             self._not(dugum, "cagri_turu", "yerlesik_kopya")
