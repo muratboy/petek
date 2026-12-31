@@ -11133,6 +11133,7 @@ class TestAriCizimSvg(unittest.TestCase):
         for parca in ('viewBox="-216.0 -216.0 1432.0 1032.0"', 'stdDeviation="16.20"', 'stroke-width="10.80"',
                       'font-size="129.60"'):
             self.assertIn(parca, buyuk)
+        self.assertIn('viewBox="-40.0 -48.6824 200 200"', self._svg("sağa_dön(100)\nileri(50)"))
 
     def test_oyun_alani_altin_petek_ornegi_uc_goz_cizer(self):
         from petek.web import ORNEKLER

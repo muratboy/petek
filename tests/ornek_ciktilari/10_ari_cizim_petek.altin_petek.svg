@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-117.28201615137755 -128.0 234.5640323027551 256.0" width="100%" height="100%" style="background: #18181B; border-radius: 12px; font-family: sans-serif;">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-117.282 -128.0 234.564 256.0" width="100%" height="100%" style="background: #18181B; border-radius: 12px; font-family: sans-serif;">
   <defs>
-    <filter id="glow" filterUnits="userSpaceOnUse" x="-117.28201615137755" y="-128.0" width="234.5640323027551" height="256.0">
+    <filter id="glow" filterUnits="userSpaceOnUse" x="-117.282" y="-128.0" width="234.564" height="256.0">
       <feGaussianBlur stdDeviation="3.60" result="glow"/>
       <feMerge><feMergeNode in="glow"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>

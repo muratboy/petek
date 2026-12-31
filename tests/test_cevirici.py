@@ -3244,10 +3244,10 @@ NOKTA_VAKALARI = [
      _YAKIN("en_buyük", "en_büyük"), True),
     ("yerlesigin_buyuk_harfi", 'YAZ("a")\n', "'YAZ' adında bir değişken veya işlev tanımlanmamış.", _YAKIN("YAZ", "yaz"), True),
     # Modül bir ad alanıdır: kendisinde olmayan ad, dışarıdaki işlevi modülün kendisiyle çağırmaz (eskiden c.uzunluk() 28 veriyordu)
-    ("modul_disi_yerlesik", 'kullan "cizim" c olarak\nyaz(c.uzunluk())\n', _MODULDE_YOK("uzunluk"), _MODUL_DISI("uzunluk"), False),
-    ("modul_disi_islev", 'kullan "cizim" c olarak\nişlev f(x)\n    döndür x\nyaz(c.f(1))\n', _MODULDE_YOK("f"), _MODUL_DISI("f"), False),
-    ("modul_yakin_ad", 'kullan "cizim" c olarak\ntoplam = 0\nc.ilerii(5)\n', _MODULDE_YOK("ilerii"), "Bunu mu demek istedin: 'ileri'?", False),
-    ("modul_ortulen_ad", 'kullan "cizim" c olarak\nbambaşka = 5\nc.bambaşka()\n', _MODULDE_YOK("bambaşka"), None, False),
+    ("modul_disi_yerlesik", 'kullan "cizim" c olarak\nyaz(c.uzunluk())\n', _MODULDE_YOK("uzunluk"), _MODUL_DISI("uzunluk"), True),
+    ("modul_disi_islev", 'kullan "cizim" c olarak\nişlev f(x)\n    döndür x\nyaz(c.f(1))\n', _MODULDE_YOK("f"), _MODUL_DISI("f"), True),
+    ("modul_yakin_ad", 'kullan "cizim" c olarak\ntoplam = 0\nc.ilerii(5)\n', _MODULDE_YOK("ilerii"), "Bunu mu demek istedin: 'ileri'?", True),
+    ("modul_ortulen_ad", 'kullan "cizim" c olarak\nbambaşka = 5\nc.bambaşka()\n', _MODULDE_YOK("bambaşka"), None, True),
 ]
 
 
@@ -5216,10 +5216,10 @@ KARISIK_DEGER_VAKALARI = [
      'her v içinde [kesir(1, 4), kesir(6, 2), 9, "3/4", "x", boş]\n    dene\n        yaz(kesir(v), karekök(v))\n    yakala h\n        yaz(h)\n    dene\n'
      "        yaz(bit_ve(v, 1), çift_mi(v), en_büyük(v, 2))\n    yakala h\n        yaz(h)\n",
      "-4 -3.5 7/2 -4 -3 yanlış -7 -3.5 -7/2'ye\n3 3 3 3 3 doğru 3 3.0 3'e\n3 2.5 2.5 2 3 doğru 5 2.5 2.5'e\n-4 -4 4 -4 -4 yanlış -4 -4.0 -4'e\n1/4 0.5\n"
-     "'bit_ve' yalnızca tam sayılarla çalışır, 'kesir' veya kesirli değer verildi.\n3 1.73205080756888\n1 yanlış 3\n9 3\n1 yanlış 9\n"
-     "Karekök için bir sayı gereklidir.\n'bit_ve' yalnızca tam sayılarla çalışır, 'metin' veya kesirli değer verildi.\n'x' bir kesre dönüştürülemedi.\n"
-     "'bit_ve' yalnızca tam sayılarla çalışır, 'metin' veya kesirli değer verildi.\n'kesir' işlevi sayı ya da \"3/4\" biçiminde metin bekler, boş verildi.\n"
-     "'bit_ve' yalnızca tam sayılarla çalışır, 'boş' veya kesirli değer verildi.\n", None, None, None, True),
+     "'bit_ve' yalnızca tam sayılarla çalışır, kesirli değer verildi.\n3 1.73205080756888\n1 yanlış 3\n9 3\n1 yanlış 9\n"
+     "Karekök için bir sayı gereklidir.\n'bit_ve' yalnızca tam sayılarla çalışır, metin verildi.\n'x' bir kesre dönüştürülemedi.\n"
+     "'bit_ve' yalnızca tam sayılarla çalışır, metin verildi.\n'kesir' işlevi sayı ya da \"3/4\" biçiminde metin bekler, boş verildi.\n"
+     "'bit_ve' yalnızca tam sayılarla çalışır, boş verildi.\n", None, None, None, True),
     ("karışık değer: aday kalıplardan birinde hatalı yöntem ve atama",
      'kalıp A\n    değer = 1\n    işlev f(x)\n        döndür x + 1\nkalıp B\n    değer = "x"\n    işlev f(x)\n        döndür x + "b"\nl = [A(), B()]\nher ö içinde l\n'
      '    dene\n        yaz(ö.f(3))\n    yakala h\n        yaz(h)\n    dene\n        ö.değer += 1\n    yakala h\n        yaz(h)\n    dene\n        ö.değer += "y"\n'
@@ -5348,7 +5348,7 @@ KARISIK_DEGER_VAKALARI = [
      'dene_yap(() => bit_ve(belki(6, yanlış), [3][0]))\ndene_yap(() => bit_ve(belki(6, doğru), [3][0]))\n'
      'dene_yap(() => eşle(belki([1, 2], yanlış), [x => x][0]))\ndene_yap(() => eşle(belki([1, 2], doğru), [x => x + 1][0]))\n',
      "İndeks sınırların dışında: 9\n" * 9 + "'birleşim' işlevi iki küme ister, sayı verildi.\nSözlük anahtarı olarak dizi türü kullanılamaz.\n"
-     "'bit_ve' yalnızca tam sayılarla çalışır, 'boş' veya kesirli değer verildi.\n2\nboş türü üzerinde 'eşle' yapılamaz.\n[2, 3]\n",
+     "'bit_ve' yalnızca tam sayılarla çalışır, boş verildi.\n2\nboş türü üzerinde 'eşle' yapılamaz.\n[2, 3]\n",
      None, None, None, True),
     ("yerleşik: boş olabilen listeyle çalışma anı işlevi",
      'işlev belki(x, var)\n    eğer var\n        döndür x\n    döndür boş\n# Boş olabilen liste, çalışırken belli olan işlevle\n'
@@ -5620,6 +5620,83 @@ KARISIK_DEGER_VAKALARI = [
      'işlev bas(n)\n    eğer n > 0\n        döndür n\nyaz(yuvarla(1.256, bas(2)))\nyaz(yuvarla(1.256, boş))\n',
      '1.26\n',
      'Yuvarlama basamağı tamsayı olmalıdır.', BOS_IPUCU, 5, True),
+    ("çizim: adımlar, dönüş ve önizleme",
+     'çizim_temizle()\nileri(30)\nsağa_dön(90)\nileri(adım: "20")\nyaz(konum(), açı())\nyaz(petek_çiz(10), sola_dön(), sağa_dön(derece: 30))\n'
+     'yaz(kalem_kaldır(), git(0, y: 0), kalem_indir())\nekrana_çiz(genişlik: 20, yükseklik: 6)\nçizim_temizle()\nyaz(konum(), açı())\n'
+     'ekrana_çiz()\n',
+     '[20, 30] 0\n[20, 30] 60 30\nyanlış [0, 0] doğru\n┌────────────────────┐\n│✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦✦  │\n│✦       ✦         ✦✦│\n'
+     '│✦        ✦✦✦✦✦✦✦✦✦  │\n│✦                   │\n│✦                   │\n│🐝                   │\n└────────────────────┘\n[0, 0] 90\n'
+     '[Arı Çizim] Henüz çizilmiş bir çizgi yok.\n',
+     None, None, None, True),
+    ("çizim: renkler ve SVG",
+     'çizim_temizle()\nyaz(renk("YEŞİL"), renk(" İndigo"), renk("DarkBlue"), renk(" #1E88e5 "), renk("rgb(1, 2, 3)"))\ngeri(12.5)\nkalem_kaldır()\n'
+     'ileri(kesir(5, 2))\nkalem_indir()\nrenk("Mavi")\npetek_çiz(7)\ns = böl(çizim_svg(), "\\n")\nyaz(böl(s[0], "\\"")[3], uzunluk(s))\n'
+     'her x içinde s\n    eğer x.içerir_mi("<line")\n        yaz(böl(x, "\\""))\n',
+     '#43A047 indigo darkblue #1E88e5 rgb(1, 2, 3)\n-40.0 -53.5 200 200 19\n'
+     '["    <line x1=", "0.00", " y1=", "-13.00", " x2=", "-0.00", " y2=", "-0.50", " stroke=", "rgb(1, 2, 3)", " stroke-width=", "2.00", " />"]\n'
+     '["    <line x1=", "0.00", " y1=", "-3.00", " x2=", "0.00", " y2=", "-10.00", " stroke=", "#1E88E5", " stroke-width=", "2.00", " />"]\n'
+     '["    <line x1=", "0.00", " y1=", "-10.00", " x2=", "6.06", " y2=", "-13.50", " stroke=", "#1E88E5", " stroke-width=", "2.00", " />"]\n'
+     '["    <line x1=", "6.06", " y1=", "-13.50", " x2=", "12.12", " y2=", "-10.00", " stroke=", "#1E88E5", " stroke-width=", "2.00", " />"]\n'
+     '["    <line x1=", "12.12", " y1=", "-10.00", " x2=", "12.12", " y2=", "-3.00", " stroke=", "#1E88E5", " stroke-width=", "2.00", " />"]\n'
+     '["    <line x1=", "12.12", " y1=", "-3.00", " x2=", "6.06", " y2=", "0.50", " stroke=", "#1E88E5", " stroke-width=", "2.00", " />"]\n'
+     '["    <line x1=", "6.06", " y1=", "0.50", " x2=", "0.00", " y2=", "-3.00", " stroke=", "#1E88E5", " stroke-width=", "2.00", " />"]\n',
+     None, None, None, True),
+    ("çizim: türü çalışırken belli argüman",
+     'çizim_temizle()\nher x içinde [10, "elli", boş, "abc", [1], x => x]\n    dene\n        yaz(ileri(x))\n    yakala h\n        yaz(h)\n'
+     'her x içinde ["mavi", "mavii", 5, boş, doğru, ["mavi"]]\n    dene\n        yaz(renk(x))\n    yakala h\n        yaz(h)\n'
+     'her x içinde [0, 501, 2.5, "10", boş, kesir(3, 1)]\n    dene\n        ekrana_çiz(x, 2)\n    yakala h\n        yaz(h)\n',
+     "[0, 10]\n[0, 60]\n'ileri' bir sayı bekliyor, boş verildi.\n'ileri' bir sayı bekliyor, metin verildi.\n"
+     "'ileri' bir sayı bekliyor, dizi verildi.\n'ileri' bir sayı bekliyor, işlev verildi.\n#1E88E5\n'mavii' geçerli bir renk değil.\n"
+     '\'5\' geçerli bir renk değil.\n\'boş\' geçerli bir renk değil.\n\'doğru\' geçerli bir renk değil.\n\'["mavi"]\' geçerli bir renk değil.\n'
+     "'ekrana_çiz' için genişlik 1 ile 500 arasında bir tam sayı olmalıdır, 0 verildi.\n"
+     "'ekrana_çiz' için genişlik 1 ile 500 arasında bir tam sayı olmalıdır, 501 verildi.\n"
+     "'ekrana_çiz' için genişlik 1 ile 500 arasında bir tam sayı olmalıdır, 2.5 verildi.\n"
+     "'ekrana_çiz' için genişlik 1 ile 500 arasında bir tam sayı olmalıdır, metin verildi.\n"
+     "'ekrana_çiz' için genişlik 1 ile 500 arasında bir tam sayı olmalıdır, boş verildi.\n┌───┐\n│🐝  │\n│✦  │\n└───┘\n",
+     None, None, None, True),
+    ("çizim kovanı takma adla",
+     'çizim_temizle()\nkullan "çizim" ç olarak\nyaz(ç.renk("mavi"), ç.ileri(10), ç.sağa_dön())\nileri(10)\nyaz(ç.konum(), konum(), ç.açı())\n'
+     'ç.çizim_temizle()\nyaz(uzunluk(ç.çizim_svg()) == uzunluk(çizim_svg()))\ndene\n    ç.uçuş(3)\nyakala h\n    yaz(h)\nç.ekrana_çiz(300)\n',
+     "#1E88E5 [0, 10] 30\n[8.6603, 15] [8.6603, 15] 30\ndoğru\nModülde 'uçuş' ögesi bulunamadı.\n[Arı Çizim] Henüz çizilmiş bir çizgi yok.\n",
+     None, None, None, True),
+    ("çizim işlevi değer olarak, geçersiz renk",
+     'çizim_temizle()\nyaz(eşle([10, 20], ileri))\nf = sağa_dön\nyaz(f(30), f(400))\neşle(["mavi", "altın"], renk) |> yaz\nişlev kare(k)\n'
+     '    4 kez tekrarla\n        ileri(k)\n        sağa_dön(90)\n    döndür konum()\nyaz(kare(10), 5.kare())\nrenk("yok böyle renk")\n',
+     '[[0, 10], [0, 30]]\n60 20\n["#1E88E5", "#FFD700"]\n[0, 30] [0, 30]\n',
+     "'yok böyle renk' geçerli bir renk değil.", "Türkçe bir renk adı (altın, mavi, kırmızı...), '#FFB300' gibi bir kod veya 'rgb(255, 179, 0)' kullan.", 12, True),
+    ("çizim: geçersiz renk işlevde",
+     'çizim_temizle()\nişlev f(m)\n    renk(m)\n    döndür 1\nyaz(f("mavi"))\nyaz(f("Mavii"))\n',
+     '1\n',
+     "'Mavii' geçerli bir renk değil.", "Türkçe bir renk adı (altın, mavi, kırmızı...), '#FFB300' gibi bir kod veya 'rgb(255, 179, 0)' kullan.", 3, True),
+    ("çizim kovanı yüklenmeden önce",
+     'çizim_temizle()\nişlev çiz()\n    dene\n        ç.ileri(5)\n    yakala h\n        yaz(h)\nçiz()\nkullan "çizim" ç olarak\nçiz()\n'
+     'yaz(konum())\n',
+     "'ç' adında bir değişken veya işlev tanımlanmamış.\n[0, 5]\n",
+     None, None, None, True),
+    ("bit işlevleri: verilen değerin türü",
+     'her x içinde [6, 6.0, 1.5, "a", "5", boş, doğru, kesir(6, 1), kesir(1, 2), [1]]\n    dene\n'
+     '        yaz(bit_ve(x, 7), bit_değil(x), sola_kaydır(1, x))\n    yakala h\n        yaz(h)\n',
+     "6 -7 64\n6 -7 64\n'bit_ve' yalnızca tam sayılarla çalışır, kesirli değer verildi.\n"
+     "'bit_ve' yalnızca tam sayılarla çalışır, metin verildi.\n'bit_ve' yalnızca tam sayılarla çalışır, metin verildi.\n"
+     "'bit_ve' yalnızca tam sayılarla çalışır, boş verildi.\n'bit_ve' yalnızca tam sayılarla çalışır, mantık verildi.\n6 -7 64\n"
+     "'bit_ve' yalnızca tam sayılarla çalışır, kesirli değer verildi.\n'bit_ve' yalnızca tam sayılarla çalışır, dizi verildi.\n",
+     None, None, None, True),
+    ("bit işlevi: iki yanlış argüman",
+     'yaz(1)\nyaz(bit_veya("a", 1.5))\n',
+     '1\n',
+     "'bit_veya' yalnızca tam sayılarla çalışır, metin verildi.", 'Metni sayıya çevirmek için sayı(...) kullan; sayı okurken oku yerine sayı_oku kullan.', 2, False),
+    ("çizim: fazla argüman",
+     'çizim_temizle()\nyaz(1)\nrenk("altin", 5)\n',
+     '1\n',
+     "'renk' işlevi 1 parametre bekliyor, ancak 2 verildi.", 'İşlevin tanımı: renk(ad)', 3, False),
+    ("çizim: boş adım",
+     'çizim_temizle()\nyaz(1)\nileri(boş)\n',
+     '1\n',
+     "'ileri' bir sayı bekliyor, boş verildi.", 'Örnek: ileri(50)', 3, False),
+    ("çizim: yanlış adlı argüman",
+     'çizim_temizle()\nyaz(1)\nekrana_çiz(yükseklik: 5, en: 3)\n',
+     '1\n',
+     "'ekrana_çiz' işlevinin 'en' adlı bir parametresi yok.", "'ekrana_çiz' işlevinin parametreleri: genişlik, yükseklik", 3, True),
     ("hep hata fırlatan çağrıdan sonrası",
      'işlev dur(n)\n    yaz("dur", n)\n    hata_fırlat("durdu {n}")\nsayılar = [1, dur(2)]\nyaz(sayılar["0"], "ab" - 1)\n',
      'dur 2\n',

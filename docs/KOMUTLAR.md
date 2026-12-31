@@ -170,8 +170,8 @@ petek derle program.bal --c              # üretilen C dosyasını da bırakır
 Tür yazmadan yazılmış programı yerel makine koduna derler. Türleri derleyici kendisi çıkarır; arka planda C kodu üretilip bilgisayardaki C derleyicisiyle (`cc`, `gcc` ya da `clang`) derlenir. Derlenmiş program yorumlayıcıyla aynı çıktıyı verir. Derleyici bir yapıyı güvenle derleyemezse yanlış kod üretmez; satırı gösterip programı yorumlayıcıda çalıştırmanı önerir:
 
 ```text
-$ petek derle cizim.bal
-Bu program henüz derlenemiyor: arı çizim modülü derlemede desteklenmiyor (Satır 1)
+$ petek derle arilar.bal
+Bu program henüz derlenemiyor: arı/kuyruk eşzamanlılığı derlemede desteklenmiyor (Satır 3)
 İpucu: Yorumlayıcıda çalıştırabilirsin: petek program.bal
 ```
 

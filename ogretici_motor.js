@@ -5593,8 +5593,7 @@ class Yorumlayici {
       const eksik = zorunlu.slice(args.length).map(p => `'${p[0]}'`);
       let liste;
       if (eksik.length === 1) liste = eksik[0];
-      else if (eksik.length === 2) liste = `${eksik[0]} and ${eksik[1]}`;
-      else liste = `${eksik.slice(0, -1).join(", ")}, and ${eksik[eksik.length - 1]}`;
+      else liste = `${eksik.slice(0, -1).join(", ")} ve ${eksik[eksik.length - 1]}`;
       throw czh(`Eksik argüman: ${liste}.`);
     }
     let bagliArgs = args;
@@ -6069,7 +6068,30 @@ function pyFmod360(a) {
 // ===========================================================================
 
 const DERECE_RADYAN = Math.PI / 180.0;
-const GECERLI_RENK_RE = /^(?:#[0-9a-fA-F]{3,8}|[a-zA-Z]+|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\))$/;
+const GECERLI_RENK_RE = /^(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|rgb\([ \t\n\r\f\v]*\d{1,3}[ \t\n\r\f\v]*,[ \t\n\r\f\v]*\d{1,3}[ \t\n\r\f\v]*,[ \t\n\r\f\v]*\d{1,3}[ \t\n\r\f\v]*\))$/;
+const CIZIM_EN_UZAK = 1e100, GOZ_PAYI = 1e-9;
+
+function cizimSayisi(deger, ad) {   // cizim._cizim_sayisi: sayı yazan metin de olur
+  let v = deger;
+  if (typeof deger === "string" || deger instanceof Kesir) {
+    try { v = yerlesikSayi(deger); }
+    catch (e) { if (!czhMi(e)) throw e; v = null; }
+  }
+  if (!sayiMi(v)) {
+    throw czh(`'${ad}' bir sayı bekliyor, ${turAdi(deger)} verildi.`, { ipucu: ad === "git" ? "Örnek: git(100, 50)" : `Örnek: ${ad}(50)` });
+  }
+  const x = v instanceof Ondalik ? Number(`${v.isaret ? "-" : ""}${v.k}e${v.us}`) : Number(v);
+  if (!Number.isFinite(x)) throw czh(`'${ad}' için verilen sayı çok büyük.`);
+  return x;
+}
+function ekranBoyutu(deger, ad) {   // cizim._ekran_boyutu
+  const boyut = tamsayiyaDonustur(deger);
+  if (boyut === null || boyut < 1n || boyut > 500n) {
+    const verilen = (sayiMi(deger) && typeof deger !== "boolean") || deger instanceof Kesir ? metne(deger) : turAdi(deger);
+    throw czh(`'ekrana_çiz' için ${ad} 1 ile 500 arasında bir tam sayı olmalıdır, ${verilen} verildi.`, { ipucu: "Örnek: ekrana_çiz(45, 18)" });
+  }
+  return Number(boyut);
+}
 
 class AriCizim {
   constructor() { this.sifirla(); }
@@ -6078,30 +6100,29 @@ class AriCizim {
     this.renk = "#FFB300"; this.kalinlik = 2.0;
     this.cizgiler = []; this.noktalar = [[0.0, 0.0]];
   }
-  ileri(adim) {
-    adim = pyFloat(adim);
-    const rad = this.yon * DERECE_RADYAN;
-    const yx = this.x + adim * Math.cos(rad);
-    const yy = this.y + adim * Math.sin(rad);
-    if (this.kalem) { this.cizgiler.push([this.x, this.y, yx, yy, this.renk, this.kalinlik]); this.noktalar.push([yx, yy]); }
-    this.x = pyRound(yx, 4);
-    this.y = pyRound(yy, 4);
-    return [petekSayisi(this.x), petekSayisi(this.y)];
+  konum() { return [petekSayisi(this.x), petekSayisi(this.y)]; }
+  tasi(x, y, ad) {
+    if (!(Math.abs(x) <= CIZIM_EN_UZAK && Math.abs(y) <= CIZIM_EN_UZAK)) throw czh(`'${ad}' için verilen sayı çok büyük.`);
+    if (this.kalem) { this.cizgiler.push([this.x, this.y, x, y, this.renk, this.kalinlik]); this.noktalar.push([x, y]); }
+    this.x = x; this.y = y;
   }
-  sagaDon(derece) { this.yon = pyFmod360(this.yon - pyFloat(derece)); return petekSayisi(this.yon); }
-  solaDon(derece) { this.yon = pyFmod360(this.yon + pyFloat(derece)); return petekSayisi(this.yon); }
+  ilerle(adim, ad) {
+    const rad = this.yon * DERECE_RADYAN;
+    this.tasi(this.x + adim * Math.cos(rad), this.y + adim * Math.sin(rad), ad);
+    this.x = pyRound(this.x, 4);
+    this.y = pyRound(this.y, 4);
+    return this.konum();
+  }
+  don(derece) { this.yon = pyFmod360(this.yon + derece); return petekSayisi(this.yon); }
   petekCiz(kenar) {
-    for (let i = 0; i < 6; i++) { this.ileri(kenar); this.sagaDon(60n); }
-    return [petekSayisi(this.x), petekSayisi(this.y)];
+    for (let i = 0; i < 6; i++) { this.ilerle(kenar, "petek_çiz"); this.don(-60); }
+    return this.konum();
   }
   renkAyarla(renkAdi) {
-    let metin;
-    if (typeof renkAdi === "string") metin = renkAdi;
-    else if (typeof renkAdi === "bigint" || renkAdi instanceof Ondalik || typeof renkAdi === "boolean" || renkAdi === null) metin = metne(renkAdi);
-    else ret("Renk olarak metin olmayan değer");
-    if (/[^\x00-\x7f]/.test(metin) && !/^[\x00-\x7fıİçÇğĞöÖşŞüÜ]*$/.test(metin)) ret("ASCII/Türkçe dışı renk adı");
-    const kucuk = pyStrip(metin.toLowerCase());
-    if (sahip(VERI.renkler, kucuk)) this.renk = VERI.renkler[kucuk];
+    const metin = metne(renkAdi);
+    const ad = pyStrip(asciiKatla(metin));
+    if (sahip(VERI.renkler, ad)) this.renk = VERI.renkler[ad];
+    else if (VERI.svg_renkleri.includes(ad)) this.renk = ad;
     else if (GECERLI_RENK_RE.test(pyStrip(metin))) this.renk = pyStrip(metin);
     else {
       throw czh(`'${metin}' geçerli bir renk değil.`,
@@ -6110,10 +6131,35 @@ class AriCizim {
     return this.renk;
   }
   git(x, y) {
-    const fx = pyFloat(x), fy = pyFloat(y);
-    if (this.kalem) { this.cizgiler.push([this.x, this.y, fx, fy, this.renk, this.kalinlik]); this.noktalar.push([fx, fy]); }
-    this.x = fx; this.y = fy;
-    return [petekSayisi(this.x), petekSayisi(this.y)];
+    const fx = cizimSayisi(x, "git"), fy = cizimSayisi(y, "git");
+    this.tasi(fx, fy, "git");
+    return this.konum();
+  }
+  ekranaCiz(genislik, yukseklik) {
+    genislik = ekranBoyutu(genislik, "genişlik"); yukseklik = ekranBoyutu(yukseklik, "yükseklik");
+    if (!this.cizgiler.length) return "[Arı Çizim] Henüz çizilmiş bir çizgi yok.\n";
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const [x1, y1, x2, y2] of this.cizgiler) {
+      minX = Math.min(minX, x1, x2); maxX = Math.max(maxX, x1, x2);
+      minY = Math.min(minY, y1, y2); maxY = Math.max(maxY, y1, y2);
+    }
+    const dx = Math.max(1, maxX - minX), dy = Math.max(1, maxY - minY);
+    const izgara = Array.from({ length: yukseklik }, () => new Array(genislik).fill(" "));
+    const koy = (x, y, im) => {
+      const gx = Math.trunc(((x - minX) / dx) * (genislik - 1) + GOZ_PAYI), gy = Math.trunc(((maxY - y) / dy) * (yukseklik - 1) + GOZ_PAYI);
+      izgara[Math.max(0, Math.min(yukseklik - 1, gy))][Math.max(0, Math.min(genislik - 1, gx))] = im;
+    };
+    const ustSinir = 4 * (genislik + yukseklik);
+    for (const [x1, y1, x2, y2] of this.cizgiler) {
+      const mesafe = Math.max(1, Math.min(ustSinir, Math.trunc(Math.hypot(x2 - x1, y2 - y1) + GOZ_PAYI)));
+      for (let adim = 0; adim <= mesafe; adim++) {
+        const t = adim / mesafe;
+        koy(x1 + t * (x2 - x1), y1 + t * (y2 - y1), "✦");
+      }
+    }
+    koy(this.x, this.y, "🐝");
+    const cizgi = "─".repeat(genislik);
+    return `┌${cizgi}┐\n${izgara.map(s => `│${s.join("")}│\n`).join("")}└${cizgi}┘\n`;
   }
   svgUret() {
     let tumX, tumY;
@@ -6128,15 +6174,16 @@ class AriCizim {
     const olcek = Math.max(200, enB(tumX) - enK(tumX) + 80, enB(tumY) - enK(tumY) + 80) / 200;
     const pay = 40 * olcek;
     const minX = enK(tumX) - pay, maxX = enB(tumX) + pay, minY = enK(tumY) - pay, maxY = enB(tumY) + pay;
+    const alan = v => pyFloatRepr(pyRound(v, 4));  // sinüs ile kosinüsün son basamağı motordan motora değişir
     const gF = maxX - minX, yF = maxY - minY;
-    const genislik = gF > 200 ? pyFloatRepr(gF) : "200";
-    const yukseklik = yF > 200 ? pyFloatRepr(yF) : "200";
+    const genislik = gF > 200 ? alan(gF) : "200";
+    const yukseklik = yF > 200 ? alan(yF) : "200";
     const svgY = v => maxY - (v - minY);
     // Parıltı tek grupta, bölgesi bütün çizim alanı: çizgi başına objectBoundingBox süzgeci yatay/dikey çizgileri siliyordu
     const s = [
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${pyFloatRepr(minX)} ${pyFloatRepr(minY)} ${genislik} ${yukseklik}" width="100%" height="100%" style="background: #18181B; border-radius: 12px; font-family: sans-serif;">`,
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${alan(minX)} ${alan(minY)} ${genislik} ${yukseklik}" width="100%" height="100%" style="background: #18181B; border-radius: 12px; font-family: sans-serif;">`,
       `  <defs>`,
-      `    <filter id="glow" filterUnits="userSpaceOnUse" x="${pyFloatRepr(minX)}" y="${pyFloatRepr(minY)}" width="${genislik}" height="${yukseklik}">`,
+      `    <filter id="glow" filterUnits="userSpaceOnUse" x="${alan(minX)}" y="${alan(minY)}" width="${genislik}" height="${yukseklik}">`,
       `      <feGaussianBlur stdDeviation="${pyFormatF(3 * olcek, 2)}" result="glow"/>`,
       `      <feMerge><feMergeNode in="glow"/><feMergeNode in="SourceGraphic"/></feMerge>`,
       `    </filter>`,
@@ -6227,11 +6274,7 @@ function kesirSayiKontrol(sol, sag, islec) {   // calisma.sayi_mi_kontrol (int/b
 }
 function kesHesapla(a, b, islemAdi) {   // yerlesik._kes_hesapla
   kesirSayiKontrol(a, b, islemAdi);
-  const aTam = tamsayiyaDonustur(a), bTam = tamsayiyaDonustur(b);
-  if (aTam === null || bTam === null) {
-    throw czh(`'${islemAdi}' yalnızca tam sayılarla çalışır, kesirli değer verildi.`,
-      { ipucu: "Argümanların tam sayı olduğundan emin ol." });
-  }
+  const [aTam, bTam] = tamArgumanlar(islemAdi, a, b);
   if (bTam === 0n) {
     throw czh("Sıfıra bölme hatası: bölen sıfır olamaz.",
       { ipucu: "Bölenin sıfırdan farklı bir değer olduğundan emin ol." });
@@ -6936,30 +6979,33 @@ function _logDenetle(v, x) {   // yerlesik._logaritmasi_alinabilir_mi
   if (x === 0) throw czh("Sayı, gerçek sayıya çevrilemeyecek kadar küçük.");
 }
 
-function _bitTam(v, ad) {   // calisma._egitim_tamsayi_al
-  const t = tamsayiyaDonustur(v);
-  if (t === null) {
-    throw czh(`'${ad}' yalnızca tam sayılarla çalışır, '${turAdi(v)}' veya kesirli değer verildi.`,
-      { ipucu: "Argümanların tam sayı olduğundan emin ol." });
+function tamArgumanlar(ad, ...degerler) {   // calisma.tam_argumanlar
+  const ipucu = "Argümanların tam sayı olduğundan emin ol.";
+  for (const d of degerler) {
+    if (typeof d === "boolean" || !kesirSayisiMi(d)) {
+      throw czh(`'${ad}' yalnızca tam sayılarla çalışır, ${turAdi(d)} verildi.`, islenenIpucu([d]) || { ipucu });
+    }
   }
-  return t;
+  const tamlar = degerler.map(tamsayiyaDonustur);
+  if (tamlar.includes(null)) throw czh(`'${ad}' yalnızca tam sayılarla çalışır, kesirli değer verildi.`, { ipucu });
+  return tamlar;
 }
-function _bitKaydirma(n, ad) {   // calisma.egitim_sola_kaydir, egitim_saga_kaydir
-  const t = _bitTam(n, ad);
+function _bitKaydirma(ad, a, n) {   // calisma.egitim_sola_kaydir, egitim_saga_kaydir
+  const [x, t] = tamArgumanlar(ad, a, n);
   if (t < 0n || t > 1024n) {
     throw czh(`Kaydırma miktarı 0 ile 1024 arasında olmalıdır (${t} verildi).`, { ipucu: "Geçerli bir kaydırma miktarı girin." });
   }
-  return t;
+  return [x, t];
 }
 
 const UYGULAMALAR = {
   // BigInt işleçleri Python'unkiler gibi sınırsız uzunlukta iki tümleyenle çalışır
-  egitim_bit_ve: (y, [a, b]) => { const x = _bitTam(a, "bit_ve"); return x & _bitTam(b, "bit_ve"); },
-  egitim_bit_veya: (y, [a, b]) => { const x = _bitTam(a, "bit_veya"); return x | _bitTam(b, "bit_veya"); },
-  egitim_bit_ozel_veya: (y, [a, b]) => { const x = _bitTam(a, "bit_özel_veya"); return x ^ _bitTam(b, "bit_özel_veya"); },
-  egitim_bit_degil: (y, [a]) => ~_bitTam(a, "bit_değil"),
-  egitim_sola_kaydir: (y, [a, n]) => { const x = _bitTam(a, "sola_kaydır"); return x << _bitKaydirma(n, "sola_kaydır"); },
-  egitim_saga_kaydir: (y, [a, n]) => { const x = _bitTam(a, "sağa_kaydır"); return x >> _bitKaydirma(n, "sağa_kaydır"); },
+  egitim_bit_ve: (y, [a, b]) => { const [x, z] = tamArgumanlar("bit_ve", a, b); return x & z; },
+  egitim_bit_veya: (y, [a, b]) => { const [x, z] = tamArgumanlar("bit_veya", a, b); return x | z; },
+  egitim_bit_ozel_veya: (y, [a, b]) => { const [x, z] = tamArgumanlar("bit_özel_veya", a, b); return x ^ z; },
+  egitim_bit_degil: (y, [a]) => ~tamArgumanlar("bit_değil", a)[0],
+  egitim_sola_kaydir: (y, [a, n]) => { const [x, t] = _bitKaydirma("sola_kaydır", a, n); return x << t; },
+  egitim_saga_kaydir: (y, [a, n]) => { const [x, t] = _bitKaydirma("sağa_kaydır", a, n); return x >> t; },
   yerlesik_yazdir: (y, a) => { y.yaz(a.map(metne).join(" ") + "\n"); return null; },
   yerlesik_tur: (y, [v]) => turAdi(v),
   yerlesik_metin: (y, [v]) => metne(v),
@@ -7516,20 +7562,17 @@ const UYGULAMALAR = {
   },
   yerlesik_json_coz: (y, [m]) => pyJsonLoads(m),
   yerlesik_json_metin: (y, [d, g]) => pyJsonDumps(d, g === undefined ? null : g),
-  ileri: (y, [m]) => y.cizim.ileri(m === undefined ? 50n : m),
-  geri: (y, [m]) => {
-    if (m === undefined) m = 50n;
-    if (!sayiMi(m)) ret("geri: sayı olmayan değer");
-    return y.cizim.ileri(tekli("-", m));
-  },
-  saga_don: (y, [d]) => y.cizim.sagaDon(d === undefined ? 60n : d),
-  sola_don: (y, [d]) => y.cizim.solaDon(d === undefined ? 60n : d),
-  petek_ciz: (y, [k]) => y.cizim.petekCiz(k === undefined ? 40n : k),
+  ileri: (y, [m]) => y.cizim.ilerle(cizimSayisi(m === undefined ? 50n : m, "ileri"), "ileri"),
+  geri: (y, [m]) => y.cizim.ilerle(-cizimSayisi(m === undefined ? 50n : m, "geri"), "geri"),
+  saga_don: (y, [d]) => y.cizim.don(-cizimSayisi(d === undefined ? 60n : d, "sağa_dön")),
+  sola_don: (y, [d]) => y.cizim.don(cizimSayisi(d === undefined ? 60n : d, "sola_dön")),
+  petek_ciz: (y, [k]) => y.cizim.petekCiz(cizimSayisi(k === undefined ? 40n : k, "petek_çiz")),
   renk: (y, [r]) => y.cizim.renkAyarla(r),
+  ekrana_ciz: (y, [g, u]) => { y.yaz(y.cizim.ekranaCiz(g === undefined ? 45n : g, u === undefined ? 18n : u)); return null; },
   kalem_kaldir: (y) => { y.cizim.kalem = false; return false; },
   kalem_indir: (y) => { y.cizim.kalem = true; return true; },
   git: (y, [a, b]) => y.cizim.git(a, b),
-  konum: (y) => [petekSayisi(y.cizim.x), petekSayisi(y.cizim.y)],
+  konum: (y) => y.cizim.konum(),
   aci: (y) => petekSayisi(y.cizim.yon),
   cizim_temizle: (y) => { y.cizim.sifirla(); return null; },
   cizim_svg: (y) => y.cizim.svgUret(),

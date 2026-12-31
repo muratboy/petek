@@ -237,15 +237,15 @@ BAGLAMSAL_KELIMELER = {
 
 
 CIZIM_ISLEVLERI = {
-    "ileri": ("mesafe=50", "Arıyı mevcut yönde belirtilen adım kadar ileri taşır ve çizer."),
-    "geri": ("mesafe=50", "Arıyı ters yönde belirtilen adım kadar geri taşır ve çizer."),
+    "ileri": ("adım=50", "Arıyı mevcut yönde belirtilen adım kadar ileri taşır ve çizer."),
+    "geri": ("adım=50", "Arıyı ters yönde belirtilen adım kadar geri taşır ve çizer."),
     "sağa_dön": ("derece=60", "Arıyı saat yönünde belirtilen açı kadar döndürür."),
     "saga_don": ("derece=60", "Arıyı saat yönünde belirtilen açı kadar döndürür."),
     "sola_dön": ("derece=60", "Arıyı saatin tersi yönünde belirtilen açı kadar döndürür."),
     "sola_don": ("derece=60", "Arıyı saatin tersi yönünde belirtilen açı kadar döndürür."),
     "petek_çiz": ("kenar=40", "Mevcut konumda düzenli altıgen petek hücresi çizer."),
     "petek_ciz": ("kenar=40", "Mevcut konumda düzenli altıgen petek hücresi çizer."),
-    "renk": ("renk_adi", "Çizim rengini ayarlar (bal, altın, sarı, turuncu, siyah, kırmızı vb.)."),
+    "renk": ("ad", "Çizim rengini ayarlar (bal, altın, sarı, turuncu, siyah, kırmızı vb.)."),
     "kalem_kaldır": ("", "Kalemi kaldırır; arı hareket ederken çizgi çizilmez."),
     "kalem_kaldir": ("", "Kalemi kaldırır; arı hareket ederken çizgi çizilmez."),
     "kalem_indir": ("", "Kalemi indirir; arı hareket ederken çizgi çizilir."),
@@ -255,8 +255,8 @@ CIZIM_ISLEVLERI = {
     "aci": ("", "Arının mevcut yön açısını (derece) döndürür."),
     "çizim_kaydet": ("dosya='petek.svg'", "Tüm çizimi SVG dosyası olarak kaydeder."),
     "cizim_kaydet": ("dosya='petek.svg'", "Tüm çizimi SVG dosyası olarak kaydeder."),
-    "ekrana_çiz": ("gen=45, yuk=18", "Çizimi terminalde ASCII karakterlerle gösterir."),
-    "ekrana_ciz": ("gen=45, yuk=18", "Çizimi terminalde ASCII karakterlerle gösterir."),
+    "ekrana_çiz": ("genişlik=45, yükseklik=18", "Çizimi terminalde ASCII karakterlerle gösterir."),
+    "ekrana_ciz": ("genişlik=45, yükseklik=18", "Çizimi terminalde ASCII karakterlerle gösterir."),
     "çizim_temizle": ("", "Çizim tuvalini ve arı konumunu sıfırlar."),
     "cizim_temizle": ("", "Çizim tuvalini ve arı konumunu sıfırlar."),
     "çizim_svg": ("", "Çizimin SVG metin çıktısını döndürür."),
@@ -1034,8 +1034,8 @@ class PetekDilSunucusu:
             if filtrele(ad) and ad not in gorulen:
                 gorulen.add(ad)
                 if callable(val):
-                    p_bilgi = YERLESIK_PARAMETRELERI.get(ad) or YERLESIK_PARAMETRELERI.get(ascii_katla(ad))
-                    imza = f"işlev ({self._format_params(p_bilgi)})" if p_bilgi else "işlev"
+                    p_bilgi = YERLESIK_PARAMETRELERI.get(ascii_katla(ad))
+                    imza = f"işlev ({self._format_params(p_bilgi)})" if p_bilgi is not None else "işlev"
                     items.append({
                         "label": ad,
                         "kind": 3,
@@ -1183,6 +1183,10 @@ class PetekDilSunucusu:
             return {"contents": {"kind": "markdown", "value": self._kovan_uyesi_aciklamasi(kelime, uye)}}
 
         # 5. Yerleşik işlev veya sabit
+        if kelime in CIZIM_ISLEVLERI:
+            params_str, aciklama = CIZIM_ISLEVLERI[kelime]
+            md = f"```petek\nişlev {kelime}({params_str})\n```\n\n**Arı Çizim İşlevi**\n\n{aciklama}"
+            return {"contents": {"kind": "markdown", "value": md}}
         ortam = varsayilan_ortami_olustur()
         val_bulundu = False
         val = None
@@ -1196,8 +1200,8 @@ class PetekDilSunucusu:
                 val_bulundu = True
         if val_bulundu:
             if callable(val):
-                p_bilgi = YERLESIK_PARAMETRELERI.get(kelime) or YERLESIK_PARAMETRELERI.get(ascii_katla(kelime))
-                imza = self._format_params(p_bilgi) if p_bilgi else "..."
+                p_bilgi = YERLESIK_PARAMETRELERI.get(ascii_katla(kelime))
+                imza = self._format_params(p_bilgi) if p_bilgi is not None else "..."
                 doc = (getattr(val, "__doc__", "") or "").strip()
                 md = f"```petek\nişlev {kelime}({imza})\n```\n\n**Yerleşik Petek İşlevi**"
                 if doc:
@@ -1207,13 +1211,7 @@ class PetekDilSunucusu:
                 md = f"```petek\nsabit {kelime}\n```\n\n**Yerleşik Petek Sabiti**"
                 return {"contents": {"kind": "markdown", "value": md}}
 
-        # 6. Arı çizim modülü işlevi
-        if kelime in CIZIM_ISLEVLERI:
-            params_str, aciklama = CIZIM_ISLEVLERI[kelime]
-            md = f"```petek\nişlev {kelime}({params_str})\n```\n\n**Arı Çizim İşlevi**\n\n{aciklama}"
-            return {"contents": {"kind": "markdown", "value": md}}
-
-        # 7. Anahtar kelime
+        # 6. Anahtar kelime
         for baglamsal, md in BAGLAMSAL_KELIMELER.items():
             if ascii_katla(baglamsal) == ascii_katla(kelime):
                 return {"contents": {"kind": "markdown", "value": md}}
@@ -1221,7 +1219,7 @@ class PetekDilSunucusu:
             md = f"```petek\n(anahtar kelime) {kelime}\n```\n\n*Petek dili anahtar kelimesi.*"
             return {"contents": {"kind": "markdown", "value": md}}
 
-        # 8. Ortaklık çağrısı (<ad>_daş / _deş / _taş / _teş)
+        # 7. Ortaklık çağrısı (<ad>_daş / _deş / _taş / _teş)
         kok = ortaklik_koku(kelime)
         if kok is not None:
             if alici:
@@ -2074,15 +2072,10 @@ class PetekDilSunucusu:
                 ortam = varsayilan_ortami_olustur()
                 fn_obj = ortam.get(fn_adi) or ortam.get(ascii_katla(fn_adi))
                 belgeleme = (getattr(fn_obj, "__doc__", "") or "").strip() if callable(fn_obj) else ""
+                if fn_adi in CIZIM_ISLEVLERI:
+                    belgeleme = CIZIM_ISLEVLERI[fn_adi][1]
                 if alici:
                     aktif_param += 1
-
-        # 5. Çizim işlevi
-        if imza_etiketi is None and fn_adi in CIZIM_ISLEVLERI:
-            p_str, aciklama = CIZIM_ISLEVLERI[fn_adi]
-            imza_etiketi = f"işlev {fn_adi}({p_str})"
-            param_listesi = [p.strip() for p in p_str.split(",") if p.strip()]
-            belgeleme = aciklama
 
         if imza_etiketi is None:
             return None

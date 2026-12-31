@@ -100,6 +100,7 @@ from petek.ayristirici import (
     SecimIfadesiDugumu,
     KURUCU_ADLARI,
 )
+from petek import cizim
 from petek.hata import satir_yeri, satirlari_dosyaya_bagla
 from petek.belirtec import turkce_kucuk, ascii_katla, gizli_ad_mi
 from petek.calisma import (
@@ -1268,14 +1269,13 @@ def ast_tur_coz(tur_dugumu):
 # Desteklenmeyen Yapıların Taraması
 # -----------------------------------------------------------------------------
 
-DESTEKLENMEYEN_YERLESIKLER = {
-    "cizim_temizle": "arı çizim modülü derlemede desteklenmiyor",
-    "renk": "arı çizim modülü derlemede desteklenmiyor",
-    "petek_ciz": "arı çizim modülü derlemede desteklenmiyor",
-    "saga_don": "arı çizim modülü derlemede desteklenmiyor",
-    "sola_don": "arı çizim modülü derlemede desteklenmiyor",
-    "ekrana_ciz": "arı çizim modülü derlemede desteklenmiyor",
-    "cizim_kaydet": "arı çizim modülü derlemede desteklenmiyor",
+# Arı çizimi (cizim.py): yerleşiğin en az ve en çok argüman sayısı, sonucunun türü ("konum": [x, y] dizisi)
+CIZIM_YERLESIKLERI = {
+    **dict.fromkeys(("ileri", "geri", "petek_ciz"), (0, 1, "konum")), "git": (2, 2, "konum"), "konum": (0, 0, "konum"),
+    **dict.fromkeys(("saga_don", "sola_don"), (0, 1, GercekTur)), "aci": (0, 0, GercekTur),
+    "renk": (1, 1, MetinTur), "cizim_kaydet": (0, 1, MetinTur), "cizim_svg": (0, 0, MetinTur),
+    **dict.fromkeys(("kalem_kaldir", "kalem_indir"), (0, 0, MantikTur)),
+    "ekrana_ciz": (0, 2, BosDegerTur), "cizim_temizle": (0, 0, BosDegerTur),
 }
 
 # Yan etkisiz yerleşikler: argümanlarındaki çağrılar dışında durumu değiştirmezler (değerlendirme sırası için).
@@ -1300,6 +1300,7 @@ DENENEBILIR_YERLESIKLER = SAF_YERLESIKLER | {
     "negatif_mi", "json_coz", "json_metin", "csv_coz", "sayi_okunusu", "yazidan_sayi",
     "esle", "suz", "suzul", "grupla", "hepsi_mi", "herhangi_mi", "rastgele",
     "tur", "tam_mi", "sayi_mi", "metin_mi", "mantik_mi", "dizi_mi", "sozluk_mu",
+    *cizim.ARGUMANLI_ISLEVLER,
 }
 
 # Gölgeleme olmadığında yerleşik sabit olarak çözülen adlar (yerlesik.py satır 1558 ile birebir)
@@ -1750,8 +1751,6 @@ def desteklenmeyen_yapilari_denetle(ast):
             ad = d.hedef.ad
             if ad == "kullan" and ad not in golgelenen:
                 raise TurCikarimHatasi("ifade olarak 'kullan(...)' çağrısı derlemede desteklenmiyor", satir=d.satir, sutun=d.sutun)
-            if ad and ad not in golgelenen and yerlesik_norm(ad) in DESTEKLENMEYEN_YERLESIKLER:
-                raise TurCikarimHatasi(DESTEKLENMEYEN_YERLESIKLER[yerlesik_norm(ad)], satir=d.satir, sutun=d.sutun)
 
         # Çocuk düğümleri gez (alfabetik sırada: hata sırası dir() ile aynı kalır)
         for attr in _sirali_dugum_alanlari(type(d)):
@@ -1965,6 +1964,11 @@ def yan_etkili_mi(e):
 
 _YERLESIK_YAZIMLARI = {a: ascii_katla(turkce_kucuk(a)) for a in _YERLESIK_BASLANGIC}  # yorumlayıcının kök ortamındaki adlar
 _YERLESIK_ADLARI = frozenset(_YERLESIK_YAZIMLARI.values())
+# 'kullan "çizim"' kovanının üyeleri yerleşik işlevlerin kendisidir. Derlenen programda bu önekle tutulurlar: dosyadaki aynı adlı
+# işlev (işlev ileri(n)) çizim.ileri'yi örtmez. Öneki iletilerden TurCikarimHatasi siler.
+CIZIM_ONEKI = "__pmod_0__"
+CIZIM_KOVANI = {ad: CIZIM_ONEKI + ad for k in cizim.KOVAN_ADLARI for ad in (k, ascii_katla(k))}
+_YERLESIK_YAZIMLARI.update({ic: _YERLESIK_YAZIMLARI[ad] for ad, ic in CIZIM_KOVANI.items()})
 
 
 def yerlesik_adlari():
@@ -3333,7 +3337,7 @@ class TurCikarici:
             self._yerlesik_bilgisi(ad)  # yerleşik ortamını hazırlar
             f = self._YERLESIK_ORTAMI.get(ad)
             sayi = self._yerlesik_arg_sayisi(f) if callable(f) else None
-            if sayi is None or yerlesik_norm(ad) in DESTEKLENMEYEN_YERLESIKLER:
+            if sayi is None:
                 return None
             yer = {"satir": dugum.satir, "sutun": dugum.sutun}
             adlar = [f"yerlesik_arg{i + 1}" for i in range(sayi[0])]
@@ -3419,8 +3423,7 @@ class TurCikarici:
             satir = getattr(dugum, "satir", None)
             if yerlesik_mi:
                 raise TurCikarimHatasi(
-                    DESTEKLENMEYEN_YERLESIKLER.get(yerlesik_norm(ad))
-                    or f"yerleşik '{ad}' burada değer olarak derlenemiyor", satir=satir,
+                    f"yerleşik '{ad}' burada değer olarak derlenemiyor", satir=satir,
                     ipucu=f"Kısa işlevle yaz: x => {ad}(x); ya da yorumlayıcıda çalıştır: petek program.bal")
             # Hiçbir yerde tanımlı olmayan ad: yorumlayıcıdaki gibi okunduğu anda çalışma hatası (ana programda yalnız
             # türü yüzünden hiç çalışmayacak bir dalda atanan ad da böyledir)
@@ -4978,10 +4981,7 @@ class TurCikarici:
                 )
             hedef_str = str(kd.hedef.deger).strip()
             if hedef_str in ("cizim", "çizim"):
-                raise TurCikarimHatasi(
-                    "arı çizim modülü derlemede desteklenmiyor",
-                    satir=kd.satir, sutun=kd.sutun,
-                )
+                return cizim_kovani(), None
             bulunan_yol = self._modul_yolu_coz(hedef_str, dosya_adi)
             if not bulunan_yol:
                 return None, [
@@ -5048,6 +5048,17 @@ class TurCikarici:
             hoisted_tanimlar.append(blok)
             return alt_bilgi, None
 
+        def cizim_kovani():
+            """'kullan "çizim"': dosyası olmayan kovan; üyeleri yerleşik işlevlerdir."""
+            bilgi = self.yuklenen_dosyalar.get("çizim")
+            if bilgi is None:
+                self.modul_sayac += 1
+                bilgi = self.yuklenen_dosyalar["çizim"] = ModulBilgisi(self.modul_sayac, 0, "çizim", None, None)
+                bilgi.uyeler = {ad: ("islev", ic_ad, None) for ad, ic_ad in CIZIM_KOVANI.items()}
+                self.modul_bloklari[bilgi.mod_id] = blok = ModulBlokDugumu(0, bilgi.mod_id, [])
+                hoisted_tanimlar.append(blok)
+            return bilgi
+
         def onceki_adi_birak(ad, kd, dene_icinde, aktif_mod, aktif_cip, aktif_kcip, yeni_bag=None):
             """Adı daha önce başka bir 'kullan' da getirdiyse o bağlantıyı siler: yorumlayıcıdaki gibi sonra yüklenen geçerlidir.
             Aynı kovanın aynı işlev/kalıp/modülünü yeniden bağlamak araya deyim ya da 'dene' girse de geçerlidir (tek örnek).
@@ -5092,7 +5103,16 @@ class TurCikarici:
                 return bid
 
             bag_ad = kd.takma_ad if kd.takma_ad else kisa_ad
-            if kd.takma_ad is None:
+            cizim_mi = alt_bilgi.dosya_yolu is None
+            if cizim_mi and kd.takma_ad is None:
+                # Üyeler takma adsız 'kullan'dan önce de aynı yerleşik işlevlerdir: yalnız dosyanın o ada daha önce verdiği değer değişir
+                for u_ad in alt_bilgi.uyeler:
+                    if u_ad in gecilen_adlar or u_ad in baglama_sirasi or u_ad in yakala_adlari:
+                        raise TurCikarimHatasi(
+                            f"'{u_ad}' adı bu 'kullan'dan önce de tanımlı, çizim kovanı onu yerleşik işleve çevirir (derlemede desteklenmiyor)",
+                            satir=kd.satir, sutun=kd.sutun, ipucu="Kovanı takma adla yükle: kullan \"çizim\" ç olarak",
+                        )
+            elif kd.takma_ad is None:
                 # Çıplak kullan: dışa aktarılan tüm üyeler doğrudan ana kapsama bağlanır (bag_ad hariç, o modül ad alanı olur)
                 for u_ad, uye in alt_bilgi.uyeler.items():
                     if u_ad == bag_ad:
@@ -5172,27 +5192,28 @@ class TurCikarici:
                         aktif_kcip.add(u_ad)
                         tum_kosullu_ciplak.add(u_ad)
 
-            # Modül ad alanı bağlama ('takma_ad' ya da çıplak kullanımda 'kisa_ad')
-            if bag_ad in dosya_adlari:
-                raise TurCikarimHatasi(
-                    f"'{bag_ad}' adı hem modül hem değişken, işlev veya kalıp olarak kullanılamaz (derlemede desteklenmiyor)",
-                    satir=kd.satir, sutun=kd.sutun,
+            # Modül ad alanı bağlama ('takma_ad' ya da çıplak kullanımda 'kisa_ad'; çizim kovanının iki yazımı da)
+            for bag_ad in ("cizim", "çizim") if cizim_mi and kd.takma_ad is None else (bag_ad,):
+                if bag_ad in dosya_adlari:
+                    raise TurCikarimHatasi(
+                        f"'{bag_ad}' adı hem modül hem değişken, işlev veya kalıp olarak kullanılamaz (derlemede desteklenmiyor)",
+                        satir=kd.satir, sutun=kd.sutun,
+                    )
+                ayni_m = onceki_adi_birak(
+                    bag_ad, kd, dene_icinde, aktif_mod, aktif_cip, aktif_kcip,
+                    yeni_bag=("modul", alt_mod_id),
                 )
-            ayni_m = onceki_adi_birak(
-                bag_ad, kd, dene_icinde, aktif_mod, aktif_cip, aktif_kcip,
-                yeni_bag=("modul", alt_mod_id),
-            )
-            aktif_mod[bag_ad] = alt_bilgi
-            tum_moduller[bag_ad] = alt_bilgi
-            if ayni_m:
-                mevcut_kos = ad_kosullari.get(bag_ad, ())
-                if mevcut_kos:
+                aktif_mod[bag_ad] = alt_bilgi
+                tum_moduller[bag_ad] = alt_bilgi
+                if ayni_m:
+                    mevcut_kos = ad_kosullari.get(bag_ad, ())
+                    if mevcut_kos:
+                        bid = bayrak_ekle((bag_ad, "modul", alt_mod_id))
+                        guvenli_mod.add(bid)
+                elif bayrak_gerekli:
                     bid = bayrak_ekle((bag_ad, "modul", alt_mod_id))
+                    ad_kosullari[bag_ad] = (bid,)
                     guvenli_mod.add(bid)
-            elif bayrak_gerekli:
-                bid = bayrak_ekle((bag_ad, "modul", alt_mod_id))
-                ad_kosullari[bag_ad] = (bid,)
-                guvenli_mod.add(bid)
             return cikti_deyimler
 
         def ust_takma_kullan(kd, blok_guvenli_mod):
@@ -7665,8 +7686,9 @@ class TurCikarici:
         """Yorumlayıcının yerleşik işlev nesnesindeki _petek_bilgi (bağlama adı, [(param, tablo varsayılanı)]); yoksa None.
         Bağlama adı yorumlayıcının iletilerindeki gibi çağrıdaki addır (ör. en_kucuk, sil; yorumlayici._hedefi_cagir)."""
         if cls._YERLESIK_ORTAMI is None:
-            from petek.yerlesik import varsayilan_ortami_olustur
-            cls._YERLESIK_ORTAMI = varsayilan_ortami_olustur()
+            from petek.yerlesik import deneme_ortami_olustur
+            cls._YERLESIK_ORTAMI = ortam = deneme_ortami_olustur()
+            ortam.update({ic: ortam[ad] for ad, ic in CIZIM_KOVANI.items()})
         f = cls._YERLESIK_ORTAMI.get(ad)
         bilgi = getattr(f, "_petek_bilgi", None) if f is not None else None
         if bilgi is not None and ad in getattr(f, "_petek_adlari", ()):
@@ -7998,7 +8020,7 @@ class TurCikarici:
             self._not(dugum, "ufcs_islev_hedef", hedef_deg)
             return self._islev_degeri_cagri_analiz_et(dugum, hedef_deg, arg_dugumleri, arg_turleri)
 
-        if norm_ad not in yerlesik_adlari() and norm_ad not in DESTEKLENMEYEN_YERLESIKLER:
+        if norm_ad not in yerlesik_adlari():
             ufcs = isinstance(dugum.hedef, NitelikErisimDugumu)
             kok = ortaklik_koku(hedef_adi)
             if kok is not None and self._kok_cagrilabilir_mi(kok):
@@ -8010,6 +8032,7 @@ class TurCikarici:
                 return BosTur()
             adli_var = False  # hiçbir yerde tanımlı olmayan ad: argümanlar hesaplanmadan 'tanımlanmamış' hatası
 
+        hedef_adi = hedef_adi.removeprefix(CIZIM_ONEKI)
         if adli_var:
             konumsal = self._yerlesik_adli_bagla(dugum, hedef_adi, arg_dugumleri)
             if konumsal is None:
@@ -9233,8 +9256,16 @@ class TurCikarici:
             grup_liste = self._yeni_liste((dugum, "grupla_liste"), elem)
             return self._yeni_sozluk(dugum, anahtar_turu=k_tur, deger_turu=grup_liste)
 
-        if norm_ad in DESTEKLENMEYEN_YERLESIKLER:
-            raise TurCikarimHatasi(DESTEKLENMEYEN_YERLESIKLER[norm_ad], satir=dugum.satir)
+        if norm_ad in CIZIM_YERLESIKLERI:
+            en_az, en_cok, sonuc = CIZIM_YERLESIKLERI[norm_ad]
+            arg_sayisi(*range(en_az, en_cok + 1))
+            beklenen, ne = ((MetinTur,), "metin") if norm_ad in ("renk", "cizim_kaydet") else (SAYI_TURLERI, "sayı")
+            for t in arg_turleri:
+                if not (self._bilinmiyor_mu(t) or isinstance(t, (*beklenen, DegerTur))):  # değere çevrilip yeniden denenir
+                    raise TurCikarimHatasi(f"'{hedef_adi}' {ne} ister, {t} verildi", satir=dugum.satir)
+            self._not(dugum, "cagri_turu", f"yerlesik_cizim_{norm_ad}")
+            return self._yeni_liste(dugum, GercekTur()) if sonuc == "konum" else sonuc()
+
         if norm_ad in yerlesik_adlari():
             raise TurCikarimHatasi(f"'{hedef_adi}' işlevi derlemede henüz desteklenmiyor", satir=dugum.satir)
         # Hiçbir yerde tanımlı olmayan işlev: yorumlayıcıdaki gibi çağrıldığı anda çalışma hatası
@@ -9272,8 +9303,7 @@ class TurCikarici:
             if hedef_adi in self.global_turler:
                 gt = self.global_turler[hedef_adi]
                 return isinstance(belkisiz(gt), (IslevTur, BosTur)) if ufcs else True
-        norm_ad = yerlesik_norm(ad)
-        return norm_ad in yerlesik_adlari() or norm_ad in DESTEKLENMEYEN_YERLESIKLER
+        return yerlesik_norm(ad) in yerlesik_adlari()
 
     def _belki_ufcs_hedefi(self, ad, islev=IslevTur):
         """Boş olabilen kalıp alıcısında 'o.ad(...)': alıcı boşsa yorumlayıcı niteliği bulamaz, ortamda aynı adla
@@ -9297,7 +9327,7 @@ class TurCikarici:
             return "desteksiz"
         norm_ad = yerlesik_norm(ad)
         islev_var = gorunur and hedef_adi in self.islev_tanimlari
-        yerlesik_var = norm_ad in yerlesik_adlari() or norm_ad in DESTEKLENMEYEN_YERLESIKLER
+        yerlesik_var = norm_ad in yerlesik_adlari()
         if degiskenler:
             # Atanmış değişken adı gölgeler (işlev tutmuyorsa nitelik hatası); atanmamışsa arama aynı adlı işleve sürer
             if islev_var or yerlesik_var or any(isinstance(belkisiz(t), islev) for t in degiskenler):
@@ -9619,8 +9649,7 @@ class TurCikarici:
                 return True
             if kok_hedef in self.global_turler:
                 return isinstance(belkisiz(self.global_turler[kok_hedef]), islev)
-        norm_kok = yerlesik_norm(kok)
-        return norm_kok in yerlesik_adlari() or norm_kok in DESTEKLENMEYEN_YERLESIKLER
+        return yerlesik_norm(kok) in yerlesik_adlari()
 
     def _ortaklik_alan_analiz_et(self, dugum, kb, kok, alici_turu):
         konumsal = []

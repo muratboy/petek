@@ -6,6 +6,7 @@ import sys
 import os
 import re
 import errno
+import functools
 
 if "petek" not in sys.modules:
     import importlib.util
@@ -36,7 +37,7 @@ from petek.calisma import (
     AriGorevi, PetekKuyrugu, GUVENLI_MODDA_KAPALI, dogru_mu, islem,
     sayiyi_yaziya_cevir, yazidan_sayiya_cevir,
     egitim_bit_ve, egitim_bit_veya, egitim_bit_ozel_veya, egitim_bit_degil,
-    egitim_sola_kaydir, egitim_saga_kaydir, SistemSonuc, icinde, Kume, gez, _kesir_ondalik, ekrana_yaz, hataya_yaz,
+    egitim_sola_kaydir, egitim_saga_kaydir, tam_argumanlar, SistemSonuc, icinde, Kume, gez, _kesir_ondalik, ekrana_yaz, hataya_yaz,
     esit_mi, dizide_bul, yapi_mi, TEMEL_TURLER
 )
 from fractions import Fraction
@@ -193,6 +194,30 @@ _TEMEL_YERLESIK_PARAMETRELERI = {
     "hatalı_mı": [("sonuç", _VARSAYILAN_YOK)],
     "hata_al": [("sonuç", _VARSAYILAN_YOK)],
     "değer_al": [("değer", _VARSAYILAN_YOK)],
+    "oku": [("ileti", "")],
+    "girdi": [("ileti", "")],
+    "anahtarlar": [("sözlük", _VARSAYILAN_YOK)],
+    "değerler": [("sözlük", _VARSAYILAN_YOK)],
+    "ek": [("değer", _VARSAYILAN_YOK), ("ek", _VARSAYILAN_YOK)],
+    "zaman": [],
+    "tarih": [],
+    "zaman_damgası": [],
+    # Arı çizimi
+    "ileri": [("adım", 50)],
+    "geri": [("adım", 50)],
+    "sağa_dön": [("derece", 60)],
+    "sola_dön": [("derece", 60)],
+    "petek_çiz": [("kenar", 40)],
+    "renk": [("ad", _VARSAYILAN_YOK)],
+    "kalem_kaldır": [],
+    "kalem_indir": [],
+    "git": [("x", _VARSAYILAN_YOK), ("y", _VARSAYILAN_YOK)],
+    "konum": [],
+    "açı": [],
+    "çizim_kaydet": [("dosya", "petek.svg")],
+    "ekrana_çiz": [("genişlik", 45), ("yükseklik", 18)],
+    "çizim_temizle": [],
+    "çizim_svg": [],
 }
 
 _TEMEL_YERLESIK_DONUS_TURLERI = {
@@ -2674,13 +2699,7 @@ def yerlesik_yakin_mi(a, b, tolerans=Decimal("0.000000001")):
 
 def _kes_hesapla(a, b, islem_adi):
     sayi_mi_kontrol(a, b, islem_adi)
-    a_tam = tamsayiya_donustur(a)
-    b_tam = tamsayiya_donustur(b)
-    if a_tam is None or b_tam is None:
-        raise CalismaZamaniHatasi(
-            f"'{islem_adi}' yalnızca tam sayılarla çalışır, kesirli değer verildi.",
-            ipucu="Argümanların tam sayı olduğundan emin ol."
-        )
+    a_tam, b_tam = tam_argumanlar(islem_adi, a, b)
     if b_tam == 0:
         raise CalismaZamaniHatasi(
             "Sıfıra bölme hatası: bölen sıfır olamaz.",
@@ -3195,6 +3214,23 @@ def varsayilan_ortami_olustur():
             val._petek_bilgi = (ad, params)
             val._petek_adlari = frozenset(adlar[id(val)])
 
+    return ortam
+
+
+def deneme_ortami_olustur():
+    """Yerleşikleri örnek argümanlarla denemek için ortam (denetleyici ve derleyici): çizim işlevleri programın çizimine, dosyaya
+    ve ekrana dokunmaz."""
+    ortam, deneme, denemelikler = varsayilan_ortami_olustur(), cizim.DenemeCizimi(), {}
+    for ad in ortam:
+        if ascii_katla(ad) in cizim.ARGUMANLI_ISLEVLER:
+            asil, metot = ortam[ad], getattr(deneme, ascii_katla(ad))
+            if asil not in denemelikler:
+                @functools.wraps(asil)
+                def dene(*argumanlar, _metot=metot):
+                    deneme.sifirla()
+                    return _metot(*argumanlar)
+                denemelikler[asil] = dene
+            ortam[ad] = denemelikler[asil]
     return ortam
 
 

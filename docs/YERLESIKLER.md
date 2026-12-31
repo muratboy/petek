@@ -445,11 +445,11 @@ Arının ardında iz bırakarak yürüdüğü eğitici çizim motoru. Ayrıntı 
 | `ileri(adım=50)`, `geri(adım=50)` | Arıyı baktığı yönde ileri ya da geri yürütür. |
 | `sağa_dön(derece=60)`, `sola_dön(derece=60)` | Arıyı döndürür. |
 | `petek_çiz(kenar=40)` | Bulunulan yerde bir altıgen çizer. |
-| `renk(ad)` | Kalem rengi: `"altın"`, `"sarı"`, `"mavi"`, `"#FFD700"` ... |
+| `renk(ad)` | Kalem rengi: Türkçe ad (`"altın"`, `"mavi"`), SVG renk adı (`"tomato"`), `"#FFD700"` ya da `"rgb(255, 215, 0)"`. Başka bir söz hata verir. |
 | `kalem_kaldır()`, `kalem_indir()` | İz bırakmadan yürüme ve yeniden çizme. |
 | `git(x, y)` | Arıyı verilen konuma taşır. |
 | `konum()`, `açı()` | Konum (`[x, y]`) ve bakış açısı (derece). |
-| `ekrana_çiz(gen=45, yuk=18)` | Çizimi terminalde karakterlerle önizler. |
+| `ekrana_çiz(genişlik=45, yükseklik=18)` | Çizimi terminalde karakterlerle önizler. |
 | `çizim_kaydet(dosya="petek.svg")`, `çizim_svg()` | Çizimi SVG dosyasına kaydeder ya da SVG metni olarak döndürür. |
 | `çizim_temizle()` | Tuvali temizler, arıyı başlangıca alır. |
 

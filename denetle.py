@@ -119,7 +119,6 @@ from petek.calisma import (
     ortaklik_koku, ortaklik_hata_bilgisi, islev_degil_ipucu, islev_degil_iletisi, modul_disi_ipucu, nokta_ipucu,
     SABIT_IPUCU, KENDINI_YUKLEME_IPUCU, _gercek_dosya_yolu,
     Kume, islem, tekli, icinde, sira_al, sira_ata, sira_coz, dilim, gez, aralik_degerleri, tekrar_sayisi, turkce_tur_adi,
-    yerlesik_cagri_hatasi_isle,
     NOKTA_ERISIMI_IPUCU, NOKTA_CAGRISI_IPUCU, SOZLUK_NOKTA_CAGRISI_IPUCU, YERLESIK_NESNE_UYELERI, BOS_IPUCU,
     SISTEM_ORTAKLIK_HATA_MESAJI, SISTEM_ORTAKLIK_HATA_IPUCU,
 )
@@ -130,7 +129,7 @@ from petek.yerlesik import (
     YERLESIK_DONUS_TURLERI,
     _VARSAYILAN_YOK,
     deger_temsil,
-    varsayilan_ortami_olustur,
+    deneme_ortami_olustur,
     yerlesik_ekli,
 )
 
@@ -142,6 +141,7 @@ TAMSAYI_TURLERI = SISTEM_TAMSAYI_TURLERI
 _DENENEN_YERLESIKLER = frozenset(map(ascii_katla, (
     "al", "alt_küme_mi", "anahtarlar", "aralık", "arkkosinüs", "arksinüs", "arktanjant", "asal_mı", "bayt_sayısı", "baytlar", "bayttan_metin", "başlar_mı", "birleşim", "birleştir", "bul",
     "bit_değil", "bit_ve", "bit_veya", "bit_özel_veya", "biter_mi", "biçimle", "böl", "büyük_harf", "çarpım", "çift_mi", "çıkar",
+    "çizim_kaydet", "ekrana_çiz", "geri", "git", "ileri", "petek_çiz", "renk", "sağa_dön", "sola_dön",
     "değerler", "değiştir", "ekle", "ekli", "en_büyük", "en_küçük", "eşle", "fark", "grupla", "hepsi_mi", "herhangi_mi", "içerir_mi",
     "json_metin",
     "karakter_sayısı", "karakterler",
@@ -160,7 +160,7 @@ _YERLESIK_OGE_TURLERI = {ascii_katla(ad): tur for ad, tur in {
 
 @functools.lru_cache(maxsize=None)
 def _yerlesik_ortami():
-    return varsayilan_ortami_olustur()
+    return deneme_ortami_olustur()
 
 
 def _kucuk_mu(deger):
@@ -1804,11 +1804,11 @@ class Denetleyici:
                     import inspect
                     try:
                         inspect.signature(islev).bind(None)
-                    except TypeError as te:
-                        try:
-                            yerlesik_cagri_hatasi_isle(fn_dugum.ad, te, d.satir, d.sutun)
-                        except CalismaZamaniHatasi as h:
-                            self.hata_ekle(mesaj=h.mesaj, satir=h.satir, sutun=h.sutun, ipucu=h.ipucu)
+                    except TypeError:
+                        # İşlev tek argümanla çağrılamaz: gövdesine sıra gelmez, iletisi geri çağıran yerleşiğindir
+                        hata = yerlesik_hatasi(_yerlesik_ortami()[ad], ad, [[[0]], [islev]])
+                        if hata is not None:
+                            self.hata_ekle(mesaj=hata[0], satir=d.satir, sutun=d.sutun, ipucu=hata[1])
                     except ValueError:
                         pass
 
@@ -1953,13 +1953,9 @@ class Denetleyici:
 
     def _cizim_uyeleri(self):
         if "cizim" not in self._kovanlar:
-            adlar = (
-                "ileri", "geri", "sağa_dön", "sola_dön", "petek_çiz", "renk",
-                "kalem_kaldır", "kalem_indir", "git", "konum", "açı",
-                "çizim_kaydet", "ekrana_çiz", "çizim_temizle",
-            )
+            from petek.cizim import KOVAN_ADLARI
             self._kovanlar["cizim"] = KovanUyeleri(
-                {ad: Sembol(ad, tur="yerleşik") for ad in (*adlar, *map(ascii_katla, adlar))}
+                {ad: Sembol(ad, tur="yerleşik") for ad in (*KOVAN_ADLARI, *map(ascii_katla, KOVAN_ADLARI))}
             )
         return self._kovanlar["cizim"]
 

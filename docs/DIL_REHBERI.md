@@ -1513,6 +1513,8 @@ renk("altın")
 | `çizim_kaydet(yol)`, `çizim_svg()` | SVG dosyası ya da SVG metni |
 | `çizim_temizle()` | Tuvali ve arıyı sıfırlar |
 
+İşlevlerin adları kendi adlarınla karışmasın istersen çizimi bir ada bağla: `kullan "çizim" ç olarak` satırından sonra `ç.renk("mavi")` ve `ç.ileri(50)` yaz.
+
 Çizimi canlı görmek için web oyun alanını kullan: `petek web` ([Komut Satırı](KOMUTLAR.md#petek-web-ve-petek-html-oyun-alanı)).
 
 ## 21. İşçi arılar

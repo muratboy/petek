@@ -730,18 +730,20 @@ yaz(2 içinde A, alt_küme_mi({1, 2}, A))          # doğru doğru
 - `doğrula(koşul, mesaj=boş)` (`dogrula`): `koşul` yanlışsıysa `DogrulamaHatasi` fırlatır (`dene ... yakala` ile yakalanabilir); doğruysa `boş` döndürür. (`petek test` sınav çalıştırıcısıyla birlikte kullanılır.)
 
 ### 5.8 Çizim (Arı Çizim Modülü)
-- `ileri(mesafe)`: Arıyı baktığı yönde ilerletir ve çizgi çizer.
-- `geri(mesafe)`: Arıyı ters yönde hareket ettirir.
-- `sağa_dön(derece)`: Arının yönünü saat yönünde döndürür.
-- `sola_dön(derece)`: Arının yönünü saat yönünün tersine döndürür.
-- `petek_çiz(kenar)`: Arının bulunduğu konuma muntazam altıgen çizer.
-- `renk(renk_adi)`: Çizim kaleminin rengini ayarlar (`"sarı"`, `"turuncu"`, `"kırmızı"`, `"mavi"` vb.).
+Bu adlar her programda hazırdır; `kullan "çizim" ç olarak` aynı işlevleri `ç.ileri(50)` biçiminde verir. Sayı isteyen argüman sayı ya da sayı yazan metindir.
+- `ileri(adım=50)`: Arıyı baktığı yönde ilerletir ve çizgi çizer.
+- `geri(adım=50)`: Arıyı ters yönde hareket ettirir.
+- `sağa_dön(derece=60)`: Arının yönünü saat yönünde döndürür.
+- `sola_dön(derece=60)`: Arının yönünü saat yönünün tersine döndürür.
+- `petek_çiz(kenar=40)`: Arının bulunduğu konuma muntazam altıgen çizer.
+- `renk(ad)`: Çizim kaleminin rengini ayarlar: Türkçe renk adı (`"sarı"`, `"kırmızı"`, `"mavi"` vb.; büyük/küçük harf ve Türkçe karakter ayrımı yoktur), SVG renk adı, `#` kodu ya da `rgb(r, g, b)`. Başka bir metin hatadır.
 - `kalem_kaldır()`: Kalemi kaldırarak iz bırakmadan hareket etmesini sağlar.
 - `kalem_indir()`: Kalemi indirerek çizime devam eder.
 - `git(x, y)`: Arıyı koordinat düzleminde belirtilen konuma taşır.
 - `konum()`: Arının geçerli `[x, y]` koordinatlarını liste olarak döndürür.
 - `açı()`: Arının geçerli bakış açısını derece cinsinden döndürür.
-- `çizim_kaydet(dosya_yolu)`: Yapılan çizimi SVG dosyası olarak kaydeder.
+- `ekrana_çiz(genişlik=45, yükseklik=18)`: Çizimi terminale karakterlerle yazar; ikisi de 1 ile 500 arasında tam sayıdır.
+- `çizim_kaydet(dosya="petek.svg")`: Yapılan çizimi SVG dosyası olarak kaydeder, dosyanın tam yolunu döndürür.
 - `çizim_temizle()`: Tuvali temizler ve arıyı başlangıç noktasına `[0, 0]` getirir.
 - `çizim_svg()`: Yapılan çizimin ham SVG metin çıktısını döndürür.
 

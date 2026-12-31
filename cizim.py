@@ -21,37 +21,97 @@ import math
 import re
 import threading
 from decimal import Decimal
+from fractions import Fraction
 
-from petek.hata import CalismaZamaniHatasi
+from petek.belirtec import ascii_katla
+from petek.hata import CalismaZamaniHatasi, dosya_hatasi
 from petek.calisma import metne, tamsayiya_donustur, turkce_tur_adi, ekrana_yaz
 
-# SVG'ye yazılan renk: #hex, düz renk adı veya rgb(...). Başka bir şey SVG/HTML içine kod sızdırabilir.
-GECERLI_RENK = re.compile(r"#[0-9a-fA-F]{3,8}|[a-zA-Z]+|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)")
+# SVG'ye yazılan renk: #hex, rgb(...) ya da SVG'nin tanıdığı bir renk adı. Başka bir şey SVG/HTML içine kod sızdırabilir,
+# tanınmayan ad ise görünmeyen çizgi olur.
+GECERLI_RENK = re.compile(
+    r"#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)", re.ASCII
+)
+SVG_RENKLERI = frozenset(
+    "aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue "
+    "chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen "
+    "darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue "
+    "darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick "
+    "floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink "
+    "indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan "
+    "lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray "
+    "lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid "
+    "mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream "
+    "mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen "
+    "paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue "
+    "saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen "
+    "steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen".split()
+)
+RENK_IPUCU = "Türkçe bir renk adı (altın, mavi, kırmızı...), '#FFB300' gibi bir kod veya 'rgb(255, 179, 0)' kullan."
+
+# Arının gidebileceği en uzak yer: ötesinde çizimin sınır hesapları float'a sığmaz
+EN_UZAK = 1e100
+# ekrana_çiz'de aşağı yuvarlamadan önce eklenir: sinüs ile kosinüsün son basamağı tarayıcıda, derlenmiş programda ve Python'da
+# başka olabilir; tam göz sınırına düşen nokta yine aynı gözde kalsın
+GOZ_PAYI = 1e-9
+
+# Çizimin SVG metni; petek derle de bunları kullanır (c_arka_uc.c_cizim_yardimcisi). Parıltı süzgeci bütün çizgileri saran
+# tek grupta ve bölgesi bütün çizim alanı (userSpaceOnUse). Çizgi başına, çizginin kendi sınır kutusuna göre
+# (objectBoundingBox) verilen süzgeçte yatay ve dikey çizgilerin kutusu sıfır genişlikte ya da yükseklikte olduğundan
+# tarayıcı onları hiç çizmiyor, parıltıyı da kırpıyordu.
+SVG_BASI = """\
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="{min_x} {min_y} {genislik} {yukseklik}" width="100%" height="100%" style="background: #18181B; border-radius: 12px; font-family: sans-serif;">
+  <defs>
+    <filter id="glow" filterUnits="userSpaceOnUse" x="{min_x}" y="{min_y}" width="{genislik}" height="{yukseklik}">
+      <feGaussianBlur stdDeviation="{parilti:.2f}" result="glow"/>
+      <feMerge><feMergeNode in="glow"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <!-- Petek Çizim Çizgileri -->
+  <g filter="url(#glow)" stroke-linecap="round">
+"""
+SVG_CIZGISI = """\
+    <line x1="{x1:.2f}" y1="{y1:.2f}" x2="{x2:.2f}" y2="{y2:.2f}" stroke="{renk}" stroke-width="{kalinlik:.2f}" />
+"""
+SVG_SONU = """\
+  </g>
+  <text x="{x:.2f}" y="{y:.2f}" font-size="{boy:.2f}" text-anchor="middle" dominant-baseline="central">🐝</text>
+</svg>"""
 
 
 def _ekran_boyutu(deger, ad):
     """ekrana_çiz genişlik/yükseklik değeri: 1-500 arası tam sayı; değilse Türkçe hata."""
     boyut = None if isinstance(deger, bool) else tamsayiya_donustur(deger)
     if boyut is None or not 1 <= boyut <= 500:
+        verilen = metne(deger) if isinstance(deger, (int, Decimal, Fraction)) and not isinstance(deger, bool) else turkce_tur_adi(deger)
         raise CalismaZamaniHatasi(
-            f"'ekrana_çiz' için {ad} 1 ile 500 arasında bir tam sayı olmalıdır, {metne(deger)} verildi.",
+            f"'ekrana_çiz' için {ad} 1 ile 500 arasında bir tam sayı olmalıdır, {verilen} verildi.",
             ipucu="Örnek: ekrana_çiz(45, 18)"
         )
     return boyut
 
 
 def _cizim_sayisi(deger, islev_adi):
-    """float(deger); çevrilemezse Python'un İngilizce iletisi yerine Türkçe hata verir."""
-    try:
-        return float(deger)
-    except OverflowError:
-        raise CalismaZamaniHatasi(f"'{islev_adi}' için verilen sayı çok büyük.") from None
-    except (TypeError, ValueError):
-        from petek.calisma import turkce_tur_adi
+    """Çizim işlevinin sayı argümanı, float olarak. Sayı yazan metin de olur (ileri("50")); onu sayı(...) okur."""
+    sayi = deger
+    if isinstance(deger, str):
+        from petek.yerlesik import yerlesik_sayi
+        try:
+            sayi = yerlesik_sayi(deger)
+        except CalismaZamaniHatasi:
+            sayi = None
+    if not isinstance(sayi, (int, Decimal, Fraction, float)):
         raise CalismaZamaniHatasi(
             f"'{islev_adi}' bir sayı bekliyor, {turkce_tur_adi(deger)} verildi.",
             ipucu=f"Örnek: {islev_adi}(50)" if islev_adi != "git" else "Örnek: git(100, 50)"
-        ) from None
+        )
+    try:
+        sonuc = float(sayi)
+    except OverflowError:  # tam sayı; ondalık sayı hata vermeden sonsuz olur
+        sonuc = math.inf
+    if math.isinf(sonuc):
+        raise CalismaZamaniHatasi(f"'{islev_adi}' için verilen sayı çok büyük.")
+    return sonuc
 
 
 def _to_petek_sayi(val):
@@ -81,6 +141,14 @@ class AriCizim:
         "mor": "#8E24AA",
         "beyaz": "#FAFAFA",
         "kahverengi": "#6D4C41",
+        "pembe": "#F06292",
+        "bordo": "#AD1457",
+        "lila": "#CE93D8",
+        "lacivert": "#3949AB",
+        "turkuaz": "#26C6DA",
+        "gri": "#9E9E9E",
+        "gümüş": "#CFD8DC",
+        "gumus": "#CFD8DC",
     }
 
     def __init__(self):
@@ -99,25 +167,31 @@ class AriCizim:
             self.cizgiler = []  # (x1, y1, x2, y2, renk, kalinlik)
             self.noktalar = [(0.0, 0.0)]
 
+    def _tasi(self, x, y, islev_adi):
+        """Arıyı verilen yere taşır; kalem inikse çizgi bırakır."""
+        if not (abs(x) <= EN_UZAK and abs(y) <= EN_UZAK):
+            raise CalismaZamaniHatasi(f"'{islev_adi}' için verilen sayı çok büyük.")
+        if self.kalem:
+            self.cizgiler.append((self.x, self.y, x, y, self.aktif_renk, self.kalinlik))
+            self.noktalar.append((x, y))
+        self.x, self.y = x, y
+
+    def _ilerle(self, adim, islev_adi):
+        rad = math.radians(self.yon)
+        self._tasi(self.x + adim * math.cos(rad), self.y + adim * math.sin(rad), islev_adi)
+        self.x, self.y = round(self.x, 4), round(self.y, 4)
+
     def ileri(self, adim=50):
         """Arıyı mevcut baktığı yönde belirtilen adım kadar ileri taşır."""
         with self._kilit:
-            adim = _cizim_sayisi(adim, "ileri")
-            rad = math.radians(self.yon)
-            yeni_x = self.x + adim * math.cos(rad)
-            yeni_y = self.y + adim * math.sin(rad)
-
-            if self.kalem:
-                self.cizgiler.append((self.x, self.y, yeni_x, yeni_y, self.aktif_renk, self.kalinlik))
-                self.noktalar.append((yeni_x, yeni_y))
-
-            self.x = round(yeni_x, 4)
-            self.y = round(yeni_y, 4)
-            return [_to_petek_sayi(self.x), _to_petek_sayi(self.y)]
+            self._ilerle(_cizim_sayisi(adim, "ileri"), "ileri")
+            return self.konum()
 
     def geri(self, adim=50):
         """Arıyı geriye doğru taşır."""
-        return self.ileri(-_cizim_sayisi(adim, "geri"))
+        with self._kilit:
+            self._ilerle(-_cizim_sayisi(adim, "geri"), "geri")
+            return self.konum()
 
     def saga_don(self, derece=60):
         """Arıyı saat yönünde (sağa) döndürür. Varsayılan: 60° (Altıgen petek açısı)."""
@@ -133,26 +207,26 @@ class AriCizim:
 
     def petek_ciz(self, kenar=40):
         """Bulunulan noktadan başlayarak tam bir altıgen petek hücresi çizer."""
-        kenar = _cizim_sayisi(kenar, "petek_çiz")
-        for _ in range(6):
-            self.ileri(kenar)
-            self.saga_don(60)
-        return [_to_petek_sayi(self.x), _to_petek_sayi(self.y)]
+        with self._kilit:
+            kenar = _cizim_sayisi(kenar, "petek_çiz")
+            for _ in range(6):
+                self._ilerle(kenar, "petek_çiz")
+                self.saga_don(60)
+            return self.konum()
 
     def renk(self, renk_adi):
         """Kalem rengini ayarlar (Türkçe renk isimleri veya hex kodları desteklenir)."""
         with self._kilit:
             metin = metne(renk_adi)  # doğru/boş gibi değerler Petek adıyla denetlenir (sessizce "True" rengi olmaz)
-            kucuk = metin.lower().strip()
-            if kucuk in self.RENKLER:
-                self.aktif_renk = self.RENKLER[kucuk]
+            ad = ascii_katla(metin).strip()  # "MAVİ", "MAVI" ve "mavi" aynı renktir
+            if ad in self.RENKLER:
+                self.aktif_renk = self.RENKLER[ad]
+            elif ad in SVG_RENKLERI:
+                self.aktif_renk = ad
             elif GECERLI_RENK.fullmatch(metin.strip()):
                 self.aktif_renk = metin.strip()
             else:
-                raise CalismaZamaniHatasi(
-                    f"'{metin}' geçerli bir renk değil.",
-                    ipucu="Türkçe bir renk adı (altın, mavi, kırmızı...), '#FFB300' gibi bir kod veya 'rgb(255, 179, 0)' kullan."
-                )
+                raise CalismaZamaniHatasi(f"'{metin}' geçerli bir renk değil.", ipucu=RENK_IPUCU)
             return self.aktif_renk
 
     def kalem_kaldir(self):
@@ -171,12 +245,8 @@ class AriCizim:
         """Arıyı doğrudan belirtilen koordinatlara taşır."""
         with self._kilit:
             x, y = _cizim_sayisi(x, "git"), _cizim_sayisi(y, "git")
-            if self.kalem:
-                self.cizgiler.append((self.x, self.y, x, y, self.aktif_renk, self.kalinlik))
-                self.noktalar.append((x, y))
-            self.x = x
-            self.y = y
-            return [_to_petek_sayi(self.x), _to_petek_sayi(self.y)]
+            self._tasi(x, y, "git")
+            return self.konum()
 
     def konum(self):
         """Mevcut [x, y] koordinatlarını döndürür."""
@@ -214,52 +284,31 @@ class AriCizim:
             def svg_y(y):
                 return max_y - (y - min_y)
 
-            # Parıltı süzgeci bütün çizgileri saran tek grupta ve bölgesi bütün çizim alanı (userSpaceOnUse). Çizgi
-            # başına, çizginin kendi sınır kutusuna göre (objectBoundingBox) verilen süzgeçte yatay ve dikey çizgilerin
-            # kutusu sıfır genişlikte ya da yükseklikte olduğundan tarayıcı onları hiç çizmiyor, parıltıyı da kırpıyordu.
-            svg_satirlari = [
-                f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{min_x} {min_y} {genislik} {yukseklik}" width="100%" height="100%" style="background: #18181B; border-radius: 12px; font-family: sans-serif;">',
-                f'  <defs>',
-                f'    <filter id="glow" filterUnits="userSpaceOnUse" x="{min_x}" y="{min_y}" width="{genislik}" height="{yukseklik}">',
-                f'      <feGaussianBlur stdDeviation="{3 * olcek:.2f}" result="glow"/>',
-                f'      <feMerge><feMergeNode in="glow"/><feMergeNode in="SourceGraphic"/></feMerge>',
-                f'    </filter>',
-                f'  </defs>',
-                f'  <!-- Petek Çizim Çizgileri -->',
-                f'  <g filter="url(#glow)" stroke-linecap="round">',
-            ]
-
+            # Sinüs ile kosinüsün son basamağı motordan motora değişir: alanın sayıları dört basamakla yazılır
+            alan = {"min_x": min_x, "min_y": min_y, "genislik": genislik, "yukseklik": yukseklik}
+            parcalar = [SVG_BASI.format(**{ad: round(v, 4) for ad, v in alan.items()}, parilti=3 * olcek)]
             for x1, y1, x2, y2, renk, kalinlik in self.cizgiler:
-                sy1 = svg_y(y1)
-                sy2 = svg_y(y2)
-                svg_satirlari.append(
-                    f'    <line x1="{x1:.2f}" y1="{sy1:.2f}" x2="{x2:.2f}" y2="{sy2:.2f}" '
-                    f'stroke="{renk}" stroke-width="{kalinlik * olcek:.2f}" />'
-                )
-            svg_satirlari.append('  </g>')
+                parcalar.append(SVG_CIZGISI.format(
+                    x1=x1, y1=svg_y(y1), x2=x2, y2=svg_y(y2), renk=renk, kalinlik=kalinlik * olcek))
+            parcalar.append(SVG_SONU.format(x=self.x, y=svg_y(self.y), boy=24 * olcek))
+            return "".join(parcalar)
 
-            # Arı konumu göstergesi
-            son_y = svg_y(self.y)
-            svg_satirlari.append(
-                f'  <text x="{self.x:.2f}" y="{son_y:.2f}" font-size="{24 * olcek:.2f}" text-anchor="middle" dominant-baseline="central">🐝</text>'
-            )
-            svg_satirlari.append('</svg>')
+    def _ekrana(self, metin):
+        ekrana_yaz(metin)
 
-            return "\n".join(svg_satirlari)
+    def _dosyaya(self, yol, metin):
+        with open(yol, "w", encoding="utf-8") as f:
+            f.write(metin)
 
     def cizim_kaydet(self, dosya_yolu="petek.svg"):
         """Tüm çizimi modern ve ölçeklenebilir SVG dosyası olarak kaydeder."""
         if not isinstance(dosya_yolu, str):
             raise CalismaZamaniHatasi(f"Dosya yolu bir metin olmalıdır, {turkce_tur_adi(dosya_yolu)} verildi.")
-        svg_icerik = self.svg_uret()
         try:
-            with open(dosya_yolu, "w", encoding="utf-8") as f:
-                f.write(svg_icerik)
-        except OSError:
-            raise CalismaZamaniHatasi(
-                f"Çizim '{dosya_yolu}' dosyasına kaydedilemedi.",
-                ipucu="Klasörün var olduğundan ve yazma iznin olduğundan emin ol."
-            )
+            self._dosyaya(dosya_yolu, self.svg_uret())
+        except (OSError, ValueError) as e:  # ValueError: yolda U+0000
+            mesaj, ipucu = dosya_hatasi("dosyasına çizim kaydedilemedi", dosya_yolu, e)
+            raise CalismaZamaniHatasi(mesaj, ipucu=ipucu) from None
 
         return os.path.abspath(dosya_yolu)
 
@@ -269,7 +318,7 @@ class AriCizim:
         yukseklik = _ekran_boyutu(yukseklik, "yükseklik")
         with self._kilit:
             if not self.cizgiler:
-                ekrana_yaz("[Arı Çizim] Henüz çizilmiş bir çizgi yok.\n")
+                self._ekrana("[Arı Çizim] Henüz çizilmiş bir çizgi yok.\n")
                 return
 
             tum_x = [c[0] for c in self.cizgiler] + [c[2] for c in self.cizgiler]
@@ -284,8 +333,8 @@ class AriCizim:
             grid = [[" " for _ in range(genislik)] for _ in range(yukseklik)]
 
             def grid_koordinat(x, y):
-                gx = int(((x - min_x) / dx) * (genislik - 1))
-                gy = int(((max_y - y) / dy) * (yukseklik - 1))
+                gx = int(((x - min_x) / dx) * (genislik - 1) + GOZ_PAYI)
+                gy = int(((max_y - y) / dy) * (yukseklik - 1) + GOZ_PAYI)
                 return max(0, min(genislik - 1, gx)), max(0, min(yukseklik - 1, gy))
 
             # Çizgileri örnekleyerek ızgaraya yerleştirelim
@@ -293,7 +342,7 @@ class AriCizim:
             # (bir çizgi en çok ızgaranın bir ucundan öbürüne uzanır; 4 * (genişlik + yükseklik) örnek her gözü kapsar).
             ust_sinir = 4 * (genislik + yukseklik)
             for x1, y1, x2, y2, _, _ in self.cizgiler:
-                mesafe = max(1, min(ust_sinir, int(math.hypot(x2 - x1, y2 - y1))))
+                mesafe = max(1, min(ust_sinir, int(math.hypot(x2 - x1, y2 - y1) + GOZ_PAYI)))
                 for adim in range(mesafe + 1):
                     t = adim / mesafe
                     cx = x1 + t * (x2 - x1)
@@ -308,8 +357,24 @@ class AriCizim:
             # Çizim tek parça yazılır: aynı anda ekrana yazan arıların satırları çizimin arasına girmez
             satirlar = ["┌" + "─" * genislik + "┐"] + ["│" + "".join(satir) + "│" for satir in grid]
             satirlar.append("└" + "─" * genislik + "┘")
-            ekrana_yaz("\n".join(satirlar) + "\n")
+            self._ekrana("\n".join(satirlar) + "\n")
 
+
+class DenemeCizimi(AriCizim):
+    """Çizim işlevlerini örnek argümanlarla denemek için: ekrana ve dosyaya yazmaz."""
+
+    def _ekrana(self, metin):
+        pass
+
+    def _dosyaya(self, yol, metin):
+        pass
+
+
+# 'kullan "çizim"' ile gelen kovanın üyeleri; her birinin Türkçe harfsiz yazımı da vardır (sağa_dön, saga_don)
+KOVAN_ADLARI = ("ileri", "geri", "sağa_dön", "sola_dön", "petek_çiz", "renk", "kalem_kaldır", "kalem_indir", "git", "konum",
+                "açı", "çizim_kaydet", "çizim_svg", "ekrana_çiz", "çizim_temizle")
+# Argüman alan işlevler: hatalı çağrıları DenemeCizimi ile bulunur (yerlesik.deneme_ortami_olustur)
+ARGUMANLI_ISLEVLER = ("ileri", "geri", "saga_don", "sola_don", "petek_ciz", "renk", "git", "cizim_kaydet", "ekrana_ciz")
 
 # Tekil küresel örnek
 ARI = AriCizim()

@@ -2007,8 +2007,8 @@ class TestTurCikarimliDerleme(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="petek_a35_red_") as td:
             retler = [
                 ("dongusel_ab", {"a.bal": 'kullan "b"\n', "b.bal": 'kullan "a"\n', "ana.bal": 'kullan "a"\n'}, "döngüsel"),
-                ("cizim", {"ana.bal": 'kullan "cizim"\n'}, "arı çizim"),
-                ("cizim_tr", {"ana.bal": 'kullan "çizim" olarak c\n'}, "arı çizim"),
+                ("cizim_onceki_ad", {"ana.bal": 'renk = "mavi"\nkullan "çizim"\n'}, "'renk' adı bu 'kullan'dan önce de tanımlı"),
+                ("cizim_deger", {"ana.bal": 'kullan "çizim"\nyaz(cizim)\n'}, "modül nesnesi değer olarak"),
                 ("dinamik", {"ana.bal": 'değişken ad = "m"\nkullan ad + ".bal"\n'}, "dinamik"),
                 ("islev_ici", {"m.bal": "x = 1\n", "ana.bal": 'işlev f():\n    kullan "m"\n'}, "koşul, döngü veya işlev"),
                 ("eger_ici", {"m.bal": "x = 1\n", "ana.bal": 'eğer doğru ise\n    kullan "m"\n'}, "koşul, döngü veya işlev"),
@@ -3353,7 +3353,7 @@ class TestIslevDegeriDerleme(unittest.TestCase):
             for ad, kod, ileti in (
                 ("sayi", "f = yuvarla\nyaz(f(1.256, 2))\n", "değer olarak kullanılan 'yuvarla' derlemede 1 argümanla çağrılabilir, 2 verildi (Satır 2)"),
                 ("islev_alan", "f = eşle\nyaz(f([1], x => x + 1))\n", "işlev alan yerleşik 'eşle' değer olarak derlemede desteklenmiyor (Satır 1)"),
-                ("cizim", "f = çizim_temizle\nyaz(1)\n", "arı çizim modülü derlemede desteklenmiyor (Satır 1)"),
+                ("sonuc", "f = hatalı_mı\nyaz(f(1))\n", "'hatalı_mı' işlevi derlemede henüz desteklenmiyor (Satır 1)"),
             ):
                 with self.subTest(ad):
                     yol = os.path.join(td, ad + ".bal")
@@ -5168,10 +5168,14 @@ BELKI_UFCS_VAKALARI = [
      'kalıp Yığın:\n    öğeler = []\n    işlev süz(x)\n        döndür x\nişlev al(n)\n    eğer n > 0 ise\n        döndür Yığın()\n'
      '    döndür boş\nyazdır(al(1).süz(3))\nyazdır(al(0).süz(4))\n',
      'ayni'),
-    ('bos_dali_derlenemez',
+    ('bos_dali_cizim',
      'kalıp Kalem:\n    uç = 1\n    işlev renk()\n        döndür "mavi"\nişlev al(n)\n    eğer n > 0 ise\n        döndür Kalem()\n'
      '    döndür boş\nyazdır(al(1).renk())\nyazdır(al(0).renk())\n',
-     'ret:renk(boş) çağrılır ve bu dal derlenemiyor'),
+     'ayni'),
+    ('bos_dali_derlenemez',
+     'kalıp Arı:\n    ad = 1\n    işlev petek_kuyruğu()\n        döndür "metot"\nişlev al(n)\n    eğer n > 0 ise\n        döndür Arı()\n'
+     '    döndür boş\nyazdır(al(1).petek_kuyruğu())\nyazdır(al(0).petek_kuyruğu())\n',
+     'ret:petek_kuyruğu(boş) çağrılır ve bu dal derlenemiyor'),
 ]
 
 class TestBosOlabilenAlicidaUfcsDerleme(unittest.TestCase):
@@ -6024,7 +6028,7 @@ class TestDosyaBolumuVeBag(unittest.TestCase):
         from petek.c_arka_uc import c_uret_egitim_ayrintili
         from petek.tur_cikarimi import TurCikarimHatasi
         with self.assertRaises(TurCikarimHatasi) as c:
-            c_uret_egitim_ayrintili("s = 5\np = olmayan(s)\nileri(10)\n")
+            c_uret_egitim_ayrintili("s = 5\np = olmayan(s)\nhatalı_mı(10)\n")
         self.assertIn("'olmayan' adında bir değişken ya da işlev tanımlanmamış.", str(c.exception))
         self.assertEqual((c.exception.satir, c.exception.kesin), (2, True))
         with tempfile.TemporaryDirectory(prefix="petek_tanimsiz_") as td:
@@ -6222,8 +6226,8 @@ class TestYuklenenDosyaninHatasiDerleme(unittest.TestCase):
         "takma adla": ('kullan "kovan" m olarak\n\n\n\nyaz(m.k(1))\n', {"kovan.bal": KESIN}, "kovan.bal", 3, CARPMA),
         "alt klasörde": ('kullan "alt/kovan"\nyaz(k(1))\n', {"alt/kovan.bal": KESIN}, "alt/kovan.bal", 3, CARPMA),
         "iç içe": ('kullan "kovan"\nyaz(1)\n', {"kovan.bal": '# a\nkullan "ic"\n', "ic.bal": "\n\n\nx = [0] * 3\n"}, "ic.bal", 4, CARPMA),
-        "üst düzeyde": ('kullan "kovan"\nyaz(1)\n', {"kovan.bal": "\n\ns = ileri(5)\n"}, "kovan.bal", 3,
-                        "'ileri' işlevi derlemede henüz desteklenmiyor"),
+        "üst düzeyde": ('kullan "kovan"\nyaz(1)\n', {"kovan.bal": "\n\ns = hatalı_mı(5)\n"}, "kovan.bal", 3,
+                        "'hatalı_mı' işlevi derlemede henüz desteklenmiyor"),
         "çok satırlı biçimli metinde": ('kullan "kovan"\nyaz(k(1))\n', {
             "kovan.bal": 'işlev k(a)\n    döndür """x\n  {a}\n  {[0] * 3} y"""\n'}, "kovan.bal", 4, CARPMA),
         "döngüsel yükleme": ('kullan "kovan"\n', {"kovan.bal": '\nkullan "ic"\n', "ic.bal": '\n\n\nkullan "kovan"\n'}, "ic.bal", 4, None),
@@ -6234,17 +6238,17 @@ class TestYuklenenDosyaninHatasiDerleme(unittest.TestCase):
                          "kovan.bal", 4, f"'x' önce tam (Satır 2), sonra {DERIN_LISTE_TURU} oluyor"),
         # Hata ana programda: yalnız satır yazılır
         "ana programda": ('kullan "kovan"\n\nyaz([0] * k(1))\n', {"kovan.bal": "işlev k(a) = a\n"}, None, 3, CARPMA),
-        "ana programın kısa işlevinde": ('kullan "kovan"\n\nyaz(k([1], x => ileri(x)))\n', {
-            "kovan.bal": "işlev k(l, f)\n    döndür l.eşle(f)\n"}, None, 3, "'ileri' işlevi derlemede henüz desteklenmiyor"),
+        "ana programın kısa işlevinde": ('kullan "kovan"\n\nyaz(k([1], x => hatalı_mı(x)))\n', {
+            "kovan.bal": "işlev k(l, f)\n    döndür l.eşle(f)\n"}, None, 3, "'hatalı_mı' işlevi derlemede henüz desteklenmiyor"),
         "modülün değişkenini çağırma": ('kullan "kovan" k olarak\nyaz(k.sayaç(1))\n', {"kovan.bal": "sayaç = 5\n"}, None, 2,
                                         "'sayaç' bir işlev değildir (sayı türünde)."),
         # Çevrilemeyen satırdan önce bulunamayan kovan varsa o söylenir: ondan gelen adlar bilinmiyor
-        "bulunamayan kovan": ('yaz(1)\nkullan "yok_kovan" y olarak\nyaz(y.toplam([1, 2]), ileri(5))\n', {}, None, 2,
+        "bulunamayan kovan": ('yaz(1)\nkullan "yok_kovan" y olarak\nyaz(y.toplam([1, 2]), hatalı_mı(5))\n', {}, None, 2,
                               "'yok_kovan' kovanı (modülü) bulunamadı."),
         "yüklenen dosyanın bulunamayan kovanı": ('kullan "kovan" k olarak\nyaz(k.f(1))\n', {
-            "kovan.bal": 'a = 1\nkullan "yok_kovan"\nm = ileri(5)\nişlev f(x)\n    döndür x\n'}, "kovan.bal", 2,
+            "kovan.bal": 'a = 1\nkullan "yok_kovan"\nm = hatalı_mı(5)\nişlev f(x)\n    döndür x\n'}, "kovan.bal", 2,
             "'yok_kovan' kovanı (modülü) bulunamadı."),
-        "bulunamayan kovanı olan kovan": ('yaz(1)\nkullan "kovan"\nyaz(ileri(5))\n', {"kovan.bal": 'kullan "yok_kovan" y olarak\n'}, None, 2,
+        "bulunamayan kovanı olan kovan": ('yaz(1)\nkullan "kovan"\nyaz(hatalı_mı(5))\n', {"kovan.bal": 'kullan "yok_kovan" y olarak\n'}, None, 2,
                                           "'kovan' kovanı yüklenemiyor (kovan.bal - Satır 1): 'yok_kovan' kovanı (modülü) bulunamadı."),
         "iki dosyada tür değişimi": ('kullan "kovan"\nb = Kutu()\n\nb.x = ' + DERIN_LISTE + "\n", {"kovan.bal": "\nkalıp Kutu:\n    x = 0\n"}, None, 4,
                                      f"'x' önce tam (<K>/kovan.bal - Satır 3), sonra {DERIN_LISTE_TURU} oluyor"),

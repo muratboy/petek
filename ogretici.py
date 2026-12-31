@@ -2084,6 +2084,7 @@ def _motor_verisi():
         "cati_yerinde": dict(calisma.CATI_YERINDE_HARITASI),
         "cizim_modulu": cizim_modulu,
         "renkler": dict(cizim.AriCizim.RENKLER),
+        "svg_renkleri": sorted(cizim.SVG_RENKLERI),
     }
 
 

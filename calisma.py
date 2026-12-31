@@ -3211,22 +3211,7 @@ def modul_yukle(
     # Dahili modül: cizim / çizim
     if hedef_str in ("cizim", "çizim"):
         from petek import cizim
-        temel_cizim_sozluk = {
-            "ileri": cizim.ileri,
-            "geri": cizim.geri,
-            "sağa_dön": cizim.saga_don,
-            "sola_dön": cizim.sola_don,
-            "petek_çiz": cizim.petek_ciz,
-            "renk": cizim.renk,
-            "kalem_kaldır": cizim.kalem_kaldir,
-            "kalem_indir": cizim.kalem_indir,
-            "git": cizim.git,
-            "konum": cizim.konum,
-            "açı": cizim.aci,
-            "çizim_kaydet": cizim.cizim_kaydet,
-            "ekrana_çiz": cizim.ekrana_ciz,
-            "çizim_temizle": cizim.cizim_temizle,
-        }
+        temel_cizim_sozluk = {ad: getattr(cizim, ascii_katla(ad)) for ad in cizim.KOVAN_ADLARI}
         cizim_sozluk = ModulNesnesi(temel_cizim_sozluk)
         for ad, fn in temel_cizim_sozluk.items():
             cizim_sozluk[ascii_katla(ad)] = fn
@@ -4109,43 +4094,44 @@ def sistem_yakin_mi(a, b, tolerans=1e-9):
 # Bit İşlemleri (Eğitim ve Sistem Kipi)
 # ---------------------------------------------------------------------------
 
-def _egitim_tamsayi_al(val, ad):
-    """Eğitim kipi bit işlemleri için tam sayı kontrolü ve dönüşümü."""
-    tam = tamsayiya_donustur(val)
-    if tam is None:
-        raise CalismaZamaniHatasi(
-            f"'{ad}' yalnızca tam sayılarla çalışır, '{turkce_tur_adi(val)}' veya kesirli değer verildi.",
-            ipucu="Argümanların tam sayı olduğundan emin ol."
-        )
-    return tam
+TAM_SAYI_IPUCU = "Argümanların tam sayı olduğundan emin ol."
+
+
+def tam_argumanlar(ad, *degerler):
+    """Yalnız tam sayılarla çalışan yerleşiğin argümanları: önce hepsinin sayı, sonra hepsinin tam olduğuna bakılır (6.0 ve 6/1
+    tamdır; mantık değeri sayı sayılmaz)."""
+    for d in degerler:
+        if isinstance(d, bool) or not isinstance(d, (int, float, Decimal, Fraction)):
+            raise CalismaZamaniHatasi(f"'{ad}' yalnızca tam sayılarla çalışır, {turkce_tur_adi(d)} verildi.",
+                                      ipucu=islenen_ipucu(d) or TAM_SAYI_IPUCU)
+    tamlar = [tamsayiya_donustur(d) for d in degerler]
+    if None in tamlar:
+        raise CalismaZamaniHatasi(f"'{ad}' yalnızca tam sayılarla çalışır, kesirli değer verildi.", ipucu=TAM_SAYI_IPUCU)
+    return tamlar
 
 
 def egitim_bit_ve(a, b):
-    a_tam = _egitim_tamsayi_al(a, "bit_ve")
-    b_tam = _egitim_tamsayi_al(b, "bit_ve")
+    a_tam, b_tam = tam_argumanlar("bit_ve", a, b)
     return a_tam & b_tam
 
 
 def egitim_bit_veya(a, b):
-    a_tam = _egitim_tamsayi_al(a, "bit_veya")
-    b_tam = _egitim_tamsayi_al(b, "bit_veya")
+    a_tam, b_tam = tam_argumanlar("bit_veya", a, b)
     return a_tam | b_tam
 
 
 def egitim_bit_ozel_veya(a, b):
-    a_tam = _egitim_tamsayi_al(a, "bit_özel_veya")
-    b_tam = _egitim_tamsayi_al(b, "bit_özel_veya")
+    a_tam, b_tam = tam_argumanlar("bit_özel_veya", a, b)
     return a_tam ^ b_tam
 
 
 def egitim_bit_degil(a):
-    a_tam = _egitim_tamsayi_al(a, "bit_değil")
+    a_tam, = tam_argumanlar("bit_değil", a)
     return -a_tam - 1
 
 
 def egitim_sola_kaydir(a, n):
-    a_tam = _egitim_tamsayi_al(a, "sola_kaydır")
-    n_tam = _egitim_tamsayi_al(n, "sola_kaydır")
+    a_tam, n_tam = tam_argumanlar("sola_kaydır", a, n)
     if n_tam < 0 or n_tam > 1024:
         raise CalismaZamaniHatasi(
             f"Kaydırma miktarı 0 ile 1024 arasında olmalıdır ({n_tam} verildi).",
@@ -4155,8 +4141,7 @@ def egitim_sola_kaydir(a, n):
 
 
 def egitim_saga_kaydir(a, n):
-    a_tam = _egitim_tamsayi_al(a, "sağa_kaydır")
-    n_tam = _egitim_tamsayi_al(n, "sağa_kaydır")
+    a_tam, n_tam = tam_argumanlar("sağa_kaydır", a, n)
     if n_tam < 0 or n_tam > 1024:
         raise CalismaZamaniHatasi(
             f"Kaydırma miktarı 0 ile 1024 arasında olmalıdır ({n_tam} verildi).",
