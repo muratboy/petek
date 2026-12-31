@@ -2617,6 +2617,30 @@ class SozdizimCozumleyici {
     }
     return false;
   }
+  turIfadesi() {   // ayristirici._tur_ifadesi: tür bildirimi programın çalışmasını etkilemez, yalnız yazımı denetlenir
+    const b = this.mevcut(), k = asciiKatla(this.kelime(b));
+    if (k === "belki" || k === "kesit") { this.ilerle(); this.turIfadesi(); return; }
+    if (b.tur === "SAYI") {
+      if (strDeger(b.deger).includes(".")) throw this.hata(`Sabit dizi boyutu tamsayı olmalıdır, '${strDeger(b.deger)}' geçersiz.`, b);
+      this.ilerle(); this.turIfadesi(); return;
+    }
+    if (!(this.adMi(b) || b.tur === "TANIMLAYICI")) {
+      throw this.hata(`Geçerli bir tür adı bekleniyordu, ancak ${this.belirtecGosterimi(b)} bulundu.`, b,
+        "Örnek türler: tam32, metin, tam32 dizisi, sözlük[metin, tam32]");
+    }
+    this.ilerle();
+    while (this.es("NOKTA")) { this.ilerle(); this.adTuket("Tür adında '.' sonrasında bir kalıp/tür adı bekleniyordu.", "Örnek: m.Vektor"); }
+    if (this.es("SOL_KOSELI")) {
+      this.ilerle();
+      while (!this.es("SAG_KOSELI")) {
+        this.turIfadesi();
+        if (!this.es("VIRGUL")) break;
+        this.ilerle();
+      }
+      this.tuket("SAG_KOSELI", "Tür parametre listesini kapatmak için ']' bekleniyordu.");
+    }
+    while (asciiKatla(this.kelime(this.mevcut())) === "dizisi") this.ilerle();
+  }
   degiskenTanimi() {
     const bT = this.ilerle();
     const sabit = bT.tur === "SABIT";
@@ -2636,7 +2660,7 @@ class SozdizimCozumleyici {
       const degerler = this.cokluAtamaDegerleriOku(hedefler.length, esitB);
       return D.CokluAtama(hedefler, degerler, true, sabit, bT.satir, bT.sutun);
     }
-    if (this.es("IKI_NOKTA")) ret("Tür bildirimli değişken (sistem kipi)");
+    if (this.es("IKI_NOKTA")) { this.ilerle(); this.turIfadesi(); }
     let deger = null;
     if (this.es("ATAMA")) { this.ilerle(); deger = this.degerIfadesi(); }
     else if (sabit) {
@@ -2786,6 +2810,17 @@ class SozdizimCozumleyici {
     const cozme = D.CokluAtama(hedefler, [D.Degisken(gizli, b.satir, b.sutun)], false, false, b.satir, b.sutun);
     return { ad: gizli, gosterim: `(${hedefler.map(h => h.ad).join(", ")})`, cozme };
   }
+  ucuncuAdDenetle(adlar) {   // ayristirici._ucuncu_ad_denetle: 'her x, y, z içinde l'
+    const b = this.mevcut();
+    if (b.tur !== "VIRGUL") return;
+    let yapi = "Küme kurucuda", ipucu = "Öğenin parçaları için öğeye ad verip indeksle: [p[0] + p[1] her p için noktalar]";
+    if (adlar) {
+      for (let i = this.i; this.turAt(i) === "VIRGUL" && this.adMi(this.b[i + 1]); i += 2) adlar.push(this.b[i + 1].deger);
+      const yazim = adlar.some(a => a.startsWith("(")) ? "(x, y) içinde noktalar" : `(${adlar.join(", ")})`;
+      yapi = "Döngüde"; ipucu = `Öğenin parçalarına ad vermek için parantez kullan: her ${yazim}`;
+    }
+    throw this.hata(`${yapi} virgülle en çok iki ad yazılır: sıra ve öğe (sözlükte anahtar ve değer).`, b, ipucu);
+  }
   herDeyimi() {
     const bH = this.ilerle();
     const deg = this.donguDegiskeni("'her' kelimesinden sonra bir döngü değişkeni adı bekleniyordu.", "Örnek: her eleman içinde meyveler yap");
@@ -2793,9 +2828,10 @@ class SozdizimCozumleyici {
     if (this.es("VIRGUL")) {
       this.ilerle();
       deg2 = this.donguDegiskeni("Virgülden sonra ikinci döngü değişkeni adı bekleniyordu.", "Örnek: her anahtar, değer içinde kovan yap");
+      this.ucuncuAdDenetle([deg.gosterim, deg2.gosterim]);
     }
     if (this.es("ICINDE", "ICINDEN")) this.ilerle();
-    else this.tuket("ICINDE", `'${deg.gosterim}' sonrasında 'içinde' kelimesi bekleniyordu.`, "Örnek: her eleman içinde dizi");
+    else this.tuket("ICINDE", `'${(deg2 || deg).gosterim}' sonrasında 'içinde' kelimesi bekleniyordu.`, "Örnek: her eleman içinde dizi");
     const diziIfadesi = this.ifade();
     if (this.es("YAP")) this.ilerle();
     if (this.es("IKI_NOKTA")) this.ilerle();
@@ -2815,7 +2851,14 @@ class SozdizimCozumleyici {
         this.degiskenArgumanReddet();
         const p = this.parametreAdi(parametreler);
         const pAdi = p.deger;
-        if (this.es("IKI_NOKTA")) ret("Tür bildirimli parametre (sistem kipi)");
+        if (this.es("IKI_NOKTA")) {
+          this.ilerle();
+          if (asciiKatla(this.kelime(this.mevcut())) === "degisir" &&
+              !["VIRGUL", "SAG_PARANTEZ", "ATAMA", "YENI_SATIR", "DOSYA_SONU"].includes(this.sonraki(1).tur)) {
+            ret("'değişir' parametresi (sistem kipi)");
+          }
+          this.turIfadesi();
+        }
         if (this.es("ATAMA")) { this.ilerle(); varsayilanlar[pAdi] = this.ifade(); varsayilanBasladi = true; }
         else if (varsayilanBasladi) {
           throw new PHata("SozdizimHatasi", `Varsayılan değeri olan parametrelerden sonra varsayılan değeri olmayan parametre ('${pAdi}') gelemez.`,
@@ -2833,7 +2876,14 @@ class SozdizimCozumleyici {
       throw this.hata("Petek'te dönüş türü '->' ile belirtilmez.", bOk,
         "Dönüş türü için '... tam32 döndürür:' biçimini kullanmalısın (ö. işlev topla(a: tam32) tam32 döndürür:).".replace("(ö.", "(ör."));
     }
-    if (this.satirdaDondururVarMi()) ret("Dönüş türü bildirimi (sistem kipi)");
+    if (this.satirdaDondururVarMi()) {
+      this.turIfadesi();
+      if (asciiKatla(this.kelime(this.mevcut())) !== "dondurur") {
+        throw this.hata("Dönüş türünden sonra 'döndürür' kelimesi bekleniyordu.", this.mevcut(),
+          "Örnek: işlev topla(a: tam32, b: tam32) tam32 döndürür:");
+      }
+      this.ilerle();
+    }
     if (this.es("ATAMA")) {
       const bA = this.ilerle();
       const eskiD = this.donguDerinligi; this.donguDerinligi = 0;
@@ -2948,8 +2998,9 @@ class SozdizimCozumleyici {
     if (this.es("VIRGUL")) {
       this.ilerle();
       deg2 = this.donguDegiskeni("Virgülden sonra ikinci döngü değişkeni adı bekleniyordu.", "Örnek: kovan içinden her anahtar, değer için");
+      this.ucuncuAdDenetle([deg.gosterim, deg2.gosterim]);
     }
-    this.tuket("ICIN", `'${deg.gosterim}' değişkeninden sonra 'için' kelimesi bekleniyordu.`, "Örnek: dizi içinden her eleman için yap");
+    this.tuket("ICIN", `'${(deg2 || deg).gosterim}' değişkeninden sonra 'için' kelimesi bekleniyordu.`, "Örnek: dizi içinden her eleman için yap");
     if (this.es("YAP")) this.ilerle();
     if (this.es("IKI_NOKTA")) this.ilerle();
     const govde = [deg, deg2].filter(d => d && d.cozme).map(d => d.cozme).concat(this.dongu());
@@ -3289,7 +3340,11 @@ class SozdizimCozumleyici {
         if (this.es("GIRINTI")) throw this.girintiHatasi(null);
         const bA = this.mevcut();
         if ((this.adMi(bA) || bA.tur === "TANIMLAYICI") && this.turAt(this.i + 1) === "IKI_NOKTA") {
-          ret("Tür bildirimli kalıp alanı (sistem kipi)");
+          this.ilerle(); this.ilerle();   // ad ':'
+          this.turIfadesi();
+          let deger = null;
+          if (this.es("ATAMA")) { this.ilerle(); deger = this.degerIfadesi(); }
+          alanlar.push(D.DegiskenTanim(bA.deger, deger, false, bA.satir, bA.sutun));
         } else if (this.atamaHedefiMi()) {
           if (this.sertKelimeMi(bA)) this.sertKelimeHatasi(bA);
           alanlar.push(this.atamaVeyaIfade());
@@ -3955,6 +4010,7 @@ class SozdizimCozumleyici {
       this.ilerle();
       ad2 = this.adTuket("Virgülden sonra ikinci değişken adı bekleniyordu.",
         this.ureticiCozmeIpucu() || "Örnek: [i * x her i, x için sayılar içinde]").deger;
+      this.ucuncuAdDenetle();
     }
     const sonAd = ad2 || ad;
     ornek = ornek.replace(/\bx\b/g, () => sonAd);

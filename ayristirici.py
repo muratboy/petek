@@ -2884,6 +2884,25 @@ class SozdizimCozumleyici:
         cozme = CokluAtamaDugumu(hedefler, [DegiskenDugumu(gizli, satir=b.satir, sutun=b.sutun)], satir=b.satir, sutun=b.sutun)
         return gizli, "(" + ", ".join(h.ad for h in hedefler) + ")", cozme
 
+    def _ucuncu_ad_denetle(self, adlar=None):
+        """Virgülle yazılan iki ad öğenin sırasıyla kendisidir; üçüncüsü ('her x, y, z içinde l') öğenin parçalarını ayırmak
+        içindir ve hata verir. adlar: döngüde yazılan iki adın gösterimi (küme kurucuda None)."""
+        b, i = self._mevcut(), self.indeks
+        if b.tur != BelirtecTuru.VIRGUL:
+            return
+        if adlar is None:
+            yapi, ipucu = "Küme kurucuda", "Öğenin parçaları için öğeye ad verip indeksle: [p[0] + p[1] her p için noktalar]"
+        else:
+            while self._tur_at(i) == BelirtecTuru.VIRGUL and self._ad_mi(self.belirtecler[i + 1]):
+                adlar.append(self.belirtecler[i + 1].deger)
+                i += 2
+            yazim = "(x, y) içinde noktalar" if any(a.startswith("(") for a in adlar) else f"({', '.join(adlar)})"
+            yapi, ipucu = "Döngüde", f"Öğenin parçalarına ad vermek için parantez kullan: her {yazim}"
+        raise SozdizimHatasi(
+            mesaj=f"{yapi} virgülle en çok iki ad yazılır: sıra ve öğe (sözlükte anahtar ve değer).",
+            satir=b.satir, sutun=b.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod, ipucu=ipucu
+        )
+
     def _her_deyimi(self):
         # 'her eleman içinde liste yap ... son'
         b_her = self._ilerle()  # 'her' tanımlayıcısı
@@ -2896,10 +2915,12 @@ class SozdizimCozumleyici:
         ad2 = cozme2 = None
         if self._eslesiyor_mu(BelirtecTuru.VIRGUL):
             self._ilerle()
-            ad2, _, cozme2 = self._dongu_degiskeni(
+            ilk = gosterim
+            ad2, gosterim, cozme2 = self._dongu_degiskeni(
                 "Virgülden sonra ikinci döngü değişkeni adı bekleniyordu.",
                 "Örnek: her anahtar, değer içinde kovan yap"
             )
+            self._ucuncu_ad_denetle([ilk, gosterim])
 
         if self._eslesiyor_mu(BelirtecTuru.ICINDE, BelirtecTuru.ICINDEN):
             self._ilerle()
@@ -3351,10 +3372,12 @@ class SozdizimCozumleyici:
         ad2 = cozme2 = None
         if self._eslesiyor_mu(BelirtecTuru.VIRGUL):
             self._ilerle()
-            ad2, _, cozme2 = self._dongu_degiskeni(
+            ilk = gosterim
+            ad2, gosterim, cozme2 = self._dongu_degiskeni(
                 "Virgülden sonra ikinci döngü değişkeni adı bekleniyordu.",
                 "Örnek: kovan içinden her anahtar, değer için"
             )
+            self._ucuncu_ad_denetle([ilk, gosterim])
 
         self._tuket(
             BelirtecTuru.ICIN,
@@ -5238,6 +5261,7 @@ class SozdizimCozumleyici:
             self._ilerle()
             ad2 = self._ad_tuket("Virgülden sonra ikinci değişken adı bekleniyordu.",
                                  self._uretici_cozme_ipucu() or "Örnek: [i * x her i, x için sayılar içinde]").deger
+            self._ucuncu_ad_denetle()
         son_ad = ad2 or ad
         ornek = re.sub(r"\bx\b", lambda _: son_ad, ornek)
         if ad2:

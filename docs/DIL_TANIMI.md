@@ -849,7 +849,7 @@ Aşağıdaki kurallar kodda uygulanmış olmakla birlikte henüz doğrudan adanm
 Petek'in Aşama A geliştirme döngüsünde (PGÖ 0002 yol haritası ve PGÖ 0003 kararları), sisteme isteğe bağlı statik tür bildirimleri ve `petek denetle` aracı kazandırılmıştır.
 
 ### 9.1 Temel İlkeler
-1. **Çalışma Zamanı Sıfır Maliyet:** Eğitim kipinde ve dinamik çalışma ortamında tür bildirimleri çalışma zamanında tamamen yok sayılır. Yorumlayıcı (`yorumlayici.py`) ve çevirici (`cevirici.py`) üzerinde sıfır ek yük oluşturur.
+1. **Çalışma Zamanı Sıfır Maliyet:** Eğitim kipinde ve dinamik çalışma ortamında tür bildirimleri çalışma zamanında tamamen yok sayılır. Yorumlayıcı (`yorumlayici.py`) ve çevirici (`cevirici.py`) üzerinde sıfır ek yük oluşturur; derleyici (`petek derle`) de bildirime bakmaz, türü değerden çıkarır.
 2. **Yalnızca `petek denetle` Denetler:** Tür ve kapsam denetimi kod çalıştırılmadan, doğrudan AST üzerinde statik analiz yürüten `petek denetle` komutu tarafından gerçekleştirilir.
 3. **Kademeli Tür Yaklaşımı (Gradual Typing):** Türü bilinmeyen değişken ve ifadeler `herhangi` sayılır ve kesin olmayan durumlarda hata üretilmez. Türsüz dinamik kodda yalnızca kesin hatalar (tanımsız ad, geçersiz aralık aşımı vb.) raporlanır.
 4. **Sıfır Yanlış Alarm:** Var olan geçerli dinamik programlar ve örnekler (`ornekler/`) sıfır hata ile denetimden geçer. Yanlış alarm, denetleyicinin en kritik hatası olarak kabul edilir.

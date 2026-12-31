@@ -80,6 +80,8 @@ def _py_ast_json(dugum, anahtar=None):
     if isinstance(dugum, ayristirici.Dugum):
         sonuc = {"_dugum": type(dugum).__name__}
         for k, v in vars(dugum).items():
+            if isinstance(v, ayristirici.TurDugumu) or k == "parametre_turleri":
+                v = {} if k == "parametre_turleri" else None  # motor tür bildirimini ayrıştırır, ağaçta tutmaz
             sonuc[k] = _py_ast_json(v, k)
         return sonuc
     return repr(dugum)
@@ -200,8 +202,8 @@ class TestOgreticiMotor(unittest.TestCase):
         rehber = [(f"rehber:{k}", kod) for k, kod in ogretici.rehber_ornekleri()]
         self.assertGreater(len(rehber), 70)
         reddedilen = self._denklik_dogrula(rehber, red_yasak=False, rastgele_izin=True)
-        # Yayımlanan öğreticide 'Editörde Dene' çoğunlukla çalışmalı (bugün 82 örnekte 6 açık ret)
-        self.assertLessEqual(reddedilen, len(rehber) // 8, "Rehber örneklerinin çoğu çevrimdışı motorda reddediliyor")
+        # Yayımlanan öğreticide 'Editörde Dene' çoğunlukla çalışmalı (bugün 101 örneğin hepsi çalışıyor)
+        self.assertLessEqual(reddedilen, len(rehber) // 20, "Rehber örneklerinin çoğu çevrimdışı motorda reddediliyor")
 
     def test_03_ornekler_dizini_denkligi(self):
         """ornekler/*.bal dosyaları ya başvuruyla birebir aynı sonucu verir ya da açıkça reddedilir."""
@@ -233,7 +235,7 @@ class TestOgreticiMotor(unittest.TestCase):
             ).ayristir()
             self.assertEqual(_py_ast_json(py_ast), js_r["ast"], f"[{ad}] AST uyuşmazlığı")
 
-        # Rehber örnekleri: çevrimdışı motorun bilerek reddettiği yazımlar (tür bildirimi, sistem kipi) dışında
+        # Rehber örnekleri: çevrimdışı motorun bilerek reddettiği yazımlar (sistem kipi) dışında
         # birebir aynı ağaç; bilerek sözdizimi hatası gösteren örnekte iki çözümleyici de hata verir
         rehber = ogretici.rehber_ornekleri()
         denetlenen = 0

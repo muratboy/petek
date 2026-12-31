@@ -89,10 +89,6 @@ from petek.ayristirici import (
     DevamDugumu,
     ProgramDugumu,
     IfadeDeyimiDugumu,
-    TemelTurDugumu,
-    DiziTurDugumu,
-    JenerikTurDugumu,
-    BelkiTurDugumu,
     CokluAtamaDugumu,
     kalip_alan_adlari,
     AralikDeseniDugumu,
@@ -694,7 +690,7 @@ class KalipBilgisi:
         self.yerlesik_nesne = getattr(dugum, "yerlesik_nesne", None)  # arı ve kuyruğun gizli kalıbı (arilar.py): görünen türü
         self.modul_id = getattr(dugum, "modul_id", 0)
         self.kaynak_id = getattr(dugum, "kaynak_id", 0)
-        self.bildirilen_alanlar = []         # [(alan_adi, deger_dugumu, deyim, bildirilen_tur)]
+        self.bildirilen_alanlar = []         # [(alan_adi, deger_dugumu, deyim)]
         self.bildirilen_alan_adlari = []     # [alan_adi, ...]
         self.olmayabilen_alanlar = []        # her nesnede bulunduğu kesin olmayan eklenmiş alanlar (kurucunun bir dalında, metotta, dışarıda)
         self.tum_alan_adlari = []            # bildirilen + kurucuda kesin oluşan (bu sırayla) + olmayabilen (sırası çalışırken belli olur)
@@ -1239,43 +1235,6 @@ def tur_birlestir(t1, t2, dugum=None, degisken_adi=None, satir1=None, satir2=Non
     if degisken_adi:
         raise TurCikarimHatasi(f"'{degisken_adi}' için uyumsuz türler: {t1} ve {t2}", satir=satir)
     raise TurCikarimHatasi(f"uyumsuz türler: {t1} ve {t2}", satir=satir)
-
-
-def ast_tur_coz(tur_dugumu):
-    """Eğer AST'de tür bildirimi (x: tam, x: belki tam) varsa bunu Tur nesnesine dönüştürür."""
-    if tur_dugumu is None:
-        return None
-    if isinstance(tur_dugumu, TemelTurDugumu):
-        ad = ascii_katla(turkce_kucuk(tur_dugumu.ad))
-        if ad in ("tam", "tam64", "tam32", "tam16", "tam8", "sayi"):
-            return TamTur()
-        if ad in ("gercek", "gercek64", "gercek32", "ondalik"):
-            return GercekTur()
-        if ad == "kesir":
-            return KesirTur()
-        if ad == "mantik":
-            return MantikTur()
-        if ad in ("metin", "yazi", "karakter"):
-            return MetinTur()
-        if ad in ("bos", "yok"):
-            return BosDegerTur()
-    elif isinstance(tur_dugumu, BelkiTurDugumu):
-        alt = ast_tur_coz(tur_dugumu.hedef_tur)
-        return belki_yap(alt)
-    elif isinstance(tur_dugumu, DiziTurDugumu):
-        alt = ast_tur_coz(tur_dugumu.eleman_turu)
-        return ListeTur(alt or TamTur())
-    elif isinstance(tur_dugumu, JenerikTurDugumu):
-        ad = ascii_katla(turkce_kucuk(tur_dugumu.ad))
-        if ad in ("liste", "dizi") and len(tur_dugumu.parametreler) == 1:
-            alt = ast_tur_coz(tur_dugumu.parametreler[0])
-            return ListeTur(alt or TamTur())
-        if ad == "sozluk" and len(tur_dugumu.parametreler) == 2:
-            ka = ast_tur_coz(tur_dugumu.parametreler[0])
-            kd = ast_tur_coz(tur_dugumu.parametreler[1])
-            return SozlukTur(ka or MetinTur(), kd or TamTur())
-    raise TurCikarimHatasi(f"tür bildirimi derlemede desteklenmiyor: {getattr(tur_dugumu, 'ad', tur_dugumu)}",
-                           satir=getattr(tur_dugumu, "satir", None))
 
 
 # -----------------------------------------------------------------------------
@@ -3793,12 +3752,12 @@ class TurCikarici:
                 if isinstance(stmt, BosDugumu) or (isinstance(stmt, IfadeDeyimiDugumu) and isinstance(stmt.ifade, BosDugumu)):
                     continue
                 if isinstance(stmt, AtamaDugumu) and stmt.islec == "=" and isinstance(stmt.hedef, DegiskenDugumu):
-                    alan_ad, deger_d, b_tur = stmt.hedef.ad, stmt.deger, None
+                    alan_ad, deger_d = stmt.hedef.ad, stmt.deger
                 elif isinstance(stmt, DegiskenTanimDugumu):
-                    alan_ad, deger_d, b_tur = stmt.ad, stmt.deger, ast_tur_coz(stmt.tur)
+                    alan_ad, deger_d = stmt.ad, stmt.deger  # tür bildirimi programın çalışmasını etkilemez
                 else:
                     raise TurCikarimHatasi(f"'{d.ad}' kalıbı içinde bu alan tanımı derlemede desteklenmiyor", satir=getattr(stmt, "satir", d.satir))
-                kb.bildirilen_alanlar.append((alan_ad, deger_d, stmt, b_tur))
+                kb.bildirilen_alanlar.append((alan_ad, deger_d, stmt))
                 if alan_ad not in kb.bildirilen_alan_adlari:
                     kb.bildirilen_alan_adlari.append(alan_ad)
             for m in d.metotlar:
@@ -3892,7 +3851,7 @@ class TurCikarici:
             self.ic_kapsamlar = [(kb, yerel)]
             self.aktif_modul_id = kb.modul_id
             try:
-                for alan_ad, deger_d, stmt, b_tur in kb.bildirilen_alanlar:
+                for alan_ad, deger_d, stmt in kb.bildirilen_alanlar:
                     if deger_d is None:
                         t = BosDegerTur()
                     elif self.kesin:
@@ -3903,8 +3862,6 @@ class TurCikarici:
                         except TurCikarimHatasi as h:
                             self.hatalar.append(h)
                             continue
-                    if b_tur is not None:
-                        t = tur_birlestir(b_tur, t, dugum=stmt, degisken_adi=f"{kb.gorunen_ad}.{alan_ad}")
                     t_ic = belkisiz(t)
                     if isinstance(t_ic, IslevTur) and not isinstance(deger_d, DegiskenDugumu):
                         raise TurCikarimHatasi(f"'{kb.gorunen_ad}.{alan_ad}' kalıp varsayılan alanında kısa işlev derlemede desteklenmiyor", satir=stmt.satir)
@@ -5924,6 +5881,12 @@ class TurCikarici:
             return self.sabit_metinler.get((kapsam, e.ad)) if kapsam is not False else None
         return None
 
+    @staticmethod
+    def _kisa_islevi_adlandir(deger, ad):
+        """'f = x => …': özyineleme iletisi kısa işlevi atandığı adla anar (P_YIGIN_DENETLE)."""
+        if isinstance(deger, KisaIslevDugumu):
+            deger.atanan_ad = ad
+
     def _sabit_metni_isle(self, ad, deger):
         """'t = tür(x)': t bütün programda ya da işlevinde yalnız burada bağlanıyorsa değeri izlenir."""
         kapsam = self._sabit_metin_kapsami(ad) if self._tur_cagrisi_mi(deger) else False
@@ -6069,13 +6032,12 @@ class TurCikarici:
             return
 
         if isinstance(d, DegiskenTanimDugumu):
+            # Bildirilen türe (değişken x: tam = 5) yorumlayıcı gibi derleyici de bakmaz; uymayan değeri denetleyici bildirir
             deger_turu = self._ifade_analiz_et(d.deger) if d.deger is not None else BosDegerTur()
-            bildirilen = ast_tur_coz(d.tur)
-            if bildirilen is not None:
-                deger_turu = tur_birlestir(bildirilen, deger_turu, dugum=d, degisken_adi=d.ad)
             self._deger_tasiyabilir_mi(deger_turu, d)
             self._degiskene_tur_ata(d.ad, deger_turu, d.satir, dugum=d)
             self._sabit_metni_isle(d.ad, d.deger)
+            self._kisa_islevi_adlandir(d.deger, self.degisken_gorunen_adlari.get(d.ad, d.ad))
             if d.sabit:
                 if self.aktif_islev_ornegi is None:
                     self.global_sabitler.add(d.ad)
@@ -6099,6 +6061,7 @@ class TurCikarici:
                 self._deger_tasiyabilir_mi(deger_turu, d)
                 self._degiskene_tur_ata(ad, deger_turu, d.satir, dugum=d)
                 self._sabit_metni_isle(ad, d.deger)
+                self._kisa_islevi_adlandir(d.deger, self.degisken_gorunen_adlari.get(ad, ad))
                 return
             if isinstance(d.hedef, IndeksErisimDugumu):
                 hedef_turu = self._ifade_analiz_et(d.hedef.hedef)
@@ -6175,6 +6138,7 @@ class TurCikarici:
                     hedef_ic.hucre.kat(yeni, d)
                 return
             if isinstance(d.hedef, NitelikErisimDugumu):
+                self._kisa_islevi_adlandir(d.deger, d.hedef.nitelik)
                 hedef_turu = self._ifade_analiz_et(d.hedef.hedef)
                 hedef_ic = belkisiz(hedef_turu)
                 self._not(d, "hedef_deger_kalip", False)  # işlevin öteki örneğinde çalışma anı değeri olabilir
@@ -10084,7 +10048,7 @@ class TurCikarici:
             self._da_olasi = set()
             self.golge_adlari[f"__kalip_alan_{kb.ad}"] = set()
             self.yerel_bayrak[f"__kalip_alan_{kb.ad}"] = set()
-            for alan_ad, deger_d, _stmt, _bt in kb.bildirilen_alanlar:
+            for alan_ad, deger_d, _stmt in kb.bildirilen_alanlar:
                 if deger_d is not None:
                     self._da_ifade(deger_d, frozenset(), frozenset(alan_ic))
                 alan_ic.add(alan_ad)

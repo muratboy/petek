@@ -1366,6 +1366,8 @@ TUZAK_PROGRAMLAR = [
     ("a33_ozyineleme_dene_icinde_yakalanmaz", 'işlev f(n):\n    döndür f(n + 1) + 1\ndene\n    yazdır(f(0))\nyakala e\n    yazdır("yakalandı:", e)\nişlev derinlik(n):\n    eğer n == 0 ise\n        döndür 0\n    döndür derinlik(n - 1) + 1\ndene\n    yazdır(derinlik(3000))\nyakala e\n    yazdır("3000:", e)\nyazdır("son")\n', "yığın sınırı aşıldı"),
     ("ozyineleme_kalip_alaninda", "kalıp A\n    b = B()\nkalıp B\n    a = A()\nyazdır(A())\n", "'A' işlevi kendini çok fazla çağırdı; derlenmiş programın"),
     ("ozyineleme_kurulusta", "kalıp K\n    işlev kur(n)\n        bu.n = K(n + 1)\nyazdır(K(1))\n", "'K' işlevi kendini çok fazla çağırdı; derlenmiş programın"),
+    ("ozyineleme_kisa_islev", "işlev kur()\n    g = x => g(x + 1)\n    döndür g\nyazdır(kur()(1))\n", "'g' işlevi kendini çok fazla çağırdı; derlenmiş programın"),
+    ("ozyineleme_alandaki_kisa_islev", "kalıp K\n    a = boş\nk = K()\nk.a = (x, n = 1) => k.a(x + n)\nyazdır(k.a(1))\n", "'a' işlevi kendini çok fazla çağırdı; derlenmiş programın"),
     ("ozyineleme_kuyruk_cagrisi_sonsuz", 'işlev f(n):\n    döndür f(n + 1)\nyazdır(f(0))\n', "yığın sınırı aşıldı"),
     ("tasma_64_bit", "değişken x = 1\n70 kez tekrarla:\n    x *= 2\nyazdır(x)\n", "64 bit"),
     ("negatif_us", "değişken e = -1\nyazdır(2 ** e)\n", "Negatif üs"),
@@ -6288,8 +6290,6 @@ class TestYuklenenDosyaninHatasiDerleme(unittest.TestCase):
             "kovan.bal": 'işlev k(a)\n    döndür """x\n  {a}\n  {[0] * 3} y"""\n'}, "kovan.bal", 4, CARPMA),
         "döngüsel yükleme": ('kullan "kovan"\n', {"kovan.bal": '\nkullan "ic"\n', "ic.bal": '\n\n\nkullan "kovan"\n'}, "ic.bal", 4, None),
         # Birleşik programdaki iç adlar ('__pmod_1__x') iletide görünmez
-        "bildirilen tür": ('kullan "kovan"\n', {"kovan.bal": '\ndeğişken x: tam32 = "a"\n'}, "kovan.bal", 2,
-                           "'x' değişkenini 'tam32' olarak bildirdin, fakat 'metin' türünde değer atıyorsun."),
         "tür değişimi": ('kullan "kovan"\nyaz(k())\n', {"kovan.bal": 'işlev k()\n    x = 1\n    yaz(x)\n    x = ' + DERIN_LISTE + "\n    döndür x\n"},
                          "kovan.bal", 4, f"'x' önce tam (Satır 2), sonra {DERIN_LISTE_TURU} oluyor"),
         # Hata ana programda: yalnız satır yazılır
@@ -7339,21 +7339,21 @@ class TestDortMotorVakalariDerleme(unittest.TestCase):
                         self.assertIn(f"Bu programda hata var (Satır {satir}): {ileti}\n", d_cikti)
                         self.assertIn(ipucu or "Bu işlem yorumlayıcıda da hata verir.", d_cikti)
 
-    def test_bildirilen_ture_uymayan_deger(self):
-        """Bildirimiyle çelişen değer yorumlayıcıda çalışır; derleyici 'henüz derlenemiyor' yerine çelişkiyi söyler."""
+    def test_denetleyicinin_bildirdigi_ama_calisan_program(self):
+        """Denetleyicinin hata bildirdiği ama yorumlayıcının bitirdiği program da derlenir: bildirimiyle çelişen değer (bildirime
+        yalnız denetleyici bakar) ve yakalanan tanımsız addan sonra gelen, yerleşiğe verilen boş olabilen değer."""
+        programlar = [
+            ("bildirim", 'değişken x: tam = "a"\ndeğişken y: metin = 5\ndeğişken l: metin dizisi = 7\nkalıp K\n    puan: tam = "b"\n'
+                         "yaz(x, y, l, K().puan)\n", "a 5 7 b"),
+            ("yakalanan", "dene\n    yaz(olmayan)\nyakala h\n    yaz(h)\nişlev f(n)\n    eğer n > 5 ise döndür {1, 2}\n    döndür boş\n"
+                          "yaz(hepsi_mi(f(7), x => x > 0))\n", "'olmayan' adında bir değişken veya işlev tanımlanmamış.\ndoğru"),
+        ]
         with tempfile.TemporaryDirectory(prefix="petek_bildirim_") as td:
-            for ad, kod, bildirilen, verilen in (("metin", 'değişken x: tam = "a"\nyaz(x)\n', "tam", "metin"),
-                                                 ("sayi", "değişken x: metin = 5\nyaz(x)\n", "metin", "tam")):
+            for ad, beklenen, yorum, ((_kip, derleme, calisma),) in _vakalari_isle(td, programlar, kipler=((),)):
                 with self.subTest(ad):
-                    yol = os.path.join(td, ad + ".bal")
-                    with open(yol, "w", encoding="utf-8") as f:
-                        f.write(kod)
-                    self.assertEqual(_yorumla(yol)[0], 0)
-                    d_rc, d_cikti = _derle(yol, os.path.join(td, ad))
-                    self.assertNotEqual(d_rc, 0)
-                    self.assertIn(f"Bu programda hata var (Satır 1): 'x' değişkenini '{bildirilen}' olarak bildirdin, "
-                                  f"fakat '{verilen}' türünde değer atıyorsun.\n", d_cikti)
-                    self.assertIn("yorumlayıcı bildirime bakmaz", d_cikti)
+                    self.assertEqual(yorum, (0, beklenen))
+                    self.assertEqual(derleme[0], 0, derleme[1])
+                    self.assertEqual(calisma, (0, beklenen))
 
     @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
     def test_sozlesme_yuklenen_dosyada_ve_sozlesmesiz(self):

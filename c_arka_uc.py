@@ -17544,14 +17544,14 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
                 f"    const p_kaynak_baglam _p_eski_kyn = p_kaynak_degistir(&p_egitim_kaynaklar[{kb.kaynak_id}]);"
             )
         if any(isinstance(d, (IslevCagrisiDugumu, AkisCagriDugumu, ZincirCagriDugumu))
-               for _ad, deger_d, _deyim, _tur in kb.bildirilen_alanlar for d in _dugumleri_gez(deger_d)):
+               for _ad, deger_d, _deyim in kb.bildirilen_alanlar for d in _dugumleri_gez(deger_d)):
             # Başlangıç değeri kalıbın kendisini kurabilir (y = K())
             satirlar.append(f'    P_YIGIN_DENETLE("{c_egitim_metin_kacir(kb.gorunen_ad)}", {kb.dugum.satir or 0}, {kb.dugum.sutun or 0});')
         # Alanlar yorumlayıcıdaki gibi önce yerellerde sırayla oluşur (sonraki başlangıç değerleri onları okur, kısa işlevler
         # yakalar); nesne en sonda her birinin kendi kopyasını alır.
         yereller = {}
         try:
-            for alan_ad, deger_d, _stmt, _bt in kb.bildirilen_alanlar:
+            for alan_ad, deger_d, _stmt in kb.bildirilen_alanlar:
                 ft = kb.alan_turleri[alan_ad]
                 tur_c, c_alan = ft.c_tur(), c_ad_donustur(alan_ad)
                 val_kod = self._ifade_uret(deger_d, ft) if deger_d is not None else self._ilk_deger(ft)
@@ -18073,7 +18073,8 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
         for k in kopyalar:
             satirlar.append(f"    {k}")
         if not sarmal:
-            satirlar.append(f'    P_YIGIN_DENETLE("isimsiz", {ko.dugum.satir or 0}, {ko.dugum.sutun or 0});')
+            kisa_ad = c_egitim_metin_kacir(getattr(ko.dugum, "atanan_ad", "işlev"))
+            satirlar.append(f'    P_YIGIN_DENETLE("{kisa_ad}", {ko.dugum.satir or 0}, {ko.dugum.sutun or 0});')
             if self.tc.arilar:
                 satirlar.append("    P_ARI_GEC();")
         try:
@@ -25279,27 +25280,27 @@ static void p_egitim_yazdir_liste_{tag}({ad} *l) {{
         raise TurCikarimHatasi(f"bu çağrı için C üretilemedi ({cagri})", satir=getattr(e, "satir", None))
 
 
-def _programin_kendi_hatasi(h, kaynak_kod, dosya_adi, denetim):
+def _programin_kendi_hatasi(h, kaynak_kod, dosya_adi, denetim, derlendi=False):
     """Derleyicinin çeviremediği satır yorumlayıcıda da her zaman duruyorsa (denetle'nin kesin hatası: '"3" kez tekrarla',
     'l["0"]') sorun derleyicinin eksiği değil programdadır: kullanıcıya o hata, yorumlayıcının iletisi ve ipucuyla verilir.
-    Bildirilen türe uymayan değer de böyledir, yalnız orada yorumlayıcı durmaz. Bulunamayan kovan her satırdan önce gelir:
-    ondan gelen adlar bilinmediği için sonraki satırlar çevrilemez. Tanımlanmamış ad da öyledir: program orada durur,
-    çevrilemeyen satıra gelmez ('p = olmayan(s)', sonra 'ileri(10)'). denetim: dosya -> denetleyicinin hataları."""
+    Bulunamayan kovan her satırdan önce gelir: ondan gelen adlar bilinmediği için sonraki satırlar çevrilemez. Tanımlanmamış
+    ad da öyledir: program orada durur, çevrilemeyen satıra gelmez ('p = olmayan(s)', sonra 'ileri(10)'). Derlenebilen satırda
+    (derlendi) yalnız o satırın kendi hatasına bakılır. denetim: dosya -> denetleyicinin hataları (bildirilen türe uymayan
+    değer sayılmaz: program orada durmaz)."""
     if h.kesin or not h.satir:
         return h
     dosya = h.dosya_adi or dosya_adi
     if dosya not in denetim:
-        denetim[dosya] = denetle_kaynak(getattr(h.satir, "kaynak_kod", None) or kaynak_kod, dosya_adi=dosya)[0]
+        hatalar = denetle_kaynak(getattr(h.satir, "kaynak_kod", None) or kaynak_kod, dosya_adi=dosya)[0]
+        denetim[dosya] = [x for x in hatalar if not getattr(x, "bildirim", False)]
     hatalar = denetim[dosya]
-    asil = next((x for x in hatalar if x.satir == h.satir), None) \
-        or next((x for x in hatalar if x.mesaj.endswith("kovanı (modülü) bulunamadı.")), None) \
-        or next((x for x in hatalar if x.satir < h.satir and x.mesaj.endswith("adında bir değişken ya da işlev tanımlanmamış.")), None)
+    asil = next((x for x in hatalar if x.satir == h.satir), None)
+    if asil is None and not derlendi:
+        asil = next((x for x in hatalar if x.mesaj.endswith("kovanı (modülü) bulunamadı.")), None) or next(
+            (x for x in hatalar if x.satir < h.satir and x.mesaj.endswith("adında bir değişken ya da işlev tanımlanmamış.")), None)
     if asil is None:
         return h
-    ipucu = asil.ipucu
-    if getattr(asil, "bildirim", False):
-        ipucu = f"{ipucu or 'Bildirimi ya da değeri düzelt.'} Derleyici değişkenin türünü bildiriminden alır, yorumlayıcı bildirime bakmaz."
-    return TurCikarimHatasi(asil.mesaj, satir=h.satir + (asil.satir - h.satir), sutun=asil.sutun, ipucu=ipucu, kesin=True)
+    return TurCikarimHatasi(asil.mesaj, satir=h.satir + (asil.satir - h.satir), sutun=asil.sutun, ipucu=asil.ipucu, kesin=True)
 
 
 def c_uret_egitim_ayrintili(kaynak_kod, dosya_adi="<kod>", hizli_gercek=False, uyarilar=None, renkli=None, sozlesmesiz=False):
@@ -25348,7 +25349,7 @@ def c_uret_egitim_ayrintili(kaynak_kod, dosya_adi="<kod>", hizli_gercek=False, u
     except TurCikarimHatasi as h:
         raise _programin_kendi_hatasi(h, kaynak_kod, dosya_adi, denetim) from None
     for h in ureteci.tc.denetlenecek_retler:  # derlendi ama belki yalnız yorumlayıcının iletisiyle durmak için
-        asil = _programin_kendi_hatasi(h, kaynak_kod, dosya_adi, denetim)
+        asil = _programin_kendi_hatasi(h, kaynak_kod, dosya_adi, denetim, derlendi=True)
         if asil.kesin:
             raise asil
     if uyarilar is not None:

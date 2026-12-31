@@ -4217,6 +4217,7 @@ SOZLESME_VAKALARI = [
     ("atama_kosul", 'x = 4\nx = 4 olmalı\nyaz("geçti")\n', "", "Satırın burada bitmesi bekleniyordu, ama 'olmalı' geldi.", _SOZLESME, 2, "hata"),
 ]
 # çarpma işareti, köşeli parantez ve tırnak unutulan yerler, sabite atama, ad önerisi
+_UC_AD = "Döngüde virgülle en çok iki ad yazılır: sıra ve öğe (sözlükte anahtar ve değer)."
 YAZIM_VAKALARI = [
     ("carpma_ad", 'x = 3\ny = 2x\n', "", "Satırın burada bitmesi bekleniyordu, ama 'x' geldi.", "Çarpma için araya '*' yaz: 2 * x", 2, "hata"),
     ("carpma_ondalik", 'x = 3\nyaz(2.5x + 1)\n',
@@ -4245,6 +4246,12 @@ YAZIM_VAKALARI = [
      "'a' bir sabittir, değeri sonradan değiştirilemez.\n5\n", None, None, None, True),
     ("sabit_coklu_atama", 'sabit a = 5\nb, a = 1, 2\n', "", _SABIT, _SABIT_COZUM, 2, True),
     ("sabit_dongude", 'sabit a = 5\nher a içinde [1, 2]\n    yaz(a)\n', "", _SABIT, _SABIT_COZUM, 2, True),
+    ("dongude_uc_ad", 'l = [[1, 2, 3]]\nher x, y, z içinde l\n    yaz(x + z)\n', "", _UC_AD,
+     "Öğenin parçalarına ad vermek için parantez kullan: her (x, y, z)", 2, "hata"),
+    ("dongude_cozmeden_sonra_ad", 'l = [[1, 2]]\nl içinden her i, (x, y), z için\n    yaz(x)\n', "", _UC_AD,
+     "Öğenin parçalarına ad vermek için parantez kullan: her (x, y) içinde noktalar", 2, "hata"),
+    ("iki_addan_sonra_icinde_yok", 'her x, y [1]\n    yaz(x)\n', "", "'y' sonrasında 'içinde' kelimesi bekleniyordu.",
+     "Örnek: her eleman içinde dizi", 1, "hata"),
     ("oneri_uzak_ad", 'aa = 1\nyaz(a)\n',
      "", "'a' adında bir değişken veya işlev tanımlanmamış.", 'Bunu metin olarak yazmak istediysen tırnak içine al: "a"', 2, True),
     ("oneri_yakin_ad", 'sayaç = 1\nyaz(sayac_)\n',
@@ -4526,8 +4533,8 @@ IKILI_KURUCU_VAKALARI = [
     ("ikili kurucu: parantezle çözme", "l = [[1, 2]]\nyaz([a her i, (a, b) için l])\n", "",
      "Virgülden sonra ikinci değişken adı bekleniyordu.",
      "Küme kurucuda öğe parantezle çözülmez; öğeye ad verip indeksle: [p[0] + p[1] her p için noktalar]", 2, "hata"),
-    ("ikili kurucu: üç ad", "l = [1]\nyaz([a her i, a, b için l])\n", "",
-     "'a' değişkeninden sonra 'için' kelimesi bekleniyordu.", "Örnek: [a * 10 her i, a için sayılar içinde]", 2, "hata"),
+    ("ikili kurucu: üç ad", "l = [1]\nyaz([a her i, a, b için l])\n", "", _UC_AD.replace("Döngüde", "Küme kurucuda"),
+     "Öğenin parçaları için öğeye ad verip indeksle: [p[0] + p[1] her p için noktalar]", 2, "hata"),
     # Derleyici: kutulanan kurucu değişkeni, kaynaktaki ve iç kurucudaki aynı adla karışmaz
     ("kurucu değişkeni kaynaktaki adı örter", "x = [1, 2]\nyaz([[() => x][0]() her x için x])\n", "[1, 2]\n", None, None, None, True),
     ("iç kurucuda aynı ad", "yaz([(() => x)() + toplam([x her x için [7, 8]]) her x için [1, 2]])\n", "[16, 17]\n", None, None, None, True),
@@ -4728,6 +4735,28 @@ TUR_DEGISIR_VAKALARI = [
      "Metni sayıya çevirmek için sayı(...) kullan; sayı okurken oku yerine sayı_oku kullan.", 4, True),
     ("mantık değeriyle büyük sayı", 'x = [doğru, "a"][0]\nyaz(x + 1, (x + 1) - 9007199254740993, -x)\n',
      "2 -9007199254740990 -1\n", None, None, None, True),
+]
+
+# 2026-12-31: tür bildirimi programın çalışmasını hiçbir motorda etkilemez (derleyici de bakmaz)
+TUR_BILDIRIMI_VAKALARI = [
+    ("bildirilen tür: liste, sözlük, küme, belki", "değişken kareler: tam dizisi = []\n1 .. 3 arası her i için\n    değişken ikili: tam dizisi = [i, i * i]\n"
+     '    kareler.ekle(ikili[1])\ndeğişken s: sözlük[metin, tam] = {"a": 1}\ns["b"] = 2\ndeğişken k: küme = küme(["x"])\ndeğişken t: sözlük = {}\n'
+     "değişken ad: belki metin = boş\ndeğişken adlar: metin dizisi\ndeğişken m: herhangi = 5\nm = doğru\nyaz(kareler, s, k, t, ad, adlar, m)\n",
+     '[1, 4, 9] {"a": 1, "b": 2} {"x"} {} boş boş doğru\n', None, None, None, True),
+    ("bildirilen tür: kalıp ve işlev", "kalıp Nokta\n    x: gerçek = 0\n    komşu: belki Nokta = boş\n    adlar: metin dizisi = []\n"
+     "işlev en_sağ(l: Nokta dizisi) Nokta döndürür\n    değişken en: Nokta = l[0]\n    her n içinde l\n        eğer n.x > en.x ise en = n\n    döndür en\n"
+     'değişken n: Nokta = en_sağ([Nokta(1), Nokta(5), Nokta(2)])\nn.adlar.ekle("a")\nn.komşu = Nokta(2.5)\nyaz(n.x, n.adlar, n.komşu.x, Nokta().adlar)\n',
+     '5 ["a"] 2.5 []\n', None, None, None, True),
+    ("bildirilen tür: parametre, varsayılan, alan", 'işlev f(a: tam = 3, b: metin = "x") metin döndürür = b + metin(a)\nkalıp K\n    ad: metin\n    n: tam = 3\n'
+     '    s: sözlük[metin, metin dizisi] = {"k": ["v"]}\n    işlev al_(ad: metin) metin dizisi döndürür\n        döndür bu.s[ad]\n'
+     'k = K("a")\nyaz(f(), f(1), f(b: "y"), k.ad, k.n, k.al_("k"), K())\n',
+     'x3 x1 y3 a 3 ["v"] K(ad=boş, n=3, s={"k": ["v"]})\n', None, None, None, True),
+    ("bildirilen tür: geçersiz tür adı", 'yaz("önce")\ndeğişken x: işlev = 5\n', "", "Geçerli bir tür adı bekleniyordu, ancak 'işlev' bulundu.",
+     "Örnek türler: tam32, metin, tam32 dizisi, sözlük[metin, tam32]", 2, "hata"),
+    ("bildirilen tür: döndürür yok", "işlev f(a: tam) tam metin döndürür\n    döndür a\n", "", "Dönüş türünden sonra 'döndürür' kelimesi bekleniyordu.",
+     "Örnek: işlev topla(a: tam32, b: tam32) tam32 döndürür:", 1, "hata"),
+    ("bildirilen tür: kapanmayan tür listesi", "değişken s: sözlük[metin, tam = {}\n", "", "Tür parametre listesini kapatmak için ']' bekleniyordu.",
+     None, 1, "hata"),
 ]
 
 # 2026-12-29: türden belli olan koşulun çalışmayacak dalı derlemeyi durdurmaz; koşullu yerdeki kesin hata çalışınca verilir
@@ -6103,7 +6132,8 @@ DORT_MOTOR_VAKALARI = (DEGILSE_VAKALARI + GIRINTI_VAKALARI + BASIBOS_DAL_VAKALAR
                        + YUMUSAK_AD_VAKALARI + IKILI_KURUCU_VAKALARI + JSON_VAKALARI + ISLEV_DEGERI_VAKALARI + IC_ISLEV_VAKALARI
                        + BLOK_ISLEV_VAKALARI + DONUSUM_VAKALARI + TUR_DEGISIR_VAKALARI + TUR_KORUMA_VAKALARI
                        + LISTE_SIRALAMA_VAKALARI + KURUCU_SIRASI_VAKALARI + KUVVET_VAKALARI + MANTIK_HESAP_VAKALARI + DONGULU_YAPI_VAKALARI
-                       + KARISIK_DEGER_VAKALARI + KALIP_DEGERI_VAKALARI + YERLESIK_DEGER_VAKALARI + ARI_VAKALARI)
+                       + KARISIK_DEGER_VAKALARI + KALIP_DEGERI_VAKALARI + YERLESIK_DEGER_VAKALARI + ARI_VAKALARI
+                       + TUR_BILDIRIMI_VAKALARI)
 
 
 class TestDortMotorVakalari(unittest.TestCase):
