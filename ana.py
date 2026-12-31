@@ -36,6 +36,10 @@ import functools
 import io
 import json
 import time
+try:
+    import termios
+except ImportError:  # Windows
+    termios = None
 
 # Paket adından bağımsız önyükleme: 'petek' paketini sys.modules'a kaydet
 if "petek" not in sys.modules:
@@ -57,6 +61,7 @@ from petek.cevirici import cevir, cevir_ve_calistir, petek_hatasi_yap
 from petek.hata import (PetekHatasi, DonusIadesi, KirKontrolu, DevamKontrolu, istisna_turkce, dosya_hatasi_satiri, ilk_harf_kucuk, renkli_mi, boya,
                         en_yakin_aday, uzerine_yazma_engeli)
 from petek.kabuk import kabuk_baslat
+from petek import calisma
 
 
 YARDIM_METNI = f"""Petek Programlama Dili - Ana Komut Satırı Arayüzü (CLI) [Sürüm {__version__}]
@@ -188,6 +193,7 @@ def dosya_calistir(dosya_yolu, izle=False, betik_argumanlari=None):
 
     from petek.yerlesik import betik_argumanlarini_ayarla
     onceki_arg = betik_argumanlarini_ayarla(betik_argumanlari)
+    calisma.aridan_cikis = _hemen_bitir if _komut_satirinda else None
     try:
         if s_ast is not None:
             from petek.yorumlayici import SistemYorumlayici
@@ -253,6 +259,7 @@ def dosya_hizli_calistir(dosya_yolu, betik_argumanlari=None):
 
     from petek.yerlesik import betik_argumanlarini_ayarla
     onceki_arg = betik_argumanlarini_ayarla(betik_argumanlari)
+    calisma.aridan_cikis = _hemen_bitir if _komut_satirinda else None
     try:
         cevir_ve_calistir(kaynak_kod, dosya_adi=dosya_yolu)
     except PetekHatasi as yh:
@@ -890,8 +897,53 @@ def _stdout_kapandi():
         pass
 
 
+_komut_satirinda = False  # Petek kendi sürecinde mi çalışıyor (sınamalar main([...]) ile aynı süreçte çağırır)
+_uc_birim = None  # uç birimin baştaki ayarları
+
+
+def _hemen_bitir(kod):
+    """Süreci hemen bitirir: uçan arılar beklenmez. Python'un olağan kapanışı, o sırada yazan bir arı çıktının kilidini
+    tutuyorsa İngilizce 'Fatal Python error' iletisiyle çöker."""
+    for akis in (sys.stdout, sys.stderr):
+        try:
+            akis.flush()
+        except (OSError, ValueError, AttributeError):
+            pass
+    if _uc_birim is not None:  # 'oku' satır düzenleyicisi beklerken uç birim yankısız kalmasın
+        try:
+            if termios.tcgetattr(0) != _uc_birim:
+                termios.tcsetattr(0, termios.TCSANOW, _uc_birim)
+        except (OSError, termios.error):
+            pass
+    if not isinstance(kod, int):
+        kod = 0 if kod is None else 1
+    os._exit(kod & 0xFF if -(2 ** 63) <= kod < 2 ** 63 else 0xFF)
+
+
 def main(argv=None):
-    """Komut satırı giriş noktası: beklenmeyen durumlar da (Ctrl+C, kapanan boru, iç hata) Türkçe iletilir."""
+    """Komut satırı giriş noktası. Program biterken hâlâ uçan arılar varsa süreç hemen biter."""
+    global _komut_satirinda, _uc_birim
+    if argv is not None:
+        return _iletili_ana(argv)
+    _komut_satirinda = True
+    if termios is not None:
+        try:
+            _uc_birim = termios.tcgetattr(0)
+        except (OSError, termios.error):
+            pass
+    try:
+        kod = _iletili_ana(None)
+    except SystemExit as e:
+        if not calisma.ari_uciyor_mu():
+            raise
+        kod = e.code
+    if calisma.ari_uciyor_mu():
+        _hemen_bitir(kod)
+    return kod
+
+
+def _iletili_ana(argv):
+    """Beklenmeyen durumlar da (Ctrl+C, kapanan boru, iç hata) Türkçe iletilir."""
     try:
         kod = _ana(argv)
         sys.stdout.flush()

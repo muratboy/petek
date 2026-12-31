@@ -1611,13 +1611,15 @@ class TestDenetleKesinHatalar(unittest.TestCase):
             "yerleşik değer: iç içe çağrıda hatanın satırı", "yerleşik değer: kalıp alanında",
             "yerleşiğin adlı argümanları yazıldığı sırayla", "yerleşik değer: türü değişen değişken",
             "yerleşik değer: ölçütlü sıralamada hatanın satırı",
-            "yerleşiğe verilen işlevin parametre sayısı"}
+            "yerleşiğe verilen işlevin parametre sayısı", "arı: hedef işlev olmayan alan",
+            "arı: beklenmeyen arının hatası görünmez"}
         # 'dene' içinde bilerek denenirken de bildirilir (hata sayısı)
         yakalanan = {"sabit_yakalanir": 1, "tanımsız işleve adlı argüman": 1, "koşullu hata: dene ile yakalanır": 1,
                      "koşullu hata: anahtar, eleman ve atama": 1, "karışık değer: yerleşikte eksik ve fazla argüman dene içinde": 2,
                      "kalıba fazla argüman verip alanını okumak dene içinde": 4, "koşullu hata: yanlış sayıda argüman": 4,
                      "nesnede kaldırılan eklen": 1, "kalıp değeri: hatalar": 4, "işlev olmayan ifadenin çağrısı": 4,
-                     "koşullu hata: sıra gelmeyen koşul ve işleyici": 2, "çizim kovanı takma adla": 1}
+                     "koşullu hata: sıra gelmeyen koşul ve işleyici": 2, "çizim kovanı takma adla": 1,
+                     "arı: hata sonucu bekleyene geçer": 4, "kuyruk: metotlar, hatalar, değer olarak metot": 12}
         # Tanımsız adın, sabite atamanın ve boş nesnenin denetimdeki iletisi eskiden beri farklıdır; satır aynıdır
         kendi_iletisi = {"anahtar_tirnaksiz", "sirada_tirnaksiz", "sabite_atama", "sabite_ekleme", "sabit_coklu_atama", "sabit_dongude",
                          "oneri_uzak_ad", "oneri_yakin_ad", "bos_nokta", "iç işlev: önerilen ad dıştakinin",

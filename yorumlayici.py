@@ -18,6 +18,7 @@ if "petek" not in sys.modules:
 
 import time
 import math
+import functools
 import threading
 import unicodedata
 from petek.ayristirici import (
@@ -1197,7 +1198,8 @@ class Yorumlayici:
                 return False
         return True
 
-    def _ziyaret_IslevCagrisiDugumu(self, d, onceden_alici=_BULUNAMADI, yakalanan_ilk=None):
+    def _ziyaret_IslevCagrisiDugumu(self, d, onceden_alici=_BULUNAMADI, yakalanan_ilk=None, ertele=False):
+        """ertele: hedef ve argümanlar hesaplanır, çağrı yapılmaz; onu sonra yapacak işlev döner ('arı başlat')."""
         ufcs_alici = _BULUNAMADI
         ufcs_yazici = None
         yerlesik_param_ara = True
@@ -1217,7 +1219,8 @@ class Yorumlayici:
                         konumsal, adli = self._argumanlari_degerlendir(d)
                         if yakalanan_ilk is not None and konumsal:
                             yakalanan_ilk.append(konumsal[0])
-                        return self._ortaklik_islev_cagir(hedef_adi, kok, kok_fn, konumsal, adli, d, ufcs=False)
+                        cagri = functools.partial(self._ortaklik_islev_cagir, hedef_adi, kok, kok_fn, konumsal, adli, d, ufcs=False)
+                        return cagri if ertele else cagri()
                 hedef = self._ziyaret_DegiskenDugumu(d.hedef, cagri_mi=True)
             else:
                 hedef = bulunan
@@ -1244,7 +1247,8 @@ class Yorumlayici:
                                 dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod, ipucu=SISTEM_ORTAKLIK_HATA_IPUCU
                             )
                         konumsal, adli = self._argumanlari_degerlendir(d)
-                        return self._ortaklik_islev_cagir(hedef_adi, kok, kok_fn, [alici] + konumsal, adli, d, ufcs=True)
+                        cagri = functools.partial(self._ortaklik_islev_cagir, hedef_adi, kok, kok_fn, [alici] + konumsal, adli, d, ufcs=True)
+                        return cagri if ertele else cagri()
                     if hedef_adi == "eklen":
                         raise tanimsiz_ad_hatasi(
                             hedef_adi, satir=d.hedef.satir, sutun=d.hedef.sutun,
@@ -1282,7 +1286,8 @@ class Yorumlayici:
                                         dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod, ipucu=SISTEM_ORTAKLIK_HATA_IPUCU
                                     )
                                 konumsal, adli = self._argumanlari_degerlendir(d)
-                                return self._ortaklik_alan_cagir(hedef_adi, kok, alici, konumsal, adli, d)
+                                cagri = functools.partial(self._ortaklik_alan_cagir, hedef_adi, kok, alici, konumsal, adli, d)
+                                return cagri if ertele else cagri()
                             kok_fn = self.ortam.bul_veya_yok(kok, _BULUNAMADI)
                             if kok_fn is not _BULUNAMADI and callable(kok_fn):
                                 if isinstance(self, SistemYorumlayici):
@@ -1291,7 +1296,9 @@ class Yorumlayici:
                                         dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod, ipucu=SISTEM_ORTAKLIK_HATA_IPUCU
                                     )
                                 konumsal, adli = self._argumanlari_degerlendir(d)
-                                return self._ortaklik_islev_cagir(hedef_adi, kok, kok_fn, [alici] + konumsal, adli, d, ufcs=True)
+                                cagri = functools.partial(self._ortaklik_islev_cagir, hedef_adi, kok, kok_fn, [alici] + konumsal, adli, d,
+                                                          ufcs=True)
+                                return cagri if ertele else cagri()
                         if hedef_adi == "eklen":
                             raise tanimsiz_ad_hatasi(
                                 hedef_adi, satir=d.hedef.satir, sutun=d.hedef.sutun,
@@ -1307,7 +1314,7 @@ class Yorumlayici:
                 islev_degil_iletisi(hedef_adi, turkce_tur_adi(hedef)),
                 satir=d.satir, sutun=d.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod,
                 ipucu=islev_degil_ipucu(hedef_adi if isinstance(d.hedef, DegiskenDugumu) else None, turkce_tur_adi(hedef),
-                                        not d.argumanlar)
+                                        not d.argumanlar, arida=ertele)
             )
 
         k_islev = hedef.islev if isinstance(hedef, BagliMetot) else (hedef if isinstance(hedef, KullaniciIslevi) else None)
@@ -1362,6 +1369,10 @@ class Yorumlayici:
 
         if yakalanan_ilk is not None and konumsal_argumanlar:
             yakalanan_ilk.append(konumsal_argumanlar[0])
+
+        if ertele:
+            return functools.partial(self._hedefi_cagir, hedef, hedef_adi, konumsal_argumanlar, adli_argumanlar, d,
+                                     yerlesik_param_ara=yerlesik_param_ara, geri_yazicilar=geri_yazicilar)
 
         # Kullanıcı işlevi / bağlı metotta *args (CALL_FUNCTION_EX) ve tp_call kullanmadan doğrudan _cagir çağrısı:
         # CPython 3.12'nin 1500'lük C özyineleme sınırına (Py_C_RECURSION_LIMIT) takılmadan saf Python çerçevesinde ilerler.
@@ -2071,36 +2082,13 @@ class Yorumlayici:
         return kalip_nesnesi
 
     def _ziyaret_AriGorevDugumu(self, d):
+        """Çağrının hedefi ve argümanları burada, arıyı başlatan yanda hesaplanır; arıda yalnız çağrının kendisi çalışır."""
         cagri = d.cagri
         if isinstance(cagri, EngelliCagriDugumu):
             if dogru_mu(self.yorumla(cagri.kosul)):
                 return None
             cagri = cagri.cagri
-        if isinstance(cagri, IslevCagrisiDugumu):
-            islev = self.yorumla(cagri.hedef)
-            argumanlar, adlilar = [], []
-            for a in cagri.argumanlar:  # soldan sağa, ana iş parçacığında hesaplanır
-                if isinstance(a, AdliArgumanDugumu):
-                    adlilar.append((a.ad, self.yorumla(a.deger), a.satir, a.sutun))
-                else:
-                    argumanlar.append(self.yorumla(a))
-            ad = getattr(cagri.hedef, 'ad', 'işçi_arı')
-            if adlilar:
-                if not isinstance(islev, (KullaniciIslevi, BagliMetot, KalipNesnesi)):
-                    raise CalismaZamaniHatasi(
-                        "'arı başlat' ile yerleşik işleve adlı argüman verilemez.",
-                        satir=d.satir, sutun=d.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod,
-                        ipucu="Argümanları sırasıyla ver ya da yerleşiği kendi işlevinin içinden çağır.",
-                    )
-                hedef_islev = islev
-                islev = lambda *konumsal: hedef_islev(*konumsal, adli_argumanlar=adlilar)
-        else:
-            islev = self.yorumla(cagri)
-            argumanlar = []
-            ad = getattr(cagri, 'ad', 'işçi_arı')
-
-        gorev = AriGorevi(islev, argumanlar, ad=str(ad), bitis_zamani=self._bitis_zamani)
-        return gorev
+        return AriGorevi(self._ziyaret_IslevCagrisiDugumu(cagri, ertele=True), ad=d.ari_adi, bitis_zamani=self._bitis_zamani)
 
     def _ziyaret_SuresinceDugumu(self, d):
         kaynak = self.yorumla(d.kaynak)

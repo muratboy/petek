@@ -2324,7 +2324,10 @@ class TestTurCikarimliDerleme(unittest.TestCase):
                     self.assertIn("henüz derlenemiyor", d_cikti)
                     self.assertNotIn("error:", d_cikti)
                     continue
-                self.assertEqual(kos(_calistir, ikili), kos(_yorumla, yol))
+                sonuclar = [kos(_calistir, ikili), kos(_yorumla, yol)]
+                if "arı başlat" in kod:  # aynı anda çalışan arıların satırları yük altında yer değiştirebilir
+                    sonuclar = [(rc, sorted(cikti.splitlines())) for rc, cikti in sonuclar]
+                self.assertEqual(*sonuclar)
 
     @unittest.skipUnless(_MPDEC_VAR, "libmpdec-dev bulunamadı (kurulum: sudo apt-get install libmpdec-dev)")
     def test_engelli_cagri_derleme_ve_asan_ubsan(self):
@@ -4175,6 +4178,22 @@ iken k < uzunluk(s)
 yaz(bozuk, uzunluk(s), uzunluk(s2))
 """
 
+# Yakalanan hatanın iletisi, onu saklayacak kutu ayrılırken çöp toplayıcının görmediği bir yerde duruyordu
+GC_ARI_KODU = """işlev işçi(n)
+    bozuk = 0
+    her i içinde 1 .. 400
+        dene
+            hata_fırlat("{n}.{i}")
+        yakala h
+            g = () => h
+            eğer g() != "{n}.{i}" ise
+                bozuk += 1
+    döndür bozuk
+
+l = [arı başlat işçi(n) her n için [1, 2, 3]]
+yaz([a.bekle() her a için l], işçi(4))
+"""
+
 # Her büyük (ve her 23.) ayırmadan önce çöp toplamayı zorlar, boşalan bellek öbeklerini 0x5A ile doldurur
 GC_ZORLA_C = """#include <gc.h>
 #include <string.h>
@@ -4443,29 +4462,42 @@ class TestKiyasBulgulariDerleme(unittest.TestCase):
                     self.assertEqual((run.returncode, run.stderr), (0, ""))
                     self.assertTrue(_temizle(run.stdout).startswith(r[1] + "\n42881270.5714"), run.stdout)
 
+    def _gc_zorla_derle(self, td, yol, ikili):
+        """Her büyük ayırmadan önce çöp toplayan ve boşalan belleği dolduran ikili. Üretilen kod değişmesin diye zorlama,
+        PATH'teki 'cc'nin bağlayıcı seçeneğiyle eklenir."""
+        zorla_c, zorla_o, cc = (os.path.join(td, a) for a in ("zorla.c", "zorla.o", "cc"))
+        with open(zorla_c, "w", encoding="utf-8") as fh:
+            fh.write(GC_ZORLA_C)
+        gercek = shutil.which(C_DERLEYICI)
+        subprocess.run([gercek, "-O2", "-c", zorla_c, "-o", zorla_o], check=True, timeout=60)
+        with open(cc, "w", encoding="utf-8") as fh:
+            fh.write(f'#!/bin/sh\nexec "{gercek}" "{zorla_o}" "$@" -Wl,--wrap=GC_malloc,--wrap=GC_malloc_atomic\n')
+        os.chmod(cc, 0o755)
+        d = subprocess.run([sys.executable, ANA, "derle", yol, "-o", ikili], capture_output=True, text=True,
+                           timeout=180, stdin=subprocess.DEVNULL,
+                           env=dict(os.environ, PATH=td + os.pathsep + os.environ.get("PATH", "")))
+        self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
+        with open(ikili, "rb") as fh:
+            self.assertIn(b"GC_gcollect", fh.read(), "zorlanmış toplama ikiliye bağlanmadı")
+
+    @unittest.skipUnless(sys.platform.startswith("linux") and _gc_var(), "libgc-dev ya da C derleyicisi bulunamadı")
+    def test_cop_toplayici_arinin_hata_iletisini_geri_almaz(self):
+        """Çöp toplayıcı iş parçacığına özel belleği taramaz: yakalanan hatanın iletisi yalnız orada dururken toplama olursa
+        metin sessizce bozuluyordu. Arı kullanan programda ileti arının kaydında durur."""
+        with tempfile.TemporaryDirectory(prefix="petek_gc_ari_") as td:
+            yol, ikili = self._yaz(td, "arı", GC_ARI_KODU)
+            self._gc_zorla_derle(td, yol, ikili)
+            self.assertEqual(_calistir(ikili), (0, "[0, 0, 0] 0"))
+
     @unittest.skipUnless(sys.platform.startswith("linux") and _gc_var(), "libgc-dev ya da C derleyicisi bulunamadı")
     def test_cop_toplayici_okunan_listeyi_geri_almaz(self):
         """Gerçek bir ses kodlayıcıda bulundu (2026-12-29): `hedef.ekle(kaynak[i])` döngüsünde gcc, kaynak listenin yalnız
         kaydırılmış adresini tutuyordu; hedef büyürken çöp toplayıcı çalışırsa kaynağın belleği geri alınıyor, listeye
-        sessizce yanlış öğeler giriyordu (yaklaşık 700 çalıştırmada bir). Sınama her büyük ayırmadan önce toplamayı
-        zorlar ve boşalan belleği doldurur; üretilen kod değişmesin diye bunu PATH'teki 'cc' bağlayıcı seçeneğiyle yapar."""
+        sessizce yanlış öğeler giriyordu (yaklaşık 700 çalıştırmada bir)."""
         with tempfile.TemporaryDirectory(prefix="petek_gc_adres_") as td:
             yol, ikili = self._yaz(td, "kopya", GC_ADRES_KODU)
-            zorla_c, zorla_o, cc = (os.path.join(td, a) for a in ("zorla.c", "zorla.o", "cc"))
-            with open(zorla_c, "w", encoding="utf-8") as fh:
-                fh.write(GC_ZORLA_C)
-            gercek = shutil.which(C_DERLEYICI)
-            subprocess.run([gercek, "-O2", "-c", zorla_c, "-o", zorla_o], check=True, timeout=60)
-            with open(cc, "w", encoding="utf-8") as fh:
-                fh.write(f'#!/bin/sh\nexec "{gercek}" "{zorla_o}" "$@" -Wl,--wrap=GC_malloc,--wrap=GC_malloc_atomic\n')
-            os.chmod(cc, 0o755)
-            d = subprocess.run([sys.executable, ANA, "derle", yol, "-o", ikili], capture_output=True, text=True,
-                               timeout=180, stdin=subprocess.DEVNULL,
-                               env=dict(os.environ, PATH=td + os.pathsep + os.environ.get("PATH", "")))
-            self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
+            self._gc_zorla_derle(td, yol, ikili)
             self.assertEqual(_calistir(ikili), (0, "0 28000 2100"))
-            with open(ikili, "rb") as fh:
-                self.assertIn(b"GC_gcollect", fh.read(), "zorlanmış toplama ikiliye bağlanmadı")
 
     @unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
     def test_kesir_ile_tam_degerli_gercek(self):
@@ -8344,6 +8376,106 @@ def _karisik_deger_rastgele_toplu_program(tohum, adet=22):
             satirlar.append(f'    yaz("K{k}", k2["f"](10), k2["k"].ortak, k2["f"](n: 2, x: 3))')
         satirlar.extend(("yakala h", f'    yaz("H{k}", h)'))
     return "\n".join(satirlar) + "\n"
+
+
+# Arıların süresine, sırasına ve programın bitişine bağlı programlar: (ad, kod, çıkış kodu, çıktı). Tarayıcıda arı başlatıldığı
+# yerde bittiği için ortak tabloda (test_cevirici.ARI_VAKALARI) değildirler.
+ARI_ZAMAN_VAKALARI = [
+    ("aynı süre bekleyenler başladıkları sırayla uyanır",
+     'başlayan, sıra = [], []\nişlev uyu(n, s)\n    ekle(başlayan, n)\n    bekle(s)\n    ekle(sıra, n)\n10 kez tekrarla\n    başlayan, sıra = [], []\n'
+     '    l = [arı başlat uyu(n, 0.02) her n için [1, 2, 3, 4] içinde]\n    her a içinde l\n        a.bekle()\n    yaz(sıra == başlayan, uzunluk(sıra))\n'
+     'sıra = []\nl = [arı başlat uyu(n, 0.4 - n * 0.1) her n için [1, 2, 3] içinde]\nbekle(0.5)\nyaz(sıra)\n',
+     0, "doğru 4\n" * 10 + "[3, 2, 1]"),
+    ("dolu kuyruğa koyan arı yer açılmasını bekler",
+     'kuyruk = petek_kuyruğu(2)\nişlev üretici(ad, n)\n    1 .. n arası her i için\n        kuyruk.koy([ad, i])\n    döndür n\n'
+     'arılar = [arı başlat üretici("a{i}", 5) her i için 1 .. 3]\nalınan = [kuyruk.al() her i için 1 .. 15]\n'
+     'yaz([a.bekle() her a için arılar], kuyruk.boş_mu(), [x[1] her x için alınan eğer x[0] == "a2"])\n',
+     0, "[5, 5, 5] doğru [1, 2, 3, 4, 5]"),
+    ("süresi dolan bekleyiş ve ana program biterken uçan arı",
+     'işlev uzun()\n    bekle(90)\n    yaz("hiç yazılmaz")\na = arı başlat uzun()\nyaz(a.bekle(0.01), a.bitti_mi(), a.sonuç(), a)\n',
+     0, "boş yanlış boş <Arı uzun [uçuyor...]>"),
+    ("hatayla biten programda uçan arı", 'işlev dön()\n    n = 0\n    doğru iken\n        n += 1\narı başlat dön()\nbekle(0.02)\nyaz(1 / 0)\n',
+     1, None),
+    ("kendi işinin bitmesini bekleyen arı", 'a = boş\nişlev kendini()\n    bekle(0.05)\n    döndür a.bekle()\na = arı başlat kendini()\nyaz(a.bekle())\n', 1, None),
+    ("arıdan çıkış programı bitirir",
+     'kalıp Kutu\n    ad: metin\n    işlev bırakılınca()\n        yaz("bırakıldı", bu.ad)\nişlev işle(x)\n    Kutu("arı") süresince k\n'
+     '        dene\n            x == 1 ise çıkış(4)\n        yakala h\n            yaz("yakalanmaz")\n    döndür x\n'
+     'yaz((arı başlat işle(0)).bekle())\narı başlat işle(1)\nbekle(90)\nyaz("buraya gelinmez")\n',
+     4, "bırakıldı arı\n0\nbırakıldı arı"),
+    ("arıda hatalı çıkış kodu", 'işlev f(k)\n    çıkış(k)\ndene\n    (arı başlat f("ab")).bekle()\nyakala h\n    yaz(h)\n(arı başlat f(260)).bekle()\n',
+     4, "'çıkış' kodu bir tam sayı olmalıdır."),
+]
+
+
+@unittest.skipUnless(_MPDEC_VAR and C_DERLEYICI, "libmpdec-dev ya da C derleyicisi bulunamadı")
+class TestAriDerleme(unittest.TestCase):
+    """'arı başlat', arı_başlat ve petek_kuyruğu derlenmiş programda (ortak çıktı vakaları: TestDortMotorVakalariDerleme)."""
+
+    def test_sure_sira_ve_program_sonu(self):
+        """Uçan arı beklenseydi koşular 90 sn sürer, süre sınırına takılırdı."""
+        with tempfile.TemporaryDirectory(prefix="petek_ari_") as td:
+            for ad, (kod, cikti), y, sonuclar in _vakalari_isle(td, [(v[0], v[1], v[2:]) for v in ARI_ZAMAN_VAKALARI]):
+                for kip, (d_rc, d_cikti), c in sonuclar:
+                    with self.subTest(ad, kip=kip):
+                        self.assertEqual(d_rc, 0, d_cikti)
+                        self.assertEqual(c, y)
+                        self.assertEqual(c, (kod, y[1] if cikti is None else cikti))
+
+    def test_yuklenen_dosyada(self):
+        """Yüklenen dosyanın başlattığı arının ve kuyruğun hatası kendi dosyasının satırıyla görünür."""
+        kovan = ('işlev böl_(a, b)\n    döndür a / b\nişlev başlat_(b)\n    döndür arı başlat böl_(1, b)\nkalıp İşçi\n    ad = "x"\n    işlev çalış(n)\n'
+                 '        n > 2 ise\n            hata_fırlat("{bu.ad} yoruldu")\n        döndür n\nişlev kuyruktan(k)\n    döndür k.al(yanlış, "x")\n'
+                 'işlev süre(a)\n    döndür a.bekle("y")\n')
+        bas = 'kullan "is" m olarak\n'
+        with tempfile.TemporaryDirectory(prefix="petek_ari_kovan_") as td:
+            with open(os.path.join(td, "is.bal"), "w", encoding="utf-8") as f:
+                f.write(kovan)
+            for ad, _b, y, sonuclar in _vakalari_isle(td, [
+                ("islev", bas + "yaz(m.başlat_(2).bekle())\nb = m.başlat_(0)\nb.bekle()\n", None),
+                ("metot", bas + 'i = m.İşçi("Maya")\nyaz((arı başlat i.çalış(1)).bekle(), (arı başlat m.böl_(9, 3)).bekle())\n(arı başlat i.çalış(3)).bekle()\n', None),
+                ("sure", bas + 'm.süre(arı başlat uzunluk("abc"))\n', None),
+                ("kuyruk", bas + "m.kuyruktan(petek_kuyruğu())\n", None),
+            ]):
+                self.assertIn("is.bal - Satır", y[1])
+                for kip, (d_rc, d_cikti), c in sonuclar:
+                    with self.subTest(ad, kip=kip):
+                        self.assertEqual(d_rc, 0, d_cikti)
+                        self.assertEqual(c, y)
+
+    def test_girdi_bekleyen_ari_kapanisi_tutmaz(self):
+        """Program biterken bir arı 'oku'da bekliyorsa süreç yine de hemen kapanır."""
+        kod = 'işlev sor()\n    döndür oku("> ")\narı başlat sor()\nbekle(0.05)\nyaz("bitti")\n'
+        with tempfile.TemporaryDirectory(prefix="petek_ari_oku_") as td:
+            yol, ikili = os.path.join(td, "a.bal"), os.path.join(td, "a")
+            with open(yol, "w", encoding="utf-8") as f:
+                f.write(kod)
+            d_rc, d_cikti = _derle(yol, ikili)
+            self.assertEqual(d_rc, 0, d_cikti)
+            for komut in ([ikili], [sys.executable, ANA, yol], [sys.executable, ANA, "--hızlı", yol]):
+                with self.subTest(komut[-1], motor=len(komut)):
+                    with subprocess.Popen(komut, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as p:
+                        try:
+                            self.assertEqual(p.wait(timeout=30), 0)
+                        finally:
+                            p.kill()
+                        self.assertEqual((p.stdout.read().decode(), p.stderr.read()), ("> bitti\n", b""))
+
+    def test_acik_ret(self):
+        bas = 'işlev kare(x)\n    döndür x * x\na = arı başlat kare(5)\n'
+        with tempfile.TemporaryDirectory(prefix="petek_ari_ret_") as td:
+            for ad, kod, ileti in (
+                ("anahtar", bas + "s = {}\ns[a] = 1\n", "sözlük anahtarı olarak arı_görevi türü kullanılamaz (Satır 5)"),
+                ("oge", bas + "k = {a}\n", "küme elemanı olarak arı_görevi türü kullanılamaz"),
+                ("ayni_ad", bas + "işlev f(kare, x)\n    döndür arı başlat x.kare()\nyaz(f(y => y, 5).bekle())\n", "arıda '.kare(...)' çağrısı: 'kare' burada bir değişkenin de adı"),
+            ):
+                with self.subTest(ad):
+                    yol = os.path.join(td, ad + ".bal")
+                    with open(yol, "w", encoding="utf-8") as f:
+                        f.write(kod)
+                    self.assertEqual(_yorumla(yol)[0], 0)
+                    d_rc, d_cikti = _derle(yol, os.path.join(td, ad))
+                    self.assertNotEqual(d_rc, 0)
+                    self.assertIn("henüz derlenemiyor: " + ileti, d_cikti)
 
 
 if __name__ == "__main__":

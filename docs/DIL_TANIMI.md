@@ -495,11 +495,17 @@ Koşul ifadelerinde (`eğer`, `iken`, `olana kadar`, `ve`, `veya`, `değil`) bir
 > **Testler:** `test_petek.py — test_kovan_modul_sistemi, TestOneri92`, `test_cevirici.py — TestKovanYukleme, TestKullanBirKez`, `test_denetle.py — test_kullan_bir_kez_denetim_kurallari`, `test_editor.py — test_kullan_bir_kez_lsp_tanilari`, `test_derleme.py — TestAyniAdiGetirenKovanlarDerleme`
 
 ### 4.12 Eşzamanlılık (İşçi Arılar ve Kuyruk)
-- `arı başlat islev(arg)` veya `arı islev(arg)` ile bir işlev arka planda bağımsız bir iş parçacığı (`threading.Thread`) olarak çalıştırılır.
-- **Tek Çekirdek Kısıtı:** Petek arıları Python'un standart GIL (Global Interpreter Lock) mekanizması altında çalışır. Çoklu iş parçacığıdır fakat aynı anda tek çekirdekte zaman paylaşımlı olarak koşturulur.
-- **Kuyruk İletişimi:** Arılar arasında veri paylaşımı `petek_kuyruğu(kapasite=0)` nesnesi ile iş parçacığı güvenli (thread-safe) şekilde gerçekleştirilir (`ekle(oge)`, `al()`).
+- `arı başlat islev(arg)` veya `arı islev(arg)` ile bir işlev arka planda bağımsız bir iş parçacığı olarak çalıştırılır. Deyim ya da ifade olabilir; değeri arı görevidir (`tür` sonucu `"arı_görevi"`). Hedef ve argümanlar arıyı başlatan iş parçacığında, yazıldıkları sırayla hesaplanır. `arı başlat`ın hedefi işlev değilse hata, argümanlar hesaplanmadan o satırda verilir.
+- `arı başlat` ifadesinin bütününe uygulanır: `arı başlat kare(2).bekle()` arının değil, `kare(2)` sonucunun `bekle` metodunu çağırırdı; bu yazım sözdizimi hatasıdır (karar: 2026-12-31). Doğrusu: `(arı başlat kare(2)).bekle()`.
+- **Arı görevi:** `bekle(zaman_aşımı=boş)` arının bitmesini bekler ve sonucunu verir; süre (saniye, kesirli olabilir) dolarsa `boş` verir. Arıda çıkan hata `bekle()` çağrısında, özgün konumuyla yeniden fırlatılır; `bekle()` çağrılmazsa görünmez. `bitti_mi()` ve `sonuç()` beklemez; `sonuç()` iş bitmediyse ya da hatayla bittiyse `boş` verir. Arı kendi görevini bekleyemez (hata).
+- **Tek Çekirdek Kısıtı:** Çoklu iş parçacığıdır fakat aynı anda tek arı çalışır; arılar zaman paylaşımlıdır (yorumlayıcıda Python'un GIL'i, derlenmiş programda aynı işi gören bir sıra). Bekleyen arı (`bekle`, kuyruk, `oku`, `komut_çalıştır`, `süreç_oku`, `http_bekle`) sırayı bırakır.
+- **Kuyruk İletişimi:** Arılar arasında veri paylaşımı `petek_kuyruğu(kapasite=0)` nesnesi ile iş parçacığı güvenli şekilde gerçekleştirilir. `koy(değer)` (eş adı `ekle`) değeri sona ekler ve değeri döndürür; kapasitesi dolan kuyrukta yer açılmasını bekler. `al(bekle=doğru, zaman_aşımı=boş)` baştaki değeri alır; kuyruk boşken `al(yanlış)` hemen, `al(doğru, süre)` süre dolunca `boş` verir. `boyut()` ve `boş_mu()` o anki durumu söyler.
+- **Eşitlik ve kopya:** Arı görevi ve kuyruk yalnız kendisine eşittir; `kopya` aynı arıyı ve kuyruğu gösterir.
+- **Uyanma sırası (karar: 2026-12-31):** Beklemesi aynı anda biten arılar (`bekle(0.1)`), beklemeye başladıkları sırayla sürer. Bunun dışında arıların birbirine göre sırası belirsizdir.
+- **Program sonu (karar: 2026-12-31):** Program, ana bölümün son satırıyla biter; o anda çalışan arılar yarıda kalır ve program onları beklemez. `çıkış(kod)` arının içinde de programı o kodla bitirir. Program yakalanmayan bir hatayla biterse çalışan arılar yine yarıda kalır.
+- Tarayıcı motorunda arı başlatıldığı satırda sonuna dek çalışır; dolu kuyruğa `koy` ve değer gelmeyecek boş kuyruktan `al` orada açık bir iletiyle durur.
 
-> **Testler:** `test_petek.py — test_ari_eszamanliligi, test_ari_kuyruk_coklu_iletisim`
+> **Testler:** `test_petek.py — test_ari_eszamanliligi, test_ari_kuyruk_coklu_iletisim, TestArilarVeProgramSonu`, `test_cevirici.py — ARI_VAKALARI`, `test_derleme.py — TestAriDerleme`
 
 ### 4.13 Güvenli Mod (Web Oyun Alanı Kısıtları)
 - Web oyun alanı veya korumalı çalışma ortamında `Yorumlayici(guvenli_mod=True)` ile başlatılır.
@@ -711,7 +717,7 @@ yaz(2 içinde A, alt_küme_mi({1, 2}, A))          # doğru doğru
 - `temizle()`: Terminal ekranını temizler.
 - `argümanlar()`: Betiğe (ya da derlenmiş programa) komut satırından verilen argüman listesini döndürür.
 - `ortam_al(ad, varsayılan=boş)`: Ortam değişkeninin değerini döndürür; tanımlı değilse `varsayılan`.
-- `çıkış(kod=0)`: Programı belirtilen tam sayı çıkış koduyla hemen sonlandırır (`dene ... yakala` ile yakalanmaz).
+- `çıkış(kod=0)`: Programı belirtilen tam sayı çıkış koduyla hemen sonlandırır (`dene ... yakala` ile yakalanmaz; işçi arının içinde de bütün programı sonlandırır).
 - `hata_yaz(değer, ...)`: Değerleri aralarına boşluk koyarak standart hataya (`stderr`) yazar ve satır atlar.
 - `komut_çalıştır(komut, zaman_aşımı=boş, girdi=boş)`: Dış programı kabuk kullanmadan argüman listesiyle çalıştırır; `{"kod": tam, "çıktı": metin, "hata": metin}` döndürür. `girdi` metni alt sürecin standart girdisine UTF-8 olarak yazılır, verilmezse girdi boştur (`/dev/null`); girdi yazılırken `stdout` ve `stderr` boruları eşzamanlı okunur. Program girdinin tamamını okumadan biterse bu hata değildir. İsteğe bağlı `zaman_aşımı` saniye cinsindendir.
 - `süreç_başlat(komut)`: Dış programı kabuk kullanmadan başlatır, bitmesini beklemeden süreç numarasını döndürür (1'den başlar, yeniden kullanılmaz). Alt programın girdisi ve çıktısı bu programa bağlıdır; hata çıktısı (`stderr`) bu programınkiyle aynı yere gider.
@@ -748,8 +754,8 @@ Bu adlar her programda hazırdır; `kullan "çizim" ç olarak` aynı işlevleri 
 - `çizim_svg()`: Yapılan çizimin ham SVG metin çıktısını döndürür.
 
 ### 5.9 Eşzamanlılık ve Kuyruk
-- `arı_başlat(işlev, *argümanlar)`: Verilen işlevi arka planda bağımsız bir işçi arı olarak çalıştırır.
-- `petek_kuyruğu(kapasite=0)`: İş parçacıkları arasında güvenli mesajlaşma sağlayan kuyruk nesnesi oluşturur.
+- `arı_başlat(işlev, *argümanlar)`: Verilen işlevi arka planda bağımsız bir işçi arı olarak çalıştırır, arı görevini döndürür (`bekle`, `bitti_mi`, `sonuç`; §4.12). Adlı argüman almaz; onun için `arı başlat selamla(ad: "Ece")` yazılır.
+- `petek_kuyruğu(kapasite=0)`: İş parçacıkları arasında güvenli mesajlaşma sağlayan kuyruk nesnesi oluşturur (`koy`, `al`, `boyut`, `boş_mu`; §4.12). Kapasite 0 ya da negatifse kuyruk sınırsızdır.
 
 ---
 

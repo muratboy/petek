@@ -6003,12 +6003,107 @@ YERLESIK_DEGER_VAKALARI = [
      'Farklı türdeki değerler birlikte sıralanamaz (örneğin sayı ile metin).', 'Sıralanacak dizideki elemanların hepsi sayı ya da hepsi metin olmalıdır.', 9, True),
 ]
 
+# İşçi arılar ve petek kuyruğu: çıktı arıların ne zaman çalıştığına bağlı değildir (tarayıcıda arı başlatıldığı yerde biter)
+ARI_VAKALARI = [
+    ("arı: sonuç, metin biçimi, eşitlik",
+     'işlev kare(x)\n    döndür x * x\na = arı başlat kare(5)\nyaz(a.bekle(), a.bekle(), a.bitti_mi(), a.sonuç(), a.sonuc())\n'
+     'yaz(a, tür(a), metin(a), a == a)\nb = arı_başlat(kare, 7)\n'
+     'yaz(b.bekle(), b, a == b, a != b, [a, b] == [a, b], a [b, a] içinde, a ise "var" yoksa "yok")\nc = arı başlat (x => x + 1)(3)\n'
+     'd = arı başlat uzunluk([1, 2, 3])\ne = arı kare(x: 6)\nf = arı başlat (() => 2)()\nyaz(c.bekle(), c, d.bekle(), d, e.bekle(), f.bekle())\n'
+     'g = arı başlat a.bekle()\nkur = n => arı başlat kare(n)\n'
+     'yaz(g.bekle(), g, kur(4).bekle(), (arı başlat 5.kare()).bekle(), (arı başlat "abc".uzunluk()).bekle())\narı başlat yaz("deyim")\n'
+     'l = [arı başlat kare(n) her n için [1, 2, 3] içinde]\nyaz(eşle(l, a => a.bekle()), l[0], {"arı": l[1]})\nyaz((arı başlat kare).bekle())\n',
+     '25 25 doğru 25 25\n<Arı kare [tamamlandı]> arı_görevi <Arı kare [tamamlandı]> doğru\n'
+     '49 <Arı İşçi Arı [tamamlandı]> yanlış doğru doğru doğru var\n4 <Arı işçi_arı [tamamlandı]> 3 <Arı uzunluk [tamamlandı]> 36 2\n'
+     '25 <Arı bekle [tamamlandı]> 16 25 3\ndeyim\n[1, 4, 9] <Arı kare [tamamlandı]> {"arı": <Arı kare [tamamlandı]>}\n',
+     "'x' parametresine değer verilmedi.", "'kare' işlevinin parametreleri: x", 19, True),
+    ("arı: hata sonucu bekleyene geçer",
+     'işlev böl_(a, b)\n    döndür a / b\nx = arı başlat böl_(1, 0)\nyaz("ana program sürüyor")\ndene\n    x.bekle()\nyakala h\n'
+     '    yaz("yakalandı:", h)\nyaz(x.bitti_mi(), x.sonuç(), x)\nyaz((arı başlat böl_(b: 2, a: 10)).bekle())\n'
+     'her deneme içinde [() => arı başlat böl_(1), () => arı_başlat(böl_, 1, 2, 3), () => arı başlat yuvarla("a"), () => arı başlat uzunluk(a: [1])]\n'
+     '    dene\n        deneme().bekle()\n    yakala h\n        yaz(h)\n',
+     "ana program sürüyor\nyakalandı: Sıfıra bölme hatası: Bir sayı 0'a bölünemez.\ndoğru boş <Arı böl_ [tamamlandı]>\n5\n"
+     "'b' parametresine değer verilmedi.\n'böl_' işlevi 2 parametre bekliyor, ancak 3 verildi.\nYuvarlama için bir sayı gereklidir.\n"
+     "'uzunluk' işlevinin 'a' adlı bir parametresi yok.\n",
+     None, None, None, True),
+    ("arı: beklenmeyen arının hatası görünmez",
+     'işlev f()\n    hata_fırlat("arıda hata")\narı başlat f()\nişlev böl_(a, b)\n    döndür a / b\nw = arı başlat böl_(1, 0)\n'
+     'yaz("hata, sonuç beklenince görünür")\nw.bekle()\nyaz("buraya gelinmez")\n',
+     'hata, sonuç beklenince görünür\n',
+     "Sıfıra bölme hatası: Bir sayı 0'a bölünemez.", None, 5, True),
+    ("kuyruk: metotlar, hatalar, değer olarak metot",
+     'k = petek_kuyruğu()\nyaz(k, tür(k), k.boyut(), k.boş_mu(), k.koy(5), k.koy("a"), k.ekle([1, 2]))\n'
+     'yaz(k, k.uzunluk(), k.al(), k.getir(), k.al(), k.al(yanlış), k.al(doğru, 0.01), k.boş_mu())\n'
+     'yaz(k == k, k == petek_kuyruğu(), [k] == [k], k ise "var" yoksa "yok", petek_kuyruğu(kapasite: 3).boyut())\nkoy = k.koy\nal = k.al\n'
+     'koy(1)\n[2, 3] |> eşle(koy)\nyaz(al(), al(), al(), al(yanlış), koy == koy)\na = arı başlat (() => 1)()\n'
+     'her deneme içinde [() => k.olmayan(), () => k.kapasite, () => k + 1, () => a.dur(), () => k[0], () => uzunluk(k), () => k.koy(),\n'
+     '    () => k.al(yanlış, "x"), () => petek_kuyruğu("3"), () => petek_kuyruğu(boş), () => a.bekle([1]), () => a.bekle(1, 2)]\n    dene\n'
+     '        yaz(deneme())\n    yakala h\n        yaz(h)\nyaz([k, a], {"k": k}, "{k}")\n',
+     '<Petek kuyruğu göz_sayısı=3> petek_kuyruğu 0 doğru 5 a [1, 2]\n<Petek kuyruğu göz_sayısı=0> 3 5 a [1, 2] boş boş doğru\n'
+     "doğru yanlış doğru var 0\n1 2 3 boş doğru\nPetek kuyruğunda 'olmayan' özelliği bulunamadı. (Kullanılabilir: koy, al, boyut, boş_mu)\n"
+     "Petek kuyruğunda 'kapasite' özelliği bulunamadı. (Kullanılabilir: koy, al, boyut, boş_mu)\n'petek_kuyruğu' ile 'sayı' toplanamaz.\n"
+     "Arı görevinde 'dur' özelliği bulunamadı. (Kullanılabilir: bekle, bitti_mi, sonuç)\npetek_kuyruğu türünde indeks erişimi yapılamaz.\n"
+     "petek_kuyruğu türünün uzunluğu bulunamaz.\n'değer' parametresine değer verilmedi.\nBekleme süresi bir sayı olmalıdır.\n"
+     'Kuyruğun kapasitesi bir tam sayı olmalıdır.\nKuyruğun kapasitesi bir tam sayı olmalıdır.\nBekleme süresi bir sayı olmalıdır.\n'
+     "'bekle' işlevi 1 parametre bekliyor, ancak 2 verildi.\n"
+     '[<Petek kuyruğu göz_sayısı=0>, <Arı işçi_arı [tamamlandı]>] {"k": <Petek kuyruğu göz_sayısı=0>} <Petek kuyruğu göz_sayısı=0>\n',
+     None, None, None, True),
+    ("kuyruk: olmayan üye",
+     'k = petek_kuyruğu()\nk.koy(1)\nyaz(k.boyut)\nk.olmayan\n',
+     '<yerleşik işlev>\n',
+     "Petek kuyruğunda 'olmayan' özelliği bulunamadı. (Kullanılabilir: koy, al, boyut, boş_mu)", None, 4, True),
+    ("arı: kuyruk, paylaşılan sayaç, kalıp metodu, iç içe",
+     'kuyruk = petek_kuyruğu()\nişlev üretici(ad, n)\n    1 .. n arası her i için\n        kuyruk.koy([ad, i])\n    döndür n\n'
+     'işlev tüketici(adet)\n    değişken t = 0\n    adet kez tekrarla\n        t += kuyruk.al()[1]\n    döndür t\n'
+     'arılar = [arı başlat üretici("a{i}", 3) her i için 1 .. 4]\nt = arı başlat tüketici(12)\n'
+     'yaz([a.bekle() her a için arılar], t.bekle(), kuyruk.boş_mu())\nsayaç = 0\nişlev artır(n)\n    n kez tekrarla\n        sayaç += 1\n'
+     'her a içinde [arı_başlat(artır, 100) her i için 1 .. 5]\n    a.bekle()\nyaz(sayaç)\nkalıp İşçi\n    ad = ""\n    n = 0\n'
+     '    işlev çalış(k)\n        bu.n += k\n        döndür "{bu.ad}: {bu.n}"\ni = İşçi("Maya")\na = arı başlat i.çalış(3)\n'
+     'yaz(a.bekle(), i.n, a)\nb = arı başlat İşçi("Vız", 2)\nyaz(b.bekle(), b)\nişlev iç_içe(n)\n    n == 0 ise döndür 0\n'
+     '    c = arı başlat iç_içe(n - 1)\n    döndür c.bekle() + n\nyaz(iç_içe(5))\n',
+     '[3, 3, 3, 3] 24 doğru\n500\nMaya: 3 3 <Arı çalış [tamamlandı]>\nİşçi(ad="Vız", n=2) <Arı İşçi [tamamlandı]>\n15\n',
+     None, None, None, True),
+    ("arı: çağrılamayan hedef",
+     'kalıp A\n    işlev adım(x)\n        döndür x + 1\nkalıp B\n    adım = 4\nişlev üç()\n    yaz("argüman")\n    döndür 3\n'
+     'her n içinde [A(), B(), 5, "m", boş, {"adım": 1}]\n    dene\n        a = arı başlat n.adım(üç())\n        yaz(a.bekle())\n    yakala h\n'
+     '        yaz(h)\nher f içinde [x => x + 1, 5, "m", boş, uzunluk]\n    dene\n        yaz((arı başlat f("abc")).bekle())\n    yakala h\n'
+     '        yaz(h)\n    dene\n        yaz(arı_başlat(f, "abc").bekle())\n    yakala h\n        yaz(h)\nf = 5\nyaz("son")\n'
+     'arı başlat f(yaz("yazılmaz"))\n',
+     "argüman\n4\n'adım' bir işlev değildir (sayı türünde).\n'sayı' nesnesinde nitelik erişimi yapılamaz.\n"
+     "'metin' nesnesinde nitelik erişimi yapılamaz.\n'boş' nesnesinde nitelik erişimi yapılamaz.\n"
+     'Sözlükte nokta erişimi desteklenmiyor; n["adım"](...) yaz.\nMetin ile sayı doğrudan toplanamaz.\nMetin ile sayı doğrudan toplanamaz.\n'
+     "'f' bir işlev değildir (sayı türünde).\n'arı_başlat' işlevinin ilk argümanı bir işlev olmalıdır, sayı verildi.\n"
+     "'f' bir işlev değildir (metin türünde).\n'arı_başlat' işlevinin ilk argümanı bir işlev olmalıdır, metin verildi.\n"
+     "'f' bir işlev değildir (boş türünde).\n'arı_başlat' işlevinin ilk argümanı bir işlev olmalıdır, boş verildi.\n3\n3\nson\n",
+     "'f' bir işlev değildir (sayı türünde).", 'Arı bir işlevi çalıştırır: arı başlat kare(5)', 26, True),
+    ("arı: hedef sayı",
+     'arı başlat 5\n',
+     '',
+     'Çağrılan değer bir işlev değildir (sayı türünde).', 'Arı bir işlevi çalıştırır: arı başlat kare(5)', 1, False),
+    ("arı: sözlükte nokta",
+     's = {"a": 1}\nyaz("önce")\na = arı başlat s.a(yaz("yazılmaz"))\n',
+     'önce\n',
+     'Sözlükte nokta erişimi desteklenmiyor; s["a"](...) yaz.', 'Sözlükte nokta çağrısı yalnızca yerleşik veya tanımlı işlevler (UFCS) içindir.', 3, True),
+    ("arı_başlat: adlı argüman",
+     'işlev f(x)\n    döndür x\nyaz(arı_başlat(f, 1).bekle())\narı_başlat(f, x: 5)\n',
+     '1\n',
+     "'arı_başlat' yerleşik işlevi adlı argüman desteklemiyor.", None, 4, True),
+    ("arı: hedef işlev olmayan alan",
+     'kalıp Kovan\n    iş = 5\nk = Kovan()\nyaz("önce")\narı başlat k.iş(yaz("yazılmaz"))\n',
+     'önce\n',
+     "'iş' bir işlev değildir (sayı türünde).", 'Arı bir işlevi çalıştırır: arı başlat kare(5)', 5, True),
+    ("arı: olmayan üye",
+     'a = arı başlat (x => x)(1)\nyaz(a.bekle())\na.dur()\n',
+     '1\n',
+     "Arı görevinde 'dur' özelliği bulunamadı. (Kullanılabilir: bekle, bitti_mi, sonuç)", None, 3, True),
+]
+
 DORT_MOTOR_VAKALARI = (DEGILSE_VAKALARI + GIRINTI_VAKALARI + BASIBOS_DAL_VAKALARI + SOZLESME_VAKALARI
                        + YAZIM_VAKALARI + ISLEM_IPUCU_VAKALARI + UYELIK_LISTESI_VAKALARI + ZINCIR_VAKALARI + BOS_KAP_VAKALARI + CAGRI_VAKALARI
                        + YUMUSAK_AD_VAKALARI + IKILI_KURUCU_VAKALARI + JSON_VAKALARI + ISLEV_DEGERI_VAKALARI + IC_ISLEV_VAKALARI
                        + BLOK_ISLEV_VAKALARI + DONUSUM_VAKALARI + TUR_DEGISIR_VAKALARI + TUR_KORUMA_VAKALARI
                        + LISTE_SIRALAMA_VAKALARI + KURUCU_SIRASI_VAKALARI + KUVVET_VAKALARI + MANTIK_HESAP_VAKALARI + DONGULU_YAPI_VAKALARI
-                       + KARISIK_DEGER_VAKALARI + KALIP_DEGERI_VAKALARI + YERLESIK_DEGER_VAKALARI)
+                       + KARISIK_DEGER_VAKALARI + KALIP_DEGERI_VAKALARI + YERLESIK_DEGER_VAKALARI + ARI_VAKALARI)
 
 
 class TestDortMotorVakalari(unittest.TestCase):

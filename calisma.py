@@ -21,6 +21,7 @@ if "petek" not in sys.modules:
             sys.modules["petek"] = _mod
             _spec.loader.exec_module(_mod)
 
+import bisect
 import itertools
 import operator
 import time
@@ -2080,10 +2081,10 @@ def nitelik_al(nesne, ad):
             return nesne.bekle
         elif ad in ("bitti_mi", "bittiMi"):
             return nesne.bitti_mi
-        elif ad == "sonuc":
+        elif ad in ("sonuç", "sonuc"):
             return nesne.sonuc
         raise CalismaZamaniHatasi(
-            f"Arı görevinde '{ad}' özelliği bulunamadı. (Kullanılabilir: bekle, bitti_mi, sonuc)"
+            f"Arı görevinde '{ad}' özelliği bulunamadı. (Kullanılabilir: bekle, bitti_mi, sonuç)"
         )
     elif tur == "PetekKuyrugu":
         if ad in ("koy", "ekle"):
@@ -2095,7 +2096,7 @@ def nitelik_al(nesne, ad):
         elif ad in ("bos_mu", "bosMu", "boş_mu", "boşMu"):
             return nesne.bos_mu
         raise CalismaZamaniHatasi(
-            f"Petek kuyruğunda '{ad}' özelliği bulunamadı. (Kullanılabilir: koy, al, boyut, bos_mu)"
+            f"Petek kuyruğunda '{ad}' özelliği bulunamadı. (Kullanılabilir: koy, al, boyut, boş_mu)"
         )
     elif isinstance(nesne, ModulNesnesi):
         return nesne.uye_oku(ad)
@@ -2112,8 +2113,8 @@ def nitelik_al(nesne, ad):
 
 
 # Kalıp örneği olmayan nesnelerin (arı görevi, petek kuyruğu) nitelik_al'ın tanıdığı üyeleri
-YERLESIK_NESNE_UYELERI = ("bekle", "bitti_mi", "bittiMi", "sonuc", "koy", "ekle", "al", "getir", "boyut", "uzunluk",
-                          "bos_mu", "bosMu", "boş_mu", "boşMu")
+YERLESIK_NESNE_UYELERI = ("bekle", "bitti_mi", "bittiMi", "sonuç", "sonuc", "koy", "ekle", "al", "getir", "boyut",
+                          "uzunluk", "bos_mu", "bosMu", "boş_mu", "boşMu")
 
 
 def nitelik_ata(nesne, ad, deger):
@@ -2170,6 +2171,20 @@ def _kalan_sure(bitis_zamani):
     return max(0.0, bitis_zamani - time.monotonic())
 
 
+def _bekleme_siniri(sure, bitis_zamani):
+    """Arıyı ya da kuyruğu bekleme süresi: her sayı olur, eksi süre beklemez, boşsa sınırsızdır; programın süre sınırını aşmaz."""
+    kalan = _kalan_sure(bitis_zamani)
+    if sure is None:
+        return kalan
+    if not isinstance(sure, (int, float, Decimal, Fraction)):
+        raise sayi_beklenir("Bekleme süresi bir sayı olmalıdır.", sure)
+    try:
+        saniye = min(max(0.0, float(sure)), threading.TIMEOUT_MAX)
+    except OverflowError:
+        saniye = threading.TIMEOUT_MAX
+    return saniye if kalan is None else min(saniye, kalan)
+
+
 def genis_veri_yigininda(islev, *argumanlar):
     """islev(*argumanlar)'ı büyük bir CPython veri yığını parçasının içinde çalıştırır (açıklama aşağıda)."""
     return islev(*argumanlar)
@@ -2182,6 +2197,69 @@ def genis_veri_yigininda(islev, *argumanlar):
 # bir parça ayırmaya zorlar; program onun üstünde çalışır ve ~490 KB yığın derinliğine dek parça sınırına değmez. Bayt kodu
 # bu alanı kullanmaz, dokunulmayan sayfalar belleğe (RSS) yansımaz. Python 3.10'da veri yığını yoktur; zararsızdır.
 genis_veri_yigininda.__code__ = genis_veri_yigininda.__code__.replace(co_stacksize=70000)
+
+
+def arinin_isi(islev):
+    """arı_başlat'a verilen işlev. Yerleşik işleve yanlış argüman verilirse ileti doğrudan çağrıdakiyle aynı olur."""
+    if not callable(islev):
+        raise CalismaZamaniHatasi(
+            f"'arı_başlat' işlevinin ilk argümanı bir işlev olmalıdır, {turkce_tur_adi(islev)} verildi.",
+            ipucu="İşlevi parantezsiz ver, argümanlarını ardından yaz: arı_başlat(topla, 2, 3)"
+        )
+    ad, parametreler = getattr(islev, "_petek_bilgi", None) or (None, ())
+    if ad is None:
+        return islev
+    adlar = [p for p, _v in parametreler]
+    varsayilanlar = {p: (lambda v=v: v) for p, v in parametreler if v is not _get_varsayilan_yok()}
+
+    def yerlesik_isi(*argumanlar):
+        baglanan = parametreleri_bagla(ad, adlar, varsayilanlar, argumanlar, [])
+        return islev(*[baglanan[p] for p in adlar])
+    return yerlesik_isi
+
+
+ARI_BASLAMADI = "Yeni arı başlatılamadı: aynı anda çok fazla arı uçuyor."
+ARI_BASLAMADI_IPUCU = "Yenisini başlatmadan önce uçanların işini bitirmesini bekle: arı.bekle()"
+ARI_KENDISI = "Arı kendi işinin bitmesini bekleyemez."
+ARI_KENDISI_IPUCU = "'bekle' çağrısını arıyı başlatan yere yaz."
+
+# Arının çağırdığı çıkış(kod) bütün programı bitirir: komut satırı (ana.py) buraya süreci bitiren işlevi koyar. Boşken (kabuk,
+# defter, sınama) istek arının hatası gibi saklanır, 'bekle' ile bekleyene geçer.
+aridan_cikis = None
+_ARI_IS_PARCACIGI = "petek-arısı"
+
+
+def ari_uciyor_mu():
+    """İşini bitirmemiş arı var mı?"""
+    return any(t.name == _ARI_IS_PARCACIGI for t in threading.enumerate())
+
+
+_uyku_kilidi = threading.Lock()
+_uyuyanlar = []  # [uyanacağı an, sıra no, Event]: bekle(saniye) içindekiler, uyanma sırasıyla
+_uyku_no = itertools.count()
+
+
+def dinlen(saniye):
+    """bekle(saniye). Arılar uçarken aynı anlarda uyanacaklardan önce beklemeye başlayan önce sürer."""
+    if not ari_uciyor_mu():
+        time.sleep(saniye)
+        return
+    ben = [time.monotonic() + saniye, next(_uyku_no), threading.Event()]
+    with _uyku_kilidi:
+        bisect.insort(_uyuyanlar, ben)
+    try:
+        time.sleep(saniye)
+        while True:
+            with _uyku_kilidi:
+                if _uyuyanlar[0] is ben:
+                    break
+                ben[2].clear()
+            ben[2].wait()
+    finally:
+        with _uyku_kilidi:
+            _uyuyanlar.remove(ben)
+            if _uyuyanlar:
+                _uyuyanlar[0][2].set()
 
 
 class AriGorevi:
@@ -2201,12 +2279,15 @@ class AriGorevi:
             (t, t._ata_tidler_al() | {me}, tuple(t._etkin_yigin()))
             for t in list(_aktif_tablolar_al())
         ]
-        self._thread = threading.Thread(target=self._calistir, daemon=True)
+        self._thread = threading.Thread(target=self._calistir, name=_ARI_IS_PARCACIGI, daemon=True)
         try:
             with genis_c_yigini():
                 self._thread.start()
         except RuntimeError:  # adres alanı kısıtlı (ulimit -v): olağan yığınla dene
-            self._thread.start()
+            try:
+                self._thread.start()
+            except RuntimeError:
+                raise CalismaZamaniHatasi(ARI_BASLAMADI, ipucu=ARI_BASLAMADI_IPUCU) from None
 
     def _calistir(self):
         for t, ata_tidler, ata_yollar in self._ari_kalitim:
@@ -2216,6 +2297,10 @@ class AriGorevi:
             _aktif_tablolar_al().add(t)
         try:
             self._sonuc = genis_veri_yigininda(self.hedef_islev, *self.argumanlar)
+        except SystemExit as e:
+            if aridan_cikis is not None:
+                aridan_cikis(e.code)
+            self._hata = e
         except Exception as e:
             self._hata = e
         finally:
@@ -2225,9 +2310,9 @@ class AriGorevi:
 
     def bekle(self, zaman_asimi=None):
         """Arının kovana dönmesini ve sonucunu getirmesini bekler."""
-        if zaman_asimi is None:
-            zaman_asimi = _kalan_sure(self._bitis_zamani)
-        self._thread.join(timeout=zaman_asimi)
+        if self._thread is threading.current_thread():
+            raise CalismaZamaniHatasi(ARI_KENDISI, ipucu=ARI_KENDISI_IPUCU)
+        self._thread.join(timeout=_bekleme_siniri(zaman_asimi, self._bitis_zamani))
         if self._hata is not None:
             raise self._hata
         return self._sonuc
@@ -2238,6 +2323,9 @@ class AriGorevi:
     def sonuc(self):
         return self._sonuc
 
+    def __deepcopy__(self, memo):  # kopyalanan dizi ya da nesne aynı arıyı gösterir (işlev gibi)
+        return self
+
     def __repr__(self):
         durum = "tamamlandı" if self._bitti else "uçuyor..."
         return f"<Arı {self.ad} [{durum}]>"
@@ -2246,7 +2334,10 @@ class AriGorevi:
 class PetekKuyrugu:
     """Arılar arasında iş parçacığı güvenli veri aktarım peteği."""
     def __init__(self, kapasite=0, bitis_zamani=None):
-        self._kuyruk = queue.Queue(maxsize=kapasite)
+        goz = tamsayiya_donustur(kapasite)
+        if goz is None:
+            raise sayi_beklenir("Kuyruğun kapasitesi bir tam sayı olmalıdır.", kapasite)
+        self._kuyruk = queue.Queue(maxsize=goz)
         self._bitis_zamani = bitis_zamani
 
     def koy(self, oge):
@@ -2261,10 +2352,9 @@ class PetekKuyrugu:
         return self.koy(oge)
 
     def al(self, bekle=True, zaman_asimi=None):
-        if bekle and zaman_asimi is None:
-            zaman_asimi = _kalan_sure(self._bitis_zamani)
+        sinir = _bekleme_siniri(zaman_asimi, self._bitis_zamani)
         try:
-            return self._kuyruk.get(block=bekle, timeout=zaman_asimi)
+            return self._kuyruk.get(block=dogru_mu(bekle), timeout=sinir)
         except queue.Empty:
             return None
 
@@ -2273,6 +2363,9 @@ class PetekKuyrugu:
 
     def boyut(self):
         return self._kuyruk.qsize()
+
+    def __deepcopy__(self, memo):  # kopyalanan nesne aynı kuyruğu gösterir: arılar arasında paylaşılan şey odur
+        return self
 
     def __repr__(self):
         return f"<Petek kuyruğu göz_sayısı={self._kuyruk.qsize()}>"
@@ -2787,6 +2880,7 @@ ISLEV_DEGIL_IPUCLARI = {
 
 
 BOS_CAGRI_IPUCU = "Değeri okumak için parantez yazılmaz; sondaki '()' işaretini kaldır."
+ARI_HEDEFI_IPUCU = "Arı bir işlevi çalıştırır: arı başlat kare(5)"
 
 
 def islev_degil_iletisi(ad, tur):
@@ -2794,15 +2888,17 @@ def islev_degil_iletisi(ad, tur):
     return f"Çağrılan değer bir işlev değildir ({tur} türünde)." if ad == "işlev" else f"'{ad}' bir işlev değildir ({tur} türünde)."
 
 
-def islev_degil_ipucu(ad=None, tur=None, bos_cagri=False):
+def islev_degil_ipucu(ad=None, tur=None, bos_cagri=False, arida=False):
     """"'<ad>' bir işlev değildir" hatasının ipucu (yorumlayıcı, --hızlı, petek derle ve tarayıcı motoru aynı). Düz adla
     çağrılan değer (nitelik değil) yerleşik bir işlevin adını taşıyorsa (yaz = 30 sonra yaz(1)) yerleşiğin üstünü örter.
-    tur: çağrılan değerin tür adı; bos_cagri: argümansız çağrı (x(), k.alan())."""
+    tur: çağrılan değerin tür adı; bos_cagri: argümansız çağrı (x(), k.alan()); arida: 'arı başlat x()'."""
     if ad is not None:
         from petek.yerlesik import _YERLESIK_BASLANGIC
         if callable(_YERLESIK_BASLANGIC.get(ad)):
             return (f"'{ad}' adlı değişken yerleşik '{ad}' işlevinin üstünü örtüyor. "
                     f"Değişkene başka bir ad ver; örneğin '{ad}_değeri'.")
+    if arida and tur != "boş":
+        return ARI_HEDEFI_IPUCU
     if bos_cagri and tur != "boş":
         return BOS_CAGRI_IPUCU
     return ISLEV_DEGIL_IPUCLARI.get(tur, "Yalnızca tanımlı işlevleri çağırabilirsin.")
@@ -2866,13 +2962,13 @@ def kisitlamalari_uygula(degerler, guvenli_mod=False, bitis_zamani=None):
     def sinirli_bekle(saniye):
         if not isinstance(saniye, (int, float, Decimal, Fraction)):
             raise sayi_beklenir("Bekleme süresi bir sayı olmalıdır.", saniye)
-        time.sleep(min(max(0, float(saniye)), _kalan_sure(bitis_zamani)))
+        dinlen(min(max(0, float(saniye)), _kalan_sure(bitis_zamani)))
 
     def sinirli_kuyruk(kapasite=0):
         return PetekKuyrugu(kapasite=kapasite, bitis_zamani=bitis_zamani)
 
     def sinirli_ari(islev, *argumanlar):
-        return AriGorevi(islev, list(argumanlar), bitis_zamani=bitis_zamani)
+        return AriGorevi(arinin_isi(islev), list(argumanlar), bitis_zamani=bitis_zamani)
 
     for ad, islev in (
         ("bekle", sinirli_bekle),

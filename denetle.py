@@ -119,10 +119,13 @@ from petek.calisma import (
     ortaklik_koku, ortaklik_hata_bilgisi, islev_degil_ipucu, islev_degil_iletisi, modul_disi_ipucu, nokta_ipucu,
     SABIT_IPUCU, KENDINI_YUKLEME_IPUCU, _gercek_dosya_yolu,
     Kume, islem, tekli, icinde, sira_al, sira_ata, sira_coz, dilim, gez, aralik_degerleri, tekrar_sayisi, turkce_tur_adi,
+    nitelik_al, nitelik_ata,
     NOKTA_ERISIMI_IPUCU, NOKTA_CAGRISI_IPUCU, SOZLUK_NOKTA_CAGRISI_IPUCU, YERLESIK_NESNE_UYELERI, BOS_IPUCU,
     SISTEM_ORTAKLIK_HATA_MESAJI, SISTEM_ORTAKLIK_HATA_IPUCU,
 )
-from petek.kesin_hata import SABIT_YOK, kalip_ornekleri, kesin_hata, sabit_degeri, temsilciler, yerlesik_hatasi
+from petek.kesin_hata import (
+    SABIT_YOK, YERLESIK_NESNE_TURLERI, kalip_ornekleri, kesin_hata, sabit_degeri, temsilciler, yerlesik_hatasi, yerlesik_nesne_ornekleri,
+)
 from petek.yerlesik import (
     _YERLESIK_ADLAR,
     YERLESIK_PARAMETRELERI,
@@ -146,7 +149,7 @@ _DENENEN_YERLESIKLER = frozenset(map(ascii_katla, (
     "json_metin",
     "karakter_sayısı", "karakterler",
     "karekök", "kes_böl", "kes_kalan", "kesir", "kesişim", "kosinüs", "küçük_harf", "küme", "kırp", "ln", "logaritma", "mutlak", "negatif_mi",
-    "ortalama", "pay", "payda", "pozitif_mi", "say", "sayı", "sayı_okunuşu", "sayı_yaz", "sağa_kaydır", "sil", "sinüs", "sola_kaydır",
+    "ortalama", "pay", "payda", "petek_kuyruğu", "pozitif_mi", "say", "sayı", "sayı_okunuşu", "sayı_yaz", "sağa_kaydır", "sil", "sinüs", "sola_kaydır",
     "sırala", "sıralan", "taban", "tanjant", "tavan", "tek_mi", "tekil", "tekilleş", "temizle", "temizlen", "ters", "terslen", "toplam",
     "süz", "süzül", "uzunluk", "yakın_mı", "yazıdan_sayı", "yuvarla", "üstel",
 )))
@@ -1582,6 +1585,9 @@ class Denetleyici:
         if isinstance(dugum, ZincirCagriDugumu):
             return "herhangi", None
 
+        if isinstance(dugum, AriGorevDugumu):
+            return "herhangi" if isinstance(dugum.cagri, EngelliCagriDugumu) else "arı_görevi", None
+
         if isinstance(dugum, CokluAtamaOgesiDugumu):
             turler = self._coklu_turler[-1][self._tahminle] if self._coklu_turler else ()
             if dugum.sira < len(turler):
@@ -1606,6 +1612,11 @@ class Denetleyici:
         tur, _ = self._tahminli_tur(alici, kapsam)
         return None if tur in self._kalip_adlari else deger_turu(tur)
 
+    def _yerlesik_nesne(self, alici, kapsam):
+        """Arı görevi ya da petek kuyruğu olduğu belli olan alıcının tür adı; yoksa None. Üyelerini nitelik_al bilir."""
+        tur = self._tahminli_tur(alici, kapsam)[0]
+        return tur if tur in YERLESIK_NESNE_TURLERI else None
+
     def _tahminli_tur(self, dugum, kapsam):
         """İfadenin (türü, varsa değişmez değeri); türü bildirilmemiş adlarda o anda gösterdikleri değerin türüyle."""
         dis, self._tahminle = self._tahminle, True
@@ -1622,7 +1633,7 @@ class Denetleyici:
         ('yaz(1) + 2') bilinir."""
         if isinstance(dugum, (BosDugumu, IslevCagrisiDugumu)) and self._tahminli_tur(dugum, kapsam)[0] == "boş":
             return "boş"
-        tur = self._alici_turu(dugum, kapsam)
+        tur = self._alici_turu(dugum, kapsam) or self._yerlesik_nesne(dugum, kapsam)
         return "hücre" if tur is None and self._alici_kalip_sembolu(dugum, kapsam) is not None else tur
 
     def _ornekler(self, dugum, kapsam):
@@ -1830,7 +1841,11 @@ class Denetleyici:
         """Yerleşik işlevin çağrısı: argümanlarının türü belliyse ve hiçbir değerde çalışmıyorsa bildirir. argumanlar: 'x.f(a)'
         yazımında alıcıyla birlikte."""
         self._geri_cagri_denetle(ad, d, argumanlar, kapsam)
-        if self._yakalaniyor or ascii_katla(ad) not in _DENENEN_YERLESIKLER or any(isinstance(a, AdliArgumanDugumu) for a in argumanlar):
+        adli_mi = any(isinstance(a, AdliArgumanDugumu) for a in argumanlar)
+        if adli_mi and not self._yakalaniyor and ad not in YERLESIK_PARAMETRELERI \
+                and getattr(_yerlesik_ortami().get(ad), "_petek_bilgi", None) is None:
+            self.hata_ekle(f"'{ad}' yerleşik işlevi adlı argüman desteklemiyor.", satir=d.satir, sutun=d.sutun)
+        if self._yakalaniyor or ascii_katla(ad) not in _DENENEN_YERLESIKLER or adli_mi:
             return
         sabitler = [sabit_degeri(a) for a in argumanlar]
         if any(s is SABIT_YOK or not _kucuk_mu(s) for s in sabitler):
@@ -2280,6 +2295,7 @@ class Denetleyici:
         elif isinstance(d, KullanDugumu):
             self._ziyaret_Kullan(d, kapsam)
         elif isinstance(d, AriGorevDugumu):
+            (d.cagri.cagri if isinstance(d.cagri, EngelliCagriDugumu) else d.cagri).arida = True
             self._ziyaret(d.cagri, kapsam)
         elif isinstance(d, SuresinceDugumu):
             self._ziyaret_Suresince(d, kapsam)
@@ -2848,6 +2864,10 @@ class Denetleyici:
             if not yazma:
                 self._kalip_uyesi_denetle(kalip, ad, d, kapsam)
             return
+        nesne = self._yerlesik_nesne(alici, kapsam)
+        if nesne:
+            self._kesinse_bildir(d, (lambda n: nitelik_ata(n, ad, 0)) if yazma else (lambda n: nitelik_al(n, ad)), yerlesik_nesne_ornekleri(nesne))
+            return
         tur = self._alici_turu(alici, kapsam)
         if tur is not None:
             if tur == "sözlük":
@@ -2894,14 +2914,16 @@ class Denetleyici:
             mesaj=f"'{ad}' bir işlev değildir ({tur} türünde).",
             satir=d.satir,
             sutun=d.sutun,
-            ipucu=islev_degil_ipucu(None if modul_uyesi else ad, tur, not cagri.argumanlar) if cagri else self._nokta_ipucu(ad, kapsam, cagri_mi=True),
+            ipucu=islev_degil_ipucu(None if modul_uyesi else ad, tur, not cagri.argumanlar, getattr(cagri, "arida", False))
+            if cagri else self._nokta_ipucu(ad, kapsam, cagri_mi=True),
         )
         return True
 
     def _argumanlari_denetle(self, d, sembol, alici=0):
         """Çağrının argümanlarını çalışma anının işlevi bağlar (calisma.parametreleri_bagla); eksik, fazla, yinelenen ya da adı
         yanlış argüman onun iletisiyle bildirilir. sembol: çağrılan işlev, metot ya da kalıp; YERLESIK_PARAMETRELERI'ndeki
-        yerleşikte adı. alici: argümanlardan önce verilen alıcının sayısı ('x.f(a)': 1)."""
+        yerleşikte adı, arının ve kuyruğun metodunda _petek_bilgi'si. alici: argümanlardan önce verilen alıcının sayısı
+        ('x.f(a)': 1)."""
         kalip_mi = False
         if isinstance(sembol, KalipSembolu):
             kurucu = next((sembol.metotlar[k] for k in KURUCU_ADLARI if k in sembol.metotlar), None)
@@ -2913,7 +2935,7 @@ class Denetleyici:
         elif isinstance(sembol, (IslevSembolu, IslevTanimDugumu)):
             ad, parametreler, varsayilanlar = sembol.ad, sembol.parametreler, sembol.varsayilanlar
         else:
-            ad, bilgi = sembol, YERLESIK_PARAMETRELERI[sembol]
+            ad, bilgi = sembol if isinstance(sembol, tuple) else (sembol, YERLESIK_PARAMETRELERI[sembol])
             parametreler, varsayilanlar = [p for p, _ in bilgi], [p for p, v in bilgi if v is not _VARSAYILAN_YOK]
         adli = [(a.ad, None, a.satir, a.sutun) for a in d.argumanlar if isinstance(a, AdliArgumanDugumu)]
         try:
@@ -2927,7 +2949,12 @@ class Denetleyici:
     def _nokta_cagrisini_denetle(self, d, kapsam):
         """Kalıp örneği olduğu bilinmeyen alıcıda 'x.ad(…)': 'ad' görünen bir işlev değilse ve alıcının üyesi olamıyorsa hatadır."""
         ad, alici = d.hedef.nitelik, d.hedef.hedef
-        tur = self._alici_turu(alici, kapsam)
+        nesne = self._yerlesik_nesne(alici, kapsam)
+        uye_hatasi = kesin_hata(lambda n: nitelik_al(n, ad), yerlesik_nesne_ornekleri(nesne)) if nesne else None
+        if nesne and not uye_hatasi:
+            self._argumanlari_denetle(d, nitelik_al(yerlesik_nesne_ornekleri(nesne)[0], ad)._petek_bilgi)
+            return
+        tur = nesne or self._alici_turu(alici, kapsam)
         # x.alan_daş(y) iki nesnenin 'alan' değerini karşılaştırır: üye olan, adın köküdür
         uye_olabilir = self._nitelik_adlari is None or not self._nitelik_adlari[1].isdisjoint((ad, ortaklik_koku(ad)))
         if tur is None and uye_olabilir:
@@ -2949,6 +2976,9 @@ class Denetleyici:
             return
         if tur is None:
             self._bilinmeyen_niteligi_bildir(d.hedef, kapsam, cagri_mi=True)
+            return
+        if uye_hatasi:
+            self._kesinse_bildir(d.hedef, lambda n: nitelik_al(n, ad), yerlesik_nesne_ornekleri(nesne))
             return
         if tur == "sözlük":
             mesaj = f'Sözlükte nokta erişimi desteklenmiyor; {getattr(alici, "ad", None) or "sözlük"}["{ad}"](...) yaz.'
@@ -3088,7 +3118,8 @@ class Denetleyici:
             else:
                 tur = self._alici_turu(d.hedef, kapsam)  # adsız hedef: 2(3 + 4), l[0](1)
                 if tur not in (None, "işlev"):
-                    self.hata_ekle(mesaj=islev_degil_iletisi("işlev", tur), satir=d.satir, sutun=d.sutun, ipucu=islev_degil_ipucu(tur=tur, bos_cagri=not d.argumanlar))
+                    self.hata_ekle(mesaj=islev_degil_iletisi("işlev", tur), satir=d.satir, sutun=d.sutun,
+                                   ipucu=islev_degil_ipucu(None, tur, not d.argumanlar, getattr(d, "arida", False)))
         else:
             islev_adi = d.hedef.ad
             sembol = kapsam.bul(islev_adi)

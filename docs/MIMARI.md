@@ -63,6 +63,7 @@ Aynı program hangi yoldan çalışırsa çalışsın aynı sonucu vermelidir. B
 | `kesin_hata.py` | Her değerde hata veren işlemi, türün temsilci değerleriyle çalışma anı işlevlerini deneyerek bulur; denetleyici ve derleyici ortak kullanır. |
 | `tur_cikarimi.py` | Tür yazılmamış kod için tür çıkarımı: sabit noktalı, akışa duyarsız, liste öğeleri için birleşim-bul (union-find), monomorflaştırma. |
 | `ic_islev.py` | İşlevin içinde tanımlanan işlevleri, yakaladıkları değişkenlerle birlikte dosya düzeyine taşır; `tur_cikarimi.py` çözümlemeden önce çağırır. |
+| `arilar.py` | `arı başlat`, `arı_başlat` ve `petek_kuyruğu`nu gizli kalıplara ve işlevlere indirger; `tur_cikarimi.py` çözümlemeden önce çağırır. C karşılığı `c_arka_uc.C_ARILAR`. |
 | `c_arka_uc.py` | C11 kod üreteci ve gömülü C çalışma anı; `petek derle`. |
 | `asm_arka_uc.py` | Sistem kipi için doğrudan x86-64 Assembly arka ucu. |
 | `cizim.py` | Arı Çizim motoru: terminal önizlemesi ve SVG çıktısı. |

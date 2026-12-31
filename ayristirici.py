@@ -877,9 +877,16 @@ class SuresinceDugumu(Dugum):
 
 
 class AriGorevDugumu(Dugum):
+    """cagri: IslevCagrisiDugumu ya da onu engelleyen EngelliCagriDugumu ('arı başlat f', 'arı başlat f()' olarak kurulur)."""
     def __init__(self, cagri, satir=0, sutun=0):
         super().__init__(satir, sutun)
         self.cagri = cagri
+
+    @property
+    def ari_adi(self):
+        """Arının görünen adı: çağrılan işlevin ya da metodun adı."""
+        hedef = (self.cagri.cagri if isinstance(self.cagri, EngelliCagriDugumu) else self.cagri).hedef
+        return getattr(hedef, "ad", None) or getattr(hedef, "nitelik", None) or "işçi_arı"
 
     def __repr__(self):
         return f"ArıGörev({self.cagri})"
@@ -4088,6 +4095,16 @@ class SozdizimCozumleyici:
         if self._eslesiyor_mu(BelirtecTuru.BASLAT):
             self._ilerle()  # 'başlat'
         cagri = self._ifade()
+        ic = cagri.cagri if isinstance(cagri, EngelliCagriDugumu) else cagri
+        if not isinstance(ic, IslevCagrisiDugumu):  # 'arı başlat f', 'arı başlat f()' demektir
+            cagri = ic = IslevCagrisiDugumu(ic, [], satir=ic.satir, sutun=ic.sutun)
+        if isinstance(ic.hedef, NitelikErisimDugumu) and ic.hedef.nitelik == "bekle" and isinstance(ic.hedef.hedef, IslevCagrisiDugumu):
+            ad = getattr(ic.hedef.hedef.hedef, "ad", None) or getattr(ic.hedef.hedef.hedef, "nitelik", None) or "işlev"
+            raise SozdizimHatasi(
+                mesaj=f"Buradaki '.bekle()' arıyı değil, '{ad}(...)' çağrısının sonucunu bekler.",
+                satir=ic.hedef.satir, sutun=ic.hedef.sutun, dosya_adi=self.dosya_adi, kaynak_kod=self.kaynak_kod,
+                ipucu=f"Arının sonucu için arıyı parantez içinde başlat: (arı başlat {ad}(...)).bekle()"
+            )
         return AriGorevDugumu(cagri, satir=b_ari.satir, sutun=b_ari.sutun)
 
     def _satirda_belirtec_var_mi(self, aranan_tur):

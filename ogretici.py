@@ -2069,6 +2069,7 @@ def _motor_verisi():
         },
         "islev_degil_ipuclari": dict(calisma.ISLEV_DEGIL_IPUCLARI),
         "bos_cagri_ipucu": calisma.BOS_CAGRI_IPUCU,
+        "ari_hedefi_ipucu": calisma.ARI_HEDEFI_IPUCU,
         "sabit_ipucu": calisma.SABIT_IPUCU,
         "cekim_ekleri": list(hata_modulu._TURKCE_CEKIM_EKLERI),
         "yasak_sistem_donusumleri": sorted(EGITIMDE_YASAK_SISTEM_DONUSUMLERI),

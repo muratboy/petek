@@ -2873,7 +2873,15 @@ class SozdizimCozumleyici {
   ariDeyimi() {
     const bA = this.ilerle();
     if (this.es("BASLAT")) this.ilerle();
-    const cagri = this.ifade();
+    let cagri = this.ifade();
+    let ic = cagri.tur === "EngelliCagriDugumu" ? cagri.cagri : cagri;
+    if (ic.tur !== "IslevCagrisiDugumu") cagri = ic = D.Cagri(ic, [], ic.satir, ic.sutun);   // 'arı başlat f', 'arı başlat f()' demektir
+    const h = ic.hedef;
+    if (h.tur === "NitelikErisimDugumu" && h.nitelik === "bekle" && h.hedef.tur === "IslevCagrisiDugumu") {
+      const ad = h.hedef.hedef.ad || h.hedef.hedef.nitelik || "işlev";
+      throw this.hata(`Buradaki '.bekle()' arıyı değil, '${ad}(...)' çağrısının sonucunu bekler.`, h,
+        `Arının sonucu için arıyı parantez içinde başlat: (arı başlat ${ad}(...)).bekle()`);
+    }
     return D.AriGorev(cagri, bA.satir, bA.sutun);
   }
   satirdaBelirtecVarMi(aranan) {
@@ -4225,6 +4233,7 @@ function kopya(v) {           // yerlesik.yerlesik_kopya: aynı nesne bir kez ko
   const yeniler = new Map(), sira = [];
   const al = x => {
     if (x === null || typeof x !== "object" || x instanceof Ondalik || x instanceof Kesir || cagrilabilirMi(x)) return x;
+    if (x instanceof AriGorevi || x instanceof PetekKuyrugu) return x;   // kopya aynı arıyı, aynı kuyruğu gösterir
     let y = yeniler.get(x);
     if (y === undefined) {
       if (x instanceof OrnekNesnesi) y = new OrnekNesnesi(x.kalip);
@@ -4513,12 +4522,13 @@ function yerlesikIslevMi(ad) {
   if (yerlesikIslevAdlari === null) yerlesikIslevAdlari = new Set(VERI.yerlesikler.filter(([, k]) => k.t !== "ondalik").map(([a]) => a));
   return yerlesikIslevAdlari.has(ad);
 }
-function islevDegilIpucu(ad, tur = null, bosCagri = false) {
+function islevDegilIpucu(ad, tur = null, bosCagri = false, arida = false) {
   if (ad !== null) {
     if (yerlesikIslevMi(ad)) {
       return `'${ad}' adlı değişken yerleşik '${ad}' işlevinin üstünü örtüyor. Değişkene başka bir ad ver; örneğin '${ad}_değeri'.`;
     }
   }
+  if (arida && tur !== "boş") return VERI.ari_hedefi_ipucu;
   if (bosCagri && tur !== "boş") return VERI.bos_cagri_ipucu;
   return sahip(VERI.islev_degil_ipuclari, tur) ? VERI.islev_degil_ipuclari[tur] : "Yalnızca tanımlı işlevleri çağırabilirsin.";
 }
@@ -5224,41 +5234,8 @@ class Yorumlayici {
       if (nesne.metotlar.has(ad)) return nesne.metotlar.get(ad);
       throw czh(`'${nesne.ad}' kalıbında '${ad}' metodu bulunamadı.`);
     }
-    if (nesne instanceof AriGorevi) {
-      if (ad === "bekle") return ariBekleIslevi(nesne);
-      if (ad === "bitti_mi" || ad === "bittiMi") return new YerlesikIslev("bitti_mi", () => true, null, { p: [], v: false });
-      if (ad === "sonuc") return new YerlesikIslev("sonuc", () => nesne.sonuc, null, { p: [], v: false });
-      throw czh(`Arı görevinde '${ad}' özelliği bulunamadı. (Kullanılabilir: bekle, bitti_mi, sonuc)`);
-    }
-    if (nesne instanceof PetekKuyrugu) {
-      if (ad === "koy" || ad === "ekle") {
-        return new YerlesikIslev("koy", (y, [oge]) => {
-          if (nesne.kapasite > 0n && BigInt(nesne.q.length) >= nesne.kapasite) {
-            ret("Dolu kuyrukta bekleme (eşzamanlılık) çevrimdışı motorda desteklenmiyor");
-          }
-          nesne.q.push(oge);
-          return oge;
-        }, null, { p: [["oge", false]], v: false });
-      }
-      if (ad === "al" || ad === "getir") {
-        return new YerlesikIslev("al", (y, [bekle, zamanAsimi]) => {
-          const b = bekle === undefined ? true : dogruMu(bekle);
-          if (nesne.q.length === 0) {
-            if (b) ret("Boş kuyruktan okumada bekleme (eşzamanlılık) çevrimdışı motorda desteklenmiyor");
-            return null;
-          }
-          void zamanAsimi;
-          return nesne.q.shift();
-        }, null, { p: [["bekle", true], ["zaman_asimi", true]], v: false });
-      }
-      if (ad === "boyut" || ad === "uzunluk") {
-        return new YerlesikIslev("boyut", () => BigInt(nesne.q.length), null, { p: [], v: false });
-      }
-      if (ad === "bos_mu" || ad === "bosMu" || ad === "boş_mu" || ad === "boşMu") {
-        return new YerlesikIslev("bos_mu", () => nesne.q.length === 0, null, { p: [], v: false });
-      }
-      throw czh(`Petek kuyruğunda '${ad}' özelliği bulunamadı. (Kullanılabilir: koy, al, boyut, bos_mu)`);
-    }
+    if (nesne instanceof AriGorevi) return ariYontemi(nesne, ad);
+    if (nesne instanceof PetekKuyrugu) return kuyrukYontemi(nesne, ad);
     if (nesne instanceof Sozluk) {
       if (nesne.modul) {
         if (nesne.var(ad)) return nesne.al(ad);
@@ -5357,7 +5334,8 @@ class Yorumlayici {
     }
     return true;
   }
-  z_IslevCagrisiDugumu(d, oncedenAlici = YOK, yakalananIlk = null) {
+  // ertele: hedef ve argümanlar hesaplanır, çağrı yapılmaz; onu sonra yapacak işlev döner ('arı başlat')
+  z_IslevCagrisiDugumu(d, oncedenAlici = YOK, yakalananIlk = null, ertele = false) {
     let ufcsAlici = YOK, yerlesikParamAra = true, hedef, hedefAdi;
     if (d.hedef.tur === "DegiskenDugumu") {
       hedefAdi = d.hedef.ad;
@@ -5369,7 +5347,8 @@ class Yorumlayici {
           if (kb.var && cagrilabilirMi(kb.deger)) {
             const [konumsal, adli] = this.argumanlariDegerlendir(d);
             if (yakalananIlk !== null && konumsal.length) yakalananIlk.push(konumsal[0]);
-            return this.ortaklikIslevCagir(hedefAdi, kok, kb.deger, konumsal, adli, d, false);
+            const cagri = () => this.ortaklikIslevCagir(hedefAdi, kok, kb.deger, konumsal, adli, d, false);
+            return ertele ? cagri : cagri();
           }
         }
         hedef = this.degiskenOku(d.hedef, true);
@@ -5387,7 +5366,8 @@ class Yorumlayici {
           const kb = kok !== null ? this.ortam.bul(kok) : { var: false };
           if (kok !== null && kb.var && cagrilabilirMi(kb.deger)) {
             const [konumsal, adli] = this.argumanlariDegerlendir(d);
-            return this.ortaklikIslevCagir(hedefAdi, kok, kb.deger, [alici, ...konumsal], adli, d, true);
+            const cagri = () => this.ortaklikIslevCagir(hedefAdi, kok, kb.deger, [alici, ...konumsal], adli, d, true);
+            return ertele ? cagri : cagri();
           }
           if (hedefAdi === "eklen") {
             throw tanimsizAdHatasi(hedefAdi, null, d.hedef.satir, d.hedef.sutun, this.dosya, this.kaynak, true);
@@ -5411,12 +5391,14 @@ class Yorumlayici {
             if (kok !== null) {
               if (alici instanceof OrnekNesnesi && alici.nitelikler.has(kok)) {
                 const [konumsal, adli] = this.argumanlariDegerlendir(d);
-                return this.ortaklikAlanCagir(hedefAdi, kok, alici, konumsal, adli, d);
+                const cagri = () => this.ortaklikAlanCagir(hedefAdi, kok, alici, konumsal, adli, d);
+                return ertele ? cagri : cagri();
               }
               const kb = this.ortam.bul(kok);
               if (kb.var && cagrilabilirMi(kb.deger)) {
                 const [konumsal, adli] = this.argumanlariDegerlendir(d);
-                return this.ortaklikIslevCagir(hedefAdi, kok, kb.deger, [alici, ...konumsal], adli, d, true);
+                const cagri = () => this.ortaklikIslevCagir(hedefAdi, kok, kb.deger, [alici, ...konumsal], adli, d, true);
+                return ertele ? cagri : cagri();
               }
             }
             if (hedefAdi === "eklen") {
@@ -5433,12 +5415,13 @@ class Yorumlayici {
     if (!cagrilabilirMi(hedef)) {
       throw czh(islevDegilIletisi(hedefAdi, turAdi(hedef)),
         { satir: d.satir, sutun: d.sutun, dosya: this.dosya, kaynak: this.kaynak,
-          ipucu: islevDegilIpucu(d.hedef.tur === "DegiskenDugumu" ? hedefAdi : null, turAdi(hedef), !d.argumanlar.length) });
+          ipucu: islevDegilIpucu(d.hedef.tur === "DegiskenDugumu" ? hedefAdi : null, turAdi(hedef), !d.argumanlar.length, ertele) });
     }
     const [kArgs, adli] = this.argumanlariDegerlendir(d);
     const konumsal = ufcsAlici === YOK ? kArgs : [ufcsAlici, ...kArgs];
     if (yakalananIlk !== null && konumsal.length) yakalananIlk.push(konumsal[0]);
     const aliciIfadesi = (d.hedef.tur === "NitelikErisimDugumu" && d.hedef.hedef.tur === "DegiskenDugumu") ? d.hedef.hedef.ad : null;
+    if (ertele) return () => this.hedefiCagir(hedef, hedefAdi, konumsal, adli, d, yerlesikParamAra, aliciIfadesi);
     return this.hedefiCagir(hedef, hedefAdi, konumsal, adli, d, yerlesikParamAra, aliciIfadesi);
   }
   yerlesikCagir(hedef, hedefAdi, konumsal, adli, d, yerlesikParamAra, aliciIfadesi) {
@@ -5586,21 +5569,10 @@ class Yorumlayici {
     if (f instanceof YerlesikIslev) return this.yerlesikGeriCagir(f, args);
     ret("Desteklenmeyen çağrılabilir değer");
   }
-  ariBaslat(islev, args, ad) {
+  ariBaslat(is, ad) {   // tarayıcıda iş parçacığı yok: arı, başlatıldığı yerde işini bitirir
     const g = new AriGorevi(ad);
-    if (islev instanceof KullaniciIslevi) {
-      if (args.length !== islev.parametreler.length) ret("Arı görevinde parametre sayısı uyuşmazlığı");
-    } else if (islev instanceof BagliMetot) {
-      const p = islev.islev.parametreler;
-      const n = (p.length && (p[0] === "bu" || p[0] === "kendisi")) ? p.length - 1 : p.length;
-      if (args.length !== n) ret("Arı görevinde parametre sayısı uyuşmazlığı");
-    } else ret("Arı görevi yalnız kullanıcı işlevleriyle destekleniyor");
-    try {
-      g.sonuc = (islev instanceof KullaniciIslevi) ? this.kullaniciCagir(islev, args, [], 0, 0)
-        : this.bagliMetotCagir(islev, args, [], 0, 0);
-    } catch (e) {
-      if (e instanceof PHata) g.hata = e; else throw e;
-    }
+    try { g.sonuc = is(); }
+    catch (e) { if (e instanceof PHata) g.hata = e; else throw e; }
     return g;
   }
   z_KisaIslevDugumu(d) {
@@ -5932,17 +5904,7 @@ class Yorumlayici {
       if (dogruMu(this.yorumla(c.kosul))) return null;
       c = c.cagri;
     }
-    let islev, args, ad;
-    if (c.tur === "IslevCagrisiDugumu") {
-      islev = this.yorumla(c.hedef);
-      args = c.argumanlar.map(a => { if (a.tur === "AdliArgumanDugumu") ret("Arı görevinde adlı argüman"); return this.yorumla(a); });
-      ad = c.hedef.tur === "DegiskenDugumu" ? c.hedef.ad : "işçi_arı";
-    } else {
-      islev = this.yorumla(c);
-      args = [];
-      ad = c.tur === "DegiskenDugumu" ? c.ad : "işçi_arı";
-    }
-    return this.ariBaslat(islev, args, String(ad));
+    return this.ariBaslat(this.z_IslevCagrisiDugumu(c, YOK, null, true), c.hedef.ad || c.hedef.nitelik || "işçi_arı");
   }
   ciktiMetni() {
     let c = this.stdout.join("");
@@ -6778,8 +6740,45 @@ function rastgeleTam(alt, ust) {
   if (fark > 9007199254740991n) ret("Çok geniş rastgele aralık");
   return alt + BigInt(Math.floor(Math.random() * (Number(fark) + 1)));
 }
-function ariBekleIslevi(g) {
-  return new YerlesikIslev("bekle", () => { if (g.hata) throw g.hata; return g.sonuc; }, null, { p: [["zaman_asimi", true]], v: false });
+function beklemeSuresi(s) {   // beklenen arı işini bitirmiştir, uyku da sürmez: yalnız değerin türü denetlenir
+  if (!sayiMi(s) && !(s instanceof Kesir)) throw sayiBeklenir("Bekleme süresi bir sayı olmalıdır.", s);
+}
+function nesneYontemi(adlar, parametreler, uygula) {   // arı görevinin ve kuyruğun yöntemi (yerlesik.py: _petek_bilgi, _petek_adlari)
+  const f = new YerlesikIslev(adlar[0], uygula, [adlar[0], parametreler]);
+  for (const ad of adlar) f.adlar.add(ad);
+  return f;
+}
+function ariYontemi(g, ad) {
+  if (ad === "bekle") {
+    return nesneYontemi(["bekle"], [["zaman_aşımı", null]], (y, [sure]) => {
+      if (sure !== null) beklemeSuresi(sure);
+      if (g.hata) throw g.hata;
+      return g.sonuc;
+    });
+  }
+  if (ad === "bitti_mi" || ad === "bittiMi") return nesneYontemi(["bitti_mi", "bittiMi"], [], () => true);
+  if (ad === "sonuç" || ad === "sonuc") return nesneYontemi(["sonuç", "sonuc"], [], () => g.sonuc);
+  throw czh(`Arı görevinde '${ad}' özelliği bulunamadı. (Kullanılabilir: bekle, bitti_mi, sonuç)`);
+}
+function kuyrukYontemi(k, ad) {
+  if (ad === "koy" || ad === "ekle") {
+    return nesneYontemi(["koy", "ekle"], [["değer", { yok: true }]], (y, [deger]) => {
+      if (k.kapasite > 0n && BigInt(k.q.length) >= k.kapasite) ret("Dolu kuyrukta bekleme (eşzamanlılık) çevrimdışı motorda desteklenmiyor");
+      k.q.push(deger);
+      return deger;
+    });
+  }
+  if (ad === "al" || ad === "getir") {
+    return nesneYontemi(["al", "getir"], [["bekle", true], ["zaman_aşımı", null]], (y, [bekle, sure]) => {
+      if (sure !== null) beklemeSuresi(sure);
+      if (k.q.length) return k.q.shift();
+      if (sure === null && dogruMu(bekle)) ret("Boş kuyruktan okumada bekleme (eşzamanlılık) çevrimdışı motorda desteklenmiyor");
+      return null;   // arılar işini bitirmiştir: süre dolana dek kuyruğa kimse bir şey koymaz
+    });
+  }
+  if (ad === "boyut" || ad === "uzunluk") return nesneYontemi(["boyut", "uzunluk"], [], () => BigInt(k.q.length));
+  if (["boş_mu", "bos_mu", "boşMu", "bosMu"].includes(ad)) return nesneYontemi(["boş_mu", "bos_mu", "boşMu", "bosMu"], [], () => k.q.length === 0);
+  throw czh(`Petek kuyruğunda '${ad}' özelliği bulunamadı. (Kullanılabilir: koy, al, boyut, boş_mu)`);
 }
 function kapaliIslev(ad) {
   return new YerlesikIslev("kapali", () => {
@@ -7525,13 +7524,18 @@ const UYGULAMALAR = {
     if (h instanceof Kume) return h.varMi(a);
     return false;
   },
-  sinirli_bekle: (y, [s]) => { if (!sayiMi(s)) throw sayiBeklenir("Bekleme süresi bir sayı olmalıdır.", s); return null; },
-  sinirli_ari: (y, a) => y.ariBaslat(a[0], a.slice(1), "İşçi Arı"),
+  sinirli_bekle: (y, [s]) => { beklemeSuresi(s); return null; },
+  sinirli_ari: (y, [islev, ...args]) => {   // calisma.arinin_isi
+    if (!cagrilabilirMi(islev)) {
+      throw czh(`'arı_başlat' işlevinin ilk argümanı bir işlev olmalıdır, ${turAdi(islev)} verildi.`,
+        { ipucu: "İşlevi parantezsiz ver, argümanlarını ardından yaz: arı_başlat(topla, 2, 3)" });
+    }
+    return y.ariBaslat(() => y.geriCagir(islev, args), "İşçi Arı");
+  },
   sinirli_kuyruk: (y, [kapasite]) => {
-    if (kapasite === undefined) return new PetekKuyrugu(0n);
-    if (typeof kapasite === "boolean") return new PetekKuyrugu(kapasite ? 1n : 0n);
-    if (typeof kapasite === "bigint") return new PetekKuyrugu(kapasite);
-    ret("petek_kuyruğu: tamsayı olmayan kapasite");
+    const goz = kapasite === undefined ? 0n : tamsayiyaDonustur(kapasite);
+    if (goz === null) throw sayiBeklenir("Kuyruğun kapasitesi bir tam sayı olmalıdır.", kapasite);
+    return new PetekKuyrugu(goz);
   },
   yerlesik_json_coz: (y, [m]) => pyJsonLoads(m),
   yerlesik_json_metin: (y, [d, g]) => pyJsonDumps(d, g === undefined ? null : g),

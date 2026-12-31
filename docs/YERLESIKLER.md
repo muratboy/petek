@@ -340,7 +340,7 @@ Doğrulama geçti.
 | `temizle()` | Terminal ekranını temizler. |
 | `argümanlar()` | Betiğe (ya da derlenmiş programa) komut satırından verilen argümanların listesi. |
 | `ortam_al(ad, varsayılan=boş)` | Ortam değişkeninin değerini döndürür; tanımlı değilse `varsayılan`. |
-| `çıkış(kod=0)` | Programı belirtilen tam sayı çıkış koduyla hemen sonlandırır (`dene ... yakala` ile yakalanmaz). |
+| `çıkış(kod=0)` | Programı belirtilen tam sayı çıkış koduyla hemen sonlandırır (`dene ... yakala` ile yakalanmaz). İşçi arının içinde de bütün programı sonlandırır. |
 | `hata_yaz(değer, ...)` | Değerleri aralarına boşluk koyarak standart hataya (`stderr`) yazar ve satır atlar. |
 | `komut_çalıştır(komut, zaman_aşımı=boş, girdi=boş)` | Dış programı **kabuk kullanmadan** argüman listesiyle (`["echo", "merhaba"]`) çalıştırır; `{"kod": tam, "çıktı": metin, "hata": metin}` döndürür. `girdi` programın okuyacağı metindir (verilmezse girdi boştur); `zaman_aşımı` saniye cinsindendir. |
 
@@ -478,8 +478,8 @@ ekrana_çiz(20, 6)
 
 | İşlev | Ne yapar |
 |---|---|
-| `arı_başlat(işlev, argüman, ...)` | İşlevi arka planda çalıştırır; `arı başlat işlev(...)` yazımıyla aynı. Dönen arının yöntemleri: `bekle()` (bitmesini bekler, sonucu verir), `bitti_mi()`. |
-| `petek_kuyruğu(kapasite=0)` | Arılar arasında güvenli veri aktarımı için kuyruk. Yöntemleri: `koy(değer)`, `al()`, `boyut()`, `boş_mu()`. |
+| `arı_başlat(işlev, argüman, ...)` | İşlevi arka planda çalıştırır; `arı başlat işlev(...)` yazımıyla aynı. Dönen arının metotları: `bekle(zaman_aşımı=boş)` (bitmesini bekler, sonucunu verir; arıda çıkan hatayı bildirir; verilen saniye dolarsa `boş`), `bitti_mi()`, `sonuç()` (beklemez; bitmediyse `boş`). |
+| `petek_kuyruğu(kapasite=0)` | Arılar arasında güvenli veri aktarımı için kuyruk; kapasite 0 ise sınırsızdır. Metotları: `koy(değer)` (kuyruk doluysa yer açılmasını bekler), `al(bekle=doğru, zaman_aşımı=boş)` (kuyruk boşsa değer bekler; `al(yanlış)` beklemez, değer yoksa `boş`), `boyut()`, `boş_mu()`. |
 
 Örnek: [Dil Rehberi → İşçi arılar](DIL_REHBERI.md#21-i̇şçi-arılar).
 

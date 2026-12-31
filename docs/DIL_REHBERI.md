@@ -1519,7 +1519,7 @@ renk("altın")
 
 ## 21. İşçi arılar
 
-Bir işlevi arka planda çalıştırmak için `arı başlat işlev(...)` (ya da `arı_başlat(işlev, ...)`) yazılır; dönen arının `bekle()` metodu işin bitmesini bekleyip sonucunu verir. Arılar arasında veri alışverişi için `petek_kuyruğu()` kullanılır (`koy`, `al`). Arılar iş parçacığıdır; sırayla dönüşümlü çalışır, aynı anda birden çok çekirdeği kullanmaz.
+Bir işlevi arka planda çalıştırmak için `arı başlat işlev(...)` (ya da `arı_başlat(işlev, ...)`) yazılır; program işin bitmesini beklemeden sonraki satıra geçer. Dönen arının `bekle()` metodu işin bitmesini bekleyip sonucunu verir. Arılar arasında veri alışverişi için `petek_kuyruğu()` kullanılır (`koy`, `al`).
 
 ```petek
 kuyruk = petek_kuyruğu()
@@ -1538,6 +1538,43 @@ yaz(sırala([kuyruk.al(), kuyruk.al()]))
 36
 ["birinci bitti", "ikinci bitti"]
 ```
+
+| Yazım | Ne yapar |
+|---|---|
+| `a.bekle()` | İşin bitmesini bekler, sonucunu verir |
+| `a.bekle(0.5)` | En çok yarım saniye bekler; iş bitmediyse `boş` verir |
+| `a.bitti_mi()` | İş bittiyse `doğru` verir; beklemez |
+| `a.sonuç()` | İş bittiyse sonucunu, bitmediyse `boş` verir; beklemez |
+| `kuyruk.koy(değer)` | Değeri kuyruğun sonuna koyar |
+| `kuyruk.al()` | Baştaki değeri alır; kuyruk boşsa değer gelmesini bekler |
+| `kuyruk.al(yanlış)` | Beklemez; kuyruk boşsa `boş` verir |
+| `kuyruk.al(doğru, 0.5)` | En çok yarım saniye bekler; değer gelmezse `boş` verir |
+| `kuyruk.boyut()`, `kuyruk.boş_mu()` | Kuyrukta duran değerlerin sayısı; kuyruğun boş olup olmadığı |
+| `petek_kuyruğu(10)` | En çok 10 değer tutan kuyruk; doluyken `koy` yer açılmasını bekler |
+
+Arıda çıkan hata, sonucu istenince (`bekle()`) oluştuğu satırla birlikte bildirilir ve `dene ... yakala` ile yakalanır. `bekle()` çağrılmayan arının hatası görünmez.
+
+```petek
+işlev böl_bakalım(a, b)
+    döndür a / b
+
+arı_1 = arı başlat böl_bakalım(6, 3)
+arı_2 = arı başlat böl_bakalım(6, 0)
+yaz(arı_1.bekle())
+dene
+    yaz(arı_2.bekle())
+yakala hata
+    yaz("Arı başaramadı: {hata}")
+```
+
+```çıktı
+2
+Arı başaramadı: Sıfıra bölme hatası: Bir sayı 0'a bölünemez.
+```
+
+Program, ana bölümün son satırıyla biter; o anda çalışan arılar yarıda kalır. İşini bitirmesi gereken arı için `bekle()` yaz. `çıkış(kod)` arının içinde de bütün programı bitirir.
+
+Arılar sırayla, dönüşümlü çalışır; aynı anda birden çok çekirdeği kullanmaz. Bu yüzden uzun bir hesabı hızlandırmazlar. İşe yaradıkları yer, biri beklerken (`bekle`, `komut_çalıştır`, kuyruktan gelecek değer) ötekilerin çalışmayı sürdürmesidir.
 
 ## 22. Sınamalar: `örnekler:` ve `doğrula`
 

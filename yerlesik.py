@@ -38,7 +38,7 @@ from petek.calisma import (
     sayiyi_yaziya_cevir, yazidan_sayiya_cevir,
     egitim_bit_ve, egitim_bit_veya, egitim_bit_ozel_veya, egitim_bit_degil,
     egitim_sola_kaydir, egitim_saga_kaydir, tam_argumanlar, SistemSonuc, icinde, Kume, gez, _kesir_ondalik, ekrana_yaz, hataya_yaz,
-    esit_mi, dizide_bul, yapi_mi, TEMEL_TURLER
+    esit_mi, dizide_bul, yapi_mi, TEMEL_TURLER, arinin_isi, dinlen
 )
 from fractions import Fraction
 from petek.hata import (
@@ -765,7 +765,7 @@ def yerlesik_rastgele(alt, ust):
 
 def yerlesik_ari_baslat(islev, *argumanlar):
     """Yeni bir arka plan işçi arı görevi başlatır."""
-    return AriGorevi(islev, list(argumanlar))
+    return AriGorevi(arinin_isi(islev), list(argumanlar))
 
 
 def yerlesik_petek_kuyrugu(kapasite=0):
@@ -789,7 +789,7 @@ def yerlesik_bekle(saniye):
     """Belirtilen saniye kadar programı bekletir."""
     if not isinstance(saniye, (int, float, Decimal, Fraction)):
         raise sayi_beklenir("Bekleme süresi bir sayı olmalıdır.", saniye)
-    time.sleep(max(0, float(saniye)))
+    dinlen(max(0, float(saniye)))
     return None
 
 
@@ -3211,6 +3211,20 @@ def varsayilan_ortami_olustur():
             val._petek_adlari = frozenset(adlar[id(val)])
 
     return ortam
+
+
+# Arı görevinin ve kuyruğun yöntemleri: parametreleri ve iletilerde geçebilen adları (yerleşik işlevlerdeki gibi)
+for _yontem, _adlar, _parametreler in (
+    (AriGorevi.bekle, ("bekle",), [("zaman_aşımı", None)]),
+    (AriGorevi.bitti_mi, ("bitti_mi", "bittiMi"), []),
+    (AriGorevi.sonuc, ("sonuç", "sonuc"), []),
+    (PetekKuyrugu.koy, ("koy", "ekle"), [("değer", _VARSAYILAN_YOK)]),
+    (PetekKuyrugu.al, ("al", "getir"), [("bekle", True), ("zaman_aşımı", None)]),
+    (PetekKuyrugu.boyut, ("boyut", "uzunluk"), []),
+    (PetekKuyrugu.bos_mu, ("boş_mu", "bos_mu", "boşMu", "bosMu"), []),
+):
+    _yontem._petek_bilgi = (_adlar[0], _parametreler)
+    _yontem._petek_adlari = frozenset(_adlar)
 
 
 def deneme_ortami_olustur():

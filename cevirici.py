@@ -22,6 +22,7 @@ if "petek" not in sys.modules:
 import time
 import builtins
 import difflib
+import functools
 import keyword
 import re
 import threading
@@ -470,7 +471,7 @@ def _p_cagir(hedef, hedef_adi, args, adli_args=None, satir=0, dosya_adi="<kod>",
         raise _konumu_tamamla(ph, satir, dosya_adi, kaynak_kod)
 
 
-def _p_cagrilabilir(hedef, hedef_adi, satir=0, dosya_adi="<kod>", kaynak_kod="", bos_cagri=False):
+def _p_cagrilabilir(hedef, hedef_adi, satir=0, dosya_adi="<kod>", kaynak_kod="", bos_cagri=False, arida=False):
     """Çağrının hedefi argümanlar hesaplanmadan önce denetlenir (yorumlayıcıdaki sıra): çağrılamıyorsa argümanların yan
     etkileri ve hataları görünmeden durulur. Çevirici bu denetimi yalnız yeniden bağlanabilen adlarda ve ad olmayan
     hedeflerde üretir (bkz. _yeniden_baglanan_adlar). Ortaklık sarmalayıcısını _p_cagir çözer."""
@@ -479,7 +480,7 @@ def _p_cagrilabilir(hedef, hedef_adi, satir=0, dosya_adi="<kod>", kaynak_kod="",
     raise CalismaZamaniHatasi(
         _c.islev_degil_iletisi(hedef_adi, turkce_tur_adi(hedef)),
         satir=satir, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod,
-        ipucu=_c.islev_degil_ipucu(hedef_adi, turkce_tur_adi(hedef), bos_cagri)
+        ipucu=_c.islev_degil_ipucu(hedef_adi, turkce_tur_adi(hedef), bos_cagri, arida)
     )
 
 
@@ -494,7 +495,8 @@ class _p_NitelikPlani:
         self.kok = kok
 
 
-def _p_nitelik_hedef(alici, ad, ufcs_bulucu, satir=0, dosya_adi="<kod>", kaynak_kod="", alici_adi=None, kok_bulucu=None, bos_cagri=False):
+def _p_nitelik_hedef(alici, ad, ufcs_bulucu, satir=0, dosya_adi="<kod>", kaynak_kod="", alici_adi=None, kok_bulucu=None, bos_cagri=False,
+                     arida=False):
     """Nitelik çağrısının (x.ad(...)) hedefini argümanlar hesaplanmadan önce çözer (yorumlayıcıdaki sıra): niteliğin
     çağrılabilir değeri ya da _p_NitelikPlani (UFCS, ortaklık). Bulunamazsa ya da çağrılamıyorsa yorumlayıcının hatasını
     argümanlara geçmeden verir. Çağrıyı _p_nitelik_hedefi_cagir yapar."""
@@ -567,7 +569,7 @@ def _p_nitelik_hedef(alici, ad, ufcs_bulucu, satir=0, dosya_adi="<kod>", kaynak_
         raise CalismaZamaniHatasi(
             _c.islev_degil_iletisi(ad, turkce_tur_adi(hedef)),
             satir=satir, dosya_adi=dosya_adi, kaynak_kod=kaynak_kod,
-            ipucu=_c.islev_degil_ipucu(tur=turkce_tur_adi(hedef), bos_cagri=bos_cagri)
+            ipucu=_c.islev_degil_ipucu(tur=turkce_tur_adi(hedef), bos_cagri=bos_cagri, arida=arida)
         )
     return hedef
 
@@ -783,7 +785,8 @@ def _p_modul_kullan(hedef_str, globals_dict, satir=0, dosya_adi="<kod>", kaynak_
 
 
 def _p_ari_baslat(islev, argumanlar=None, ad="işçi_arı", adli=None, satir=0, dosya_adi="<kod>", kaynak_kod=""):
-    if adli:  # yorumlayıcıdaki gibi: adlı argüman yalnız kullanıcı işlevine/kalıbına/metoduna verilebilir
+    """Çevirici artık hazır çağrıyı (_p.sonra) ve adını verir; öteki parametreler önceden üretilmiş (--python) kod içindir."""
+    if adli:
         if not (hasattr(islev, "_petek_islev") or isinstance(islev, (_p_KalipNesnesi, _p_BagliMetot))):
             raise CalismaZamaniHatasi(
                 "'arı başlat' ile yerleşik işleve adlı argüman verilemez.",
@@ -935,6 +938,7 @@ class _P_CalismaOrtami:
         self.OrnekNesnesi = _p_OrnekNesnesi
         self.BagliMetot = _p_BagliMetot
         self.ari_baslat = _p_ari_baslat
+        self.sonra = functools.partial
         self.kisa_islev = _p_kisa_islev
         self.kopya = yerlesik_kopya
         self.hata_metni = _c.hata_metni
@@ -2599,8 +2603,8 @@ class PythonCevirici:
             else:
                 raise NotImplementedError(f"Bu yapı henüz Python'a çevrilemiyor: AtamaHedefi<{type(d.hedef).__name__}>")
 
-        elif isinstance(d, IfadeDeyimiDugumu):
-            ifade_kod = self._ifade_uret(d.ifade)
+        elif isinstance(d, (IfadeDeyimiDugumu, AriGorevDugumu)):
+            ifade_kod = self._ifade_uret(d.ifade if isinstance(d, IfadeDeyimiDugumu) else d)
             self._satir_ekle(ifade_kod, petek_satir=satir)
 
         elif isinstance(d, EgerDugumu):
@@ -3471,25 +3475,7 @@ class PythonCevirici:
             if isinstance(cagri, EngelliCagriDugumu):
                 engelli_kosul = self._ifade_uret(cagri.kosul)
                 cagri = cagri.cagri
-            if isinstance(cagri, IslevCagrisiDugumu):
-                hedef_kod = self._ifade_uret(cagri.hedef)
-                args, adlilar = [], []
-                for a in cagri.argumanlar:  # soldan sağa hesaplanır (yorumlayıcıdaki gibi)
-                    if isinstance(a, AdliArgumanDugumu):
-                        adlilar.append(f"({repr(a.ad)}, {self._ifade_uret(a.deger)}, {a.satir}, {a.sutun})")
-                    else:
-                        args.append(self._ifade_uret(a))
-                ad = getattr(cagri.hedef, "ad", None) or "işçi_arı"
-                args_str = "[" + ", ".join(args) + "]"
-                if adlilar:
-                    baslat_kod = (f"_p.ari_baslat({hedef_kod}, {args_str}, {repr(str(ad))}, adli=[{', '.join(adlilar)}], "
-                                  f"satir={getattr(d, 'satir', 0)}, dosya_adi=_p.dosya_adi, kaynak_kod=_p.kaynak_kod)")
-                else:
-                    baslat_kod = f"_p.ari_baslat({hedef_kod}, {args_str}, {repr(str(ad))})"
-            else:
-                hedef_kod = self._ifade_uret(cagri)
-                ad = getattr(cagri, "ad", None) or "işçi_arı"
-                baslat_kod = f"_p.ari_baslat({hedef_kod}, [], {repr(str(ad))})"
+            baslat_kod = f"_p.ari_baslat({self._islev_cagrisi_uret(cagri, ertele=True)}, ad={d.ari_adi!r})"
             if engelli_kosul is not None:
                 return f"(None if _c.dogru_mu({engelli_kosul}) else {baslat_kod})"
             return baslat_kod
@@ -3529,7 +3515,10 @@ class PythonCevirici:
         deger = _YERLESIK_BASLANGIC.get(hedef.ad, _P_YOK)
         return deger is _P_YOK or callable(deger)
 
-    def _islev_cagrisi_uret(self, d, akis_dugum=None):
+    def _islev_cagrisi_uret(self, d, akis_dugum=None, ertele=False):
+        """ertele: hedef ve argümanlar hesaplanır, çağrı yapılmaz; onu sonra yapacak işlev üretilir ('arı başlat')."""
+        cagir = "_p.sonra(_p.cagir, " if ertele else "_p.cagir("
+        bos_ek = ", arida=True" if ertele else "" if d.argumanlar else ", bos_cagri=True"
         if isinstance(d.hedef, DegiskenDugumu):
             self.cagri_hedef_adlari.add((d.satir, d.hedef.ad))
         konumsal_args = []
@@ -3556,14 +3545,14 @@ class PythonCevirici:
                 kok_ek = f", (lambda: {kg or guvenli_ad(kok)})"
             alici_adi = getattr(d.hedef.hedef, "ad", None)
             alici_adi_repr = repr(alici_adi) if alici_adi else "None"
-            bos_ek = "" if d.argumanlar else ", bos_cagri=True"
+            hedefi_cagir = "_p.sonra(_p.nitelik_hedefi_cagir, " if ertele else "_p.nitelik_hedefi_cagir("
 
             def nitelik_cagrisi(alici_ifadesi):
                 # Yorumlayıcıdaki sıra: alıcı, adın çözümü (nitelik, UFCS, ortaklık; yoksa ya da çağrılamıyorsa hata),
                 # ancak ondan sonra argümanlar
                 hedef = (f"_p.nitelik_hedef({alici_ifadesi}, {repr(ad)}, {ufcs_ifade}, {d.satir}, _p.dosya_adi, "
                          f"_p.kaynak_kod, {alici_adi_repr}{kok_ek}{bos_ek})")
-                return (f"_p.nitelik_hedefi_cagir({hedef}, {repr(ad)}, {args_str}, {adli_str}, {d.satir}, "
+                return (f"{hedefi_cagir}{hedef}, {repr(ad)}, {args_str}, {adli_str}, {d.satir}, "
                         f"_p.dosya_adi, _p.kaynak_kod, {alici_adi_repr}, _p)")
 
             if akis_dugum is not None:
@@ -3581,13 +3570,12 @@ class PythonCevirici:
             hedef_kod = f"_p.ortaklik_hedef_coz((lambda: {hedef_kod}), (lambda: {kg or guvenli_ad(kok)}), {repr(hedef_adi)}, {repr(kok)})"
         if not self._dogrudan_cagrilabilir_mi(d.hedef):
             # Yorumlayıcıdaki sıra: hedef argümanlardan önce denetlenir (çağrılamıyorsa argümanlar hesaplanmaz)
-            bos_ek = "" if d.argumanlar else ", bos_cagri=True"
             hedef_kod = f"_p.cagrilabilir({hedef_kod}, {repr(hedef_adi)}, {d.satir}, _p.dosya_adi, _p.kaynak_kod{bos_ek})"
         if akis_dugum is not None:
             kalan_args = "[" + ", ".join(["_p_av"] + konumsal_args[1:]) + "]"
             ic = f"_p.cagir(_p_ah, {repr(hedef_adi)}, {kalan_args}, {adli_str}, satir={d.satir}, dosya_adi=_p.dosya_adi, kaynak_kod=_p.kaynak_kod)"
             return f"((lambda _p_ah: (lambda _p_av: ({ic}, _p_av)[1])({konumsal_args[0]}))({hedef_kod}))"
-        return f"_p.cagir({hedef_kod}, {repr(hedef_adi)}, {args_str}, {adli_str}, satir={d.satir}, dosya_adi=_p.dosya_adi, kaynak_kod=_p.kaynak_kod)"
+        return f"{cagir}{hedef_kod}, {repr(hedef_adi)}, {args_str}, {adli_str}, satir={d.satir}, dosya_adi=_p.dosya_adi, kaynak_kod=_p.kaynak_kod)"
 
 
 # ---------------------------------------------------------------------------
@@ -3698,10 +3686,6 @@ def cevir(ast_veya_kaynak, dosya_adi="<kod>", kaynak_kod="", guvenli_mod=False, 
         return cevirici.cevir(ast_veya_kaynak)
 
 
-# --hızlı'nın henüz çeviremediği yapıların kullanıcıya gösterilen adları
-_HIZLI_DESTEKSIZ_YAPILAR = {"AriGorevDugumu": "arı başlat (eşzamanlı arı görevi)"}
-
-
 def _ayristir(metin, dosya_adi):
     """(işlenmiş kaynak, AST)"""
     cozumleyici = SozcukCozumleyici(metin, dosya_adi=dosya_adi)
@@ -3725,7 +3709,6 @@ def _programi_derle(cevirici, kaynak_kod, ast):
     except NotImplementedError as e:
         # Çeviricinin henüz desteklemediği yapı: açık ret (iç hata değil); yorumlayıcı bu programı çalıştırır
         ad = str(e).rsplit(": ", 1)[-1]
-        ad = _HIZLI_DESTEKSIZ_YAPILAR.get(ad, ad)
         raise CalismaZamaniHatasi(
             f"Bu yapı --hızlı kipinde henüz desteklenmiyor: {ad}.",
             dosya_adi=dosya_adi, kaynak_kod=kaynak_kod, ipucu="Programı --hızlı olmadan çalıştır."

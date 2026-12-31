@@ -15,5 +15,5 @@ if "petek" not in sys.modules:
 from petek.ana import main
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
 

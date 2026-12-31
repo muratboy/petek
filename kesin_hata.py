@@ -8,6 +8,7 @@ ipucu, çalışma anında görüleceği gibi bildirilir.
 """
 
 import copy
+import inspect
 from decimal import Decimal
 from fractions import Fraction
 from itertools import product
@@ -66,6 +67,8 @@ def temsilciler(tur):
         return [islem, _ornek_islev]
     if tur == "kalıp":
         return kalip_degeri_ornekleri()
+    if tur in YERLESIK_NESNE_TURLERI:
+        return yerlesik_nesne_ornekleri(tur)
     return None
 
 
@@ -100,6 +103,26 @@ def kalip_ornekleri(ad):
     o2 = OrnekNesnesi(kalip)
     o2.nitelikler["_"] = 1
     return [o1, o2]
+
+
+YERLESIK_NESNE_TURLERI = ("arı_görevi", "petek_kuyruğu")
+
+
+def yerlesik_nesne_ornekleri(tur_adi):
+    """Arı görevi ya da kuyruk nesnesini temsil eden iki örnek (arı uçurulmaz)."""
+    from types import SimpleNamespace
+    from petek.calisma import AriGorevi, PetekKuyrugu
+    if tur_adi == "petek_kuyruğu":
+        bos, dolu = PetekKuyrugu(), PetekKuyrugu()
+        dolu.koy(1)
+        return [bos, dolu]
+    ornekler = []
+    for ad, sonuc in (("birinci", None), ("ikinci", 1)):
+        a = AriGorevi.__new__(AriGorevi)
+        a.ad, a._sonuc, a._hata, a._bitti, a._bitis_zamani = ad, sonuc, None, True, None
+        a._thread = SimpleNamespace(join=lambda timeout=None: None)
+        ornekler.append(a)
+    return ornekler
 
 
 def kesin_hata(islev, *deger_listeleri):
@@ -144,9 +167,12 @@ def _yerlesik_dene(f, hedef_adi, argumanlar, alici_ifadesi=None, calistir=True):
             baglanan = parametreleri_bagla(islev_adi=gercek_ad, parametreler=parametreler,
                                            varsayilan_hesaplayicilar=thunklar, argumanlar=argumanlar, is_kalip=False)
             argumanlar = [baglanan[p] for p in parametreler]
-        if not calistir:
+        if not calistir and (bilgi is not None or f is None):
             return None
         try:
+            if not calistir:  # arı_başlat(işlev, …): sayısı değişen argümanlar
+                inspect.signature(f).bind(*argumanlar)
+                return None
             f(*argumanlar)
         except TypeError as te:
             raise yerlesik_cagri_hatasi_isle(f, hedef_adi, argumanlar, kwargs={}, te=te,

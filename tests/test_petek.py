@@ -8813,9 +8813,9 @@ class TestTurkceCalismaHatalari(unittest.TestCase):
         self.assertEqual(calistir_ve_cikti_al(ic_ice), "1")
         h = self._hata(ic_ice, hizli=True)
         self.assertIn("--hızlı kipinde çalıştırılamıyor: çok fazla iç içe blok var", h[1])
-        # --hızlı'nın çeviremediği yapı: iç hata değil, Türkçe açık ret (eskiden "Kritik Sistem Hatası ... AriGorevDugumu")
-        h = self._hata("işlev f():\n    boş\narı başlat f()", hizli=True)
-        self.assertEqual(h[1], "Bu yapı --hızlı kipinde henüz desteklenmiyor: arı başlat (eşzamanlı arı görevi).")
+        # Tek başına satırda 'arı başlat f()' (eskiden --hızlı reddediyordu)
+        for hizli in (False, True):
+            self.assertIsNone(self._hata("işlev f():\n    boş\narı başlat f()", hizli=hizli))
 
     def test_cli_iletileri_turkce(self):
         import subprocess
@@ -8991,8 +8991,10 @@ class TestIncelemeTuru2Regresyon(unittest.TestCase):
 
     def test_r10_ari_baslat_adli_arguman(self):
         self._iki_motor("işlev f(a, b = 1)\n    döndür a + b\ng = arı başlat f(a: 5)\nyazdır(g.bekle())\n", cikti="6")
-        self._iki_motor("g = arı başlat uzunluk(a: [1])\n",
-                        ileti="'arı başlat' ile yerleşik işleve adlı argüman verilemez.", satir=1)
+        # Yerleşik işlev de doğrudan çağrıdaki gibi adlı argüman alır; hata, sonuç beklenince görünür
+        self._iki_motor("g = arı başlat yuvarla(2.345, basamak: 1)\nyazdır(g.bekle())\n", cikti="2.3")
+        self._iki_motor("g = arı başlat uzunluk(a: [1])\nyazdır(1)\ng.bekle()\n",
+                        ileti="'uzunluk' işlevinin 'a' adlı bir parametresi yok.", satir=1)
 
     # --- R12: hata iletileri ------------------------------------------------------------------
     def test_r12_sozluk_ve_nitelik_ipuclari_petek_bicimiyle(self):
@@ -11081,7 +11083,7 @@ class TestVeriYiginiParcalari(unittest.TestCase):
             self.assertEqual(calistir_ve_cikti_al(kod), "49")
         finally:
             y.genis_veri_yigininda = calisma.genis_veri_yigininda = asil
-        self.assertEqual(sorted(cagrilar), ["KullaniciIslevi", "_program_deyimlerini_calistir"])
+        self.assertEqual(sorted(cagrilar), ["_program_deyimlerini_calistir", "partial"])
 
     @unittest.skipUnless(sys.platform.startswith("linux") and sys.version_info >= (3, 11),
                          "veri yığını parçaları CPython 3.11+, sayfa hatası sayacı Linux ister")
@@ -12031,6 +12033,54 @@ class TestKomutSatiriGuvenligi(unittest.TestCase):
         )
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout.strip(), "False")
+
+
+class TestArilarVeProgramSonu(unittest.TestCase):
+    """Arılar uçarken biten program ve arıdan 'çıkış' (yorumlayıcı ve --hızlı; derlenmiş program: test_derleme.TestAriDerleme)."""
+
+    _cli = TestSistemYerlesikleri._cli
+
+    def test_sure_sira_ve_program_sonu(self):
+        from tests.test_derleme import ARI_ZAMAN_VAKALARI
+        for ad, kod, cikis, cikti in ARI_ZAMAN_VAKALARI:
+            for hizli in (False, True):
+                with self.subTest(ad, hizli=hizli):
+                    r = self._cli(kod, hizli=hizli)  # 30 sn süre sınırıyla
+                    self.assertEqual(r.returncode, cikis, r.stdout + r.stderr)
+                    if cikti is not None:
+                        self.assertEqual((r.stdout.strip(), r.stderr), (cikti, ""))
+
+    def test_yazan_arilar_varken_program_biter(self):
+        """Python'un olağan kapanışı, çıktının kilidini tutan bir arı varken 'Fatal Python error' ile çöküyordu (kod 134)."""
+        kod = ('işlev yazıcı(ad)\n    i = 0\n    doğru iken\n        yaz(ad, i)\n        i += 1\na = arı başlat yazıcı("a")\nb = arı başlat yazıcı("b")\n'
+               'bekle(0.05)\nyaz("ana bitti")\n')
+        for hizli in (False, True):
+            for _ in range(4):
+                r = self._cli(kod, hizli=hizli)
+                self.assertEqual((r.returncode, r.stderr), (0, ""))
+                self.assertEqual(r.stdout.count("ana bitti\n"), 1)
+
+    def test_ayni_surecte_aridan_cikis(self):
+        """Kabuk, defter ve sınamalar aynı süreçte koşar: arının çıkış isteği süreci değil, sonucu bekleyeni durdurur."""
+        from petek.cevirici import cevir_ve_calistir
+        kod = "işlev f()\n    çıkış(3)\na = arı başlat f()\nbekle(0.01)\ndene\n    a.bekle()\nyakala h\n    yaz(h)\n"
+        for hizli in (False, True):
+            with self.subTest(hizli=hizli), self.assertRaises(SystemExit) as h:
+                calistir_ve_cikti_al(kod) if not hizli else cevir_ve_calistir(kod)
+            self.assertEqual(h.exception.code, 3)
+
+    def test_modul_olarak_calistirinca_cikis_kodu(self):
+        """'python3 -m petek denetle hatalı.bal' de 1 koduyla biter (eskiden hep 0)."""
+        import subprocess
+        import tempfile
+        kok = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with tempfile.TemporaryDirectory(prefix="petek_modul_") as td:
+            os.symlink(kok, os.path.join(td, "petek"))
+            for ad, kod, cikis in (("iyi", "yaz(1)\n", 0), ("kotu", "yaz(olmayan)\n", 1)):
+                with open(os.path.join(td, ad + ".bal"), "w", encoding="utf-8") as f:
+                    f.write(kod)
+                r = subprocess.run([sys.executable, "-m", "petek", "denetle", ad + ".bal"], cwd=td, capture_output=True, text=True, timeout=60)
+                self.assertEqual(r.returncode, cikis, r.stdout + r.stderr)
 
 
 if __name__ == "__main__":
